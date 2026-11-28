@@ -21,9 +21,12 @@
 #              "experimental preview"). Text only. One request at a time (Maya's setup leaves --parallel off; with
 #              it, maya-ik2 turns drafting off). The first start measures the drafting choice before it says ready
 #              (about a minute; IK2_DRAFT_MEASURE=1 measures again). Linux, NVIDIA RTX 20 / V100 and newer.
-#              Measured on one 3090 at 230 W: bench.sh on v1.1.80 (5d0b1f8d; 2026-11-25, its own boot, GPU1)
-#              decode 109.54 / 148.90 tok/s narrative / code, prefill 2,131 / 1,799 tok/s at 10K / 90K, 23,594 MiB at
-#              its peak (v1.1.78, 2026-11-24: 114.11 / 150.00, 2,157 / 1,816); on v1.1.77 (2026-11-24) ready 20 s,
+#              Measured on one 3090 at 230 W: bench.sh on v1.1.84 (ab7975d4; 2026-11-28, its own boot, GPU0) ready
+#              12 s, decode 101.07 / 126.76 tok/s narrative / code (v1.1.83 on the same card, 2026-11-27: 99.85 /
+#              128.65), prefill 2,054 / 1,709 tok/s at 10K / 90K, TTFT 115 / 121 ms, drafts accepted 50.0%, decode at
+#              depth 90.4 @10K / 75.2 @90K PROMPTED (Maya doesn't honour min_tokens), 23,594 MiB at its peak; on
+#              v1.1.80 (2026-11-25, the old GPU1) 109.54 / 148.90, prefill 2,131 / 1,799 (v1.1.78, 2026-11-24:
+#              114.11 / 150.00, 2,157 / 1,816); on v1.1.77 (2026-11-24) ready 20 s,
 #              verify-full all pass, draft acceptance 0.94, 23,578 MiB on the card at ready; on a local v1.1.75 +
 #              maya-ik2 image (2026-11-23) verify-stress all pass, recalled to 240,545 tokens, 23,652 MiB of 24,576 at
 #              its peak, host RAM -2.2 GB at most.
@@ -38,7 +41,7 @@
 # effort_map: none 0.0 ... high 0.9, xhigh / max 0.99); none turns thinking off here (measured).
 services:
   strata-maya:
-    image: ${STRATA_MAYA_IMAGE:-ghcr.io/noonghunna/strata-maya-club3090@sha256:5d5bead296f0860a8618b175126f0caec32d28fd7d8ce6a6a8428eb896ef8a86}
+    image: ${STRATA_MAYA_IMAGE:-ghcr.io/noonghunna/strata-maya-club3090@sha256:ab7975d4ccd7c649fad4ecf9e17568716a6a3aade7286a3adce0c7529702dea2}
     container_name: ${ESTATE_CONTAINER:-strata-maya-inkling-2-mini-single-ud-q4kxl}
     restart: ${CLUB3090_RESTART:-unless-stopped}
     # root, with the launcher's group: what Maya writes to the data volume stays removable by the user
