@@ -21,6 +21,9 @@
 #   7. forget: our flags leave the launch config's user_args (Strata 0.2.11 keeps them from launch to
 #      launch), what it starts is unchanged, the person's own user_args and the file's mode stay, and the
 #      next launch -- emulated from strata_control/arg_layers.py -- takes --spec from the run config again.
+#   8. an Inkling run config loses the `--draft off` Strata 0.2.23's setup writes when it finds no drafter beside the
+#      model, only when STRATA_INK_DFLASH2 names a file that is there (args and args_written alike); a path to no
+#      file, no variable, a Flash-Next config or a --draft that isn't off leave the config alone.
 set -uo pipefail
 export CLUB3090_CONFIG_DIR=/nonexistent/club-3090-test-config   # tests never read your real settings (#1466)
 export PYTHONUTF8="${PYTHONUTF8:-1}"
@@ -44,7 +47,7 @@ cat > "$work/setup.json" <<'JSON'
  "model_name": "qwen3.8-flash-next-iq3_s", "port": 8080, "gpu": [0, 1], "gpus_asked": true, "layer_split": "auto"}
 JSON
 cp "$work/setup.json" "$work/setup.orig"
-SETTINGS="REASONING_EFFORT ENABLE_THINKING THINKING_BUDGET SPEC_N ROPE_SCALING ROPE_SCALE MAX_TOKENS TEMP TOP_P TOP_K MIN_P PRESENCE_PENALTY REPEAT_PENALTY SERVED_NAME CONTEXT KV API_KEY"
+SETTINGS="REASONING_EFFORT ENABLE_THINKING THINKING_BUDGET SPEC_N ROPE_SCALING ROPE_SCALE MAX_TOKENS TEMP TOP_P TOP_K MIN_P PRESENCE_PENALTY REPEAT_PENALTY SERVED_NAME CONTEXT KV API_KEY STRATA_INK_DFLASH2"
 export CLUB3090_STRATA_SETUP_SPEC_FILE="$work/setup-spec"
 run() { env $(for v in $SETTINGS; do printf -- '-u %s ' "$v"; done) "$@" python3 "$H" "${CMD[@]}"; }
 get() { python3 -c "import json,sys; c=json.load(open('$work/cfg.json')); print(eval(sys.argv[1]))" "$1"; }
@@ -303,6 +306,37 @@ sys.exit(1 if bad else 0)
 PY
 h="$(sha256sum < "$work/launch.json")"; CMD=(forget "$work/launch.json"); run >/dev/null
 [[ "$h" == "$(sha256sum < "$work/launch.json")" ]] && ok "forget on a clean launch config leaves the bytes alone" || bad "forget rewrote a clean file"
+
+echo "== 8. Inkling: setup's --draft off goes only when the DFlash 2 file named by STRATA_INK_DFLASH2 is there"
+# setup's Inkling run config as Strata 0.2.23 writes it on a fresh install with no drafter beside the model (trimmed)
+cat > "$work/ink.json" <<'JSON'
+{"exe": "component:strata-inkling", "arch": "inkling2_loop", "drafting": "off", "model_name": "inkling-2-mini-sq-20",
+ "args": ["--native", "/data/Strata-data/models/inkling-2-mini/Inkling-2-Mini-SQv2-20.strata", "--max-context", "262144",
+          "--draft", "off", "--vision", "/data/Strata-data/models/inkling-2-mini/Inkling-2-Mini-Vision-v2.strata"],
+ "args_written": ["--native", "/data/Strata-data/models/inkling-2-mini/Inkling-2-Mini-SQv2-20.strata", "--max-context", "262144",
+          "--draft", "off", "--vision", "/data/Strata-data/models/inkling-2-mini/Inkling-2-Mini-Vision-v2.strata"]}
+JSON
+: > "$work/dflash2.safetensors"
+has_draft() { python3 -c "import json,sys; c=json.load(open(sys.argv[1])); sys.exit(0 if '--draft' in c['args'] or '--draft' in c['args_written'] else 1)" "$1"; }
+CMD=(apply "$work/ink.json" "$work/ink-out.json")
+out="$(run STRATA_INK_DFLASH2="$work/dflash2.safetensors")" || bad "apply failed: $out"
+if has_draft "$work/ink-out.json"; then bad "--draft off stayed with the drafter file there"; else ok "--draft off left out of args and args_written"; fi
+command grep -q "draft off left out" <<<"$out" && ok "the summary says so" || bad "summary: $out"
+python3 -c "import json,sys; c=json.load(open(sys.argv[1])); sys.exit(0 if c['args'][:4]==['--native','/data/Strata-data/models/inkling-2-mini/Inkling-2-Mini-SQv2-20.strata','--max-context','262144'] and '--vision' in c['args'] else 1)" "$work/ink-out.json" \
+  && ok "the other args stay" || bad "other args changed: $(cat "$work/ink-out.json")"
+CMD=(apply "$work/ink-out.json" "$work/ink-out2.json"); run STRATA_INK_DFLASH2="$work/dflash2.safetensors" >/dev/null
+same "$work/ink-out.json" "$work/ink-out2.json" && ok "a second apply changes nothing" || bad "the second apply changed the config"
+CMD=(apply "$work/ink.json" "$work/ink-neg.json")
+run STRATA_INK_DFLASH2="$work/no-such-file.safetensors" >/dev/null
+same "$work/ink.json" "$work/ink-neg.json" && ok "a path to no file: unchanged" || bad "a path to no file dropped --draft off"
+run >/dev/null
+same "$work/ink.json" "$work/ink-neg.json" && ok "no STRATA_INK_DFLASH2: unchanged" || bad "no variable dropped --draft off"
+python3 -c "import json,sys; c=json.load(open(sys.argv[1])); c['args']=[('dflash2' if a=='off' else a) for a in c['args']]; c['args_written']=list(c['args']); json.dump(c,open(sys.argv[2],'w'))" "$work/ink.json" "$work/ink-on.json"
+CMD=(apply "$work/ink-on.json" "$work/ink-neg.json"); run STRATA_INK_DFLASH2="$work/dflash2.safetensors" >/dev/null
+same "$work/ink-on.json" "$work/ink-neg.json" && ok "--draft dflash2: unchanged" || bad "a --draft that isn't off was touched"
+python3 -c "import json,sys; c=json.load(open(sys.argv[1])); c['args']+=['--draft','off']; c['args_written']+=['--draft','off']; json.dump(c,open(sys.argv[2],'w'))" "$work/setup.orig" "$work/fn.json"
+CMD=(apply "$work/fn.json" "$work/ink-neg.json"); run STRATA_INK_DFLASH2="$work/dflash2.safetensors" >/dev/null
+same "$work/fn.json" "$work/ink-neg.json" && ok "a Flash-Next run config: unchanged" || bad "a non-Inkling config was touched"
 
 if [[ "$rc" -eq 0 ]]; then echo "test-strata-config-knobs: ok"; else echo "test-strata-config-knobs: FAILED" >&2; fi
 exit "$rc"
