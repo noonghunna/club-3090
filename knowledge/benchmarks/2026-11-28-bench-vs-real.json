@@ -1,0 +1,153 @@
+{
+ "when": "2026-11-28T17:09:32.797594+00:00",
+ "model": "qwen3.8-27b",
+ "pure_decode_runs": [
+  {
+   "wall_s": 4.07,
+   "prompt_tokens": 64,
+   "completion_tokens": 700,
+   "finish_reason": "length",
+   "content_len": 1477,
+   "raw": "---\n\n**Day 47 \u2014 03:12 UTC**\n\nThe H100 SXM results are in and they're... not what I expected. Let me lay this out.\n\nRan the full suite again after the driver update to 550.54.05. The FP8 GEMM throughput on the 8192\u00d78192\u00d78192 case jumped from 612 TFLOPS to 647 TFLOPS \u2014 that's a 5.7% gain from a driver patch. I'm not going to pretend I understand the full mechanism yet. Something in the cuBLAS heuristics changed; the kernel selection for that shape now prefers a different tile configuration (256\u00d7128\u00d764 vs the previous 128\u00d7128\u00d764). The occupancy is actually *lower* on the new config but the L2 hit rate goes up by ~12%, which apparently wins out.\n\nThis is the kind of thing that makes cross-version benchmarking a nightmare. I've started maintaining a `driver_pin` field in every result row. Non-negotiable going forward.\n\n**Memory bandwidth \u2014 the boring truth**\n\nThe HBM3 on the H100 SXM is rated at 3.35 TB/s. In practice, my STREAM triad benchmark (copy, scale, add, triad) consistently lands at 2.89\u20132.94 TB/s depending on the working set size. The gap is ~12% and it's *not* thermal. I've been running these at 62\u00b0C ambient with the fans at 100%. The gap is architectural \u2014 the L2 partitioning on the H100 means that at certain access patterns you're fighting the 50MB L2 in a way that the Hopper whitepaper doesn't really spell out.\n\nSpecifically: when my working set is 48MB (just under L2), I get 2.94. At 52MB (just over), it drops to 2.81. That 13MB cliff is the L"
+  },
+  {
+   "wall_s": 3.49,
+   "prompt_tokens": 64,
+   "completion_tokens": 700,
+   "finish_reason": "length",
+   "content_len": 1144,
+   "raw": "# GPU Benchmarking Journal \u2014 Entry 47\n\n**Date:** 2025-06-14\n**System:** Ryzen 9 7950X / 64GB DDR5-6000 / RTX 4090 (FE) / 1TB NVMe Gen4\n**OS:** Ubuntu 24.04 LTS, kernel 6.8.0-40-generic\n**Driver:** NVIDIA 555.58.03\n\n---\n\nPicking up from the thermal throttling discussion in entry 46. The 4090 FE's stock cooler is *aggressive* but not enough for sustained 350W loads. Ran `nvidia-smi dmon -d 1` for 30 minutes under `glmark2 --benchmark` in a loop. GPU temp plateaued at 84\u00b0C, clock dropped from 2520 MHz to 2340 MHz \u2014 a 7.1% performance loss. Undervolted to 1.85V via `nvidia-smi -pm 1` + `nvidia-smi -ac 2520,1850`. Temp dropped to 79\u00b0C, clock held steady at 2520 MHz for the full 30 min. Net gain: ~4.2% sustained throughput.\n\n**Benchmark suite run (all at 1080p, max settings, 3 runs, median):**\n\n| Test | Stock | Undervolted | \u0394 |\n|------|-------|-------------|---|\n| 3DMark Time Spy (GPU) | 28,412 | 29,603 | +4.2% |\n| Uncharted 5 (avg) | 142 fps | 148 fps | +4.2% |\n| Cyberpunk 2077 (RT Ultra) | 78 fps | 81 fps | +3.8% |\n| Blender Classroom (s) | 18.4 | 17.6 | +4.3% |\n| SPECviewperf 2020 (snx-07) | 152.3 | 158.1 | +3.8% |\n\nThe delta is"
+  },
+  {
+   "wall_s": 0.46,
+   "prompt_tokens": 64,
+   "completion_tokens": 123,
+   "finish_reason": "stop",
+   "content_len": 224,
+   "raw": "I'd be happy to help continue a technical journal about GPU benchmarking, but it looks like the text you wanted me to continue wasn't included in your message. Could you paste the journal entry you'd like me to pick up from?"
+  }
+ ],
+ "agent_turns": [
+  {
+   "turn": 0,
+   "wall_s": 0.42,
+   "prompt_tokens": 101,
+   "completion_tokens": 135,
+   "finish_reason": "stop",
+   "effective_tps": 321.4
+  },
+  {
+   "turn": 1,
+   "wall_s": 2.81,
+   "prompt_tokens": 1390,
+   "completion_tokens": 450,
+   "finish_reason": "length",
+   "effective_tps": 160.1
+  },
+  {
+   "turn": 2,
+   "wall_s": 3.16,
+   "prompt_tokens": 2690,
+   "completion_tokens": 450,
+   "finish_reason": "length",
+   "effective_tps": 142.4
+  },
+  {
+   "turn": 3,
+   "wall_s": 2.87,
+   "prompt_tokens": 3990,
+   "completion_tokens": 450,
+   "finish_reason": "length",
+   "effective_tps": 156.8
+  },
+  {
+   "turn": 4,
+   "wall_s": 2.95,
+   "prompt_tokens": 5294,
+   "completion_tokens": 450,
+   "finish_reason": "length",
+   "effective_tps": 152.5
+  },
+  {
+   "turn": 5,
+   "wall_s": 2.93,
+   "prompt_tokens": 6710,
+   "completion_tokens": 450,
+   "finish_reason": "length",
+   "effective_tps": 153.6
+  },
+  {
+   "turn": 6,
+   "wall_s": 3.2,
+   "prompt_tokens": 8019,
+   "completion_tokens": 450,
+   "finish_reason": "length",
+   "effective_tps": 140.6
+  },
+  {
+   "turn": 7,
+   "wall_s": 2.9,
+   "prompt_tokens": 9434,
+   "completion_tokens": 421,
+   "finish_reason": "stop",
+   "effective_tps": 145.2
+  },
+  {
+   "turn": 8,
+   "wall_s": 2.76,
+   "prompt_tokens": 10849,
+   "completion_tokens": 341,
+   "finish_reason": "stop",
+   "effective_tps": 123.6
+  },
+  {
+   "turn": 9,
+   "wall_s": 2.98,
+   "prompt_tokens": 12231,
+   "completion_tokens": 377,
+   "finish_reason": "stop",
+   "effective_tps": 126.5
+  },
+  {
+   "turn": 10,
+   "wall_s": 2.26,
+   "prompt_tokens": 13615,
+   "completion_tokens": 254,
+   "finish_reason": "stop",
+   "effective_tps": 112.4
+  },
+  {
+   "turn": 11,
+   "wall_s": 1.61,
+   "prompt_tokens": 15039,
+   "completion_tokens": 126,
+   "finish_reason": "stop",
+   "effective_tps": 78.3
+  }
+ ],
+ "summary": {
+  "pure_decode_tps": [
+   172.0,
+   200.6,
+   267.4
+  ],
+  "pure_decode_avg": 213.3,
+  "agent_effective_tps_by_turn": [
+   321.4,
+   160.1,
+   142.4,
+   156.8,
+   152.5,
+   153.6,
+   140.6,
+   145.2,
+   123.6,
+   126.5,
+   112.4,
+   78.3
+  ],
+  "agent_effective_avg": 151.1,
+  "gap_ratio": 1.41,
+  "max_prompt_tokens": 15039
+ }
+}
