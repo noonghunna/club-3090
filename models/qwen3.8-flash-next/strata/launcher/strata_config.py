@@ -328,6 +328,7 @@ def apply(in_cfg):
         cfg["args"] = set_arg(cfg.get("args") or [], "--spec", str(spec))
     for flag, value in rope.items():                  # ours: setup keeps them as user_args at its next run
         cfg["args"] = set_arg(cfg.get("args") or [], flag, value)
+    unblocked = drafter_unblocked(cfg)
     context = env("CONTEXT")
     if context is not None and int(context) > TRAINED_CTX and "--rope-scaling" not in (cfg.get("args") or []):
         notes.append(f"CONTEXT={context} is past the trained {TRAINED_CTX} and the live args carry no rope scaling: "
@@ -336,7 +337,33 @@ def apply(in_cfg):
     if spec is not None:
         shown.append(f"--spec {spec}")
     shown += [f"{flag} {value}" for flag, value in rope.items()]
+    if unblocked:
+        shown.append(f"setup's --draft off left out (the DFlash 2 drafter is at {INKLING_DRAFTER_ENV})")
     return cfg, shown, notes
+
+
+INKLING_ARCH = "inkling2_loop"            # setup's "arch" for an Inkling-2-Mini run config
+INKLING_DRAFTER_ENV = "STRATA_INK_DFLASH2"
+
+
+def drafter_unblocked(cfg):
+    """Take out the `--draft off` that Strata 0.2.23's setup writes into an Inkling run config when it finds no
+    dflash2.safetensors beside the model, when STRATA_INK_DFLASH2 names a file that is there. True when it did.
+
+    Setup looks for the drafter only beside the model (setup.py inkling_fetch_dflash2), and our model folder is
+    mounted read-only with Strata's network blocked, so a fresh install always gets `--draft off` in args, which
+    then wins over the drafter file and over `--drafting` at every start. Strata's server does read STRATA_INK_DFLASH2
+    (inkling_family.dflash2_sidecar), so without the flag it drafts as the launch's --drafting says (the Inkling compose
+    fixes DRAFTING=auto: Strata's probe decides). A launch with `--drafting off` still runs without a drafter, because
+    Strata's launch writes --draft off into the launch config itself."""
+    path = env(INKLING_DRAFTER_ENV)
+    if (cfg.get("arch") != INKLING_ARCH or not path or not os.path.isfile(path)
+            or arg_value(cfg.get("args") or [], "--draft") != "off"):
+        return False
+    for key in ("args", "args_written"):         # both: a flag left in args_written alone reads as a hand edit
+        if isinstance(cfg.get(key), list):
+            cfg[key] = del_arg(cfg[key], "--draft")
+    return True
 
 
 def forget(cfg):

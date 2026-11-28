@@ -70,6 +70,12 @@ ENGINE_EXACT = {"PATH", "HOME", "HOSTNAME", "LD_LIBRARY_PATH", "PWD", "IFS",
                 "STRATA_PENALTY_PROMPT",
                 # 0.2.17: the route tail skip (off unless set; 7 turns it on) and the two-card CPU prefill share
                 "STRATA_ROUTE_TAIL_SKIP", "STRATA_SPLIT_CPU_SHARE",
+                # 0.2.23: the DFlash 2 drafter file for Inkling (Strata's inkling_family.dflash2_sidecar and the
+                # strata-inkling 0.1.70 engine both read it)
+                "STRATA_INK_DFLASH2",
+                # Strata's image entrypoint (/opt/strata/entrypoint.sh) passes DRAFTING as `strata launch --drafting`
+                # (the Inkling slug sets it; Maya's launchers read their own DRAFTING in the repo)
+                "DRAFTING",
                 # from 1.3.2
                 "FLASH_PFB_ALIAS", "FLASH_PREFIX_GB", "FLASH_YARN", "FLASH_LEND_CHECK",
                 # 1.3.2's copy-engine prefill pipeline switch (#1841)
