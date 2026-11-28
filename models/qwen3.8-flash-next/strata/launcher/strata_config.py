@@ -20,6 +20,12 @@ its config (serve/server.py; engine_config_reads.py re-checks that on every bump
   ROPE_SCALE             args: --rope-scale F          the factor, >= 1: 2 -> 524288 positions. With linear/yarn and
                                                 no ROPE_SCALE the factor is derived from CONTEXT (ctx / 262144, min 1)
                                                 exactly as Strata's setup does past the trained length.
+  PREFILL_CHUNK          args: --chunk N               Inkling-2-Mini only: prompt tokens per prefill step, 64..4096
+                                                (strata-inkling's --chunk). A bigger chunk reads a prompt faster and
+                                                takes working memory from the card; unset, the engine picks 512 / 1024
+                                                / 2048 from the memory left after the experts (strata/core/ink_chunk.hpp),
+                                                which with the context's K/V still to grow counted in gives 512 here.
+                                                Setup never writes it, so a removed one is simply gone.
   TEMP TOP_P TOP_K       sampling.temperature / top_p  >= 0 / 0 < x <= 1 / integer 1..64
   MIN_P                  sampling.min_p                0..1
   PRESENCE_PENALTY       sampling.presence_penalty     >= 0
@@ -47,7 +53,12 @@ no scaling there). strip puts both args and args_written back to that, whatever 
 args_written: a carried flag of ours sits there too, and once its user_args entry is gone it can't be told from
 setup's own any other way (#1958 follow-up). CONTEXT and KV belong to setup (they size the KV and the expert
 cache): Strata's own entrypoint passes them to `strata launch`, which runs setup again when they change; here they
-are only checked.
+are only checked, against the formats of the model the slug runs (KV_FORMATS, or INKLING_KV_FORMATS). Unset, KV is
+not passed at all, and Strata's entrypoint then reuses the launch preset it saved last time (`--preset <name>`, which
+keeps every choice the command line doesn't give): a KV once set would stay after it is unset. `preset` clears the
+saved KV then, for every family. Inkling-2-Mini needs one step more: Strata's launch writes the KV into the engine
+command at every start but never runs setup again for a KV change, so the `--kv` setup wrote stays in the run
+config's args; `apply` takes it out (inkling_kv_reset).
 
 Strata 0.2.11's launch keeps a second copy, the launch config /data/state/strata/launch/<preset>.json, which is
 what the server starts from (strata_control/arg_layers.py). Each launch builds it from the run config plus the
@@ -57,12 +68,15 @@ a changed or removed SPEC_N / ROPE_* never reached the engine, even across later
 out of the launch config before every start, keeping what it starts unchanged, so the next launch takes them from
 the run config again.
 
-  strata_config.py validate               check the settings in the environment (exit 2 on a bad one)
+  strata_config.py validate [<family>]    check the settings in the environment (exit 2 on a bad one); the
+                                          family (the entrypoint's first argument) picks the KV formats
   strata_config.py apply <in> <out>       write <out> = <in> with the settings (<in> = <out>: in place;
                                           an unchanged result is not written, so its bytes stay put)
   strata_config.py forget <launch config> take our flags out of the launch config's user_args (in place;
                                           the file keeps its mode, and an unchanged one its bytes)
-  strata_config.py effective <config>     print what the server runs of our settings: --spec and the rope pair
+  strata_config.py preset <launch preset> KV unset: clear the KV the saved launch preset keeps (in place; the
+                                          file keeps its mode, and an unchanged one its bytes)
+  strata_config.py effective <config>     print what the server runs of our settings: --spec, the rope pair and --chunk
                                           (user_args over args, as the server merges them; not args_written)
                                           and the managed keys; the entrypoint compares the launch config's
                                           with the run config's after the start
@@ -74,9 +88,12 @@ import sys
 EFFORTS = {"none": "none", "low": "low", "medium": "medium", "high": "high",
            "xhigh": "high", "max": "high"}     # our other engines' names for Strata's "high" (the template's xhigh)
 KV_FORMATS = ("fp16", "int8", "q4_0", "k8v4")  # `strata launch --kv` choices; strata-pin-bump.sh checks each new image still offers them
+INKLING_KV_FORMATS = ("fp16", "fp8", "k8v8", "k8v4")  # strata-inkling's own on CUDA (Strata's INKLING_KV_MODES_CUDA; fp16 is its default); strata-pin-bump.sh checks the engine still takes them
+INKLING_FAMILY = "inkling-2-mini"              # the entrypoint's family argument for the Inkling compose
 ROPE_METHODS = ("none", "linear", "yarn")      # `strata --help`: --rope-scaling choices (setup.py's resolve_rope set)
 ROPE_FLAGS = ("--rope-scaling", "--rope-scale")
-MANAGED_FLAGS = ("--spec",) + ROPE_FLAGS       # the engine options our settings write (SPEC_N, ROPE_SCALING, ROPE_SCALE)
+CHUNK_FLAG = "--chunk"                         # strata-inkling's prefill chunk (PREFILL_CHUNK); setup never writes it
+MANAGED_FLAGS = ("--spec",) + ROPE_FLAGS + (CHUNK_FLAG,)   # the engine options our settings write (SPEC_N, ROPE_SCALING, ROPE_SCALE, PREFILL_CHUNK)
 TRAINED_CTX = 262144                           # the model's trained length: setup.py picks yarn past it (factor ctx/262144, min 1) and refuses none; --yarn-orig-ctx's default
 MANAGED = ("reasoning_effort", "reasoning_budget_tokens", "aliases")
 MANAGED_SAMPLING = ("temperature", "top_p", "top_k", "min_p", "presence_penalty", "repetition_penalty")
@@ -111,8 +128,10 @@ def as_float(name, v, ok, rule):
     return x
 
 
-def settings():
-    """The settings in the environment, checked: (config keys, sampling keys, spec, rope args, notes)."""
+def settings(inkling=False):
+    """The settings in the environment, checked: (config keys, sampling keys, spec, engine flags {flag: value} -- the rope
+    pair and --chunk --, notes).
+    `inkling`: the slug runs Inkling-2-Mini, whose KV formats are strata-inkling's, not the Qwen engine's."""
     keys, sampling, notes = {}, {}, []
     spec = None
     effort = env("REASONING_EFFORT")
@@ -153,8 +172,10 @@ def settings():
             raise Bad(f"SERVED_NAME={served!r}: expected one name, without spaces")
         keys["aliases"] = [served]
     kv = env("KV")
-    if kv is not None and kv not in KV_FORMATS:
-        raise Bad(f"KV={kv!r}: expected one of {', '.join(KV_FORMATS)}")
+    formats, model = (INKLING_KV_FORMATS, "Inkling-2-Mini") if inkling else (KV_FORMATS, "Qwen3.8-Flash-Next")
+    if kv is not None and kv not in formats:
+        raise Bad(f"KV={kv!r}: expected one of {', '.join(formats)} for {model}. The formats differ between models, and a "
+                  f"saved KV reaches every Strata and Maya slug: give it for one launch, KV=<format> bash scripts/switch.sh <slug>")
     context = env("CONTEXT")
     ctx = as_int("CONTEXT", context, lo=4096) if context is not None else None
     rope = {}
@@ -189,6 +210,11 @@ def settings():
     key = env("API_KEY")                              # read by Strata's own entrypoint; here only checked
     if key is not None and len(key) < 16:
         notes.append(f"API_KEY is {len(key)} characters; Strata warns below 16 (openssl rand -hex 24 makes one)")
+    chunk = env("PREFILL_CHUNK")
+    if chunk is not None:
+        if not inkling:
+            raise Bad(f"PREFILL_CHUNK={chunk!r}: it is Inkling-2-Mini's (strata-inkling --chunk); the Qwen engine has no such option")
+        rope[CHUNK_FLAG] = str(as_int("PREFILL_CHUNK", chunk, lo=64, hi=4096))
     return keys, sampling, spec, rope, notes
 
 
@@ -284,7 +310,7 @@ def strip_managed(cfg):
     else:
         cfg.pop("sampling", None)
     user = list(cfg.get("user_args") or [])
-    for flag in ROPE_FLAGS:
+    for flag in ROPE_FLAGS + (CHUNK_FLAG,):
         user = del_arg(user, flag)                     # in user_args: setup folded ours
     theirs = setup_rope(cfg)
     if theirs is None:                                 # no context to derive from: args_written's are setup's
@@ -294,6 +320,7 @@ def strip_managed(cfg):
         if key in cfg:
             for flag in ROPE_FLAGS:
                 cfg[key] = set_arg(cfg[key] or [], flag, theirs[flag]) if flag in theirs else del_arg(cfg[key] or [], flag)
+            cfg[key] = del_arg(cfg[key] or [], CHUNK_FLAG)   # setup never writes --chunk: one there is ours
     if user:
         cfg["user_args"] = user
     else:
@@ -319,16 +346,18 @@ def strip_managed(cfg):
 
 
 def apply(in_cfg):
-    keys, sampling, spec, rope, notes = settings()
+    inkling = in_cfg.get("arch") == INKLING_ARCH
+    keys, sampling, spec, flags, notes = settings(inkling)
     cfg = strip_managed(json.loads(json.dumps(in_cfg)))   # a deep copy: the input is never touched
     cfg.update(keys)
     if sampling:
         cfg["sampling"] = {**(cfg.get("sampling") or {}), **sampling}
     if spec is not None:                              # setup records it as user_args itself at its next run
         cfg["args"] = set_arg(cfg.get("args") or [], "--spec", str(spec))
-    for flag, value in rope.items():                  # ours: setup keeps them as user_args at its next run
+    for flag, value in flags.items():                 # ours: setup keeps them as user_args at its next run
         cfg["args"] = set_arg(cfg.get("args") or [], flag, value)
     unblocked = drafter_unblocked(cfg)
+    kv_left = inkling_kv_reset(cfg) if inkling else None
     context = env("CONTEXT")
     if context is not None and int(context) > TRAINED_CTX and "--rope-scaling" not in (cfg.get("args") or []):
         notes.append(f"CONTEXT={context} is past the trained {TRAINED_CTX} and the live args carry no rope scaling: "
@@ -336,9 +365,11 @@ def apply(in_cfg):
     shown = [f"{k}={v}" for k, v in keys.items()] + [f"sampling.{k}={v}" for k, v in sampling.items()]
     if spec is not None:
         shown.append(f"--spec {spec}")
-    shown += [f"{flag} {value}" for flag, value in rope.items()]
+    shown += [f"{flag} {value}" for flag, value in flags.items()]
     if unblocked:
         shown.append(f"setup's --draft off left out (the DFlash 2 drafter is at {INKLING_DRAFTER_ENV})")
+    if kv_left:
+        shown.append(f"--kv {kv_left} left out (KV is unset: the engine's own format)")
     return cfg, shown, notes
 
 
@@ -364,6 +395,39 @@ def drafter_unblocked(cfg):
         if isinstance(cfg.get(key), list):
             cfg[key] = del_arg(cfg[key], "--draft")
     return True
+
+
+def inkling_kv_reset(cfg):
+    """Take `--kv` out of an Inkling run config when KV is unset; returns the value taken out, or None.
+
+    Strata's setup writes the KV it was started with into the run config's args (setup.py, `--kv` for Inkling), and
+    `strata launch` never runs setup again for a KV change alone (runner.py desc_matches compares only the context
+    and the pictures for Inkling), so a KV once set would stay there for good (the saved preset's KV is `preset`'s).
+    With KV set, Strata's launch writes it into the launch config at every start itself (runner.py derive_config),
+    so there is nothing to do."""
+    if env("KV") is not None:
+        return None
+    old = arg_value(cfg.get("args") or [], "--kv")
+    if old is None:
+        return None
+    for key in ("args", "args_written"):         # both: a flag left in args_written alone reads as a hand edit
+        if isinstance(cfg.get(key), list):
+            cfg[key] = del_arg(cfg[key], "--kv")
+    return old
+
+
+def preset_kv_reset(preset):
+    """Clear the KV of Strata's saved launch preset when KV is unset; returns the value cleared, or None.
+
+    Strata's entrypoint passes KV to `strata launch` only when it is set, and a launch with `--preset <name>` keeps
+    every choice its command line doesn't give (strata_cli/launch: the preset in $XDG_CONFIG_HOME/strata/launch-presets/,
+    written back by --save-preset at every start), so the KV of an earlier start would come back at every later one.
+    None is the preset's own "not chosen": the launch then gives setup and the engine no --kv."""
+    if env("KV") is not None or preset.get("kv") is None:
+        return None
+    old = preset["kv"]
+    preset["kv"] = None
+    return old
 
 
 def forget(cfg):
@@ -418,8 +482,8 @@ def write_in_place(path, cfg):
 def main(argv):
     cmd = argv[1] if len(argv) > 1 else ""
     try:
-        if cmd == "validate":
-            for n in settings()[4]:
+        if cmd == "validate" and len(argv) <= 3:     # validate [<family>]: the entrypoint's family argument
+            for n in settings(inkling=len(argv) == 3 and argv[2] == INKLING_FAMILY)[4]:
                 print(f"[strata-recipe] {n}")
             return 0
         if cmd == "effective" and len(argv) == 3:       # what the server runs of our settings
@@ -431,6 +495,14 @@ def main(argv):
             cfg = forget(json.loads(json.dumps(cur)))
             if cfg != cur:
                 write_in_place(argv[2], cfg)
+            return 0
+        if cmd == "preset" and len(argv) == 3:
+            cur = json.load(open(argv[2], encoding="utf-8"))
+            cfg = json.loads(json.dumps(cur))
+            old = preset_kv_reset(cfg)
+            if old is not None:
+                write_in_place(argv[2], cfg)
+                print(f"[strata-recipe] the launch preset's KV {old} cleared (KV is unset: Strata's own format)")
             return 0
         if cmd == "apply" and len(argv) == 4:
             cur = json.load(open(argv[2], encoding="utf-8"))
@@ -448,7 +520,7 @@ def main(argv):
     except Bad as e:
         print(f"[strata-recipe] {e}", file=sys.stderr)
         return 2
-    print("usage: strata_config.py validate | apply <in.json> <out.json> | forget <launch.json> | effective <config.json>",
+    print("usage: strata_config.py validate [<family>] | apply <in.json> <out.json> | forget <launch.json> | preset <preset.json> | effective <config.json>",
           file=sys.stderr)
     return 64
 

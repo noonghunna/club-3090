@@ -24,6 +24,15 @@
 #   8. an Inkling run config loses the `--draft off` Strata 0.2.23's setup writes when it finds no drafter beside the
 #      model, only when STRATA_INK_DFLASH2 names a file that is there (args and args_written alike); a path to no
 #      file, no variable, a Flash-Next config or a --draft that isn't off leave the config alone.
+#   9. KV: each model takes its own formats (validate <family>; apply goes by the run config's arch): Inkling
+#      fp16 / fp8 / k8v8 / k8v4, Qwen3.8-Flash-Next fp16 / int8 / q4_0 / k8v4, and the refusal names the model and
+#      the one-launch form (KV is not a catalogued per-slug setting). An Inkling run config loses a `--kv` setup wrote once KV is unset (args and args_written
+#      alike, which setup never rewrites for a KV change alone); with KV set, or on a Flash-Next config, it stays.
+#  10. preset: with KV unset, the KV Strata's saved launch preset keeps is cleared (the next `--preset` launch would
+#      reuse it), the file keeps its other choices, its API key and its mode; with KV set, or nothing saved, its bytes stay.
+#  11. PREFILL_CHUNK: Inkling-2-Mini's --chunk, 64..4096, refused for a Qwen family; apply writes it into args, a removed
+#      one leaves args, args_written and user_args (setup never writes it); effective reports it; forget moves a folded
+#      one out of the launch config's user_args.
 set -uo pipefail
 export CLUB3090_CONFIG_DIR=/nonexistent/club-3090-test-config   # tests never read your real settings (#1466)
 export PYTHONUTF8="${PYTHONUTF8:-1}"
@@ -47,7 +56,7 @@ cat > "$work/setup.json" <<'JSON'
  "model_name": "qwen3.8-flash-next-iq3_s", "port": 8080, "gpu": [0, 1], "gpus_asked": true, "layer_split": "auto"}
 JSON
 cp "$work/setup.json" "$work/setup.orig"
-SETTINGS="REASONING_EFFORT ENABLE_THINKING THINKING_BUDGET SPEC_N ROPE_SCALING ROPE_SCALE MAX_TOKENS TEMP TOP_P TOP_K MIN_P PRESENCE_PENALTY REPEAT_PENALTY SERVED_NAME CONTEXT KV API_KEY STRATA_INK_DFLASH2"
+SETTINGS="PREFILL_CHUNK REASONING_EFFORT ENABLE_THINKING THINKING_BUDGET SPEC_N ROPE_SCALING ROPE_SCALE MAX_TOKENS TEMP TOP_P TOP_K MIN_P PRESENCE_PENALTY REPEAT_PENALTY SERVED_NAME CONTEXT KV API_KEY STRATA_INK_DFLASH2"
 export CLUB3090_STRATA_SETUP_SPEC_FILE="$work/setup-spec"
 run() { env $(for v in $SETTINGS; do printf -- '-u %s ' "$v"; done) "$@" python3 "$H" "${CMD[@]}"; }
 get() { python3 -c "import json,sys; c=json.load(open('$work/cfg.json')); print(eval(sys.argv[1]))" "$1"; }
@@ -337,6 +346,124 @@ same "$work/ink-on.json" "$work/ink-neg.json" && ok "--draft dflash2: unchanged"
 python3 -c "import json,sys; c=json.load(open(sys.argv[1])); c['args']+=['--draft','off']; c['args_written']+=['--draft','off']; json.dump(c,open(sys.argv[2],'w'))" "$work/setup.orig" "$work/fn.json"
 CMD=(apply "$work/fn.json" "$work/ink-neg.json"); run STRATA_INK_DFLASH2="$work/dflash2.safetensors" >/dev/null
 same "$work/fn.json" "$work/ink-neg.json" && ok "a Flash-Next run config: unchanged" || bad "a non-Inkling config was touched"
+
+echo "== 9. KV: each model's own formats; Inkling's --kv leaves the run config once KV is unset"
+CMD=(validate inkling-2-mini)
+for kv in fp16 fp8 k8v8 k8v4; do run KV=$kv >/dev/null && ok "Inkling KV=$kv passes" || bad "Inkling KV=$kv refused"; done
+# the one-launch form the refusal names (printf: a launcher command written as a string, not run)
+printf -v one_launch '%s' "KV=<format> bash scripts/switch.sh <slug>"
+for kv in int8 q4_0; do
+  err="$(run KV=$kv 2>&1)"; r=$?
+  [[ $r -eq 2 && "$err" == *Inkling-2-Mini* && "$err" == *"$one_launch"* ]] \
+    && ok "Inkling KV=$kv refused, naming the model and the one-launch form" || bad "Inkling KV=$kv: rc=$r $err"
+done
+for fam in qwen ""; do
+  CMD=(validate); [[ -n "$fam" ]] && CMD+=("$fam")
+  for kv in fp8 k8v8; do
+    err="$(run KV=$kv 2>&1)"; r=$?
+    [[ $r -eq 2 && "$err" == *Qwen3.8-Flash-Next* ]] && ok "${fam:-no family}: KV=$kv refused" || bad "${fam:-no family} KV=$kv: rc=$r $err"
+  done
+  run KV=int8 >/dev/null && ok "${fam:-no family}: KV=int8 passes" || bad "${fam:-no family}: KV=int8 refused"
+done
+# setup's Inkling run config after a start with KV=fp8 (setup.py writes --kv into args; the drafter flag is not the point here)
+python3 - "$work/ink.json" "$work/ink-kv.json" <<'PY'
+import json, sys
+c = json.load(open(sys.argv[1]))
+for k in ("args", "args_written"):
+    a = [t for t in c[k]]; i = a.index("--draft"); del a[i:i + 2]; c[k] = a + ["--kv", "fp8"]
+json.dump(c, open(sys.argv[2], "w"))
+PY
+has_kv() { python3 -c "import json,sys; c=json.load(open(sys.argv[1])); sys.exit(0 if '--kv' in c['args'] or '--kv' in c['args_written'] else 1)" "$1"; }
+CMD=(apply "$work/ink-kv.json" "$work/ink-kv-out.json")
+out="$(run)" || bad "apply failed: $out"
+if has_kv "$work/ink-kv-out.json"; then bad "--kv fp8 stayed with KV unset"; else ok "KV unset: --kv fp8 left out of args and args_written"; fi
+command grep -q -- "--kv fp8 left out" <<<"$out" && ok "the summary says so" || bad "summary: $out"
+CMD=(apply "$work/ink-kv-out.json" "$work/ink-kv-out2.json"); run >/dev/null
+same "$work/ink-kv-out.json" "$work/ink-kv-out2.json" && ok "a second apply changes nothing" || bad "the second apply changed the config"
+CMD=(apply "$work/ink-kv.json" "$work/ink-kv-neg.json")
+for kv in fp8 k8v8; do
+  run KV=$kv >/dev/null
+  same "$work/ink-kv.json" "$work/ink-kv-neg.json" && ok "KV=$kv set: the run config keeps its --kv (Strata's launch writes KV at every start)" \
+    || bad "KV=$kv set: the run config was changed"
+done
+err="$(run KV=int8 2>&1)"; r=$?
+[[ $r -eq 2 && "$err" == *Inkling-2-Mini* ]] && ok "apply on an Inkling run config refuses KV=int8" || bad "apply KV=int8 on Inkling: rc=$r $err"
+python3 -c "import json,sys; c=json.load(open(sys.argv[1])); c['args']+=['--kv','int8']; c['args_written']+=['--kv','int8']; json.dump(c,open(sys.argv[2],'w'))" "$work/setup.orig" "$work/fn-kv.json"
+CMD=(apply "$work/fn-kv.json" "$work/fn-kv-out.json"); run >/dev/null
+same "$work/fn-kv.json" "$work/fn-kv-out.json" && ok "a Flash-Next run config keeps setup's --kv with KV unset" || bad "a Flash-Next --kv was touched"
+
+echo "== 10. preset: an unset KV clears the KV Strata's saved launch preset would bring back"
+# Strata 0.2.23's launch preset after a start with KV=fp8 (/data/config/strata/launch-presets/club-inkling-2-mini.json, trimmed)
+cat > "$work/preset.json" <<'JSON'
+{"access": "lan", "api_key": "club-3090-strata-local-key", "context": 262144, "drafting": "auto", "extra": {},
+ "family": "inkling-2-mini", "gpus": [0], "kv": "fp8", "model": "SQ-20", "name": "club-inkling-2-mini", "parallel": null,
+ "schema": "strata.launch/1", "vision": "on"}
+JSON
+chmod 600 "$work/preset.json"; cp "$work/preset.json" "$work/preset.orig"
+CMD=(preset "$work/preset.json")
+h="$(sha256sum < "$work/preset.json")"
+for kv in fp8 k8v8; do
+  run KV=$kv >/dev/null
+  [[ "$h" == "$(sha256sum < "$work/preset.json")" ]] && ok "KV=$kv set: the preset's bytes stay (the launch gives --kv itself)" || bad "KV=$kv set: the preset was rewritten"
+done
+out="$(run)" || bad "preset failed: $out"
+python3 - "$work/preset.json" "$work/preset.orig" <<'PY' && ok "KV unset: the preset's kv is null, every other choice and the API key as they were" || rc=1
+import json, sys
+new, old = json.load(open(sys.argv[1])), json.load(open(sys.argv[2]))
+bad = []
+if new.get("kv", "missing") is not None:
+    bad.append(f"kv {new.get('kv', 'missing')!r}")
+if {k: v for k, v in new.items() if k != "kv"} != {k: v for k, v in old.items() if k != "kv"}:
+    bad.append("another choice changed")
+for b in bad:
+    print("  ✗ " + b)
+sys.exit(1 if bad else 0)
+PY
+command grep -q "preset's KV fp8 cleared" <<<"$out" && ok "the boot log says so" || bad "message: $out"
+[[ "$(stat -c %a "$work/preset.json")" == 600 ]] && ok "its mode stays 600 (it holds the API key)" || bad "mode: $(stat -c %a "$work/preset.json")"
+h="$(sha256sum < "$work/preset.json")"; run >/dev/null
+[[ "$h" == "$(sha256sum < "$work/preset.json")" ]] && ok "a preset with nothing saved: its bytes stay" || bad "a clean preset was rewritten"
+
+echo "== 11. PREFILL_CHUNK: Inkling's --chunk"
+CMD=(validate inkling-2-mini)
+run PREFILL_CHUNK=1024 >/dev/null && ok "Inkling PREFILL_CHUNK=1024 passes" || bad "Inkling PREFILL_CHUNK=1024 refused"
+for v in 63 4097 1k; do
+  err="$(run PREFILL_CHUNK=$v 2>&1)"; r=$?
+  [[ $r -eq 2 && "$err" == *PREFILL_CHUNK* ]] && ok "PREFILL_CHUNK=$v refused" || bad "PREFILL_CHUNK=$v: rc=$r $err"
+done
+CMD=(validate qwen)
+err="$(run PREFILL_CHUNK=1024 2>&1)"; r=$?
+[[ $r -eq 2 && "$err" == *Inkling-2-Mini* ]] && ok "a Qwen family refuses PREFILL_CHUNK" || bad "qwen PREFILL_CHUNK: rc=$r $err"
+chunk_of() { python3 -c "import json,sys; c=json.load(open(sys.argv[1])); k=sys.argv[2]; a=c.get(k) or []; print(a[a.index('--chunk')+1] if '--chunk' in a else '-')" "$1" "$2"; }
+CMD=(apply "$work/ink-kv-out.json" "$work/ink-ch.json")
+out="$(run PREFILL_CHUNK=1024)" || bad "apply failed: $out"
+[[ "$(chunk_of "$work/ink-ch.json" args)" == 1024 ]] && ok "apply writes --chunk 1024 into args" || bad "args: $(cat "$work/ink-ch.json")"
+command grep -q -- "--chunk 1024" <<<"$out" && ok "the summary says so" || bad "summary: $out"
+CMD=(effective "$work/ink-ch.json")
+[[ "$(run)" == *'"--chunk": "1024"'* ]] && ok "effective reports --chunk" || bad "effective: $(run)"
+# setup's next run folds ours into user_args and args_written, as it does --spec and the rope pair
+python3 - "$work/ink-ch.json" <<'PY'
+import json, sys
+c = json.load(open(sys.argv[1])); c["user_args"] = ["--chunk", "1024"]; c["args_written"] = c["args_written"] + ["--chunk", "1024"]
+json.dump(c, open(sys.argv[1], "w"))
+PY
+CMD=(apply "$work/ink-ch.json" "$work/ink-ch-off.json"); run >/dev/null
+for k in args args_written user_args; do
+  [[ "$(chunk_of "$work/ink-ch-off.json" $k)" == - ]] && ok "PREFILL_CHUNK unset: no --chunk in $k" || bad "--chunk stayed in $k"
+done
+CMD=(apply "$work/ink-ch.json" "$work/ink-ch-2048.json"); run PREFILL_CHUNK=2048 >/dev/null
+[[ "$(chunk_of "$work/ink-ch-2048.json" args)" == 2048 && "$(chunk_of "$work/ink-ch-2048.json" user_args)" == - ]] \
+  && ok "a new value replaces the folded one" || bad "2048 over a folded 1024: $(cat "$work/ink-ch-2048.json")"
+python3 - "$work/ink-ch.json" "$work/ink-launch.json" <<'PY'
+import json, sys
+c = json.load(open(sys.argv[1])); json.dump(c, open(sys.argv[2], "w"))
+PY
+CMD=(effective "$work/ink-launch.json"); e_before="$(run)"
+CMD=(forget "$work/ink-launch.json"); run >/dev/null
+CMD=(effective "$work/ink-launch.json")
+python3 -c "import json,sys; c=json.load(open(sys.argv[1])); sys.exit(0 if '--chunk' not in (c.get('user_args') or []) else 1)" "$work/ink-launch.json" \
+  && [[ "$(run)" == "$e_before" ]] && ok "forget moves a folded --chunk out of the launch config's user_args, what it starts unchanged" \
+  || bad "forget and --chunk: $(cat "$work/ink-launch.json")"
 
 if [[ "$rc" -eq 0 ]]; then echo "test-strata-config-knobs: ok"; else echo "test-strata-config-knobs: FAILED" >&2; fi
 exit "$rc"

@@ -45,6 +45,7 @@ case "$1" in
   run)   case "$*" in
            *"strata launch --help"*) cat "$STUB_DIR/launch-help.txt" ;;
            *"entrypoint.sh"*)        cat "$STUB_DIR/entrypoint.sh" ;;
+           *"strata-inkling"*)       cat "$STUB_DIR/inkling-help.txt" ;;
            *"--help 2>&1"*)          cat "$STUB_DIR/engine-help.txt" ;;
            *"maya.MODELS"*)          cat "$STUB_DIR/maya-models.json" ;;
            *) echo "stub docker: unexpected run $*" >&2; exit 97 ;;
@@ -92,6 +93,11 @@ TXT
   --spec N             the MTP drafter's verify window: how many tokens it proposes per check (setup
                        writes 4; --suffix-draft lets it grow by 2, up to 8, where a repeat is likely)
   --suffix-draft       grow the window where a repeat is likely
+TXT
+  cat > "$STUB_DIR/inkling-help.txt" <<'TXT'
+strata-inkling 9.9.8 - Unified Inkling-2-Mini Shape Engine
+  --selfcheck [--native PATH] [--kv auto|fp16|fp8|k8v8|k8v4]
+  --serve --native PATH [--max-context N] [--parallel 1..64] [--kv auto|fp16|fp8|k8v8|k8v4] [--kv-offload auto|on|off] [--draft auto|dspark|off]
 TXT
   printf '%s\n' 'm="${MODEL:-}"' 'f="$FAMILY"' 'p="${MODEL_PATH:-}"' 'c="${CONTEXT:-}"' 'k="${KV:-}"' \
     'v="${VISION:-}"' 'g="${GPUS:-}"' 'r="${PRESET:-}"' 'a="${API_KEY:-}"' > "$STUB_DIR/entrypoint.sh"
@@ -196,6 +202,8 @@ stubs strata 9.9.9; echo "sha256:$(printf 'b%.0s' {1..64})" > "$STUB_DIR/digest"
 expect 2 "pulled digest not among the image's repo digests" "$(fresh)" strata 9.9.9 --no-boot
 stubs strata 9.9.9; sed -i 's/k8v4, //' "$STUB_DIR/launch-help.txt"
 expect 1 "strata launch --kv lost a format" "$(fresh)" strata 9.9.9 --no-boot
+stubs strata 9.9.9; sed -i '/--serve/s/|fp8//' "$STUB_DIR/inkling-help.txt"
+expect 1 "strata-inkling --serve --kv lost fp8" "$(fresh)" strata 9.9.9 --no-boot
 stubs strata 9.9.9; sed -i 's/writes 4/writes 3/' "$STUB_DIR/engine-help.txt"
 expect 1 "--spec help changed" "$(fresh)" strata 9.9.9 --no-boot
 stubs strata 9.9.9; sed -i '/GPUS/d' "$STUB_DIR/entrypoint.sh"
