@@ -1,0 +1,138 @@
+#!/usr/bin/env python3
+"""loopback-admission-stub — a stand-in engine whose concurrency ceiling is LOWER than
+the number of streams it is asked to run, with no GPU and no model behind it.
+
+Why this exists (club-3090 #2167): `concurrency-probe.sh --sweep` stops its ladder at the
+first rung the engine does not fully admit, and until that PR the RECORD of that stop said
+"N=4 failed" even when every request completed and the engine merely ran 3 of 4 at once.
+The only way to drive that path is a server that admits fewer streams than it is given —
+which needs an engine parked at a depth, so in practice the stop path could only be tested
+by READING the script (test-concurrency-probe-verdict.sh). This stub removes the GPU and the
+model from the loop: ~100 lines, answers the handful of endpoints the sweep touches, and
+holds the same ceiling through the whole round so the peaks are stable.
+
+Behaviour (all knobs are env, all defaults are the shape #2167 was written against):
+  GET  /health             -> "ok"
+  GET  /v1/models          -> one model (bench/probe reachability check)
+  GET  /props              -> llama.cpp-shaped window/slots document (SERVED_CTX)
+  GET  /metrics            -> QEngine's gauges, Prometheus text format:
+                              qengine_active_sequences / qengine_queued_requests
+  POST /v1/chat/completions-> a streamed answer of STUB_TOKENS chunks, then a usage chunk
+
+  STUB_ADMIT   int, default 3  — how many streams run at once; the rest are "waiting"
+  STUB_TOKENS  int, default 20 — chunks per answer
+  STUB_DELAY   float, default 0.05 — seconds per chunk (a round must last long enough
+                                 for the /metrics poller to see a peak, >= ~0.5 s)
+
+Used by scripts/tests/test-concurrency-probe.sh case 15. Not a product artefact: it exists
+to make one record-keeping rule testable.
+"""
+import json
+import os
+import threading
+import time
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+
+ADMIT = int(os.environ.get("STUB_ADMIT", "3"))
+TOKENS = int(os.environ.get("STUB_TOKENS", "20"))
+DELAY = float(os.environ.get("STUB_DELAY", "0.05"))
+NCTX = int(os.environ.get("STUB_CTX", "8192"))
+SLOTS = int(os.environ.get("STUB_SLOTS", "8"))   # served slots: ABOVE the ladder's N, so nothing is clipped
+
+
+_inflight = 0          # requests accepted (answer not yet finished)
+_running = 0           # requests actually streaming — the stub's ceiling is ADMIT
+_lock = threading.Lock()
+_slots = threading.Semaphore(ADMIT)   # what the engine will admit at once
+
+
+class Handler(BaseHTTPRequestHandler):
+    # A client that stops reading mid-stream must not sit in a blocking write forever:
+    # that is how a test stub leaks a concurrency slot and every later round reads 0 running.
+    timeout = 15
+
+    def log_message(self, *a):          # stay quiet: the probe's own output is the record
+        pass
+
+    def _send(self, body, ctype="application/json", code=200):
+        b = body.encode()
+        self.send_response(code)
+        self.send_header("Content-Type", ctype)
+        self.send_header("Content-Length", str(len(b)))
+        self.end_headers()
+        self.wfile.write(b)
+
+    def do_GET(self):
+        if self.path.startswith("/health"):
+            self._send("ok", "text/plain")
+        elif self.path.startswith("/v1/models"):
+            self._send(json.dumps({"object": "list",
+                                   "data": [{"id": "stub-model", "object": "model",
+                                             "owned_by": "stub",
+                                             "max_model_len": NCTX}]}))
+        elif self.path.startswith("/props"):
+            self._send(json.dumps({"default_generation_settings": {"n_ctx": NCTX},
+                                   "total_slots": SLOTS, "model_alias": "stub-model",
+                                   "model_ftype": "stub"}))
+        elif self.path.startswith("/metrics"):
+            with _lock:
+                run, wait = _running, _inflight - _running
+            self._send(
+                "# HELP qengine_active_sequences streams running now\n"
+                "# TYPE qengine_active_sequences gauge\n"
+                f"qengine_active_sequences {run}\n"
+                "# HELP qengine_queued_requests streams waiting for a slot\n"
+                "# TYPE qengine_queued_requests gauge\n"
+                f"qengine_queued_requests {wait}\n",
+                "text/plain; version=0.0.4")
+        else:
+            self.send_response(404)
+            self.send_header("Content-Length", "0")
+            self.end_headers()
+
+    def do_POST(self):
+        global _inflight, _running
+        n = int(self.headers.get("Content-Length", 0) or 0)
+        try:
+            json.loads(self.rfile.read(n) or b"{}")
+        except Exception:
+            pass
+        if not self.path.startswith("/v1/chat/completions"):
+            self._send({"error": {"message": "stub: unsupported endpoint"}}, code=400)
+            return
+        with _lock:
+            _inflight += 1
+        admitted = _slots.acquire(timeout=float(os.environ.get("STUB_SLOT_WAIT", "30")))
+        with _lock:
+            _running += 1
+        try:
+            if not admitted:      # the engine's own hold got nowhere: say so like a timeout would
+                self._send({"error": {"message": "stub: no slot within STUB_SLOT_WAIT"}}, code=503)
+                return
+            self.send_response(200)
+            self.send_header("Content-Type", "text/event-stream")
+            self.end_headers()
+            for i in range(TOKENS):
+                d = {"choices": [{"index": 0, "delta": {"content": f"w{i} "},
+                                  "finish_reason": None}]}
+                self.wfile.write(b"data: " + json.dumps(d).encode() + b"\n\n")
+                self.wfile.flush()
+                time.sleep(DELAY)
+            self.wfile.write(b"data: " + json.dumps({
+                "choices": [],
+                "usage": {"prompt_tokens": 128, "completion_tokens": TOKENS,
+                          "total_tokens": 128 + TOKENS}}).encode() + b"\n\n")
+            self.wfile.write(b"data: [DONE]\n\n")
+        except Exception:               # a client that hung up mid-answer is normal here
+            pass
+        finally:
+            with _lock:
+                _running = max(0, _running - 1)
+                _inflight = max(0, _inflight - 1)
+            if admitted:
+                _slots.release()
+
+
+if __name__ == "__main__":
+    port = int(os.environ.get("STUB_PORT", os.sys.argv[1] if len(os.sys.argv) > 1 else "8299"))
+    ThreadingHTTPServer(("127.0.0.1", port), Handler).serve_forever()
