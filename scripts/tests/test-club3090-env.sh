@@ -51,7 +51,7 @@ run_env() {  # stdout = export lines, stderr = diagnostics
 }
 
 echo "== 1. TabbyAPI (exllamav3)"
-out="$(FAKE_PS='tabbyapi-qwen38-flash-next-exl3-305|0.0.0.0:8180->5000/tcp, [::]:8180->5000/tcp|ghcr.io/theroyallab/tabbyapi@sha256:4d5484ee22472cf5c94e784b448e630e60d2fb5e74cfa925183b3f2b03bd857f' \
+out="$(FAKE_PS='tabbyapi-qwen38-flash-next-exl3-305|0.0.0.0:8180->5000/tcp, [::]:8180->5000/tcp|ghcr.io/theroyallab/tabbyapi@sha256:98575ac1aa6d766924b48df610925adb0cf278a962b5a5c25f58c1480ccc2b60' \
        FAKE_CARD='{"object":"model","id":"Qwen3.8-Flash-Next-exl3-3.05bpw"}' \
        FAKE_MODELS='{"data":[{"id":"modules"},{"id":"Qwen3.8-Flash-Next-exl3-3.05bpw"},{"id":"an-unrelated-folder-with-a-much-longer-name"}]}' \
        run_env)"
