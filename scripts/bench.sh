@@ -707,8 +707,10 @@ if [[ "$CAPTURE" == "1" && -f "${ROOT_DIR}/scripts/lib/capture.sh" ]]; then
   #   "KV cache type  : capture: KV cache type unavailable (…)".
   if _v="$(cap_kv_type "$CAP_ARGV" "$ENGINE_KIND")"; then
     echo "  KV cache type  : ${_v}"
-  else
+  elif [[ -n "$CAP_ARGV" ]]; then
     cap_note_unavailable "KV cache type" "not in argv, /props or the boot log"
+  else
+    cap_note_unavailable "KV cache type" "argv not read (SERVER_PID=<pid> reads it), and not in /props or the boot log"
   fi
   # ALWAYS-ON: argv fingerprint — solves the fingerprint problem without operator input.
   if [[ -n "$CAP_ARGV" ]]; then
