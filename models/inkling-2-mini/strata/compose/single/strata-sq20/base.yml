@@ -23,7 +23,8 @@
 #              because it counts the host-mapped KV as still to grow on the card; 1024 reads prompts 17% / 12%
 #              faster at 10K / 90K for 1,536 tokens less KV on the card. 2048 (tried with KV=fp8) adds 8% / 3% more
 #              for another 3,072 tokens and leaves 498 MiB free after load
-#   Vision:    yes (Inkling-2-Mini-Vision.strata)
+#   Vision:    yes (Inkling-2-Mini-Vision-v2.strata, 0.2.23's; an install set up on 0.2.22 keeps reading its
+#              Inkling-2-Mini-Vision.strata)
 #   Max ctx:   262144
 #   Genesis:   N/A — Genesis is Qwen3-Next-specific
 #   Status:    🐣 Incubating
