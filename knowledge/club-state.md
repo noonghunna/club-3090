@@ -1,7 +1,7 @@
 ---
 tags: [ai, club3090, discord, llm, gpu]
 created: 2026-11-28
-updated: 2026-11-28
+updated: 2026-11-29
 ---
 
 # Club-3090 — Discord Archive & Brief
@@ -25,7 +25,7 @@ Daily auto-brief runs from that DB (see [[#Pipeline]] at bottom).
 | **Bitcoin** | EPYC box, 2×3090 + NVLink (+22% from NVLink observed), 230W capped. |
 | **L2892** | 4×3090, happy with it; researching next project. |
 | **Haze** | Quality/bench contributor (QEngine 1.6.2 + Inkling-2-Mini TP2/3/4 on 5080s); planning 8×5080 switch next year. |
-| **HenryKrinkle** | Listing an 8GB CMP card for $3000 via "Dream's Escrow" — community calls it **very suspect / likely scam** (below market, escrow red flags). |
+| **HenryKrinkle** | Forwarded a below-market card listing (title "8GB", gpcprobe "80gb max", 126 SM, $3,000 via third-party "Dream's Escrow"); the community flagged the listing + the escrow service as suspect — see the Pipeline note. |
 | **eddie** | QEngine slow in real OMP work (30 tok/s) vs bench (100-120) — unkn0wn asked him to file an issue. |
 | **pahi** | 3×3090+1×4090 on PCIe4 x16 P2P; GPU load imbalance between pairs on strata/maya. |
 
@@ -80,21 +80,25 @@ Daily auto-brief runs from that DB (see [[#Pipeline]] at bottom).
 - 05:43 — Cyberia: Inkling doesn't support mixed GPU (Ampere+Blackwell) well in qengine.
 - 08:56-10:28 — V100 bandwidth Reddit thread debate: works but ECC-error risk (pages may get disabled permanently).
 - 12:44 — voidwalker: HF `AngelSlim/DS-V4.1-Flash-DFly2-B6` + "harness adapters" — potential future QEngine improvements, but no Qwen DFly2 yet and adapters don't target opencode.
-- 13:50 — HenryKrinkle's $3000 8GB CMP listing via Dream's Escrow — community consensus: scam territory.
+- 13:50 — a below-market card listing (title "8GB", gpcprobe "80gb max", 126 SM, $3,000 via "Dream's Escrow") forwarded to off-topic — the community flagged the listing + the escrow service as suspect (below-market rate, specs that don't add up).
 - 14:01-14:12 — thread about the escrow server (claims of cheating in speedrun vids, "buy 3 free 2" joke).
 
 ## What's most important right now
 
-1. **Inkling 2 Mini is the week's defining event** — 26B looped MoE, ~27B quality at better speed, runs on 12GB cards, half KV cache (shared loop passes). QEngine already supports it (1.6.x), slugs in the club catalog. **Directly actionable on this rig (2×3090, QEngine 1.6.x).**
+1. **Inkling 2 Mini is the week's defining event** — 26B looped MoE, ~27B quality at better speed, runs on 12GB cards. **VERIFIED 2026-11-28 (user asked to be kept posted):** this rig is already on QEngine 1.6.2 build 380e3c7 — the exact build Haze benched in issue #2165 (TP2 2×5080: 253/365 tok/s, 92K ctx, soak PASS). Club's QEngine slug is single-card `qengine/inkling-2-mini-single` (1×3090, 124K ctx, 127/167 tok/s @230W, text-only, 🐣 incubating); also available: `vllm/inkling-2-mini-dual-fast` (2×3090, Wasif's recipe), strata-maya UD-Q4_K_XL (Smashy's "on par with QFN" path). Tess-4.5-26B-A3B = Inkling fine-tune (maintainer: SWE-Bench Pro v2 Hard 82.4% vs 77.9% base; club quality bench not yet run). **WATCH active:** nightly planner tracks #2165 results, Tess quality bench, slug status; test plan staged in `dc3090/nightly/plans/2026-11-28.md` (Stage 1 dual-fast is safe; Stage 2 main-swap needs explicit GO, loses vision/structured output). **FIRST FULL CYCLE RUN 2026-11-29 (user-approved daytime rerun 06:33):** `vllm/inkling-2-mini-dual-fast` → STATUS OK — all 4 club legs rc=0, 50-min stability ok, clean auto-revert verified. Numbers (250W caps, draw only ~137W/card): prefill 10k **5020 tok/s** (CV 0.2%), prefill 90k 4024 tok/s, decode @10k depth **168.75 tok/s**, spec-decode (dspark) acceptance 24–34%, VRAM 22.3GB/card. Vs qwen clean decode 186.5 → 9B-class model within ~10% at 10k context with ~5k tok/s prefill. In-cycle bench-vs-real WARN (model-name bug, fixed 7431a2d) → matched-depth inkling bench still open. Data: `gitea: knowledge/benchmarks/2026-11-29-inkling-2-mini-first-cycle.md` + cycle dir `dc3090/inkling/cycle-20261129-0633-859475/`. The 02:00 attempt aborted at smoke — harness bug (max_tokens 32 starved the reasoning stream; fixed 24c64c3), model was fine.
 2. **QEngine 1.6.x is this rig's engine** — next release teased: prefill+decode simultaneously. Known open issues: real-work slowness vs bench (eddie reports 3-4x gap on his rig; on OUR rig measured 2026-11-28 it's only 1.41x model-side — his gap is mostly non-model time, see "bench-vs-real measured" below), mixed Ampere/Blackwell not well supported, XID on multi-agent 4K-image workloads (P2P off helps). Watch unkn0wn's GH for the 1.6.x issue tracker.
 3. **Qwen3.8-27B (the current main model)** — next-gen delayed: RL on Qwen Max not finished; smaller models expected after that. "Qwen 4 flash" is community speculation. DeepSeek 4.2 already spotted in the wild.
 4. **GPU market heating up** — NVIDIA consumer supply cut 20-30%; CMP 170HX doubled in value (2× for $7k → ~$14k now); V100 +20% BW unlock makes 32GB V100s (now ~$650 ea) effectively faster than a 3090 for decode — cheap-VRAM arbitrage window is closing fast.
 5. **US chip curbs / distillation crackdown** (Reuters, Nov 26) — Chinese release cadence may slow to yearly; relevant to the supply of the models this club runs.
 
+## Knowledge layer in the git project (weekly)
+
+- Private Gitea mirror `gitea.alw.dk/alex/club-3090` = internal project mirror + `knowledge/` (weekly files, club-state sync, benchmarks). Old pre-rebase master preserved in branch `backup/pre-knowledge-sync-20261128`. Weekly combine: cron `club3090-weekly-knowledge`, Sunday 18:00 CET (snapshot → ff-only sync → write week → ff-only push → verify on .96 bare). First combine: commit e9e0e0e0 (W48).
+
 ## What we are working on (this rig / user)
 
 - **Running**: QEngine 1.6.x serving **Qwen3.8-27B** on 2×3090 (litellm gateway :4000, engine :8197, relay.alw.dk → .98).
-- **Bench-vs-real measured 2026-11-28** (`~/dc3090/bench/bench_vs_real.py` → `bench/2026-11-28-bench-vs-real.json`): clean single-stream decode ≈ **213 tok/s** (3 runs 172–267); realistic 12-turn agentic session (prompt grew to 15k) ≈ **151 tok/s effective**; **gap 1.41x**. The 77–89 tok/s in live /api/stats is the 10s production average (big KV, concurrency) — not comparable to clean numbers. Rule of thumb for this rig: quote ~210 clean decode / ~150 agentic.
+- **Bench-vs-real measured 2026-11-28 + 2026-11-29** (`~/dc3090/bench/bench_vs_real.py` → `bench/2026-11-28-bench-vs-real.json`, `bench/2026-11-29-bench-vs-real.json`; both in `gitea: knowledge/benchmarks/`): 11-28: clean single-stream decode ≈ **213 tok/s** (3 runs 172–267); realistic 12-turn agentic session (prompt grew to 15k) ≈ **151 tok/s effective**; gap 1.41x. 11-29 (quiet morning, same caps): **186.5 clean / 114.7 agentic**, gap 1.63x — ~12-15% below 11-28, single-day variance, not a regression signal (re-measure before concluding). The 77–89 tok/s in live /api/stats is the 10s production average (big KV, concurrency) — not comparable to clean numbers. Rule of thumb for this rig (two samples): quote **~185–215 clean decode / ~115–150 agentic** depending on day/state. `bench_vs_real.py` now auto-detects the served model via /v1/models (hardcoded slug 404s during a test cycle).
 - **Immediate try**: `qengine/inkling-2-mini` slugs (club catalog) — MoE 26B on the same rig; Wasif says it's the 27B replacement at better speed. QEngine 1.6.x supports it (Haze's TP2/3/4 benches on 5080s confirm multi-card).
 - **Watch**: QEngine next release (prefill+decode simultaneous); DFly2 harness adapters (voidwalker: no Qwen DFly2 model yet, adapters don't target opencode); 180k-context single-3090 mode (drop drafter).
 - **Model watch**: Qwen 3.8 flash-next successor (post-RL-on-Qwen-Max), DeepSeek 4.2 (spotted, unreleased), Inkling 2 Mini family (Tess-4.5 fine-tune already +4.5pp SWE-Bench).
