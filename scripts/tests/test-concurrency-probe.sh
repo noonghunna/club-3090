@@ -641,4 +641,58 @@ rm -rf "$CTX_STUB"
 [[ -z "$got_n" ]] || fail "--served-max-len must not read QEngine's words in another engine's log: got '$got_n'"
 echo "  ✓ served context from the engine (vLLM /v1/models, SGLang context_length, vLLM boot line, QEngine boot line)"
 
+# 11. LIVE --sweep against a loopback engine whose admission ceiling is BELOW the rung
+# (#2167). Everything above reads the script; this runs it. The reason a permanent case
+# exists is the class: a clean rung the engine under-admitted is the concurrency ENVELOPE,
+# and until #2167 the sweep recorded it as `N=4 failed` and the row carried none of the
+# numbers that made the decision. A filed card then reported a clean ladder as a broken
+# one. Driving that path needs a server that admits fewer streams than it is handed, which
+# needs an engine parked at a depth — so it was only ever reachable on a GPU box.
+# scripts/tests/fixtures/loopback-admission-stub is ~120 lines of Python and no GPU.
+STUB="$ROOT_DIR/scripts/tests/fixtures/loopback-admission-stub"
+[[ -f "$STUB" ]] || fail "missing fixture: $STUB"
+STUB_PORT="${TEST_STUB_PORT:-18299}"
+python3 -m py_compile "$STUB" || fail "py_compile: loopback-admission-stub"
+python3 "$STUB" "$STUB_PORT" >"$SHIMDIR/stub.log" 2>&1 &
+STUB_PID=$!
+STUB_PIDS+=("$STUB_PID")
+for _i in $(seq 1 40); do
+  curl -sf -m 1 "http://127.0.0.1:$STUB_PORT/health" >/dev/null 2>&1 && break
+  sleep 0.25
+done
+curl -sf -m 1 "http://127.0.0.1:$STUB_PORT/health" >/dev/null 2>&1 \
+  || { sed -n '1,15p' "$SHIMDIR/stub.log" >&2; fail "admission stub never became ready on $STUB_PORT"; }
+
+sweep_out="$(URL="http://127.0.0.1:$STUB_PORT" CONTAINER=none MODEL=stub-model \
+  GEN_TOKENS=20 ROUNDS=1 timeout 120 bash "$PROBE" --sweep --n 2,4,8 --ctx 512 2>&1)"
+command grep -q '^  concurrency 2 @ ~512 tok: PASS' <<<"$sweep_out" \
+  || fail "stub sweep: the N=2 rung must pass cleanly: $(command grep -m1 'concurrency 2' <<<"$sweep_out")"
+command grep -q 'N=4: QUEUED — clean, but the engine admitted 3 of 4 (1 waiting)' <<<"$sweep_out" \
+  || fail "stub sweep: the under-admitted clean rung must be named as the envelope, not a failure: $(command grep -m1 'N=4' <<<"$sweep_out")"
+command grep -q 'treating as fail for early-stop' <<<"$sweep_out" \
+  && fail "stub sweep: a clean under-admitted rung must not be recorded as a failure"
+command grep -q 'skip (ceiling — N=4: admitted 3/4, 1 waiting; nothing failed)' <<<"$sweep_out" \
+  || fail "stub sweep: the ladder's stop line must name the ceiling and quote the peak: $(command grep -m1 'skip (' <<<"$sweep_out")"
+command grep -q 'skip (early-stop' <<<"$sweep_out" \
+  && fail "stub sweep: the word for a real failure survives only for real failures"
+
+# The card must survive the stop, and it is the record this whole change is about. The probe
+# writes it through club_results_dir (repo results/, or the data dir when that is unwritable),
+# so take the path from its own line rather than guessing a directory.
+srec="$(sed -n 's|^\[sweep\] wrote .*  +  \(.*\.json\)$|\1|p' <<<"$sweep_out" | tail -1)"
+[[ -n "$srec" && -s "$srec" ]] || fail "stub sweep wrote no readable card — the record is the whole point: $sweep_out"
+python3 - "$srec" <<'PY' || fail "stub sweep: the rows do not carry the envelope"
+import json, sys
+rows = json.load(open(sys.argv[1], encoding="utf-8"))["rows"]
+by_n = {r["n"]: r for r in rows}
+r2, r4, r8 = by_n.get(2), by_n.get(4), by_n.get(8)
+assert r2 and r2["skip"] is None and r2["running_max"] == "2", r2
+assert r4 and r4["clean"] == 1 and r4["running_max"] == "3" and r4["waiting_max"] == "1", r4
+assert r8 and r8["skip"] == "ceiling" and "admitted 3/4" in r8["stop_detail"], r8
+PY
+kill "$STUB_PID" 2>/dev/null || true; wait "$STUB_PID" 2>/dev/null || true
+STUB_PIDS=("${STUB_PIDS[@]/$STUB_PID}")
+echo "  ✓ LIVE --sweep against an under-admitting loopback engine: the rung is a ceiling, the row carries its peaks, the card survives the stop (#2167)"
+
+
 echo "test-concurrency-probe: ok"
