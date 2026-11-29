@@ -29,7 +29,8 @@ supported_weight_formats:
   - strata                # Strata's own .strata builds (Inkling-2-Mini SQ-20)
 supported_kv_formats:
   - q8_0                  # nearest catalog token for Strata's int8 KV (--kv int8), MEASURED 2026-10-06
-  - fp16                  # strata-inkling's default KV with host KV offload (kv_fmt 0), MEASURED 2026-11-23
+  - fp16                  # strata-inkling's own default KV with host KV offload (kv_fmt 0), MEASURED 2026-11-23
+  - fp8_e4m3              # strata-inkling --kv fp8 (kv_fmt 1; the engine's fp8_e4m3), the Inkling slug's default, MEASURED 2026-11-28
 supported_drafters: []    # MTP is Strata's built-in draft layer (--spec), not a club drafter
 # #1951 — what this engine changes about effort. The Flash-Next Strata
 # composes leave REASONING_EFFORT unset ON PURPOSE (#1951 decision 2026-11-06:

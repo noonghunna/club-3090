@@ -13,9 +13,18 @@
 #              pre-quantized copy of incoai/Inkling-2-Mini-DFlash2 (strata-engine/Inkling-2-Mini-DFlash2, revision
 #              04ecd36f: Inkling-2-Mini-DFlash2-mix.safetensors 0.55 GB), its own weights folder, named to the engine
 #              with STRATA_INK_DFLASH2 (--draft dflash2). Without the file Strata starts with no drafter.
-#   KV:        Strata default for Inkling with host KV offload: FP16 (kv_fmt 0), the global layers' KV
-#              mostly in mapped host RAM at this context (--kv-offload auto)
-#   Vision:    yes (Inkling-2-Mini-Vision.strata)
+#   KV:        FP8 by default (KV=fp8, kv_fmt 1: 8-bit, lossy; maintainer 2026-11-29, as on the one-card
+#              vllm-inkling slugs), the global layers' KV partly in mapped host RAM at this context (--kv-offload
+#              auto). Against FP16 it keeps 107,008 tokens on the card instead of 57,600 and decodes 91.7 against
+#              81.5 tok/s on code and 42.3 against 19.1 at 90K deep, narrative 1-2% lower (2026-11-28, chunk 1024).
+#              Strata's own pick for Inkling with host KV offload is lossless FP16 (kv_fmt 0): KV=fp16 (or k8v8,
+#              k8v4) picks another format for one launch, in front of the switch.sh line below
+#   Prefill:   chunk 1024 tokens (PREFILL_CHUNK, the engine's --chunk; 64-4096). Strata's own pick here is 512,
+#              because it counts the host-mapped KV as still to grow on the card; 1024 reads prompts 18% / 14%
+#              faster at 10K / 90K for 1,536 tokens less KV on the card (FP16: 17% / 12%). 2048 adds 8% / 3% more
+#              for another 3,072 tokens and leaves 498 MiB free after load
+#   Vision:    yes (Inkling-2-Mini-Vision-v2.strata, 0.2.23's; an install set up on 0.2.22 keeps reading its
+#              Inkling-2-Mini-Vision.strata)
 #   Max ctx:   262144
 #   Genesis:   N/A — Genesis is Qwen3-Next-specific
 #   Status:    🐣 Incubating
@@ -31,22 +40,28 @@
 #              NVIDIA driver >= 580 (CUDA 13) and an AVX2 CPU; x86-64 only. Drafting is Strata's Auto (DRAFTING=auto):
 #              at the first start Strata measures two short runs and drafts only at 1.10x or better.
 #              Measured 2026-11-28 on one 3090 (GPU0) at 230 W, 0.2.23's image (Inkling engine 0.1.70), the v2 files,
-#              a fresh data volume: ready 96 s at the first start (setup + the drafting probe), 44 s after; the probe
-#              measured 1.34x (code 1.79x, chat 1.00x; 77 tok/s without the drafter), so it drafts; verify-full all
-#              pass, vision 4/4, DFlash 2 draft acceptance 0.97; verify-stress all pass with the drafter on, recalled
-#              to 240,549 tokens (prompts read at 967 tok/s at 94K, 620 at 240K), 1,332 MB free. bench.sh on its own
-#              boot: decode 75.76 / 81.26 tok/s narrative / code, prefill 1,482 / 1,044 tok/s at 10K / 90K, TTFT
-#              22 ms, drafts accepted 45.4%, 22,784 MiB on the card at its peak; decode at depth 73.4 @10K, 16.5 @90K,
-#              PROMPTED (Strata doesn't honour ignore_eos; past 59,136 tokens the global layers' KV is read from
-#              host RAM). On 0.2.22 (DSpark, the 0.2.22 SQ-20 file, 2026-11-27, the same card): 69.31 / 86.08,
-#              prefill 1,495 / 1,042. On 0.2.21 (2026-11-24, the old GPU1): 71.53 / 90.41, prefill 1,761 / 1,225.
+#              a fresh data volume, FP8 KV and chunk 1024 (the defaults): ready 96 s at the first start (setup + the
+#              drafting probe), 40 s after; the probe measured 1.39x (code 1.95x, chat 0.98x; 76 tok/s without the
+#              drafter), so it drafts; verify-full all pass, vision 4/4, DFlash 2 draft acceptance 0.97; verify-stress
+#              all pass with the drafter on, recalled to 240,546 tokens (prompts read at 1,141 tok/s at 94K, 717 at
+#              240K), 1,224 MB free, 23,516 MiB on the card at its peak. bench.sh on its own boot: decode 74.67 /
+#              91.72 tok/s narrative / code, prefill 1,730 / 1,181 tok/s at 10K / 90K, TTFT 23 ms, drafts accepted
+#              47.1%, 22,892 MiB on the card at its peak; decode at depth 62.6 @10K, 42.3 @90K, PROMPTED (Strata
+#              doesn't honour ignore_eos; past 107,008 tokens the global layers' KV is read from host RAM). With
+#              KV=fp16 the same checks all pass (recalled to 240,547, 996 MB free, 23,744 MiB peak), bench 76.00 /
+#              81.45, prefill 1,734 / 1,173, depth 67.4 / 19.1; an install set up on 0.2.22 passes verify-full on
+#              FP16 and, 2026-11-29, on the FP8 default. Strata's own chunk (512), the same day: FP8 74.59 / 91.40, prefill 1,465 / 1,034, 108,544 tokens
+#              on the card; FP16 75.76 / 81.26, prefill 1,482 / 1,044, 59,136. On 0.2.22 (DSpark, the 0.2.22 SQ-20 file,
+#              2026-11-27, the same card): 69.31 / 86.08, prefill 1,495 / 1,042. On 0.2.21 (2026-11-24, the old
+#              GPU1): 71.53 / 90.41, prefill 1,761 / 1,225.
 # CPU-Offload-Host-RAM-GB: 12
 #   ⤷ MEASURED 2026-11-24 (0.2.21's image, Inkling engine 0.1.67, one card, page cache dropped first, sampled every
 #     5 s): MemAvailable fell 7.9 GB at ready and 9.8 GB at its lowest, during verify-stress. At 262144 the engine
 #     keeps 74,240 tokens of the global layers' KV in VRAM and maps 187,904 into host RAM (5.9 GB); the experts stay
 #     in VRAM. (0.2.20's 0.1.66: 28.1 GB at its lowest, 239,104 tokens and 22.4 GB in host RAM.) 0.2.23's 0.1.70 with
-#     the DFlash 2 drafter keeps 59,136 in VRAM and maps 203,008 (6.3 GB); MemAvailable not re-measured. Registry
-#     `host_ram_gb` (12) must stay <= this.
+#     the DFlash 2 drafter keeps 59,136 in VRAM and maps 203,008 (6.3 GB); at chunk 1024 on FP8 (the default since
+#     2026-11-29), 107,008 and 155,136 (the engine's 2,500 MiB; FP16: 57,600 and 204,544, 6,392 MiB); MemAvailable
+#     not re-measured. Registry `host_ram_gb` (12) must stay <= this.
 #   Best for:  Inkling-2-Mini on ONE 3090 at the full 262K context, with vision
 # ---------------------------------------------------------------------------
 # Strata (github.com/Niko1221/Strata) runs Inkling-2-Mini on its own strata-inkling engine: see
@@ -76,6 +91,8 @@ services:
       - "${BIND_HOST:-0.0.0.0}:${ESTATE_PORT:-${PORT:-8229}}:8080"
     environment:
       CONTEXT: "${CONTEXT:-262144}"
+      KV: "${KV:-fp8}"
+      PREFILL_CHUNK: "${PREFILL_CHUNK:-1024}"
       STRATA_START_GPUS: "${STRATA_START_GPUS:-0}"
       API_KEY: "${STRATA_API_KEY:-club-3090-strata-local-key}"
       TEMP:

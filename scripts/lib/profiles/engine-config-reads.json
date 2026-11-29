@@ -72,8 +72,9 @@
    },
    "setup_only": {
     "CONTEXT": "Strata's own entrypoint passes it to `strata launch --context` (setup owns it: it sizes the KV and expert cache); strata_config.py only checks it (a whole number >= 4096)",
-    "KV": "Strata's own entrypoint passes it to `strata launch --kv`; strata_config.py only checks it",
-    "API_KEY": "Strata's own entrypoint passes it to `strata launch` (--api-key-env); strata_config.py only checks its length"
+    "KV": "Strata's own entrypoint passes it to `strata launch --kv`; strata_config.py checks it against the model's formats, and with KV unset clears the KV the launch preset saved and, for Inkling-2-Mini, the --kv setup wrote (test-strata-config-knobs 9-10)",
+    "API_KEY": "Strata's own entrypoint passes it to `strata launch` (--api-key-env); strata_config.py only checks its length",
+    "PREFILL_CHUNK": "Inkling-2-Mini only: strata_config.py writes it as strata-inkling's --chunk into an Inkling run config, which this entry's Flash-Next fixture is not (the Qwen engine has no --chunk, and the launcher refuses it there); --chunk is an option strata-inkling parses but leaves out of its --help ('--chunk N sets it' in its start log), so delivery is checked by test-strata-config-knobs 11 and a live boot"
    },
    "server": [
     "/opt/strata/terminal/serve/server.py",
