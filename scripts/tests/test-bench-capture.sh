@@ -31,7 +31,7 @@ BENCH="$ROOT_DIR/scripts/bench.sh"
 LIB="$ROOT_DIR/scripts/lib/capture.sh"
 FIX="$ROOT_DIR/scripts/tests/fixtures/offload-matrix"
 # ⚠️⚠️ FIXTURE PORTS LIVE ABOVE THE PRODUCT'S PORT SPACE, ON PURPOSE.
-# This test binds fake servers across PORT_BASE..PORT_BASE+27. The registry
+# This test binds fake servers across PORT_BASE..PORT_BASE+29. The registry
 # allocates real slug `default_port`s across 8010-8299, so a base inside that
 # span silently collides: any slug parked on one of these 28 ports makes this
 # guard fail WHENEVER THAT MODEL IS SERVING, and the failure reads as a broken
@@ -875,6 +875,10 @@ echo "  tier 1b: end-to-end bench runs (no GPU, no model)"
 
 SRV_PID=""
 SRV_LOG=""
+# Extra environment for the FAKE SERVER (not for bench.sh) — run_bench forwards this
+# array to start_server. Used where a scenario needs a knob the plain scenario name
+# does not carry (a small window, an inflating tokenizer). Set it empty again after.
+SRV_EXTRA_ENV=()
 # ⚠ TWO hermeticity traps here, both of which produced a run that measured the
 # RIG'S REAL SERVER instead of the fake:
 #   1. NEVER call this through a command substitution — `$( )` is a subshell, so
@@ -934,7 +938,7 @@ start_server() {   # $1=scenario $2=port [extra env as VAR=VAL ...]
 
 run_bench() {   # $1=scenario $2=port $3=outfile [extra bench env ...]
   local scen="$1" port="$2" out="$3"; shift 3
-  start_server "$scen" "$port"
+  start_server "$scen" "$port" ${SRV_EXTRA_ENV[@]+"${SRV_EXTRA_ENV[@]}"}
   PATH="$TMP/bin:$PATH" PREFLIGHT_NO_AUTODETECT=1 CONTAINER=none \
     SERVER_LOG="$SRV_LOG" SERVER_PID="$SRV_PID" URL="http://127.0.0.1:$port" \
     MODEL=fake-model RUNS=2 WARMUPS=1 PREFILL_PROBE=0 \
@@ -1570,5 +1574,49 @@ rf_max="$(command grep -m1 -E '^  TTFT +mean=' "$R" | sed -nE 's/.*max=([0-9]+)m
 (( rf_max < 200 )) \
   || fail "reasoning_first: TTFT must start at the first \`delta.reasoning\` chunk (~20 ms), got max=${rf_max}ms — it waited for the answer"
 echo "  ✓ reasoning streamed in vLLM's \`reasoning\` field starts the TTFT clock (max ${rf_max} ms)"
+
+# --- 26. the prefill calibrator may not push its request past the served window (#2168) ---
+# The warm-up doubles as the token calibrator: it scales every measured run by ONE
+# sample's tokens-per-word. Where the engine counts under 1 token per request word the
+# sample INFLATES the request, and on a 2-card Inkling boot that lost a 90K depth to a
+# bare `run-1 FAIL` — the harness's own request had left the 92 128 window it fitted.
+# This case builds the shape offline: a small /props window, a tokenizer that counts
+# 0.9 tok/word (so the calibrated request would be 4 444 words = 4 000 counted), and a
+# server that refuses anything over 4 200 prompt tokens. The /props window is 4 100: the
+# warm-up's cap is (4100 - 16 - 16) x 0.95 counted tokens, which the 4 000-token haystack
+# does NOT need (it counts 3 999), so the warm-up calibrates normally; the measured budget
+# (4100 - 128 - 16) x 0.95 = 3 758 words then bites at 4 001 → 3 758, whose counted prompt
+# lands safely under the ceiling. Two depths ride the same
+# server: 4 000 must be clamped and still produce its summary; 2 000 fits the window and
+# must be sent unchanged — the control against a clamp that bites everywhere. Ports +29.
+SRV_EXTRA_ENV=(FAKE_CTX=4100 FAKE_TOK_PER_WORD=0.9 FAKE_OVERFLOW_TOKS=4200)
+run_bench healthy "$((PORT_BASE+29))" "$TMP/clamp.out" \
+  ONLY=narr RUNS=1 WARMUPS=0 PREFILL_PROBE=1 PREFILL_DEPTHS=4000,2000 PREFILL_RUNS=2
+SRV_EXTRA_ENV=()
+C="$TMP/clamp.out"
+command grep -q 'served ctx     : 4100' "$C" \
+  || fail "clamp: bench.sh never bound the served context from /props — the clamp cannot engage: $(command grep -m1 'served ctx' "$C")"
+command grep -q '\[calibrated: 3999 tok at request=4000 → measured runs request 4001\]' "$C" \
+  || fail "clamp: the calibration sample did not inflate the request as this case is built to do: $(command grep -m1 'calibrated' "$C")"
+command grep -qE '\[clamped: 4001 → 3758 request words — served ctx 4100' "$C" \
+  || fail "clamp: the ceiling did not bite — the request would leave the window: $(command grep -m1 -E 'clamped|calibrated' "$C")"
+command grep -qE '^  run-2 +wall=' "$C" \
+  || fail "clamp: the clamped depth did not land both measured runs: $(command grep -A4 '=== measured' "$C" | tail -4)"
+command grep -q 'overflow' "$SRV_LOG" \
+  && fail "clamp: a request crossed the server's ceiling despite the clamp ($(command grep -m1 'overflow' "$SRV_LOG"))"
+command grep -q '^=== summary \[prefill-4k\] (n=2) ===  (clamped to [0-9]* words)' "$C" \
+  || fail "clamp: the summary line must carry the mark so a card reader sees the depth was moved: $(command grep -m1 '=== summary \[prefill-4k\]' "$C")"
+command grep -q 'request clamped to' "$C" \
+  || fail "clamp: the summary must say what was actually sent, not only label itself"
+command grep -qE 'FAIL: |SKIP:' "$C" \
+  && fail "clamp: a clamped depth must not read as a failure or a skip: $(command grep -m1 -E 'FAIL: |SKIP:' "$C")"
+command grep -qE '^  prefill tok/s +mean=' "$C" \
+  || fail "clamp: the leg produced no reading: $(command grep -A3 '=== summary \[prefill-4k\]' "$C")"
+# the control: the depth the window can hold keeps its own summary, unmarked
+command grep -q '^=== summary \[prefill-2k\]' "$C" \
+  || fail "clamp control: the 2k depth must still get its summary: $(command grep -m1 '=== summary' "$C")"
+command grep -A6 '=== summary \[prefill-2k\]' "$C" | command grep -q 'clamp' \
+  && fail "clamp control: a request inside the window must be sent and reported unchanged"
+echo "  ✓ the calibrator is clamped to the served window, marked on the summary, and silent when the depth fits"
 
 echo "test-bench-capture: ok"

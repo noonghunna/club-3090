@@ -1626,6 +1626,28 @@ def run_prefill_probe():
     except ValueError:
         _served_ctx = 0
     _CTX_TOL = 0.05   # covers the +-4 % counted-per-word swing in the four rows above
+    # ★ WHICH 400s ARE THE WINDOW AND WHICH ARE THE REQUEST. A 400 by itself says only
+    # "the server rejected this body" — a wrong field, a bad sampler, an engine that
+    # refuses a bias all read the same on the status line, and all three are a real
+    # failure the run must carry in the server's own words (test-bench-capture case 24
+    # pins exactly that). So the classification is by the REASON, never by the status,
+    # and the phrases are the shape of the engine's over-context answer:
+    #   llama.cpp  "the request exceeds the available context size, try increasing it"
+    #              (+ exceed_context_size_error, n_ctx, llama_state_size in the body)
+    #   vLLM       "...max_model_len...maximum context length..."
+    #   QEngine    "request of N tokens exceeds the context window of M tokens"
+    # An engine whose over-context wording names none of these behaves as it did before
+    # this PR: the depth prints a FAIL with its reason. That is never worse than master;
+    # where /props exists the clamp above should have kept the request inside the window
+    # in the first place.
+    _CTX_PHRASES = ("maximum context", "max_model_len", "context length", "context window",
+                    "available context", "context size", "exceed_context_size",
+                    "llama_state_size", "n_ctx")
+
+    def _is_ctx_overflow(msg):
+        """True only when the server's own reason names the context window."""
+        return any(x in msg for x in _CTX_PHRASES)
+
     _warm_mt = FORCE if FORCE > 0 else PP_MAX_TOKENS
     _meas_mt = FORCE if FORCE > 0 else _gen_cap
     _mt_label = (f"max_tokens={_meas_mt}" if _warm_mt == _meas_mt
@@ -1645,6 +1667,7 @@ def run_prefill_probe():
     for _di, target in enumerate(depths):
         n = _runs_for(_di)
         label = f"prefill-{target // 1000}k"
+        _clamp_to = 0   # request words this depth was actually sent at, if the clamp moved it
         print(
             f"\n========== {label.upper()} (target={target} prompt tokens, "
             f"{_mt_label}, cache-busted: fresh haystack per run) =========="
@@ -1655,8 +1678,18 @@ def run_prefill_probe():
         # runs scale their request by the warmup's actual/target ratio — the
         # depth label stays honest to within a few percent.
         request_tokens = target
+        # The WARM-UP needs the ceiling too, on the same terms as the measured runs:
+        # its request must fit the window together with ITS generation allowance
+        # (_warm_mt), not the measured one. It sizes its haystack from the ratio probe,
+        # and where the probe lands below 1.0 tok/word (a tokenizer that counts under one
+        # token per word — the Inkling shape) it UNDER-sizes, so the warm-up is what
+        # leaves the window and the depth dies before it is ever calibrated.
+        _warm_words = target
+        if _served_ctx > 0:
+            _warm_cap = int((_served_ctx - _warm_mt - 16) * (1 - _CTX_TOL))   # counted tokens
+            _warm_words = min(target, max(200, int(_warm_cap / token_ratio())))
         try:
-            w, t, _k, ptoks = run_once(prefill_prompt(target, salt()), PP_MAX_TOKENS)
+            w, t, _k, ptoks = run_once(prefill_prompt(_warm_words, salt()), PP_MAX_TOKENS)
             _pp, _t, line = fmt_pp("warm-1", w, t, ptoks)
             if not QUIET:
                 print(line)
@@ -1679,12 +1712,15 @@ def run_prefill_probe():
                               f"({_r_warm:.3f} tok/word), {int(_CTX_TOL * 100)} % tolerance, "
                               f"{_gen_cap} gen tokens; the depth label stays {target}]")
                         request_tokens = _budget
+                        _clamp_to = _budget
         except Exception as e:
             msg = str(e)
-            # The STATUS, not the digits: "400" anywhere in the reason read a 422 that named
-            # a position ("at position 14003") as a context overflow. _open_stream raises
-            # "HTTP <code>: <reason>"; llama.cpp's over-context 400 names no phrase below.
-            if msg.startswith("HTTP 400") or any(x in msg for x in ("maximum context", "max_model_len", "context length", "context window")):
+            # The REASON, not the status: "400" anywhere in the reason read a 422 that
+            # named a position ("at position 14003") as a context overflow, and every 400
+            # that was NOT the window (case 24's `unsupported request field`) as a depth
+            # that did not fit. _open_stream raises "HTTP <code>: <reason>", so the phrase
+            # test runs on the server's own words.
+            if _is_ctx_overflow(msg):
                 print(f"  SKIP: {target} tokens exceeds the served context ({msg[:100]})")
                 continue
             print(f"  warm-1     FAIL: {e}")
@@ -1728,10 +1764,10 @@ def run_prefill_probe():
                 # A window overflow here is the harness's request, not the engine's fault —
                 # and on an engine that publishes no /props there is no clamp to prevent it.
                 # Say which it was, and stop spending runs at a depth this window cannot hold
-                # (the runs that did land still get their summary).
+                # (the runs that did land still get their summary). Only the server's own
+                # context words qualify: any other 400 stays a FAIL with its reason.
                 _m = str(e)
-                if _m.startswith("HTTP 400") or any(x in _m for x in ("maximum context", "max_model_len",
-                                                                      "context length", "context window")):
+                if _is_ctx_overflow(_m):
                     print(f"  run-{i+1}    SKIP: request {request_tokens} does not fit this served "
                           f"context ({_m[:100]}) — remaining runs at {label} skipped")
                     progress(f"[bench] {label} run {i+1}/{n}: SKIP: served context overflow at request "
@@ -1741,7 +1777,15 @@ def run_prefill_probe():
                 progress(f"[bench] {label} run {i+1}/{n}: FAIL: {e}")
         mark_phase("prefill", phase_t0)
         if pps:
-            print(f"\n=== summary [{label}] (n={len(pps)}) ===")
+            print(f"\n=== summary [{label}] (n={len(pps)}) ==="
+                  + (f"  (clamped to {_clamp_to} words)" if _clamp_to else ""))
+            if _clamp_to:
+                # The card reader never sees the log above, so the mark belongs on the
+                # summary: a depth label that quietly became another number is the class
+                # #1942 and #2164 were fixed for. The label stays the INTENT (it is the
+                # key of shapes{}); this line says what was actually sent.
+                print(f"  ⚠ request clamped to {_clamp_to} words for this served context "
+                      f"(SERVED_CTX={_served_ctx}); {label} is the intent, not the measured prompt size")
             # prompt_tokens/TTFT = the CLIENT-OBSERVED rate (includes
             # tokenization + transfer + scheduling) — the user-truth number.
             print(stats("prefill tok/s", pps))
@@ -1801,6 +1845,7 @@ def run_prefill_probe():
                 "ttft_mean_ms": s.mean(ttfts) * 1000,
                 "decode_at_depth_tps_mean": (s.mean(dtps) if dtps else None),
                 "decode_at_depth_n": len(dtps),
+                "clamped_to": (_clamp_to or None),
             }
 
 announce_sampler()
