@@ -1,0 +1,153 @@
+{
+ "when": "2026-11-29T05:32:25.100771+00:00",
+ "model": "qwen3.8-27b",
+ "pure_decode_runs": [
+  {
+   "wall_s": 0.78,
+   "prompt_tokens": 64,
+   "completion_tokens": 150,
+   "finish_reason": "stop",
+   "content_len": 282,
+   "raw": "I'd be happy to continue your technical journal, but it looks like the text you want me to continue wasn't included in your message. Could you paste the journal entry you'd like me to pick up from? I'll match the style, tone, and technical depth and keep it moving without stopping."
+  },
+  {
+   "wall_s": 1.02,
+   "prompt_tokens": 64,
+   "completion_tokens": 178,
+   "finish_reason": "stop",
+   "content_len": 271,
+   "raw": "It looks like the text you'd like me to continue didn't come through \u2014 the prompt ends at the colon with no preceding journal entry to build on.\n\nPaste the passage you want extended and I'll pick up right where it left off, matching the tone, technical depth, and pacing."
+  },
+  {
+   "wall_s": 0.68,
+   "prompt_tokens": 64,
+   "completion_tokens": 131,
+   "finish_reason": "stop",
+   "content_len": 237,
+   "raw": "It looks like the text you'd like me to continue didn't come through \u2014 there's nothing after the colon. Could you paste the journal excerpt you want me to pick up from? I'll match the style, tone, and technical depth and keep it rolling."
+  }
+ ],
+ "agent_turns": [
+  {
+   "turn": 0,
+   "wall_s": 0.62,
+   "prompt_tokens": 101,
+   "completion_tokens": 140,
+   "finish_reason": "stop",
+   "effective_tps": 225.8
+  },
+  {
+   "turn": 1,
+   "wall_s": 3.53,
+   "prompt_tokens": 1395,
+   "completion_tokens": 450,
+   "finish_reason": "length",
+   "effective_tps": 127.5
+  },
+  {
+   "turn": 2,
+   "wall_s": 5.42,
+   "prompt_tokens": 2695,
+   "completion_tokens": 450,
+   "finish_reason": "length",
+   "effective_tps": 83.0
+  },
+  {
+   "turn": 3,
+   "wall_s": 3.7,
+   "prompt_tokens": 4098,
+   "completion_tokens": 450,
+   "finish_reason": "length",
+   "effective_tps": 121.6
+  },
+  {
+   "turn": 4,
+   "wall_s": 3.64,
+   "prompt_tokens": 5507,
+   "completion_tokens": 399,
+   "finish_reason": "stop",
+   "effective_tps": 109.6
+  },
+  {
+   "turn": 5,
+   "wall_s": 2.17,
+   "prompt_tokens": 6908,
+   "completion_tokens": 216,
+   "finish_reason": "stop",
+   "effective_tps": 99.5
+  },
+  {
+   "turn": 6,
+   "wall_s": 1.89,
+   "prompt_tokens": 8301,
+   "completion_tokens": 190,
+   "finish_reason": "stop",
+   "effective_tps": 100.5
+  },
+  {
+   "turn": 7,
+   "wall_s": 2.26,
+   "prompt_tokens": 9684,
+   "completion_tokens": 320,
+   "finish_reason": "stop",
+   "effective_tps": 141.6
+  },
+  {
+   "turn": 8,
+   "wall_s": 2.29,
+   "prompt_tokens": 11090,
+   "completion_tokens": 125,
+   "finish_reason": "stop",
+   "effective_tps": 54.6
+  },
+  {
+   "turn": 9,
+   "wall_s": 2.2,
+   "prompt_tokens": 12407,
+   "completion_tokens": 260,
+   "finish_reason": "stop",
+   "effective_tps": 118.2
+  },
+  {
+   "turn": 10,
+   "wall_s": 1.45,
+   "prompt_tokens": 13795,
+   "completion_tokens": 131,
+   "finish_reason": "stop",
+   "effective_tps": 90.3
+  },
+  {
+   "turn": 11,
+   "wall_s": 1.95,
+   "prompt_tokens": 15150,
+   "completion_tokens": 203,
+   "finish_reason": "stop",
+   "effective_tps": 104.1
+  }
+ ],
+ "summary": {
+  "pure_decode_tps": [
+   192.3,
+   174.5,
+   192.6
+  ],
+  "pure_decode_avg": 186.5,
+  "agent_effective_tps_by_turn": [
+   225.8,
+   127.5,
+   83.0,
+   121.6,
+   109.6,
+   99.5,
+   100.5,
+   141.6,
+   54.6,
+   118.2,
+   90.3,
+   104.1
+  ],
+  "agent_effective_avg": 114.7,
+  "gap_ratio": 1.63,
+  "max_prompt_tokens": 15150
+ }
+}
