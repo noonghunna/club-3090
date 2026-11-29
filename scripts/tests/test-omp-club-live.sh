@@ -633,6 +633,56 @@ fi
 rm -rf "$GEN"
 fi
 
+# ---- 2c. the staleness stamp (the #1951 leftover) ----------------------------
+# omp-setup.sh stamps club-live.json with a hash over the inputs the install
+# derives from; staleness() recomputes it against the checkout the stamp names.
+# Pinned against a scratch checkout: a matching stamp is silent, editing any
+# input warns with the fix, and both unprovable cases stay silent (no stamp —
+# a pre-stamp install — and a checkout that is gone).
+node --experimental-strip-types --input-type=module -e '
+import { mkdtempSync, writeFileSync, mkdirSync, readFileSync, rmSync } from "node:fs";
+import { join } from "node:path";
+import { tmpdir } from "node:os";
+import { pathToFileURL } from "node:url";
+import { createHash } from "node:crypto";
+const mod = await import(pathToFileURL(process.cwd() + "/services/omp/extensions/club-live.ts").href);
+const T = mkdtempSync(join(tmpdir(), "club-live-stale-"));
+const repo = join(T, "checkout");
+mkdirSync(join(repo, "scripts", "lib", "profiles", "models"), { recursive: true });
+mkdirSync(join(repo, "scripts", "lib", "profiles", "engines"), { recursive: true });
+writeFileSync(join(repo, "scripts", "omp-setup.sh"), "# generator\n");
+writeFileSync(join(repo, "scripts", "lib", "effort_families.py"), "# families\n");
+writeFileSync(join(repo, "scripts", "lib", "profiles", "registry.yaml"), "# registry\n");
+writeFileSync(join(repo, "scripts", "lib", "profiles", "models", "a.yml"), "a: 1\n");
+writeFileSync(join(repo, "scripts", "lib", "profiles", "engines", "b.yml"), "b: 2\n");
+const files = ["scripts/omp-setup.sh", "scripts/lib/effort_families.py",
+	"scripts/lib/profiles/registry.yaml",
+	"scripts/lib/profiles/models/a.yml", "scripts/lib/profiles/engines/b.yml"].sort();
+// The SAME byte scheme scripts/omp-setup.sh writes: path \\0 content \\n, concatenated.
+const h = createHash("sha256");
+for (const rel of files) {
+	h.update(rel, "utf8");
+	h.update(Buffer.from([0]));
+	h.update(readFileSync(join(repo, ...rel.split("/"))));
+	h.update(Buffer.from([0x0a]));
+}
+const src = { repo, files, hash: h.digest("hex") };
+const S = (source) => ({ renderedCfg: "x", gateway: "http://127.0.0.1:4000", key: "k", families: [], source });
+if (mod.staleness(S(src)) !== undefined)
+	throw new Error("a matching stamp warned");
+writeFileSync(join(repo, "scripts", "lib", "profiles", "models", "a.yml"), "a: 2\n");
+const msg = mod.staleness(S(src));
+if (!msg || !msg.includes("omp-setup.sh --auto-switching"))
+	throw new Error("drift did not warn with the fix: " + JSON.stringify(msg));
+if (mod.staleness(S(undefined)) !== undefined)
+	throw new Error("a pre-stamp install warned");
+if (mod.staleness(S({ repo: join(T, "gone"), files, hash: src.hash })) !== undefined)
+	throw new Error("a missing checkout warned");
+rmSync(T, { recursive: true, force: true });
+console.log("staleness leg: match silent / drift warns with the fix / no stamp silent / missing checkout silent OK");
+process.exit(0);
+'
+
 # ---- 3. structural pairings --------------------------------------------------
 # The docs must teach the alias the extension registers (the shipped
 # services/omp/omp-club.yml overlay stays pinned club/<id> — valid without

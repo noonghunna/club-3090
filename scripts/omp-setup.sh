@@ -354,9 +354,30 @@ if auto:
     gw = gateway.rstrip("/")
     if gw.endswith("/v1"):
         gw = gw[:-len("/v1")]
+    # Staleness stamp (the #1951 leftover docs/CODING_AGENTS.md flags): a hash
+    # over every input this run's output derives from, so the club-live
+    # extension can tell an installed settings file from a stale one and say
+    # so instead of silently running old ladders. Covers exactly what the
+    # families and overrides are generated from — the generator, the registry,
+    # and every model/engine profile — so a profile edit or an engine pin
+    # bump changes it; an unrelated commit does not.
+    import glob, hashlib
+    fp_files = ["scripts/omp-setup.sh", "scripts/lib/effort_families.py",
+                "scripts/lib/profiles/registry.yaml"]
+    for sub in ("models", "engines"):
+        for p in glob.glob(os.path.join(root, "scripts", "lib", "profiles", sub, "*.yml")):
+            fp_files.append(os.path.relpath(p, root).replace(os.sep, "/"))
+    fp_files.sort()
+    fp = hashlib.sha256()
+    for rel in fp_files:
+        fp.update(rel.encode("utf-8") + b"\x00")
+        with open(os.path.join(root, rel), "rb") as fh:
+            fp.update(fh.read())
+        fp.update(b"\n")
     settings = {"generatedBy": "club-3090 scripts/omp-setup.sh --auto-switching",
                 "renderedCfg": rendered, "gateway": gw, "key": key,
-                "families": FAMILIES}
+                "families": FAMILIES,
+                "source": {"repo": root, "files": fp_files, "hash": fp.hexdigest()}}
     os.makedirs(ext_dir, exist_ok=True)
     jpath = os.path.join(ext_dir, "club-live.json")
     jtmp = jpath + ".tmp"

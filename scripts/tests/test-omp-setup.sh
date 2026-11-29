@@ -425,6 +425,20 @@ if not j["key"]:
     print("  settings file carries no gateway key", file=sys.stderr); sys.exit(1)
 if not j["renderedCfg"].endswith("config.runtime.yaml"):
     print(f"  renderedCfg {j['renderedCfg']!r} is not the rendered view", file=sys.stderr); sys.exit(1)
+src = j.get("source") or {}
+if not (src.get("repo") and src.get("files") and src.get("hash")):
+    print("  settings file carries no staleness stamp (source)", file=sys.stderr); sys.exit(1)
+import hashlib, os
+_h = hashlib.sha256()
+for _rel in sorted(src["files"]):
+    _h.update(_rel.encode("utf-8") + b"\x00")
+    with open(os.path.join(src["repo"], *_rel.split("/")), "rb") as _fh:
+        _h.update(_fh.read())
+    _h.update(b"\n")
+if _h.hexdigest() != src["hash"]:
+    print(f"  staleness stamp {src['hash'][:8]} != the inputs it names ({_h.hexdigest()[:8]})", file=sys.stderr); sys.exit(1)
+if not any(_rel.startswith("scripts/lib/profiles/models/") for _rel in src["files"]):
+    print("  stamp file list carries no model profiles", file=sys.stderr); sys.exit(1)
 seen = set()
 for fam in j["families"]:
     ladder, cap = fam["ladder"], fam["maxTokens"]
@@ -903,5 +917,5 @@ if left:
 PY
 
 
-[ "$fail" -eq 0 ] && echo "test-omp-setup: ok (print-only, create, append beside other providers, idempotent refresh, refuses a hand-written club, overlay, doc block == overlay, override keys == every route the composes serve, per-route ladders and defaults, compat pins by model, auto-switching installs extension + settings and leaves config.yml alone, refuses a gateway on another machine, warns with no local litellm container, generator edge shapes: refusals, fold sources, lowest default, deterministic fold, MODEL_FAMILIES types, per-alias ladders, collisions, one-line scan, default fallback, empty registry fails closed)"
+[ "$fail" -eq 0 ] && echo "test-omp-setup: ok (print-only, create, append beside other providers, idempotent refresh, refuses a hand-written club, overlay, doc block == overlay, override keys == every route the composes serve, per-route ladders and defaults, compat pins by model, auto-switching installs extension + settings + staleness stamp and leaves config.yml alone, refuses a gateway on another machine, warns with no local litellm container, generator edge shapes: refusals, fold sources, lowest default, deterministic fold, MODEL_FAMILIES types, per-alias ladders, collisions, one-line scan, default fallback, empty registry fails closed)"
 exit "$fail"

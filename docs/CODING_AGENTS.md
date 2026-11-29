@@ -590,6 +590,13 @@ install from before the `rungs` field carries none, and the alias then narrows a
 family's full ladder — the pre-#2109 behaviour, fold aliases included — until the script is
 run again. Re-running it is cheap and idempotent; do it after editing a profile.
 
+The install says when it is stale, so you don't have to remember: `--auto-switching` stamps
+`club-live.json` with a `source` block — the checkout it ran from, the files that decide the
+install's content (the generator, the registry, every model/engine profile) and their hash —
+and the club-live extension recomputes that hash at session start and on `/club-live`,
+warning with the fix when the checkout's inputs have moved on. Silent when nothing is
+provable: an install from before the stamp, or a checkout that has moved or is gone.
+
 ### Cloud fallback to OpenRouter's free models — how it's set up
 
 Optional, and only active if you set `OPENROUTER_API_KEY`. It lives entirely in
