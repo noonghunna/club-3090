@@ -537,16 +537,32 @@ cap_kv_type() {
     v="$(command grep -oE 'type_k *= *[A-Za-z0-9_]+|cache_type_k *= *[A-Za-z0-9_]+' "$CAP_LOG" 2>/dev/null \
          | tail -1 | sed -E 's/.*= *//' || true)"
     [[ -n "$v" ]] && { echo "$v (source: boot log)"; return 0; }
+    # llama.cpp (mainline and ik_llama.cpp) names the cache's types when it allocates it:
+    #   llama_kv_cache: size = 1280.00 MiB (131072 cells, 10 layers, 1/1 seqs), K (q8_0): 640.00 MiB, V (q8_0): 640.00 MiB
+    # The last such line is this boot's. A host-run server whose argv we never read was
+    # reported as f16 (the default below) although it ran -ctk q8_0 -ctv q8_0 (#2160).
+    local kv_line kt vt
+    kv_line="$(command grep -E 'K \([A-Za-z0-9_]+\): *[0-9.]+ MiB, V \([A-Za-z0-9_]+\)' "$CAP_LOG" 2>/dev/null | tail -1 || true)"
+    if [[ -n "$kv_line" ]]; then
+      kt="$(sed -nE 's/.*K \(([A-Za-z0-9_]+)\): .*/\1/p' <<<"$kv_line")"
+      vt="$(sed -nE 's/.*V \(([A-Za-z0-9_]+)\): .*/\1/p' <<<"$kv_line")"
+      if [[ -n "$kt" && ( -z "$vt" || "$vt" == "$kt" ) ]]; then
+        echo "$kt (source: boot log)"; return 0
+      elif [[ -n "$kt" ]]; then
+        echo "K $kt / V $vt (source: boot log)"; return 0
+      fi
+    fi
   fi
-  # No flag, no /props field, nothing in the log: for llama.cpp-family servers the
+  # A flag-less argv, no /props field, nothing in the log: for llama.cpp-family servers the
   # ENGINE DEFAULT is f16, and "f16 (engine default)" is a fact the reader can act
   # on where "unavailable" is not. Only inferred when the family is identified —
-  # /props answering, or llama.cpp markers in the log. Anything else stays honestly
-  # unavailable rather than guessing another engine's default. /props alone doesn't identify it:
-  # TabbyAPI, Strata and QEngine serve a llama.cpp-style one too, so a family that names another
-  # engine skips this.
-  if [[ -z "$kind" || "$kind" == unknown || "$kind" == llamacpp ]] \
-     && { [[ -n "$argv" ]] || [[ -n "$CAP_LOG" ]]; }; then
+  # /props answering, or llama.cpp markers in the log — AND the argv was read: an empty
+  # argv (SERVER_PID=none, a host-run or remote server) says nothing about -ctk/-ctv, and
+  # guessing the default there mislabelled a q8_0 run as f16 (#2160). Anything else stays
+  # honestly unavailable rather than guessing another engine's default. /props alone doesn't
+  # identify it: TabbyAPI, Strata and QEngine serve a llama.cpp-style one too, so a family
+  # that names another engine skips this.
+  if [[ -z "$kind" || "$kind" == unknown || "$kind" == llamacpp ]] && [[ -n "$argv" ]]; then
     if cap_props_json >/dev/null 2>&1 \
        || { [[ -r "${CAP_LOG:-/dev/null}" ]] \
             && command grep -qE 'llama_context:|llama_model_loader:|llama_kv_cache' "$CAP_LOG" 2>/dev/null; }; then

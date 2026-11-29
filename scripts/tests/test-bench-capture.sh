@@ -569,6 +569,42 @@ CAP_LOG="$TMP/end.log"
 v="$(cap_kv_type 'llama-server -m /m/x.gguf -ngl 99' || true)"
 [[ "$v" == "f16 (engine default; no -ctk/-ctv in argv)" ]] \
   || fail "a llama.cpp run with no KV flag should report the engine default, got: '$v'"
+# An argv we never read (SERVER_PID=none: a host-run or remote server) says nothing about
+# -ctk/-ctv, so llama.cpp markers in the log no longer earn the f16 default: #2160 launched with
+# -ctk q8_0 -ctv q8_0 and its bench card said "f16 (engine default; no -ctk/-ctv in argv)".
+v="$(cap_kv_type '' 2>/dev/null || echo UNAVAILABLE)"
+[[ "$v" == "UNAVAILABLE" ]] \
+  || fail "an unread argv must not be reported as llama.cpp's f16 default, got: '$v'"
+# llama.cpp names the types itself when it allocates the cache; that answers it without argv.
+cat > "$TMP/llamacpp-kv.log" <<'EOF'
+llama_model_loader: loaded meta data with 52 key-value pairs and 733 tensors
+llama_kv_cache: size = 1280.00 MiB (131072 cells,  10 layers,  1/1 seqs), K (q8_0):  640.00 MiB, V (q8_0):  640.00 MiB
+llama_memory_recurrent: size =   62.81 MiB (     1 cells,  40 layers,  1 seqs), R (f32):    2.81 MiB, S (f32):   60.00 MiB
+EOF
+CAP_LOG="$TMP/llamacpp-kv.log"
+v="$(cap_kv_type '' || true)"
+[[ "$v" == "q8_0 (source: boot log)" ]] \
+  || fail "llama.cpp's KV allocation line must give the KV type, got: '$v'"
+# K and V can differ, and a log holding two boots answers with the last one.
+cat > "$TMP/llamacpp-kv-2boots.log" <<'EOF'
+llama_kv_cache: size = 2560.00 MiB (131072 cells,  10 layers,  1/1 seqs), K (f16): 1280.00 MiB, V (f16): 1280.00 MiB
+llama_kv_cache: size = 1920.00 MiB (131072 cells,  10 layers,  1/1 seqs), K (q8_0):  640.00 MiB, V (f16): 1280.00 MiB
+EOF
+CAP_LOG="$TMP/llamacpp-kv-2boots.log"
+v="$(cap_kv_type '' || true)"
+[[ "$v" == "K q8_0 / V f16 (source: boot log)" ]] \
+  || fail "the last boot's KV line must win, naming K and V when they differ, got: '$v'"
+# ik_llama.cpp prints the same K (…) / V (…) pair on its own line.
+printf '%s\n' 'llama_new_context_with_model: KV self size  = 2176.00 MiB, K (q8_0): 1088.00 MiB, V (q8_0): 1088.00 MiB' \
+  > "$TMP/ik-kv.log"
+CAP_LOG="$TMP/ik-kv.log"
+v="$(cap_kv_type '' || true)"
+[[ "$v" == "q8_0 (source: boot log)" ]] \
+  || fail "ik_llama.cpp's KV line must give the KV type, got: '$v'"
+# An argv KV flag still outranks the log.
+[[ "$(cap_kv_type 'llama-server -m /m/x.gguf -ctk turbo4')" == "turbo4 (source: argv)" ]] \
+  || fail "an argv KV flag must still win over the boot log"
+echo "  ✓ KV type: an unread argv earns no f16 guess; llama.cpp's allocation line answers it (#2160)"
 CAP_LOG=""; CAP_PROPS_TRIED=1; CAP_PROPS=""
 v="$(cap_kv_type '' 2>/dev/null || echo UNAVAILABLE)"
 [[ "$v" == "UNAVAILABLE" ]] || fail "with no argv and no identifiable engine, KV must stay unavailable, got: '$v'"
