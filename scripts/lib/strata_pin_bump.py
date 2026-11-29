@@ -63,6 +63,7 @@ ENGINES = {
 STRATA_ENTRYPOINT_ENV = ("MODEL", "FAMILY", "MODEL_PATH", "CONTEXT", "KV", "VISION", "GPUS", "PRESET", "API_KEY")
 
 STRATA_CONFIG = "models/qwen3.8-flash-next/strata/launcher/strata_config.py"
+INKLING_ENGINE_GLOB = "/opt/strata/components/shapes/inkling2/engine/*/strata-inkling"   # the image's Inkling engine
 MAYA_PREPARE = "models/glm-5.3-flash/strata-maya/launcher/maya_prepare.py"
 STRATA_DOC = "docs/engines/STRATA.md"
 
@@ -193,6 +194,14 @@ def strata_checks(root: Path, ref: str) -> list[str]:
     if missing:
         raise Failed(f"`strata launch --kv` no longer offers {', '.join(missing)} (strata_config.py KV_FORMATS: "
                      f"{', '.join(kv_formats)}; the image offers {', '.join(sorted(offered)) or 'none'})")
+    ink_formats = ast.literal_eval(re.search(r"^INKLING_KV_FORMATS = (\([^)]*\))", src, re.M).group(1))
+    ink_help = _in_image(ref, f'e=$(ls {INKLING_ENGINE_GLOB} | tail -1) && cd "${{e%/*}}" && LD_LIBRARY_PATH="$PWD" "$e" --help 2>&1')
+    ink_kv = re.search(r"--serve\b[^\n]*?--kv ([a-z0-9|]+)", ink_help)
+    ink_offered = set(ink_kv.group(1).split("|")) if ink_kv else set()
+    ink_missing = [k for k in ink_formats if k not in ink_offered]
+    if ink_missing:
+        raise Failed(f"strata-inkling --serve --kv no longer takes {', '.join(ink_missing)} (strata_config.py INKLING_KV_FORMATS: "
+                     f"{', '.join(ink_formats)}; the engine takes {', '.join(sorted(ink_offered)) or 'none'})")
     help_text = _in_image(ref, 'e=$(ls /opt/strata/components/engine/*/strata) && "$e" --help 2>&1')
     spec = re.search(r"--spec N\s+(.*?)(?:\n\s*--|\Z)", help_text, re.S)
     words = " ".join(spec.group(1).split()) if spec else ""
@@ -206,6 +215,7 @@ def strata_checks(root: Path, ref: str) -> list[str]:
         raise Failed(f"/opt/strata/entrypoint.sh no longer reads {', '.join(gone)}, which our launcher sets")
     new = sorted(offered - set(kv_formats))
     return [f"`strata launch --kv` still offers {', '.join(kv_formats)}" + (f" (new: {', '.join(new)})" if new else ""),
+            f"strata-inkling --kv still takes {', '.join(ink_formats)}",
             f"--spec help still says setup writes {setup_spec}",
             f"the entrypoint still reads {', '.join(STRATA_ENTRYPOINT_ENV)}"]
 

@@ -4,7 +4,9 @@
 # then runs the image's own entrypoint, which does the rest: `strata launch` with the settings below,
 # setup when the model is new or CONTEXT / KV / the cards changed (the model files are kept), serving.
 #
-#   CONTEXT, KV            passed to `strata launch` (setup owns them: they size the KV and expert cache)
+#   CONTEXT, KV            passed to `strata launch` (setup owns them: they size the KV and expert cache);
+#                          KV is checked against the model's own formats (Inkling-2-Mini: fp16 fp8 k8v8 k8v4);
+#                          unset, the KV the launch preset saved is cleared before every start (Strata reuses it)
 #   STRATA_START_GPUS      the cards to start on, as the container sees them: "0,1" (the dual compose's
 #                          default, a layer split) or one number (single card)
 #   API_KEY                the key every request must send (Strata 0.2+ serves nothing but /health
@@ -63,7 +65,7 @@ inst="/data/install/strata-$tag.json"        # setup's run config; `strata launc
 mark="/data/club3090/strata-$tag.applied"    # its sha256 as we last left it
 export CLUB3090_STRATA_SETUP_SPEC_FILE="/data/club3090/strata-$tag.setup-spec"   # setup's own --spec
 
-"$PY" "$knobs" validate || exit 1            # a bad setting stops here, before any setup
+"$PY" "$knobs" validate "$FAMILY" || exit 1  # a bad setting stops here, before any setup (the family picks the KV formats)
 mkdir -p /data/club3090
 
 # the image entrypoint's own settings (docs/DOCKER.md upstream)
@@ -82,12 +84,14 @@ case "$FAMILY" in
   *)       export PRESET="club-$FAMILY" ;;   # unchanged, so existing volumes keep their launch configs
 esac
 launch="${XDG_STATE_HOME:-/data/state}/strata/launch/$PRESET.json"   # what the server starts from (Strata 0.2.11+)
+preset="${XDG_CONFIG_HOME:-/data/config}/strata/launch-presets/$PRESET.json"   # the choices `--preset` reuses (an unset KV included)
 
 SETUP_PORT=8090                              # the first start's setup serves here, unpublished
 
 apply() {
   "$PY" "$knobs" apply "$inst" "$inst"
   if [ -f "$launch" ]; then "$PY" "$knobs" forget "$launch"; fi
+  if [ -f "$preset" ]; then "$PY" "$knobs" preset "$preset"; fi
   sha256sum "$inst" > "$mark"
 }
 healthy() {  # <port>

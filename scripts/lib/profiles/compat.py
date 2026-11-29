@@ -1611,6 +1611,12 @@ def fits(
     # their own KV formats and claim no FP8.
     _fp8w_ampere_kv = _fp8w_ampere_kv or (effective_kv == "fp8_e4m3" and engine.id == "strata-maya"
                                           and model.family == "inkling2-loop-moe")
+    # strata's strata-inkling (Inkling-2-Mini) added 2026-11-29: `--kv fp8` (kv_fmt 1) keeps the cache in E4M3 bytes
+    # and converts them in the engine's own code on every card (the 0.2.23 binary names the format fp8_e4m3, has
+    # ink2::fp8_e4m3_to_f32 and no E5M2), validated on a 3090 through switch.sh 2026-11-28 (verify-full + verify-stress
+    # all pass). Keyed on the engine AND the family: Strata's Qwen engine has no FP8 KV.
+    _fp8w_ampere_kv = _fp8w_ampere_kv or (effective_kv == "fp8_e4m3" and engine.id == "strata"
+                                          and model.family == "inkling2-loop-moe")
     unsupported_hw = [
         hw.id for hw in hardware
         if effective_kv not in hw.supported_kv_formats
