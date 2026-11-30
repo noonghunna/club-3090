@@ -7,7 +7,7 @@
 #              (read from quantization_config.json, not a card).
 #              ⚠️ The HF branch is `3.05bpw_h5_ng5` — the 4.05 sibling is
 #              `_h6_ng6`. The suffixes differ; do not copy one onto the other.
-#   Engine:    ExLlamaV3 1.6.7 + TabbyAPI (TabbyAPI's own :cu13 image @ 4728158, ZERO patches)
+#   Engine:    ExLlamaV3 1.6.7 + TabbyAPI (TabbyAPI's own :cu13 image @ 220bcaa, ZERO patches)
 #   Topology:  Dual 3090 PCIe (exl3 autosplit layer-split, NOT tensor-parallel)
 #   Spec-dec:  ✅ Built-in MTP, ON by default. draft_num_tokens=4 as a CEILING
 #              with dynamic_draft — NOT a fixed depth. MEASURED: acceptance
@@ -140,7 +140,7 @@ services:
     # The engine profile (engines/exllamav3.yml) is authoritative; keep in step.
     # TabbyAPI's own :cu13 image (their CI builds docker/Dockerfile.cu13 per push to
     # main), from b1c2253, 2026-10-30. Until then: our build of the same Dockerfile.
-    image: ${EXLLAMAV3_IMAGE:-ghcr.io/theroyallab/tabbyapi@sha256:4d5484ee22472cf5c94e784b448e630e60d2fb5e74cfa925183b3f2b03bd857f}
+    image: ${EXLLAMAV3_IMAGE:-ghcr.io/theroyallab/tabbyapi@sha256:98575ac1aa6d766924b48df610925adb0cf278a962b5a5c25f58c1480ccc2b60}
     container_name: ${ESTATE_CONTAINER:-tabbyapi-qwen38-flash-next-exl3-305}
     restart: ${CLUB3090_RESTART:-unless-stopped}
     # Reap orphaned children — without it a wedged server becomes a <defunct>
