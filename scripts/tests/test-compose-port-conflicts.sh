@@ -135,7 +135,8 @@ if bad:
         print(f"  {slug}: {port} ({where})")
     print("Fix: give it a free curated port: the registry default_port and the compose's")
     print("     ${PORT:-NNNN}. export_pr.py picks one itself; if the band is full, extend")
-    print("     CURATED_PORTS there (and the band in docs/BRING_YOUR_OWN.md).")
+    print("     CURATED_PORTS there, and the band in docs/ADDING_ENGINES.md, docs/BRING_YOUR_OWN.md")
+    print("     and scripts/lib/profiles-local/README.md (gate 4 checks them).")
     sys.exit(1)
 print(f"OK: all {len(cr.COMPOSE_REGISTRY)} curated slugs are on the curated port band {band}.")
 PY
@@ -185,4 +186,54 @@ if stale:
 if fail:
     sys.exit(1)
 print(f"OK: no curated slug on a service port ({len(svc)} service ports; ALLOW={sorted(p for p, _ in ALLOW)} still valid).")
+PY
+
+# Gate 4: the docs that state the curated band state the one CURATED_PORTS holds. The band
+# is written out by hand in three places, and when it grew to 8010-8299 one of them kept
+# saying 8010–8199 (docs/ADDING_ENGINES.md), telling engine authors a third of the band was
+# off-limits. Every port range written there must be the band, en dash or hyphen, and each
+# file must still state it at least once (else an emptied file would pass).
+python3 - <<'PY'
+import re
+import sys
+from pathlib import Path
+from scripts.lib.profiles.export_pr import CURATED_PORTS
+
+band = (CURATED_PORTS.start, CURATED_PORTS.stop - 1)
+band_s = f"{band[0]}–{band[1]}"
+DOCS = ("docs/ADDING_ENGINES.md", "docs/BRING_YOUR_OWN.md", "scripts/lib/profiles-local/README.md")
+RANGE = re.compile(r"\b(8\d{3})\s*[–-]\s*(8\d{3})\b")
+
+
+def ranges(text):
+    found = [(int(a), int(b)) for a, b in RANGE.findall(text)]
+    return found, [r for r in found if r != band]
+
+
+# Controls first: both dash forms of the band are read as the band, and a stale band (100
+# short, as 8010–8199 was) and a spaced-hyphen one past it are both caught, or a green
+# below means nothing.
+found, off = ranges(f"on {band[0]}–{band[1]} or {band[0]}-{band[1]}")
+if len(found) != 2 or off:
+    print(f"FAIL: the doc-band check doesn't read {band_s} in both dash forms (positive control)")
+    sys.exit(1)
+found, off = ranges(f"on {band[0]}–{band[1] - 100}, or {band[0]} - {band[1] + 100}")
+if off != [(band[0], band[1] - 100), (band[0], band[1] + 100)]:
+    print("FAIL: the doc-band check doesn't catch a stale curated band (negative control)")
+    sys.exit(1)
+
+fail = False
+for rel in DOCS:
+    found, off = ranges(Path(rel).read_text(encoding="utf-8"))
+    if not found:
+        fail = True
+        print(f"FAIL: {rel} no longer states the curated port band ({band_s})")
+    for a, b in off:
+        fail = True
+        print(f"FAIL: {rel} states the curated port band as {a}–{b}; CURATED_PORTS is {band_s}")
+if fail:
+    print("Fix: write the band as export_pr.py's CURATED_PORTS holds it, or change CURATED_PORTS")
+    print("     and every doc above together.")
+    sys.exit(1)
+print(f"OK: {', '.join(DOCS)} state the curated port band {band_s}.")
 PY
