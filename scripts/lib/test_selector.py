@@ -67,7 +67,8 @@ DOC_GUARDS = (
 ROOT_DOC_READERS = {
     "AGENTS.md": ("scripts/tests/test-quality-passthrough.sh",),
     "BENCHMARKS.md": ("scripts/tests/test-switch-explain.sh",
-                      "scripts/tests/test-submit-bench.sh"),
+                      "scripts/tests/test-submit-bench.sh",
+                      "scripts/tests/test-benchmarks-new-rows.sh"),
 }
 # An engine pin moved.
 PIN_GUARDS = (

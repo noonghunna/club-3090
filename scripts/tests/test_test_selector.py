@@ -213,6 +213,7 @@ def test_known_copy_sites_are_still_seen(test, inside):
 def test_benchmarks_md_skips_the_slow_test_that_only_prints_its_name():
     sel = pick(ts.Change("BENCHMARKS.md"))
     assert T + "test-switch-explain.sh" in sel.tests
+    assert T + "test-benchmarks-new-rows.sh" in sel.tests        # parses the real file's tables
     assert T + "test-bench-capture.sh" not in sel.tests          # 249 s, mentions it in a string
 
 
