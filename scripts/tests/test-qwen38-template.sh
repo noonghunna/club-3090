@@ -15,7 +15,7 @@
 # request on vLLM (#1447). A re-vendor from upstream silently drops all four. This
 # renders the file with the same Jinja setup transformers uses (sandboxed,
 # trim_blocks + lstrip_blocks, tojson with sort_keys) and checks each one.
-# Needs python3 with jinja2; prints SKIP without it.
+# The renders need python3 with jinja2 and SKIP without it; the compose check (5) always runs.
 set -uo pipefail
 export CLUB3090_CONFIG_DIR=/nonexistent/club-3090-test-config   # tests never read your real settings (#1466)
 export PYTHONUTF8="${PYTHONUTF8:-1}"
