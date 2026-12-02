@@ -162,7 +162,7 @@ The file lives at `scripts/lib/profiles/engines/<id>.yml`, loaded by `scripts/li
 | `lineage` | see above | (draft; this proposal) |
 | `notes` | prose: why this engine, how the image was built, traps | (record only) |
 
-The loader checks keys below the top level too: `install:` (`method`, `spec`), each `vendored_overlays` entry, and each mapping-form `feature_provenance` entry, besides `lineage:` and `effort:`. A typo there (for example `install.sepc`) fails the load and names the closest valid key. `features:` stays open: its keys are feature names. A local engine profile (`profiles-local/engines.d/`) gets a one-line warning for these nested keys and for an unknown `type` or `stability` (`type: llama-cpp` says to use `llama.cpp`) and still loads; that becomes a load error in the next minor release. Unknown top-level, `lineage:` and `effort:` keys fail a local profile too, as before.
+The loader checks keys below the top level too: `install:` (`method`, `spec`), each `vendored_overlays` entry, and each mapping-form `feature_provenance` entry, besides `lineage:` and `effort:`. A typo there (for example `install.sepc`) fails the load and names the closest valid key. `features:` stays open: its keys are feature names. A local engine profile (`profiles-local/engines.d/`) gets a one-line warning for these nested keys and for an unknown `type` or `stability` (`type: llama-cpp` says to use `llama.cpp`) and still loads; that becomes a load error in the next minor release. `switch.sh` prints those warnings when it brings a slug up, and `diagnose-profile` shows them as ⚠ lines for the engine it checks. An `install:` or `feature_provenance:` that is not a mapping fails both layers, as it always did, now with a clear message. Unknown top-level, `lineage:` and `effort:` keys fail a local profile too, as before.
 
 Everything else that has to agree with the profile:
 
@@ -277,7 +277,7 @@ The compose layout, header and registry contract are the same as in [ADDING_MODE
 
 | Guard | Requires |
 |---|---|
-| `test-compose-registry-disk` | every compose under a new engine directory is registered (only parked SGLang composes and the vllm-omni compose may be disk-only). It pins no counts, so a new compose needs no edit there |
+| `test-compose-registry-disk` | every compose under a new engine directory is registered (only the parked composes listed in the guard's `ALLOWED_DISK_ONLY` may be disk-only, and each listed one must still be). It pins no counts, so a new compose needs no edit there |
 | `test-compose-bind-host`, `test-compose-estate-port` | ports read `"${BIND_HOST:-0.0.0.0}:${ESTATE_PORT:-${PORT:-NNNN}}:<internal port>"` |
 | `test-compose-healthcheck-reachability` | a healthcheck probes the container's own hostname, never loopback (a healthcheck itself is optional) |
 | `test-compose-mounts-resolve` | relative mounts resolve; a compose that mounts caches ships `<model>/<engine>/cache/` with its `.gitignore` |
