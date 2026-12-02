@@ -25,8 +25,10 @@
 #   --list               print the selection and exit without running (`--list tier0` works too)
 #   -j N                 parallel jobs (default 4). Tests tagged `# c3-test-lane: serial-net`
 #                        (they bind a fixed port) run one at a time in a lane of their own beside
-#                        the pool; `serial-tree` ones (they rewrite a tracked file and restore it)
-#                        run alone after everything else. -j 1 runs everything one at a time.
+#                        the pool, on a free port block this run picks (TEST_PORT / TEST_STUB_PORT;
+#                        a value you export wins); `serial-tree` ones (they rewrite a tracked file
+#                        and restore it) run alone after everything else. -j 1 runs everything
+#                        one at a time.
 #   --timeout S          per-test limit in seconds (default 900; tools suites 2400; 0 = none)
 #   --log-dir DIR        keep every log here (default: a temp dir, removed when all pass)
 #
@@ -238,16 +240,50 @@ pool() {  # <jobs> <item>...
   printf '%s\0' "$@" | xargs -0 -n 1 -P "$jobs" bash "$SELF" --__run-one
 }
 
+# The serial-net lane keeps fixed-port tests apart within this run, but another
+# checkout's suite on the same machine binds the same default ports: on the
+# reference rig two worktrees ran test-bench-capture.sh on 18147 at once and one
+# failed. The tests that bind a block read its base from TEST_PORT (bench-capture,
+# bench-card, offload-matrix-mocked) or TEST_STUB_PORT (concurrency-probe), so this
+# run takes a free block of its own, above the product's ports (8010-8299) and
+# below the ephemeral range. A value already in the environment wins.
+net_env=()
+if (( ${#SERIAL_NET[@]} )) && [[ -z "${TEST_PORT:-}${TEST_STUB_PORT:-}" ]]; then
+  block="$(python3 - <<'PY'
+import random, socket
+for _ in range(100):
+    base = 20000 + random.randrange(300) * 40
+    held = []
+    try:
+        for port in range(base, base + 40):
+            s = socket.socket()
+            held.append(s)
+            s.bind(("127.0.0.1", port))
+    except OSError:
+        continue
+    finally:
+        for s in held:
+            s.close()
+    print(base)
+    break
+PY
+)"
+  [[ "$block" =~ ^[0-9]+$ ]] && net_env=(TEST_PORT="$block" TEST_STUB_PORT="$(( block + 32 ))")
+fi
+
 echo "run-tests: --${MODE}${BASE:+ $BASE} · ${total} to run · -j ${JOBS} · logs ${LOG_DIR}"
+(( ${#net_env[@]} )) && echo "run-tests: fixed-port tests use ${net_env[*]}"
 t_start="$(now)"
 if (( JOBS == 1 )); then
-  pool 1 "${TOOLS[@]}" "${PARALLEL[@]}" "${SERIAL_NET[@]}" "${SERIAL_TREE[@]}"
+  ( (( ${#net_env[@]} )) && export "${net_env[@]}"
+    pool 1 "${TOOLS[@]}" "${PARALLEL[@]}" "${SERIAL_NET[@]}" "${SERIAL_TREE[@]}" )
 else
+  # serial-net: one at a time, beside the pool
+  ( (( ${#net_env[@]} )) && export "${net_env[@]}"; pool 1 "${SERIAL_NET[@]}" ) & net_pid=$!
   # tools suites first: the cockpit's is the longest single item, so it must not start last
-  pool 1 "${SERIAL_NET[@]}" & net_pid=$!
   pool "$JOBS" "${TOOLS[@]}" "${PARALLEL[@]}"
   wait "$net_pid"
-  pool 1 "${SERIAL_TREE[@]}"
+  pool 1 "${SERIAL_TREE[@]}"   # rewrite a tracked file: alone, after everything else
 fi
 wall="$(elapsed "$t_start" "$(now)")"
 
