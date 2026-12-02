@@ -10,10 +10,13 @@
 #   engines/<engine>.yml  display_name (old tag)     new `loads: true` row — that's a CLAIM,
 #   every registered FUNCTIONAL compose's            only a live boot can make it)
 #     `image:` default carrying the old ref        pin-asserting test fixtures (they assert
-#                                                    what the resolver EMITS — update after
-#                                                    the resolver is right)
-#                                                  the engine profile's `# pin-` lines (what
-#                                                    is pinned now, and the rollback)
+#   engines/<engine>.yml  lineage.base_version +     what the resolver EMITS — update after
+#     source_ref, when a stock/patched engine        the resolver is right)
+#     moves to a release tag (source_ref: the      the engine profile's `# pin-` lines (what
+#     tag's commit, by `git ls-remote` on            is pinned now, and the rollback)
+#     lineage.source; --offline skips that)        lineage it can't derive (a digest pin, a
+#                                                    derivative/fork/new engine, a failed tag
+#                                                    lookup); test-engine-lineage checks it
 #                                                  docs/UPSTREAM.md mentions (dated bump rows:
 #                                                    history; the Pinned images table has no pin)
 #                                                  prose mentions (engine notes:, compose
@@ -23,12 +26,13 @@
 # launchers inject the engine-profile image anyway) and listed.
 #
 # The judgment half of a bump can't be scripted: re-validating vendored patches on
-# the real image, a live boot with 3 warm-up requests, verify-full, the trackers.
+# the real image, one live boot (bench.sh first on the fresh boot, then verify-full on the
+# same boot), the trackers.
 # This script prints that checklist at the end of its report (AGENTS.md "Engine
 # image pinning" points here); it cannot run it for you.
 #
 # Usage:
-#   scripts/engine-pin-bump.sh <engine-id> <new-tag-or-full-ref> [--check]
+#   scripts/engine-pin-bump.sh <engine-id> <new-tag-or-full-ref> [--check] [--offline]
 #   scripts/engine-pin-bump.sh vllm-stable v0.25.0
 #   scripts/engine-pin-bump.sh vllm-stable vllm/vllm-openai:v0.25.0 --check
 #   scripts/engine-pin-bump.sh llama-cpp-local ghcr.io/ggml-org/llama.cpp@sha256:<digest> --check
@@ -39,6 +43,8 @@
 #   ref; for beellama, scripts/beellama-pin-bump.sh also discovers the newest tag.
 #
 #   --check  dry-run: print the would-be diff and the hand-attention report, write nothing.
+#   --offline  don't resolve lineage.source_ref with `git ls-remote` (no network); it is
+#            reported for a hand update instead. base_version is still written.
 #
 # Exit: 0 on success/clean check; 2 on refusal (unknown engine, no-op, malformed ref).
 set -euo pipefail
@@ -54,24 +60,30 @@ export PYTHONUTF8="${PYTHONUTF8:-1}"
 
 ROOT="${PIN_BUMP_ROOT:-$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)}"
 
-ENGINE_ID="" NEW_REF_ARG="" CHECK=0
+ENGINE_ID="" NEW_REF_ARG="" CHECK=0 OFFLINE=0
 for a in "$@"; do
   case "$a" in
     --check) CHECK=1 ;;
+    --offline) OFFLINE=1 ;;
     --help|-h) command grep -E '^#( |$)' "${BASH_SOURCE[0]}" | cut -c3-; exit 0 ;;
     -*) echo "unknown flag: $a" >&2; exit 2 ;;
     *) if [[ -z "$ENGINE_ID" ]]; then ENGINE_ID="$a"; elif [[ -z "$NEW_REF_ARG" ]]; then NEW_REF_ARG="$a"; else echo "too many args" >&2; exit 2; fi ;;
   esac
 done
-[[ -n "$ENGINE_ID" && -n "$NEW_REF_ARG" ]] || { echo "usage: engine-pin-bump.sh <engine-id> <new-tag-or-ref> [--check]" >&2; exit 2; }
+[[ -n "$ENGINE_ID" && -n "$NEW_REF_ARG" ]] || { echo "usage: engine-pin-bump.sh <engine-id> <new-tag-or-ref> [--check] [--offline]" >&2; exit 2; }
+# This script's own tree: shared helpers load from here, not from PIN_BUMP_ROOT (a fixture
+# root carries only the files its test needs).
+SELF_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 
-PIN_ROOT="$ROOT" PIN_ENGINE="$ENGINE_ID" PIN_NEW="$NEW_REF_ARG" PIN_CHECK="$CHECK" python3 - <<'PY'
-import difflib, io, os, subprocess, sys
+PIN_ROOT="$ROOT" PIN_ENGINE="$ENGINE_ID" PIN_NEW="$NEW_REF_ARG" PIN_CHECK="$CHECK" \
+  PIN_OFFLINE="$OFFLINE" PIN_SELF="$SELF_DIR" python3 - <<'PY'
+import difflib, importlib.util, io, os, subprocess, sys
 
 ROOT = os.environ["PIN_ROOT"]
 ENGINE = os.environ["PIN_ENGINE"]
 NEW_ARG = os.environ["PIN_NEW"]
 CHECK = os.environ["PIN_CHECK"] == "1"
+OFFLINE = os.environ["PIN_OFFLINE"] == "1"
 
 def die(msg):
     print(f"engine-pin-bump: {msg}", file=sys.stderr)
@@ -164,7 +176,55 @@ for i, l in enumerate(lines):
         lines[i] = l.replace(old_tag, new_tag); n_disp += 1
     elif l.startswith("display_name:"):
         warnings.append(f"display_name in {os.path.relpath(eng_path, ROOT)} doesn't carry '{old_tag}' — hand-check it")
-plan(eng_path, "".join(lines), n_spec + n_disp)
+
+# lineage: a stock or patched engine on a release tag IS that release, so base_version is
+# read off the new tag and source_ref is the tag's commit. One rule for this script and
+# test-engine-lineage: scripts/lib/profiles/lineage_pin.py.
+_ls = importlib.util.spec_from_file_location(
+    "lineage_pin", os.path.join(os.environ["PIN_SELF"], "lib/profiles/lineage_pin.py"))
+lp = importlib.util.module_from_spec(_ls)
+_ls.loader.exec_module(lp)
+eng_new, n_lin = "".join(lines), 0
+lineage_done, lineage_hand = [], []
+lin = lp.lineage_scalars(eng_text)
+lin_rel = lin.get("relation")
+new_ver = None if digest_pin else lp.release_version(new_tag)
+if not lin:
+    pass   # no lineage block: a local engine that predates the field, nothing to keep in step
+elif lin_rel not in lp.RELATIONS:
+    lineage_hand.append(f"relation {lin_rel}: base_version and source_ref describe this engine's own build, so "
+                        f"they are not derived from the pin; update them if this bump moves them")
+elif digest_pin:
+    lineage_hand.append(f"digest-pinned {lin_rel} engine: set base_version to the new build and source_ref to its "
+                        f"commit. base_version must equal the `build` field of the new `# pin-current:` line, and "
+                        f"its `commit` field must prefix source_ref (test-engine-lineage checks both)")
+elif new_ver is None:
+    lineage_hand.append(f"'{new_tag}' is not a release tag, so lineage is left as it was: base_version must be "
+                        f"null or '{new_tag}' (test-engine-lineage), and source_ref the commit the image was built from")
+else:
+    if OFFLINE:
+        sha, why = None, "--offline"
+    elif not lin.get("source"):
+        sha, why = None, "lineage has no source"
+    else:
+        sha, why = lp.resolve_source_ref(lin["source"], new_tag)
+    try:
+        eng_new, n_lin = lp.set_lineage(eng_new, new_ver, sha)
+    except ValueError as e:
+        warnings.append(f"lineage in {os.path.relpath(eng_path, ROOT)} not edited ({e}): set base_version "
+                        f"\"{new_ver}\" and source_ref by hand (test-engine-lineage checks base_version)")
+    else:
+        lineage_done.append(f'base_version "{new_ver}"')
+        if sha:
+            lineage_done.append(f"source_ref {sha} ({why})")
+            lineage_hand.append("cross-check source_ref against the new image's org.opencontainers.image.revision "
+                                "label: that is the commit the image was built from, and it can differ from the "
+                                "tag's (vllm/vllm-openai:v0.22.0 was built from the v0.22.0 tag commit's parent)")
+        else:
+            lineage_hand.append(f"source_ref NOT updated ({why}): set it to the commit the image was built from, "
+                                f"its org.opencontainers.image.revision label or `git ls-remote "
+                                f"{lin.get('source') or '<lineage.source>'} 'refs/tags/{new_tag}^{{}}'`")
+plan(eng_path, eng_new, n_spec + n_disp + n_lin)
 
 seen_paths = set()
 for slug, rel, status in targets:
@@ -196,6 +256,8 @@ for rel, new_text, n in edits:
     else:
         with open(os.path.join(ROOT, rel), "w", encoding="utf-8") as f:
             f.write(new_text)
+if lineage_done:
+    print(f"\nlineage ({lin_rel} engine on a release tag): {'would set' if CHECK else 'set'} {', '.join(lineage_done)}")
 if skipped:
     print(f"\nskipped {len(skipped)} deprecated compose(s):")
     for slug, status in skipped:
@@ -227,7 +289,7 @@ for line in grep.stdout.splitlines():
     # in --check mode the edits haven't landed, so the lines we WOULD edit still
     # carry the old pin — don't report those as hand-attention
     if CHECK and rel in edited and \
-            any(k in content for k in ("image:", "spec:", "display_name:")):
+            any(k in content for k in ("image:", "spec:", "display_name:", "base_version:", "source_ref:")):
         continue
     n_hits += 1
     if rel.startswith("scripts/tests/"):
@@ -253,6 +315,10 @@ if prose_files:
         print(f"      {rel}  ({n} line{'s' if n != 1 else ''})")
 if n_hits == 0:
     print(f"  (no other occurrences of '{old_tag}' under scripts/ docs/ models/ services/ c3/)")
+if lineage_hand:
+    print(f"\n  ▸ engine profile lineage ({os.path.relpath(eng_path, ROOT)})")
+    for h in lineage_hand:
+        print(f"      {h}")
 
 print(f"""
 ── remaining checklist (the judgment half — this script can't do it for you) ──
@@ -262,8 +328,11 @@ print(f"""
      drifted→rebase); update patches.yml + engines yml local_status.  ({ENGINE} note:
      if the profile is overlay-free this step is a no-op — say so in the PR.)
   3. Fixtures asserting the literal old pin (see report above) → update to {new_tag}.
-  4. Live boot via switch.sh, 3 warm-up requests BEFORE judging output, verify-full
-     (pass MODEL=<served-name>), high-ctx NIAH if KV-affecting.
+  4. Boot ONE {ENGINE} slug via switch.sh: the latest single-GPU slug whose weights are
+     already on disk (none: the latest dual/multi slug with weights; no weights at all: no
+     boot, and say why in pin-current's `booted` field). On that fresh boot run bench.sh
+     FIRST (its warm-ups come before any judging), then verify-full (MODEL=<served-name>)
+     on the same boot. No verify-stress, no quality-test. Name the booted model in the PR.
   5. The engine profile's `# pin-current:` / `# pin-earlier:` lines (the old pin goes to the
      front of pin-earlier: it is the rollback); a dated engine-pin row in docs/UPSTREAM.md's
      Active follow-ups saying what the bump inherits (the Pinned images table carries no pin,

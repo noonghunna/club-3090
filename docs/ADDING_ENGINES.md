@@ -269,7 +269,7 @@ The compose layout, header and registry contract are the same as in [ADDING_MODE
 | Guard | Proves |
 |---|---|
 | `test-engine-kind-resolver` | your engine resolves to a kind, and no private classifier crept in |
-| `test-engine-lineage` | every curated engine declares a valid lineage; non-stock engines name source and commit; every engine id resolves to a family |
+| `test-engine-lineage` | every curated engine declares a valid lineage; non-stock engines name source and commit; a stock or patched engine's `base_version` agrees with its pin (the release tag, or the `build` on a digest pin's `# pin-current:` line — `engine-pin-bump.sh` writes it on a release-tag bump); every engine id resolves to a family |
 | `test-engine-port-set-drift` | every copy of the engine-port set agrees |
 | `scripts/lib/profiles/catalog_rules.py --slug <slug> --network` (or `--engine <id>`) | the part of this contract a machine can check: engine and container family, a discoverable port, the Status header, cache ownership, lineage, an anonymous image pull and the Hugging Face download. Advisory in `catalog.sh register`; required in `preflight-add-model.sh` for a curated slug and in `export_pr.py --check` (`test-catalog-rules`). A network rule that could not run counts as unchecked, never as a pass |
 | `test-profiles-compat` | the profile loads, cross-references resolve, and every slug fits a canonical scenario |
