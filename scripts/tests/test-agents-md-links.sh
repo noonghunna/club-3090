@@ -83,8 +83,8 @@ WINDOW = 80
 # Dated blocks over the limit that predate this guard: (opening words, why it is here).
 # Each must still match a dated block over the limit, or it is stale and fails.
 GRANDFATHERED = {
-    "The first part finds every guard that greps the tree; the six":
-        "Tier 0 explanation, rewritten when the test runner lands",
+    "They are the tests tagged `# c3-test-tier: tree-wide`, and":
+        "Tier 0 explanation, moving to CONTRIBUTING.md",
     "- `quality-test.sh` — behavioral quality (`--quick` a few minutes;":
         "### Tests, moving to docs/QUALITY_TEST.md",
     "**Model resolution (all serving tests): they auto-detect — don't":
@@ -210,7 +210,8 @@ def references(files):
             for t in TOKEN.finditer(line):
                 after = joined[t.end():]
                 m = QUOTED.match(after)
-                if m:
+                # a quote straight after the name closes a string literal ("AGENTS.md": …), not a title
+                if m and re.search(r"[ \t]|→|->", after[:m.start("title")]):
                     found.add((m.group("title"), "quoted"))
                 else:
                     m = UNQUOTED.match(after)
@@ -370,6 +371,12 @@ for heading, want in [("Compose layout — `<model>/<engine>/compose/<topology>/
     if slug(heading) != want:
         print(f"FAIL: test-agents-md-links self-test slug({heading!r}) = {slug(heading)!r}, want {want!r}", file=sys.stderr)
         sys.exit(1)
+
+n_self += 1
+lit = references([("x.py", 'READERS = {"AGENTS.md": ("scripts/tests/a.sh",)}\nsee AGENTS.md "Tests" here')])
+if lit != [("x.py", 2, "Tests", "quoted")]:
+    print(f"FAIL: test-agents-md-links self-test 'string literal': extracted {lit}", file=sys.stderr)
+    sys.exit(1)
 
 # ── positive control: each recognised shape was actually extracted ───────────
 have = {(rel, title, how.split(":")[0]) for rel, _, title, how in refs}
