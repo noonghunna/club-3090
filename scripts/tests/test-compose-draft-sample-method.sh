@@ -21,13 +21,15 @@ ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
 cd "$ROOT"
 
 out=$(python3 - <<'PY'
-import glob, json, re
-files = sorted(glob.glob("models/qwen3.8-27b/vllm/compose/**/*.yml", recursive=True)
-               + glob.glob("models/thinkingcap-qwen3.8-27b/vllm/compose/**/*.yml", recursive=True))
+import json, re, sys
+sys.path.insert(0, "scripts/tests")
+from lib_registry_composes import registry_composes
+# Model scope is deliberate (measured on Qwen3.8-27B / ThinkingCap); the set comes from the registry by
+# model + engine kind, not from the vllm/ directory, so a derivative engine dir is in it.
+files = registry_composes("vllm", {"qwen3.8-27b", "thinkingcap-qwen3.8-27b"})
+print(f"SCOPE {len(files)}")
 checked, bad = 0, []
 for f in files:
-    if "/_archive/" in f:
-        continue
     s = open(f, encoding="utf-8").read()
     lines = re.findall(r'SPEC_ARGS=\(--speculative-config "(\{[^\n]*\})"\)', s)
     if "--speculative-config" not in s:
@@ -60,6 +62,7 @@ while IFS= read -r line; do
   [[ "$line" == BAD* ]] && { echo "FAIL: ${line#BAD }" >&2; fails=$((fails+1)); }
 done <<<"$out"
 checked=$(command grep -oE '^CHECKED [0-9]+' <<<"$out" | cut -d' ' -f2)
+scope=$(command grep -oE '^SCOPE [0-9]+' <<<"$out" | cut -d' ' -f2)
 [[ "${checked:-0}" -gt 0 ]] || { echo "FAIL: no spec-decode composes found — the search is wrong, not the tree" >&2; exit 1; }
 
 # --- delivery path + NEGATIVE CONTROL ---------------------------------------
@@ -94,4 +97,4 @@ if [[ $fails -gt 0 ]]; then
   echo "$fails draft_sample_method check(s) failed" >&2
   exit 1
 fi
-echo "PASS: $checked Qwen3.8/ThinkingCap spec-decode composes pass draft_sample_method (valid JSON, bare knob, guard); unset -> probabilistic, greedy honoured, junk refused"
+echo "PASS: $checked of ${scope:-?} Qwen3.8/ThinkingCap vLLM-family composes run spec-decode and pass draft_sample_method (valid JSON, bare knob, guard); unset -> probabilistic, greedy honoured, junk refused"

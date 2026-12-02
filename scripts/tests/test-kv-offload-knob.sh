@@ -122,10 +122,16 @@ assert c["engine_id"].startswith("club3090-")' 2>/dev/null \
 done
 
 # Scope: the knob belongs to the dual MTP composes only. DFlash is measured write-only on v0.30.0.
-while IFS= read -r f; do
-  printf '%s\n' "${FILES[@]}" | command grep -qxF "$f" && continue
+# Engine-wide: every vLLM-family compose in the registry, picked by engine kind, not by the vllm/
+# directory, so one under vllm-inkling, vllm-lmcache, bucko-vllm, ... is held to it as well.
+vscope="$(python3 scripts/tests/lib_registry_composes.py --kind vllm)" || fail "lib_registry_composes.py --kind vllm failed (cannot check the knob's scope)"
+mapfile -t VSCOPE <<< "$vscope"
+[[ ${#VSCOPE[@]} -gt 0 && -n "${VSCOPE[0]}" ]] || fail "no vLLM-family compose in the registry — the scope check would pass over nothing"
+for f in "${VSCOPE[@]}"; do
+  [[ -n "$f" ]] && command grep -qF 'OFFLOAD_ARGS' "$f" || continue
+  [[ " ${FILES[*]} " == *" $f "* ]] && continue
   fail "$f: carries OFFLOAD_ARGS — only the dual MTP composes may (DFlash stores but never serves hits on v0.30.0)"
-done < <(command grep -rlF 'OFFLOAD_ARGS' models/*/vllm/compose --include=*.yml | command grep -v _archive | sort)
+done
 
 # ---------------------------------------------------------------------------------------------------
 # SGLang (2026-09-25): the same KV_OFFLOAD_* knob on the dual MTP composes, mapped onto HiCache. Stock
@@ -212,4 +218,4 @@ if [[ "$fails" -gt 0 ]]; then
   echo "test-kv-offload-knob: $fails failure(s) across ${#FILES[@]} composes" >&2
   exit 1
 fi
-echo "test-kv-offload-knob: ok (${#FILES[@]} vLLM + ${#SFILES[@]} SGLang dual MTP composes: off by default, RAM and RAM+disk resolve, bad inputs refused, K seam, registry kv_offload in sync)"
+echo "test-kv-offload-knob: ok (${#FILES[@]} vLLM + ${#SFILES[@]} SGLang dual MTP composes: off by default, RAM and RAM+disk resolve, bad inputs refused, K seam, registry kv_offload in sync; vLLM knob scope checked over ${#VSCOPE[@]} vLLM-family composes)"

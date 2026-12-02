@@ -30,7 +30,10 @@ import re, sys
 sys.path.insert(0, ".")
 from scripts.lib.profiles import compose_registry as cr
 
-FLAGS = {  # engine dir -> (concurrency flag, memory flag)
+from pathlib import Path
+from scripts.lib.profiles.launch_knobs_check import engine_kinds
+
+FLAGS = {  # engine kind (scripts/lib/engine-kind.sh) -> (concurrency flag, memory flag)
     "vllm": ("--max-num-seqs", "--gpu-memory-utilization"),
     "sglang": ("--max-running-requests", "--mem-fraction-static"),
 }
@@ -46,13 +49,15 @@ def flag_default(txt, flag):
     return vals[0] if len(vals) == 1 else (None if not vals else "AMBIGUOUS:" + ",".join(vals))
 
 reg = cr.get_registry()
+# By engine kind, not by the compose's directory: vllm-inkling, vllm-lmcache, ... pass the same flags.
+kinds = engine_kinds(Path("."), ((e if isinstance(e, dict) else vars(e)).get("engine") or "" for e in reg.values()))
 bad, checked, unparsed = [], 0, []
 for slug, e in sorted(reg.items()):
     e = e if isinstance(e, dict) else vars(e)
     cp = e.get("compose_path") or ""
     parts = cp.split("/")
-    eng = next((k for k in FLAGS if k in parts), None)
-    if not eng or "_archive" in parts:
+    eng = kinds.get(e.get("engine") or "")
+    if eng not in FLAGS or "_archive" in parts:
         continue
     try:
         txt = open(cp, encoding="utf-8").read()
