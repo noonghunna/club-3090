@@ -414,8 +414,11 @@ bash "$ROOT/scripts/omp-setup.sh" --auto-switching --gateway http://127.0.0.1:41
   || bad "--auto-switching wrote config.yml — the roles stay the user's"
 [[ "$(stat -c '%a' "$PI_CODING_AGENT_DIR/extensions/club-live.json")" == "600" ]] \
   || bad "club-live.json holds the gateway key and must be mode 600"
-bash "$ROOT/scripts/omp-setup.sh" --auto-switching --gateway http://127.0.0.1:4100/v1 2>&1 \
-  | grep -q 'club-live/live:medium' || bad "--auto-switching must print the modelRoles block to paste"
+# Capture, then grep: `... | grep -q` under pipefail failed whenever omp was not on PATH, because
+# omp-setup.sh then echoes an install hint after the matched line and takes the SIGPIPE.
+auto_out="$(bash "$ROOT/scripts/omp-setup.sh" --auto-switching --gateway http://127.0.0.1:4100/v1 2>&1)" \
+  || bad "--auto-switching (second run) failed: $auto_out"
+command grep -qF 'club-live/live:medium' <<<"$auto_out" || bad "--auto-switching must print the modelRoles block to paste"
 python3 - "$PI_CODING_AGENT_DIR/extensions/club-live.json" "$PI_CODING_AGENT_DIR/models.yml" <<'PY' || bad "--auto-switching settings drifted from models.yml or are malformed"
 import io, json, sys, yaml
 j = json.load(io.open(sys.argv[1], encoding="utf-8"))
