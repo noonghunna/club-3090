@@ -72,6 +72,7 @@ def test_static_lists_name_real_files():
     assert [d for d in ts.ROOT_DOC_READERS if not (REPO / d).is_file()] == []
     assert [p for p in ts.CATALOG_CORE if not (REPO / p).is_file()] == []
     assert [p for p in ts.TOOL_PKGS if not (REPO / "tools" / p / "tests").is_dir()] == []
+    assert [p for p in ts.NOT_A_REFERENCE if not (REPO / p).is_file()] == []
 
 
 # ── headers ─────────────────────────────────────────────────────────────────
@@ -101,6 +102,7 @@ def test_single_script_edit_gets_floor_and_its_own_tests():
     sel = pick(ts.Change("scripts/lib/litellm-emit.sh"))
     assert T + "test-engine-kind-resolver.sh" in sel.tests        # via the floor
     assert T + "test-deprecate-slug.sh" in sel.tests              # names litellm-emit.sh in code
+    assert ts.PYTEST_RUNNER not in sel.tests                      # this module names it only as data
     assert FLOOR <= set(sel.tests)
     assert len(FLOOR) < len(sel.tests) < len(INDEX) // 4
     assert sel.tools == []

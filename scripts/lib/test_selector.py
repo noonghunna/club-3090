@@ -238,11 +238,18 @@ def _ref_patterns(path: str) -> list[re.Pattern]:
     return [re.compile(p) for p in pats]
 
 
+# This selector's own unit tests name dozens of repo paths as test DATA; counting
+# them as references would add test-pytest-modules.sh to every one of those edits.
+# A change to the selector still reaches them by stem (test_*test_selector*.py).
+NOT_A_REFERENCE = frozenset({"scripts/tests/test_test_selector.py"})
+
+
 def reverse_refs(path: str, index, pymods) -> tuple[list[str], bool]:
     """Tests whose CODE (comment lines dropped) names `path`; True if a test_*.py does."""
     pats = _ref_patterns(path)
     hits = [t for t, i in index.items() if t != path and any(p.search(i.code) for p in pats)]
-    py_hit = any(any(p.search(code) for p in pats) for m, code in pymods.items() if m != path)
+    py_hit = any(any(p.search(code) for p in pats) for m, code in pymods.items()
+                 if m != path and m not in NOT_A_REFERENCE)
     return hits, py_hit
 
 
