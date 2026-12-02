@@ -2,8 +2,9 @@
 # Guard for scripts/strata-pin-bump.sh: the one-command bump for the strata and strata-maya engines.
 #
 # Every case runs on a COPY of the working tree, with stubs for `docker` and `gh` on PATH and for
-# engine_config_reads.py, so nothing is pulled, run or booted (the boot cases refuse before it).
-# What it holds:
+# engine_config_reads.py, so nothing is pulled, run or booted: the boot cases replace switch.sh,
+# bench.sh, verify-full.sh and verify-stress.sh in the copy with stubs that log their calls.
+# MODEL_DIR is a fixture dir (weights rotate on a real rig). What it holds:
 #   - a full --no-boot bump edits exactly the files the pin lives in, with the right values, and
 #     records the settings evidence; docs/UPSTREAM.md, which carries no pin, stays byte-identical;
 #   - --check writes nothing;
@@ -11,11 +12,16 @@
 #     on master are refused or failed with nothing written;
 #   - every edit target that doesn't match exactly once refuses BEFORE anything is written, so a
 #     changed format can't leave a stale pin line under a successful run;
-#   - Strata's boot needs an explicit --family or --slug (the bump rule).
+#   - the boot: bench.sh FIRST on the fresh boot, then verify-full on the same boot, never
+#     verify-stress; --force only when the slug's status needs it; the booted model in the summary
+#     and the `booted` field; a failed bench fails the bump. The slug is --slug's, else the one-slug
+#     rule's pick (scripts/lib/boot_pick.py) from the fixture MODEL_DIR; with no weights there, no
+#     boot and the `booted` field says why. --family is retired (refused).
 set -euo pipefail
 export CLUB3090_CONFIG_DIR=/nonexistent/club-3090-test-config   # tests never read your real settings (#1466)
 export PYTHONUTF8="${PYTHONUTF8:-1}"
 ROOT_DIR="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")/../.." && pwd)"
+unset GGUF_FILE DRAFT_FILE MMPROJ_FILE PIN_BUMP_PICK
 
 fail() { echo "ASSERTION FAILED: $1" >&2; exit 1; }
 pass=0
@@ -25,6 +31,7 @@ bash -n "$ROOT_DIR/scripts/strata-pin-bump.sh" || fail "bash -n"
 python3 -m py_compile "$ROOT_DIR/scripts/lib/strata_pin_bump.py" || fail "py_compile"
 
 TMP="$(mktemp -d)"; trap 'rm -rf "$TMP"' EXIT
+export MODEL_DIR="$TMP/models"; mkdir -p "$MODEL_DIR"   # no weights unless a case puts them there
 PRISTINE="$TMP/pristine"
 mkdir -p "$PRISTINE"
 # tracked + new (not ignored) files: the working tree as it stands, uncommitted edits included
@@ -42,6 +49,8 @@ cat > "$TMP/bin/docker" <<'SH'
 case "$1" in
   pull)  echo "Digest: $(cat "$STUB_DIR/digest")"; echo "Status: Downloaded newer image for $2" ;;
   image) cat "$STUB_DIR/inspect.json" ;;
+  inspect) echo "${STUB_IMAGE:-$(cat "$STUB_DIR/ref")}" ;;   # the booted container's image
+  stop|rm) echo "$1 $2" >> "$STUB_DIR/calls" ;;
   run)   case "$*" in
            *"strata launch --help"*) cat "$STUB_DIR/launch-help.txt" ;;
            *"entrypoint.sh"*)        cat "$STUB_DIR/entrypoint.sh" ;;
@@ -74,6 +83,7 @@ stubs() {
   echo "$DIGEST" > "$STUB_DIR/digest"
   echo "$COMMIT" > "$STUB_DIR/commit"
   if [[ "$engine" == strata ]]; then repo=ghcr.io/niko1221/strata; else repo=ghcr.io/noonghunna/strata-maya-club3090; fi
+  echo "$repo@$DIGEST" > "$STUB_DIR/ref"
   cat > "$STUB_DIR/inspect.json" <<JSON
 {"RepoDigests": ["$repo@$DIGEST"], "Config": {"Labels": {
   "org.opencontainers.image.version": "$ver", "com.strata.engine": "9.9.8-linux-x86_64-cuda-cuda13",
@@ -121,7 +131,8 @@ fresh() {
 bump() {  # bump <root> <args...>: runs the script against <root>; output in $OUT, exit in $RC
   local root="$1"; shift
   set +e
-  OUT="$(PATH="$TMP/bin:$PATH" STRATA_PIN_BUMP_ROOT="$root" PIN_BUMP_ROOT="$root" \
+  # COMPOSE_BIN=: — belt and braces: were a stub missing, switch.sh could not start a container.
+  OUT="$(COMPOSE_BIN=: PATH="$TMP/bin:$PATH" STRATA_PIN_BUMP_ROOT="$root" PIN_BUMP_ROOT="$root" \
          bash "$root/scripts/strata-pin-bump.sh" "$@" 2>&1)"
   RC=$?
   set -e
@@ -235,15 +246,133 @@ mutate "two pin-earlier lines"    "$Y" 's/^\(  # pin-earlier: .*\)$/\1\n\1/'
 mutate "no source_ref"            "$Y" 's/^  source_ref: /  source_url: /'
 mutate "no Pinned line"           docs/engines/STRATA.md '/^- \*\*Pinned:\*\* /d'
 
-# ── 6. Strata's boot needs an explicit slug ───────────────────────────────────────────────────────
+# ── 6. --family is retired ────────────────────────────────────────────────────────────────────────
 stubs strata 9.9.9
-d="$(fresh)"; bump "$d" strata 9.9.9
-[[ $RC -eq 2 && "$OUT" == *"--family ista | swift"* && "$OUT" == *"last bump didn't boot"* ]] \
-  || fail "strata without --family/--slug should refuse with the hint (got $RC): $OUT"
-[[ ! -e "$STUB_DIR/recorded" && -z "$(changed "$d")" ]] || fail "the slug refusal must come before any edit"
+d="$(fresh)"; bump "$d" strata 9.9.9 --family ista
+[[ $RC -eq 2 && "$OUT" == *"--family is retired"*"--slug"* ]] || fail "--family should refuse, pointing at --slug (got $RC): $OUT"
+[[ ! -e "$STUB_DIR/recorded" && -z "$(changed "$d")" ]] || fail "the --family refusal must come before any edit"
 ok
-expect 2 "unknown family" "$(fresh)" strata 9.9.9 --family nosuch
-expect 2 "slug of another engine" "$(fresh)" strata 9.9.9 --slug strata-maya/glm53-flash-dual-maya-l
 expect 2 "--family on maya" "$(fresh)" strata-maya v9.9.9 --family ista
+expect 2 "slug of another engine" "$(fresh)" strata 9.9.9 --slug strata-maya/glm53-flash-dual-maya-l
+expect 2 "unregistered slug" "$(fresh)" strata 9.9.9 --slug strata/no-such-slug
+
+# ── 7. the boot: bench.sh first, then verify-full on the same boot ────────────────────────────────
+# stub_boot <root> [bench exit]: switch.sh, bench.sh, verify-full.sh, verify-stress.sh in the copy
+# become stubs that log their calls (in order) to $STUB_DIR/calls.
+stub_boot() {
+  local root="$1" brc="${2:-0}" s
+  for s in switch verify-full verify-stress bench; do
+    { printf '#!/usr/bin/env bash\necho "%s $*" >> "$STUB_DIR/calls"\n' "$s"
+      case "$s" in
+        switch) echo 'echo "[switch] ready (12s)"' ;;
+        bench)  printf '%s\n' "echo \"[autodetect] served model='fake-served' (from \$URL/v1/models)\"" \
+                  "printf '=== summary [narrative] (n=5) ===\n  decode_TPS     mean=  50.00   std=  0.10\n'" \
+                  "printf '=== summary [code] (n=5) ===\n  decode_TPS     mean=  60.00   std=  0.10\n'" "exit $brc" ;;
+        verify-full) printf '%s\n' "echo '✓ one'" "echo '✓ two'" ;;
+      esac
+    } > "$root/scripts/$s.sh"
+  done
+}
+booted_field() { sed -n 's/^  # pin-current: .* · booted //p' "$1/scripts/lib/profiles/engines/$2.yml"; }
+reg_field() {  # reg_field <slug> <python expr over e (the entry) and cr (compose_registry)>
+  (cd "$PRISTINE" && PYTHONPATH=scripts/lib/profiles python3 -c '
+import sys, compose_registry as cr
+e = cr.get_registry()[sys.argv[1]]
+print(eval(sys.argv[2]))' "$1" "$2")
+}
+SLUG="$(cd "$PRISTINE" && PYTHONPATH=scripts/lib/profiles python3 -c '
+import compose_registry as cr
+print(min(s for s, e in cr.get_registry().items() if e["engine"] == "strata" and e["status"] not in cr.FUNCTIONAL_STATUSES and e["status"] != "deprecated"))')"
+[[ -n "$SLUG" ]] || fail "no non-functional strata slug in the catalog to boot with --slug"
+stubs strata 9.9.9
+d="$(fresh)"; stub_boot "$d"; bump "$d" strata 9.9.9 --slug "$SLUG"
+[[ $RC -eq 0 ]] || fail "boot with --slug should exit 0 (got $RC): $OUT"
+calls="$(cut -d' ' -f1 "$STUB_DIR/calls" | tr '\n' ' ')"
+[[ "$calls" == "switch bench verify-full stop rm " ]] \
+  || fail "the boot must run switch, then bench.sh, then verify-full, then stop it; ran: $calls"
+if command grep -q '^verify-stress' "$STUB_DIR/calls"; then fail "the boot ran verify-stress"; fi
+[[ "$(head -1 "$STUB_DIR/calls")" == "switch --force $SLUG" ]] || fail "a non-functional slug boots with --force: $(head -1 "$STUB_DIR/calls")"
+[[ "$(booted_field "$d" strata)" == "$SLUG (bench.sh, then verify-full)" ]] || fail "booted field: $(booted_field "$d" strata)"
+command grep -qF -- "- **Booted model:** \`$SLUG\` (named with --slug): model \`$(reg_field "$SLUG" 'e["model"]')\`" <<<"$OUT" \
+  || fail "summary should name the booted model: $OUT"
+command grep -qF "served as \`fake-served\`" <<<"$OUT" || fail "summary should name the served model"
+command grep -qF "bench.sh first (exit 0, narrative decode 50.00 tok/s, code decode 60.00 tok/s), then verify-full on the same boot (exit 0, 2 ✓ / 0 ✗)" <<<"$OUT" \
+  || fail "summary should carry bench.sh's headline before verify-full's: $OUT"
+ok
+stubs strata 9.9.9
+d="$(fresh)"; stub_boot "$d" 1; bump "$d" strata 9.9.9 --slug "$SLUG"
+[[ $RC -eq 1 && "$OUT" == *"bench.sh exited 1"* ]] || fail "a failed bench.sh should fail the bump (got $RC): $OUT"
+[[ "$(cut -d' ' -f1 "$STUB_DIR/calls" | tr '\n' ' ')" == "switch bench verify-full stop rm " ]] \
+  || fail "after a failed bench, verify-full still runs for the record and the container stops: $(cat "$STUB_DIR/calls")"
+[[ "$(booted_field "$d" strata)" == pending ]] || fail "a failed boot leaves booted pending: $(booted_field "$d" strata)"
+ok
+stubs strata 9.9.9
+d="$(fresh)"; stub_boot "$d"; STUB_IMAGE=ghcr.io/niko1221/strata@sha256:old bump "$d" strata 9.9.9 --slug "$SLUG"
+[[ $RC -eq 1 && "$OUT" == *"not the pinned"* && "$(cut -d' ' -f1 "$STUB_DIR/calls" | tr '\n' ' ')" == "switch stop rm " ]] \
+  || fail "a container on another image fails before bench.sh (got $RC): $OUT // $(cat "$STUB_DIR/calls")"
+ok
+# A functional slug boots WITHOUT --force (--force also skips switch.sh's preflights).
+FUNC="$(cd "$PRISTINE" && PYTHONPATH=scripts/lib/profiles python3 -c '
+import compose_registry as cr
+print(min((s for s, e in cr.get_registry().items() if e["engine"] == "strata" and e["status"] in cr.FUNCTIONAL_STATUSES), default=""))')"
+if [[ -z "$FUNC" ]]; then
+  # No functional strata slug in the catalog today: make one in this case's copy.
+  stubs strata 9.9.9
+  d="$(fresh)"; stub_boot "$d"
+  sed -i "/^  $(printf '%s' "$SLUG" | sed 's#/#\\/#g'):\$/,/^    status: /s/^    status: .*/    status: production/" "$d/scripts/lib/profiles/registry.yaml"
+  FUNC="$SLUG"
+else
+  stubs strata 9.9.9
+  d="$(fresh)"; stub_boot "$d"
+fi
+bump "$d" strata 9.9.9 --slug "$FUNC"
+[[ $RC -eq 0 && "$(head -1 "$STUB_DIR/calls")" == "switch $FUNC" ]] \
+  || fail "a functional slug boots without --force (got $RC): $(head -1 "$STUB_DIR/calls" 2>/dev/null) $OUT"
+ok
+
+# ── 8. no --slug: the one-slug rule's pick from MODEL_DIR ─────────────────────────────────────────
+stubs strata 9.9.9
+d="$(fresh)"; stub_boot "$d"; bump "$d" strata 9.9.9
+[[ $RC -eq 0 && ! -e "$STUB_DIR/calls" ]] || fail "no weights on disk: no boot, exit 0 (got $RC): $OUT"
+[[ "$(booted_field "$d" strata)" == "none: no strata slug had complete weights on the rig's disk (a pin bump downloads none)" ]] \
+  || fail "no boot: the booted field should say why: $(booted_field "$d" strata)"
+command grep -qF -- "- **Boot:** none: no strata slug has complete weights" <<<"$OUT" || fail "summary should say the boot was skipped: $OUT"
+ok
+# One candidate's weights on disk (its recipe's literal files, whatever the catalog holds): it is
+# the pick, and it boots.
+mkdir -p "$TMP/one"
+PICKED="$(python3 - "$PRISTINE" "$TMP/one" <<'PY'
+import sys
+from pathlib import Path
+root, md = Path(sys.argv[1]), Path(sys.argv[2])
+sys.path.insert(0, str(root / "scripts" / "lib"))
+import boot_pick, weights_folders as wf
+reg = boot_pick.compose_registry.get_registry()
+cands = boot_pick.candidates(reg, "strata")
+idx = wf.build_index(root, md, slugs=set(cands))
+literal = lambda m: m.recipe and m.files and not any(c in f for f in m.files for c in "*?[") \
+    and not any(f.endswith("/") for f in m.files)
+for s in sorted(cands, key=lambda s: (boot_pick.topology(reg[s]) != "single", s)):
+    if idx.of(s) and all(literal(m) for m in idx.of(s)):
+        for m in idx.of(s):
+            for f in m.files:
+                (md / m.subdir / f).parent.mkdir(parents=True, exist_ok=True)
+                (md / m.subdir / f).write_bytes(b"weights")
+        print(s)
+        break
+PY
+)"
+[[ -n "$PICKED" ]] || fail "no strata candidate with literal recipe files to put on disk"
+stubs strata 9.9.9
+d="$(fresh)"; stub_boot "$d"; MODEL_DIR="$TMP/one" bump "$d" strata 9.9.9
+[[ $RC -eq 0 ]] || fail "boot of the pick should exit 0 (got $RC): $OUT"
+command grep -qF "[pick] $PICKED (" <<<"$OUT" || fail "the pick should be the one slug with weights on disk ($PICKED): $OUT"
+want_force="$(reg_field "$PICKED" '"--force " if e["status"] not in cr.FUNCTIONAL_STATUSES else ""')"
+[[ "$(head -1 "$STUB_DIR/calls")" == "switch ${want_force}$PICKED" ]] \
+  || fail "switch should boot the pick (${want_force:-no --force}): $(head -1 "$STUB_DIR/calls")"
+[[ "$(cut -d' ' -f1 "$STUB_DIR/calls" | tr '\n' ' ')" == "switch bench verify-full stop rm " ]] || fail "pick boot order: $(cat "$STUB_DIR/calls")"
+command grep -qF -- "- **Booted model:** \`$PICKED\` (picked by the one-slug rule)" <<<"$OUT" || fail "summary should say the slug was picked: $OUT"
+[[ "$(booted_field "$d" strata)" == "$PICKED (bench.sh, then verify-full)" ]] || fail "booted field: $(booted_field "$d" strata)"
+ok
 
 echo "test-strata-pin-bump: ok ($pass checks)"
