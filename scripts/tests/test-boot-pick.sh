@@ -539,12 +539,13 @@ check "  no weights at all → none, with no GPU reason (the old text)" \
   '[[ "$(mkw; CLUB3090_FAKE_GPUS="$G2" why_of qengine)" == "" ]]'
 
 echo "   the GPU count unreadable: CLUB3090_FAKE_GPUS unset, and the stub nvidia-smi fails"
-mkw qengine/fxg-dual
+# llama-cpp-local's d-new too, so two engines fall back in each coverage run
+mkw qengine/fxg-dual llamacpp/fxp-d-new
 : > "$SMI_LOG"
 check "only the dual complete → none, and the reason says the GPU count couldn't be read" \
   '[[ "$(unset CLUB3090_FAKE_GPUS; pick qengine)" == none && "$(unset CLUB3090_FAKE_GPUS; why_of qengine)" == *"couldn'"'"'t read the rig'"'"'s GPU count"* ]]'
-check "  read through the real path: nvidia-smi (the stub) was asked, once per run" \
-  '[[ "$(wc -l < "$SMI_LOG")" == 2 ]]'
+check "  read through the real path: nvidia-smi (the stub) was asked once per run, though two engines fell back" \
+  '[[ "$(wc -l < "$SMI_LOG")" == 2 && "$(unset CLUB3090_FAKE_GPUS; pick llama-cpp-local)" == none ]]'
 mkw qengine/fxg-single qengine/fxg-dual
 : > "$SMI_LOG"
 check "a single complete as well → the single, as before, and the GPU count is never read" \

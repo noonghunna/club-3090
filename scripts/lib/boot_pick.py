@@ -14,10 +14,10 @@ A bump boots one slug per engine, picked by rule, not by what the release notes 
      profile's `# pin-current:` line. A rig whose GPU count can't be read gets no
      dual/multi pick, and the reason says so.
 
-The rig's GPU count is what the launchers enumerate: compose_hw_detect_gpus in
+The rig's GPU count is the cards launch.sh enumerates: compose_hw_detect_gpus in
 scripts/lib/compose-meta.sh (launch.sh picks a slug's cards from it), which tests
 fake with CLUB3090_FAKE_GPUS. It is read only when the fallback is reached, so a
-single-GPU pick never asks nvidia-smi, and at most once per run.
+single-GPU pick never asks nvidia-smi, and at most once per run (gpu_counter).
 
 "Latest" is the compose added most recently at its current path: the first line of
 `git log --diff-filter=A --format=%cs -- <compose_path>` (a path added, deleted and
@@ -110,7 +110,7 @@ def too_few_gpus(n: int) -> str:
 
 
 def rig_gpus(root: Path) -> Optional[int]:
-    """How many GPUs this rig has, as the launchers enumerate them: compose_hw_detect_gpus
+    """How many GPUs this rig has, as launch.sh enumerates them: compose_hw_detect_gpus
     (scripts/lib/compose-meta.sh), so CLUB3090_FAKE_GPUS, its test seam, answers here
     too. None when it can't tell: no nvidia-smi, a failed query, or no GPU listed."""
     try:

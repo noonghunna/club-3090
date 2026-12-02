@@ -115,7 +115,7 @@ serves. The slug is picked by rule, not by what the release notes touch:
    compose by its old path). A tie goes to the slug name that sorts first.
 3. **Weights on disk only for the engine's dual or multi-GPU slugs:** boot the latest dual/multi slug the rig has
    the GPUs for instead. A dual slug needs two GPUs and a `multi<N>` slug needs N, the count its compose's topology
-   directory names; the rig's count is the one the launchers read (`compose_hw_detect_gpus` in
+   directory names; the rig's count is the cards `launch.sh` enumerates (`compose_hw_detect_gpus` in
    `scripts/lib/compose-meta.sh`). When that count can't be read, no dual/multi slug is picked.
 4. **No slug of the engine has its weights on disk, or only dual/multi slugs that rule 3 leaves out:** skip the
    boot and say why in the `booted` field of the engine profile's `# pin-current:` line. The picker words the
