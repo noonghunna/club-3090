@@ -31,7 +31,7 @@ python3 - <<'PY'
 import re, sys
 from pathlib import Path
 sys.path.insert(0, "scripts/lib")
-from test_selector import TIERS, LANES, HEADER_LINES, parse_headers
+from test_selector import TIERS, parse_headers
 
 # Tree-grepping tests deliberately NOT in the tree-wide tier, because they are slow
 # and grep the tree only incidentally. Each entry must still exist, still match the
@@ -56,7 +56,8 @@ for t in tests:
     tiers[t.name] = tier
     if problems and tier is None:
         want = "tree-wide" if (OLD_DISCOVERY.search(text) or t.name in OLD_NAMED) else "unit"
-        how = "add as line 2" if "missing" in problems[0] else "keep exactly one line"
+        how = ("add as line 2" if "missing" in problems[0] else
+               "keep exactly one line" if "headers" in problems[0] else "make it")
         bad.append(f"{t}: {'; '.join(problems)}\n"
                    f"     {how}:  # c3-test-tier: {want}\n"
                    f"     (one of: {' | '.join(TIERS)} -- {GLOSS})")

@@ -70,8 +70,10 @@ if [[ "${1:-}" == "--__run-one" ]]; then
   # whatever the test leaves running (a stub server on a fixed port) is killed below.
   case "$item" in
     tools/*/tests)
+      # the bash tests' own rule (#1466): no suite reads the user's real settings
       ( cd "${ROOT_DIR}/$(dirname "$item")" && exec env PYTHONPATH="${RUN_TESTS_TOOLS_PYTHONPATH}" \
-          PYTHONDONTWRITEBYTECODE=1 ${tmo[@]+"${tmo[@]}"} "${RUN_TESTS_TOOLS_PY}" -m pytest tests -q \
+          PYTHONDONTWRITEBYTECODE=1 CLUB3090_CONFIG_DIR=/nonexistent/club-3090-test-config \
+          ${tmo[@]+"${tmo[@]}"} "${RUN_TESTS_TOOLS_PY}" -m pytest tests -q \
           -p no:cacheprovider --color=no ) >"$log" 2>&1 </dev/null &
       ;;
     *)

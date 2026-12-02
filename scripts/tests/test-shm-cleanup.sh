@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# c3-test-tier: catalog
+# c3-test-tier: docker-image
 # test-shm-cleanup — scripts/lib/shm-cleanup.sh removes ONLY orphaned engine shared-memory segments,
 # and switch.sh runs it before every boot.
 #
