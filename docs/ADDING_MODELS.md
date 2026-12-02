@@ -261,7 +261,7 @@ One compose per validated config at `models/<id>/<engine>/compose/<topology>/<qu
 - **Serving filename** = the feature delta from a plain boot (`base.yml`, `fp8.yml`, `mtp.yml`, `fp8-mtp-vision.yml`; drafter→KV→vision order). Never `docker-compose.yml` / `default.yml` — defaults are registry pointers. Workload tunings keep descriptive names (`long-text.yml`). Grandfathered names stay.
 - **Relative mounts need one more `../` than flat layouts** (6× for `single/<quant>/`) — `test-compose-mounts-resolve` catches wrong depth.
 - **Env hooks mandatory**: `${ESTATE_GPUS:-…}`, `${ESTATE_PORT:-${PORT:-NNNN}}`, `${ESTATE_CONTAINER:-…}` with single-mode fallbacks — estate mode breaks without them.
-- **Profile header mandatory**: the `# Profile (at-a-glance):` block with `Status:` — exactly one of ✅ Production · ⚠️ Production w/ caveats · 🧪 Experimental · 🐣 Incubating · 👁️ Preview · ⏸️ Upstream-gated · 🗑️ Deprecated, plus a `Caveats:` line whenever non-✅. **New models start at 🐣 Incubating** (`status="incubating"`, hidden from `--list`, launch needs `--force`) and graduate up as they clear gates. `test-compose-status-drift` fails CI on header↔registry mismatch.
+- **Profile header mandatory**: the `# Profile (at-a-glance):` block with `Status:` — exactly one of ✅ Production · ⚠️ Production w/ caveats · 🧪 Experimental · 🐣 Incubating · 👁️ Preview · ⏸️ Upstream-gated · 🗑️ Deprecated, plus a `Caveats:` line unless it is ✅ or 🧪. **New models start at 🐣 Incubating** (`status="incubating"`, hidden from `--list`, launch needs `--force`) and graduate up as they clear gates. `test-compose-status-drift` fails CI on header↔registry mismatch.
 
 ## CONTRACT — `compose_registry._entry` kwargs reference
 

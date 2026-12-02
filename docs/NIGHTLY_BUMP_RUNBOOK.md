@@ -21,8 +21,8 @@ It exists because:
 When to consider a bump:
 
 - A new vLLM nightly fixes a bug we depend on (track via `docs/UPSTREAM.md`).
-- We have **pin drift** — `scripts/maintenance/list-image-pins.sh` shows >1 tag
-  for the same engine. Goal: collapse to one tag per engine.
+- We have **pin drift** — `bash scripts/maintenance/list-image-pins.sh --pins` shows
+  several engine profiles pinning different tags of the same image. Goal: fewer tags to keep.
 - Disk pressure on the docker partition (`docker system df` shows multiple
   large nightlies cached with low reclaimable).
 
@@ -40,29 +40,40 @@ When NOT to bump:
 ### 0. Identify scope
 
 ```bash
-bash scripts/maintenance/list-image-pins.sh
+bash scripts/maintenance/list-image-pins.sh --pins               # every engine's pin and its rollback
+bash scripts/engine-pin-bump.sh <engine-id> <new-ref> --check    # what a bump would move; writes nothing
 ```
 
-This prints the pin distribution + flags drift. Decide:
+Decide:
 
-- **Which pin do you want to retire?** (e.g., the least-used one)
-- **Which pin do you want to consolidate to?** (usually the newest, or the one
-  required by an active bug fix)
-- **Which composes are affected?** (the script lists them per pin)
-- **What patches do those composes mount?** (drives migration cost)
+- **Which engine are you bumping, and to which pin?** (usually the newest, or the
+  one required by an active bug fix)
+- **Which composes does that move?** All of the engine's non-deprecated composes move
+  together (step 1); `--check` lists them.
+- **What patches do those composes mount?** (drives migration cost;
+  `scripts/lib/profiles/patches.yml` is the source of truth)
 
-Order the work from **lowest patch surface first** — composes with `patches=none`
-or `patches=vllm-marlin-pad` (small) are quick wins; composes with `patches=
-vllm-gemma4-dflash-int8` (~13 patched files) are higher-risk.
+When several engines are due, bump the one with the **lowest patch surface first** —
+an engine whose composes mount no patch or only `vllm-marlin-pad` (small) is a quick
+win; one whose composes mount `vllm-gemma4-dflash-int8` (~13 patched files) is
+higher-risk.
 
-### 1. Branch + bump one compose
+### 1. Branch + bump one engine's pin
+
+Work in a worktree on its own branch, never on `master`:
 
 ```bash
-git checkout -b bump-<engine>-<short-new-tag>-<compose-name>
+git fetch origin
+git worktree add -b pin/<engine>-<new-tag> ../club-3090-pin-<engine> origin/master
+cd ../club-3090-pin-<engine>
+bash scripts/engine-pin-bump.sh <engine-id> <new-ref> --check   # the would-be diff + what needs hands; writes nothing
+bash scripts/engine-pin-bump.sh <engine-id> <new-ref>
 ```
 
-Edit the compose's `image:` line to the new tag. Don't bump multiple composes
-in one branch — keep blast radius small.
+`engine-pin-bump.sh` moves the engine profile's `install.spec` and the `image:` default of every non-deprecated
+compose of that engine together, and reports the fixtures and prose that still need hands. Don't hand-edit a
+compose's `image:` line: the launchers inject the engine profile's image, so every slug of the engine runs the
+profile's pin whatever its compose says. Bump one engine per branch — keep blast radius small.
 
 ### 2. Patch survival check
 
@@ -91,61 +102,91 @@ whether to:
 - Rebase the patch against the new internals (effort cost).
 - Stay on the old pin (status quo — document the reason in the tracker).
 
-### 3. Boot the new pin
+### 3. Boot one slug on the new pin
+
+A bump boots **one slug per engine**. Every slug of an engine runs the same image, so one boot shows the image
+serves. The slug is picked by rule, not by what the release notes touch:
+
+1. **The latest single-GPU slug whose weights are already on the rig's disk.** A bump downloads no weights, and
+   multi-GPU paths get no boot of their own, even when the release notes touch tensor parallelism, NVLink or a
+   split across cards.
+2. **"Latest"** is the compose added most recently at its current path,
+   `git log --diff-filter=A --format=%cs -- <compose_path>`, run **without** `--follow` (which would date a moved
+   compose by its old path). A tie goes to the slug name that sorts first.
+3. **Weights on disk only for the engine's dual or multi-GPU slugs:** boot the latest of those instead.
+4. **No slug of the engine has its weights on disk:** skip the boot and say why in the `booted` field of the engine
+   profile's `# pin-current:` line.
+
+Name the booted slug and its model in the PR body, so a reader sees which model family the boot covered: a release
+that touches only another model's path is still boot-tested on this one.
 
 ```bash
-gpu-mode <appropriate-mode>
-# or, manually for one compose. sudo drops your environment, so hand compose the
-# resolved settings (shell > ~/.config/club-3090/ > repo .env) the way gpu-mode does:
-envf="$(bash <repo>/scripts/settings.sh compose-env-file)"   # 0600 temp file; it holds your secrets too
-sudo docker compose --env-file "$envf" -f <compose-file> up -d; rm -f "$envf"
+bash scripts/switch.sh <slug>            # a 🧪 / 🐣 slug: bash scripts/switch.sh --force <slug>
 docker logs -f <container-name>
+docker inspect <container-name> --format '{{.Config.Image}}'   # must be the new pin
+```
+
+`switch.sh` refuses every status but ✅ / ⚠️ without `--force`, so a 🧪 or 🐣 pick needs it. `--force` also skips
+the hardware and free-VRAM preflights; `bash scripts/diagnose-profile.sh <slug>` checks the fit without booting.
+`switch.sh` reads your settings and injects the engine profile's image. To run `docker compose` yourself, hand it
+the same settings without `sudo` (which drops your environment); the compose default is already the new pin, since
+`engine-pin-bump.sh` moved it:
+
+```bash
+envf="$(bash scripts/settings.sh compose-env-file)"   # 0600 temp file; it holds your secrets too
+docker compose --env-file "$envf" -f <compose-file> up -d; rm -f "$envf"
 ```
 
 Watch for tracebacks during model load. If anything looks off, **stop** and
-revert the compose's `image:` line.
+revert the bump.
 
-### 4. Verify gate
+### 4. Bench, then verify-full, on that boot
 
-In order:
+In this order, on the fresh boot from step 3, with nothing run against it first:
 
 ```bash
-bash scripts/verify-full.sh        # ~1-2 min — reachability, tools, streaming, MTP AL
-bash scripts/verify-stress.sh      # ~5-10 min — longctx needle ladder, tool-prefill OOM
+bash scripts/bench.sh > /tmp/bench-after-bump.txt 2>&1   # 3 warm-ups + 5 measured runs, then the 10K / 90K prefill probes
+bash scripts/verify-full.sh                               # ~1-2 min — reachability, tools, streaming, spec-decode
 ```
 
-Both must be GREEN. If either fails, **stop**: revert the bump, file an issue
+`bench.sh` goes first because a bench run after other tests on the same boot reads low (decode 25–27% low, measured:
+[RUN_EVALS.md](RUN_EVALS.md)); its warm-up requests also settle the engine before `verify-full` judges output. A bump
+runs no `verify-stress.sh` and no `quality-test.sh`.
+
+`verify-full` must be GREEN. If it fails, **stop**: revert the bump, file an issue
 linking the failing check + the new pin, document in `docs/UPSTREAM.md`.
 
 ### 5. Bench delta
 
-Run the canonical 800-word essay bench and confirm TPS within ~5% of the
-pre-bump pin:
+Compare the step-4 numbers with the slug's `BENCHMARKS.md` rows and confirm TPS within ~5% of the pre-bump pin:
 
-```bash
-bash scripts/bench.sh > /tmp/bench-after-bump.txt
-# Compare to the row in BENCHMARKS.md for the same compose
-```
-
-If TPS drops >5% with no obvious cause (e.g., new nightly removed a Marlin
-optimization), file an upstream issue and decide if the bump is still worth it.
+- **A row for that slug on the same card exists:** compare against it. If TPS drops >5% with no obvious cause (e.g.,
+  the new image removed a Marlin optimization), file an upstream issue and decide if the bump is still worth it.
+- **No such row yet** (common: the latest single-GPU slug is often too new to have one): report the numbers without a
+  delta and add them as the slug's first `BENCHMARKS.md` row. Don't boot the old pin to make a baseline.
+- **Either way, record the GPU power cap and which card ran the slug.** Two cards in one rig can run at different
+  clocks (on the reference rig GPU0 runs about 20 °C hotter than GPU1), so a delta means something only on the same
+  card at the same cap.
 
 ### 6. Land the bump
 
 Record the pin in the engine profile, beside `install.spec`: the old `# pin-current:` line becomes the first entry
 of `# pin-earlier:` (it is the rollback), and a new `# pin-current:` says what is pinned now (the release, its source
-commit, the date and what was booted). `docs/UPSTREAM.md`'s Pinned images table says why an image is pinned and
-carries no pin, so leave it; `bash scripts/maintenance/list-image-pins.sh --pins` shows the result.
+commit, the date and what was booted, or why nothing was). `docs/UPSTREAM.md`'s Pinned images table says why an
+image is pinned and carries no pin, so leave it; `bash scripts/maintenance/list-image-pins.sh --pins` shows the result.
 
 ```bash
-git add <compose-file>
-git commit -m "bump <compose-name> to <engine>:<new-tag>"
-# Open PR — link to verify-full + verify-stress run logs in description
+git add -u                                  # the engine profile, the compose defaults, the BENCHMARKS.md row
+git commit -m "<engine>: pin <new-tag>"
+# Open PR — the booted slug and its model, the bench.sh numbers and the verify-full result in the description
 ```
 
-### 7. Pin retirement (when ALL composes for one tag have moved)
+### 7. Pin retirement (when no engine pins the old image any more)
 
-When `list-image-pins.sh` shows that the old pin has zero composes:
+An engine's composes move together (step 1), so once its bump lands the launchers no longer run the old image for it
+(a deprecated compose keeps its old `image:` default, but the launchers inject the profile's pin). Before deleting
+the old image, check that no other engine still pins it: `bash scripts/maintenance/list-image-pins.sh --pins` lists
+every engine's image. When none does:
 
 1. Delete the now-cached image from local docker:
    ```bash
@@ -161,10 +202,10 @@ This is the "free 30 GB of disk" moment.
 
 ## Anti-patterns
 
-- **Bumping all composes in one PR.** If anything breaks, you don't know which
-  one. Bump one at a time.
+- **Bumping several engines in one PR.** If anything breaks, you don't know which
+  one. Bump one engine at a time; its composes move together because they run one image.
 - **Skipping the verify gate** because "it booted, looks fine." Spec-decode
-  regressions are silent. Always run `verify-full.sh + verify-stress.sh`.
+  regressions are silent. Always run `bench.sh`, then `verify-full.sh`, on the booted slug.
 - **Bumping during an active bench cycle.** TPS deltas pollute your numbers.
 - **Forgetting to update `docs/UPSTREAM.md`.** Future you will thank present
   you for documenting which pin was retired and why.
@@ -214,12 +255,15 @@ This is the "free 30 GB of disk" moment.
 ### Strata and Project Maya: the bump rule
 
 Both engines release often, so a bump of either one has the same short shape. The two sections after this one say
-what is specific to each. `scripts/strata-pin-bump.sh <engine> <release>` runs steps 2–5 (Strata also takes
-`--family ista|swift` or `--slug`) and prints the PR summary, with the releases the bump skipped; the steps say what it
-does, and what to do by hand when it refuses.
+what is specific to each. `scripts/strata-pin-bump.sh <engine> <release>` runs steps 2–5 and prints the PR summary,
+with the releases the bump skipped; the steps say what it does, and what to do by hand when it refuses. ⚠️ Its boot
+still picks a dual slug (Maya's default, Strata's `--family`) and runs no `bench.sh`, so until it follows steps 3–4,
+run it with `--no-boot` (it edits, records the settings evidence and leaves `booted pending` in `pin-current`), then
+do steps 3–4 by hand and write the `booted` field yourself.
 
 1. **Take a release only when it touches us.** Read the release notes and, for Maya, the commits since our pin (it
-   releases several times a day). Take the release when they touch Linux CUDA serving (Strata) or GLM (Maya), the
+   releases several times a day). Take the release when they touch Linux CUDA serving (Strata) or a model we serve on
+   Maya (five today: GLM-5.3-Flash, MiniMax-M3.1-Flash, DeepSeek-V4.1-Flash-1017, Hy4-Flash, Inkling-2-Mini), the
    server or the launch path, or a bug that affects us. Otherwise skip it, and name the skipped releases in the next
    bump's PR.
 2. **In the pin worktree,** pull the image and pin its digest everywhere: `scripts/engine-pin-bump.sh <engine>
@@ -230,13 +274,13 @@ does, and what to do by hand when it refuses.
    new image what the launchers rely on: for Strata, that `strata launch --kv` still offers `KV_FORMATS`, the `--spec`
    help still says setup writes `SETUP_SPEC` (both in `launcher/strata_config.py`) and the entrypoint still reads the
    settings the launcher sets; for Maya, that `maya.py`'s `MODELS` still has the quants `maya_prepare.py` names.
-3. **Boot one dual slug** through `switch.sh`. Every slug of an engine runs the same image, so one boot shows the
-   image serves. Single-card and multi4 slugs aren't booted for a bump.
-   - **Maya:** any dual slug. A dual runs the MTP draft across the split.
-   - **Strata:** a dual slug of the model family the release notes touch (ISTA or Swift; setup and packing are per
-     family). When they touch neither, the family the previous bump didn't boot.
-4. **Send 3 warm-up requests, then run `verify-full`.** For Maya, add a long-prompt needle when the release changes
-   how prompts are read (prefill).
+3. **Boot one slug** through `switch.sh`, picked by the rule in [step 3 of the procedure](#3-boot-one-slug-on-the-new-pin):
+   the latest single-GPU slug whose weights are on disk, else the latest dual or multi-GPU one, else no boot. Every
+   slug of an engine runs the same image, so one boot shows the image serves. The pick doesn't follow the release
+   notes: when they touch only another model (GLM for Maya, Flash-Next for Strata), the boot still covers the picked
+   slug's model, so name that model in the PR.
+4. **Run `bench.sh`, then `verify-full`, on that boot** ([step 4 of the procedure](#4-bench-then-verify-full-on-that-boot);
+   `bench.sh`'s warm-ups come first).
 5. **Never skip these:**
    - check that the running container's image is the pinned digest
      (`docker inspect <container> --format '{{.Config.Image}}'`);
@@ -293,7 +337,8 @@ does, and what to do by hand when it refuses.
 
 - Pinned by digest to syv-ai's official `ghcr.io/syv-ai/hyperqwen`, which their CI builds on every push to
   main (`:sha-<7>`; there are no versioned releases). A new image is not a pin: boot
-  `vllm-hyperqwen/qwen38-27b-single-ultrafast` on the new digest, run `verify-full`, then
+  `vllm-hyperqwen/qwen38-27b-single-ultrafast` (its only slug) on the new digest when its weights are on disk, run
+  `bench.sh`, then `verify-full` ([steps 3–4](#3-boot-one-slug-on-the-new-pin)), then
   `scripts/engine-pin-bump.sh vllm-hyperqwen ghcr.io/syv-ai/hyperqwen@sha256:<digest>`, and update
   `lineage.source_ref` (the commit behind `:sha-<7>`) and `base_version` (`vllm.__version__` in the image).
 - The volatile parts are HyperQwen's own interfaces, which the compose leans on: its launcher's env names
@@ -309,9 +354,10 @@ does, and what to do by hand when it refuses.
 - Pinned by digest to our own `ghcr.io/noonghunna/vllm-inkling-club3090`, built on vLLM's Inkling launch image
   (`vllm/vllm-openai:inkling-2-mini`, by digest). There's no upstream release stream: the pin moves only when the
   recipe in `models/inkling-2-mini/vllm-inkling/image/` changes (a fix to `inkling2-sm86.diff`, or a new launch
-  image). Then bump `REV` in `build.sh` in the same PR, merge it, build from master (`build.sh`), boot all three
-  `vllm/inkling-2-mini-*` slugs on the local image through `switch.sh` (verify-full, verify-stress, and bench on its
-  own boot), push that same image (`build.sh --push`), and pin the digest it prints in
+  image). Then bump `REV` in `build.sh` in the same PR, merge it, build from master (`build.sh`), boot one
+  `vllm/inkling-2-mini-*` slug on the local image through `switch.sh`, picked by the rule in
+  [step 3](#3-boot-one-slug-on-the-new-pin), and run `bench.sh`, then `verify-full`, on that boot; push that same
+  image (`build.sh --push`), and pin the digest it prints in
   `scripts/lib/profiles/engines/vllm-inkling.yml` and the three composes' `image:` defaults.
 - The volatile parts: the diff applies to the launch image's `vllm/models/inkling2` and is checked against
   `inkling2-sm86.sha256`, so a new launch image that touches those files stops the build at `patch` or the hash
@@ -328,9 +374,10 @@ does, and what to do by hand when it refuses.
 - Pinned by digest to the author's own `ghcr.io/bpx03/qengine:<release>-vision` (the engine plus PyTorch for the vision
   encoder, which the slugs' `VISION` default needs; `:<release>` is the same build without PyTorch).
   Each image's `org.opencontainers.image.revision` label is its source commit, which `lineage.source_ref` records.
-  A bump is `scripts/engine-pin-bump.sh qengine ghcr.io/bpx03/qengine@sha256:<digest>` and `source_ref`, then a boot
-  of `qengine/qwen38-27b-dual` on the new digest with `verify-full` (the slugs since 2026-10-28; boot
-  `qengine/qwen38-flash-next-dual` too when the release changes the Flash-Next engine).
+  A bump is `scripts/engine-pin-bump.sh qengine ghcr.io/bpx03/qengine@sha256:<digest>` and `source_ref`, then one
+  boot on the new digest, picked by the rule in [step 3](#3-boot-one-slug-on-the-new-pin), with `bench.sh`, then
+  `verify-full`. A release that changes only the Flash-Next engine is still boot-tested on the picked slug's model;
+  name it in the PR.
 - The volatile parts are QEngine's own interfaces: the image's entrypoint and its `QE_*` variables (`QE_GPUS`,
   `QE_MODEL`, `QE_MAX_SEQS`, `QE_RESERVE_GB`, `QE_EXTRA_ARGS`) and Flash-Next's `FLASH_*` ones, `server/app.py`'s flags
   (`--think`, `--mtp-k`) and `QE_REASONING_EFFORT`, the model directories it expects (`Qwen3.8-27B-INT4`, RedHatAI's layout, plus

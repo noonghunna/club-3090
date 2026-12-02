@@ -135,7 +135,8 @@ if bad:
         print(f"  {slug}: {port} ({where})")
     print("Fix: give it a free curated port: the registry default_port and the compose's")
     print("     ${PORT:-NNNN}. export_pr.py picks one itself; if the band is full, extend")
-    print("     CURATED_PORTS there (and the band in docs/BRING_YOUR_OWN.md).")
+    print("     CURATED_PORTS there, and the band in docs/ADDING_ENGINES.md, docs/BRING_YOUR_OWN.md")
+    print("     and scripts/lib/profiles-local/README.md (gate 4 checks them).")
     sys.exit(1)
 print(f"OK: all {len(cr.COMPOSE_REGISTRY)} curated slugs are on the curated port band {band}.")
 PY
@@ -185,4 +186,61 @@ if stale:
 if fail:
     sys.exit(1)
 print(f"OK: no curated slug on a service port ({len(svc)} service ports; ALLOW={sorted(p for p, _ in ALLOW)} still valid).")
+PY
+
+# Gate 4: the docs that state the curated band state the one CURATED_PORTS holds. The band
+# is written out by hand in three places, and when it grew to 8010-8299 one of them kept
+# saying 8010–8199 (docs/ADDING_ENGINES.md), telling engine authors a third of the band was
+# off-limits. Every range those docs write from the band's first port must end where the
+# band ends (en dash, hyphen or em dash; spaces or tabs around it, never a line break), and
+# each file must still state the band at least once (else an emptied file, or a band whose
+# start moved, would pass).
+python3 - <<'PY'
+import re
+import sys
+from pathlib import Path
+from scripts.lib.profiles.export_pr import CURATED_PORTS
+
+start, end = CURATED_PORTS.start, CURATED_PORTS.stop - 1
+band_s = f"{start}–{end}"
+DOCS = ("docs/ADDING_ENGINES.md", "docs/BRING_YOUR_OWN.md", "scripts/lib/profiles-local/README.md")
+RANGE = re.compile(rf"\b{start}[ \t]*[–—-][ \t]*(\d{{4,5}})\b")
+
+
+def ends(text):
+    found = [int(e) for e in RANGE.findall(text)]
+    return found, [e for e in found if e != end]
+
+
+# Controls first, or a green below means nothing:
+# - positive: the band in all three dash forms is read as the band;
+# - negative: a band 100 short (as 8010–8199 was) and a spaced-hyphen one past it are caught;
+# - scope: nothing is read across a line break, or from a range that doesn't start the band.
+found, off = ends(f"on {start}–{end}, {start}-{end} or {start} — {end}")
+if len(found) != 3 or off:
+    print(f"FAIL: the doc-band check doesn't read {band_s} in every dash form (positive control)")
+    sys.exit(1)
+found, off = ends(f"on {start}–{end - 100}, or {start} - {end + 100}")
+if off != [end - 100, end + 100]:
+    print("FAIL: the doc-band check doesn't catch a stale curated band (negative control)")
+    sys.exit(1)
+found, _ = ends(f"ports {start}\n- {end - 100}, and the studio's 8189-8195")
+if found:
+    print("FAIL: the doc-band check reads across a line break or outside the band (scope control)")
+    sys.exit(1)
+
+fail = False
+for rel in DOCS:
+    found, off = ends(Path(rel).read_text(encoding="utf-8"))
+    if not found:
+        fail = True
+        print(f"FAIL: {rel} no longer states the curated port band ({band_s})")
+    for e in off:
+        fail = True
+        print(f"FAIL: {rel} gives the curated port band as {start}–{e}; CURATED_PORTS is {band_s}")
+if fail:
+    print("Fix: write the band as export_pr.py's CURATED_PORTS holds it, or change CURATED_PORTS")
+    print("     and every doc above together.")
+    sys.exit(1)
+print(f"OK: {', '.join(DOCS)} state the curated port band {band_s}.")
 PY

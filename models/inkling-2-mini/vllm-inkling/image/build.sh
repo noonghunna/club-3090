@@ -15,8 +15,8 @@
 # (CMake fetches its third-party sources, apt and pip resolve at build time), so --push does NOT
 # rebuild: it pushes the local :<revision> image, and only when that image was built from the commit
 # checked out now, that commit is on origin/master and the recipe folder is clean
-# (scripts/lib/image-push-guard.sh). The flow: merge the recipe, build from master, boot and verify
-# every slug on that image, then --push, then pin the engine profile to the pushed digest.
+# (scripts/lib/image-push-guard.sh). The flow: merge the recipe, build from master, boot one slug on
+# it (docs/NIGHTLY_BUMP_RUNBOOK.md's one-slug rule), then --push, then pin the profile to the digest.
 #
 # Checks on a built image (no GPU needed):
 #   - the patched vllm/models/inkling2 files match inkling2-sm86.sha256, the files the slugs were

@@ -53,7 +53,7 @@ The **reasoning suite** is also separate from `--full`; run it with `--reasoning
 | Mode | Packs | Budget | When to run |
 |---|---|---|---|
 | `--quick` | ToolCall + InstructFollow (2) | ~1-5 min | Per-commit gate; pre-push smoke. The two packs that catch the highest-value regressions for IDE-agent users. No Docker. |
-| `--medium` (default) | + StructOutput + DataExtract + ReasonMath (5) | ~4-40 min | Pre-release; pin bumps; new compose authoring. Generates the `Quality:` line for the compose schema. No Docker. |
+| `--medium` (default) | + StructOutput + DataExtract + ReasonMath (5) | ~4-40 min | Pre-release; new compose authoring. Generates the `Quality:` line for the compose schema. No Docker. |
 | `--full` | + BugFind + HermesAgent + CLI (8) | ~20 min to 3.5 h | Cross-rig comparison; quality A/B vs another quant. **The 3 added packs are Docker-sandboxed — needs Docker.** |
 | `--reasoning` | HumanEval+ + LiveCodeBench v6 + GSM-Symbolic + GPQA-Diamond metadata (4) | ~30-90+ min | Dedicated reasoning/code suite. Thinking defaults on for all 4 packs; HumanEval+ and LCB need Docker. |
 
@@ -229,7 +229,7 @@ bash scripts/quality-test.sh
 # faster mode (per-commit gate)
 bash scripts/quality-test.sh --quick
 
-# full mode (pin bumps, cross-rig comparison)
+# full mode (cross-rig comparison)
 bash scripts/quality-test.sh --full
 
 # dedicated reasoning suite (thinking-on pack defaults; code packs need Docker)
