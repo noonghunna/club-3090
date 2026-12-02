@@ -744,5 +744,133 @@ except UnknownProfileKeyError as e:
 else:
     raise AssertionError("typo'd setup subkey loaded silently")
 PY
+run_test "engine schema: the nested checks inspect every curated engine (positive control)" <<'PY'
+# The counts are derived from the YAML here, never written down: a pinned count
+# makes every PR that adds an engine edit this test.
+import pathlib, yaml
+from scripts.lib.profiles import compat
+files = sorted(pathlib.Path("scripts/lib/profiles/engines").glob("*.yml"))
+docs = [yaml.safe_load(f.read_text(encoding="utf-8")) for f in files]
+want = {
+    "install": sum(isinstance(d.get("install"), dict) for d in docs),
+    "vendored_overlays": sum(isinstance(e, dict) for d in docs for e in d.get("vendored_overlays") or []),
+    "feature_provenance": sum(isinstance(v, dict) for d in docs
+                              for v in (d.get("feature_provenance") or {}).values()),
+}
+scalar_provenance = sum(isinstance(v, str) for d in docs for v in (d.get("feature_provenance") or {}).values())
+seen = {k: 0 for k in want}
+real = compat._check_profile_keys
+def spy(path, data, allowed, nested=None):
+    if path.parent.name == "engines":
+        for label, (block, _allowed) in (nested or {}).items():
+            kind = label.split("[")[0].split(".")[0]
+            if kind in seen and isinstance(block, dict):
+                seen[kind] += 1
+    return real(path, data, allowed, nested)
+compat._check_profile_keys = spy
+try:
+    p = compat.load_profiles()
+finally:
+    compat._check_profile_keys = real
+print(f"  {len(files)} engine profiles; nested blocks checked {seen}; "
+      f"{scalar_provenance} string-form provenance entries accepted")
+assert len(files) > 0 and len([e for e in p.engines if (pathlib.Path('scripts/lib/profiles/engines') / f'{e}.yml').is_file()]) == len(files)
+assert all(n > 0 for n in want.values()), want      # the checks have real targets
+assert seen == want, (seen, want)                   # and every one of them is visited
+assert scalar_provenance > 0                         # the str form is in use and loads
+for d in docs:
+    assert d["type"] in compat.ENGINE_TYPES, d["id"]
+    assert d["stability"] in compat.VALID_ENGINE_STABILITIES, d["id"]
+PY
+
+run_test "engine schema: a curated engine's bad nested key or value fails the load" <<'PY'
+import shutil, tempfile
+from pathlib import Path
+import yaml
+from scripts.lib.profiles.compat import load_profiles, ProfileError, UnknownProfileKeyError
+
+base = Path(tempfile.mkdtemp())
+shutil.copytree("scripts/lib/profiles", base / "clean" / "profiles")
+load_profiles(base / "clean" / "profiles")   # the untouched copy loads, so each failure below is its plant
+
+overlay_engine = next(f.name for f in sorted(Path("scripts/lib/profiles/engines").glob("*.yml"))
+                      if (yaml.safe_load(f.read_text(encoding="utf-8")).get("vendored_overlays") or []))
+
+def plant(name, engine, edit):
+    root = base / name / "profiles"
+    shutil.copytree("scripts/lib/profiles", root)
+    f = root / "engines" / engine
+    d = yaml.safe_load(f.read_text(encoding="utf-8"))
+    edit(d)
+    f.write_text(yaml.safe_dump(d, sort_keys=False, allow_unicode=True), encoding="utf-8")
+    try:
+        load_profiles(root)
+    except ProfileError as exc:
+        return exc
+    raise AssertionError(f"{name}: planted violation in {engine} loaded silently")
+
+e = plant("sepc", "vllm-stable.yml", lambda d: d["install"].update(sepc="x"))
+assert isinstance(e, UnknownProfileKeyError), type(e)
+assert "engines/vllm-stable.yml" in str(e) and "install: unknown key `sepc`" in str(e) and "`spec`" in str(e), e
+
+e = plant("overlay", overlay_engine, lambda d: d["vendored_overlays"][0].update(purpse="x"))
+assert isinstance(e, UnknownProfileKeyError), type(e)
+assert f"engines/{overlay_engine}" in str(e) and "vendored_overlays[0]: unknown key `purpse`" in str(e), e
+
+e = plant("provenance", "vllm-stable.yml",
+          lambda d: d.setdefault("feature_provenance", {}).update(x={"author": "a", "statsu": "b"}))
+assert isinstance(e, UnknownProfileKeyError) and "feature_provenance.x: unknown key `statsu`" in str(e), e
+
+e = plant("type", "vllm-stable.yml", lambda d: d.update(type="vllm-typo"))
+assert type(e) is ProfileError, type(e)               # a bad value, not an unknown key
+assert "engines/vllm-stable.yml" in str(e) and "`type: vllm-typo`" in str(e), e
+
+e = plant("stability", "vllm-stable.yml", lambda d: d.update(stability="preview"))
+assert type(e) is ProfileError and "`stability: preview`" in str(e), e
+shutil.rmtree(base)
+PY
+
+run_test "engine schema: a local engine's bad nested key or value only warns (warn-first)" <<'PY'
+import os, shutil, subprocess, sys, tempfile
+from pathlib import Path
+tmp = Path(tempfile.mkdtemp())
+shutil.copytree("scripts/lib/profiles", tmp / "profiles")
+local = tmp / "profiles-local" / "engines.d"
+local.mkdir(parents=True)
+(local / "my-local-engine.yml").write_text("""schema_version: 1
+id: my-local-engine
+display_name: My local engine
+type: llama-cpp
+stability: preview
+min_sm: 8.6
+install:
+  method: docker_image
+  spec: example/image:tag
+  sepc: typo
+vendored_overlays:
+  - id: my-patch
+    purpse: typo
+""", encoding="utf-8")
+code = (
+    "import sys\n"
+    "from scripts.lib.profiles.compat import load_profiles\n"
+    "for _ in range(2):\n"
+    "    p = load_profiles(__import__('pathlib').Path(sys.argv[1]))\n"
+    "print('LOADED', 'my-local-engine' in p.engines, p.engines['my-local-engine'].type)\n")
+res = subprocess.run([sys.executable, "-c", code, str(tmp / "profiles")], capture_output=True,
+                     text=True, encoding="utf-8", env=dict(os.environ, CLUB3090_LOG_LEVEL="INFO"))
+assert res.returncode == 0, res.stderr[-2000:]
+assert res.stdout.strip().splitlines()[-1] == "LOADED True llama-cpp", res.stdout
+warn = [ln for ln in res.stderr.splitlines() if "WARNING" in ln]
+expect = ["`type: llama-cpp`", "(use `llama.cpp`)", "`stability: preview`",
+          "install: unknown key `sepc`", "vendored_overlays[0]: unknown key `purpse`"]
+for frag in expect:
+    hits = [ln for ln in warn if frag in ln]
+    assert len(hits) == 1, (frag, warn)           # warned, and once although loaded twice
+    assert "my-local-engine.yml" in hits[0] and "next minor release" in hits[0], hits[0]
+assert all(ln.startswith("[compat] ") for ln in warn), warn   # one line each: grep -v '^\[compat\]' drops them
+shutil.rmtree(tmp)
+PY
+
 echo ""
 echo "test-profiles-compat: ok"

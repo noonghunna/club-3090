@@ -146,8 +146,8 @@ The file lives at `scripts/lib/profiles/engines/<id>.yml`, loaded by `scripts/li
 
 | Field | Meaning | Read by |
 |---|---|---|
-| `type` | what the engine *behaves like*: `vllm`, `llama.cpp`, `sglang`, `exllamav3` or `strata`. **Not validated.** | compat (C6 Genesis, C9 drafter match; C12 kv-calc projection runs only for `vllm`); `launch_compat` hardware injection (mem-util and concurrency env exist only for `vllm`/`sglang`); DeepGEMM; the derived-compose generator. `engine-kind.sh` reads it when the engine id has no family prefix; see [Engine kind](#1-engine-kind--scriptslibengine-kindsh). |
-| `stability` | `stable`, `experimental` or `deprecated` | `launch_compat --stable` |
+| `type` | what the engine *behaves like*: `vllm`, `llama.cpp`, `sglang`, `exllamav3`, `strata` or `qengine` (`register_engine.ENGINE_TYPES`). Any other value fails the load | compat (C6 Genesis, C9 drafter match; C12 kv-calc projection runs only for `vllm`); `launch_compat` hardware injection (mem-util and concurrency env exist only for `vllm`/`sglang`); DeepGEMM; the derived-compose generator. `engine-kind.sh` reads it when the engine id has no family prefix; see [Engine kind](#1-engine-kind--scriptslibengine-kindsh). |
+| `stability` | `stable`, `experimental` or `deprecated`; any other value fails the load | `launch_compat --stable` |
 | `min_sm` | lowest compute capability | C3 |
 | `image_env`, `install.method`, `install.spec` | the env var the image is injected as; `docker_image` or `pip`; the image ref | the launchers (`resolve_engine_pin`), `registry-emit`, `engine-pin-bump.sh` |
 | `supported_model_families` | must contain the model YAML's `family:` exactly | C10 |
@@ -156,13 +156,13 @@ The file lives at `scripts/lib/profiles/engines/<id>.yml`, loaded by `scripts/li
 | `supported_weight_formats` | every weights `format:` its slugs use | C14 |
 | `valid_tp_by_family` | optional `{family: [tp, …]}`: the tensor-parallel sizes the engine runs for a model family, in place of the model's own `valid_tp` (vLLM's list). Only for an engine whose own tensor parallel differs (QEngine: three cards) | C2 |
 | `features` | `{name: value}`, tested for truthiness against a slug's `required_engine_features` | C15 |
-| `feature_provenance` | `{feature: {author, source, status}}`, for attribution | (record only) |
+| `feature_provenance` | `{feature: {author, source, status, upstream}}`, or `{feature: <patch id>}` as a plain string, for attribution | (record only) |
 | `vendored_overlays` | overlays baked into the image (`image_baked: true`) or delivered from `patches/` | diagnose-profile [6/6] |
 | `required_genesis`, `required_overlays` | vLLM/Genesis legacy | C6, diagnose-profile |
 | `lineage` | see above | (draft; this proposal) |
 | `notes` | prose: why this engine, how the image was built, traps | (record only) |
 
-⚠️ Only **top-level** keys are strict-checked for engines. A typo nested inside `install:` or `features:` (for example `install.sepc`) is silently dropped.
+The loader checks keys below the top level too: `install:` (`method`, `spec`), each `vendored_overlays` entry, and each mapping-form `feature_provenance` entry, besides `lineage:` and `effort:`. A typo there (for example `install.sepc`) fails the load and names the closest valid key. `features:` stays open: its keys are feature names. A local engine profile (`profiles-local/engines.d/`) gets a one-line warning for these nested keys and for an unknown `type` or `stability` (`type: llama-cpp` says to use `llama.cpp`) and still loads; that becomes a load error in the next minor release. Unknown top-level, `lineage:` and `effort:` keys fail a local profile too, as before.
 
 Everything else that has to agree with the profile:
 
