@@ -28,7 +28,9 @@
 #   the dual/multi fallback takes only slugs the rig has the GPUs for (dual 2, multi<N> N):
 #     a multi3 newer than a dual loses to it on 2 GPUs, wins on 3 and 4; alone on 2 GPUs,
 #     no pick and the reason (coverage, the booted text, the remove note); an unreadable
-#     GPU count picks no dual/multi slug and says so, and a single pick never reads it.
+#     GPU count picks no dual/multi slug and says so, and a single pick never reads it;
+#     only the cards CUDA_VISIBLE_DEVICES selects count (the shell's or a saved one, parsed
+#     by preflight's selector functions); NVIDIA_VISIBLE_DEVICES narrows nothing.
 #
 # The GPU count comes from CLUB3090_FAKE_GPUS (compose_hw_detect_gpus's test seam): 4
 # cards unless a case says otherwise. `nvidia-smi` on PATH is a stub that logs and fails,
@@ -36,7 +38,7 @@
 set -uo pipefail
 export CLUB3090_CONFIG_DIR=/nonexistent/club-3090-test-config   # tests never read your real settings (#1466)
 export PYTHONUTF8="${PYTHONUTF8:-1}"
-unset GGUF_FILE DRAFT_FILE MMPROJ_FILE PIN_BUMP_PICK PIN_BUMP_ROOT
+unset GGUF_FILE DRAFT_FILE MMPROJ_FILE PIN_BUMP_PICK PIN_BUMP_ROOT CUDA_VISIBLE_DEVICES NVIDIA_VISIBLE_DEVICES
 ROOT="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")/../.." && pwd)"
 T="$(mktemp -d)" || exit 1      # never an empty $T: every rm -rf below is under it
 [[ -d "$T" ]] || exit 1
@@ -550,6 +552,26 @@ mkw qengine/fxg-single qengine/fxg-dual
 : > "$SMI_LOG"
 check "a single complete as well → the single, as before, and the GPU count is never read" \
   '[[ "$(unset CLUB3090_FAKE_GPUS; pick qengine)" == "qengine/fxg-single noforce 2026-07-10" && ! -s "$SMI_LOG" ]]'
+
+echo "   CUDA_VISIBLE_DEVICES narrows the count, parsed as preflight parses it; NVIDIA_VISIBLE_DEVICES doesn't"
+mkw qengine/fxg-dual qengine/fxg-multi3
+check "4 GPUs, CUDA_VISIBLE_DEVICES=0,1 → the dual; the multi3 is refused" \
+  '[[ "$(CUDA_VISIBLE_DEVICES=0,1 pick qengine)" == "qengine/fxg-dual noforce 2026-08-01" ]]'
+check "  CUDA_VISIBLE_DEVICES=0 → no dual/multi fallback, and the reason names the selection" \
+  '[[ "$(CUDA_VISIBLE_DEVICES=0 pick qengine)" == none && "$(CUDA_VISIBLE_DEVICES=0 why_of qengine)" == "the dual/multi slugs with complete weights need more GPUs than this rig has (1, the cards CUDA_VISIBLE_DEVICES=0 selects)" ]]'
+check "  CUDA_VISIBLE_DEVICES=1,3 → two of the four cards: the dual" \
+  '[[ "$(CUDA_VISIBLE_DEVICES=1,3 pick qengine)" == "qengine/fxg-dual noforce 2026-08-01" ]]'
+check "  CUDA_VISIBLE_DEVICES empty, or all → every card, as preflight reads them: the multi3" \
+  '[[ "$(CUDA_VISIBLE_DEVICES= pick qengine)" == "qengine/fxg-multi3 force 2026-08-15" && "$(CUDA_VISIBLE_DEVICES=all pick qengine)" == "qengine/fxg-multi3 force 2026-08-15" ]]'
+check "  CUDA_VISIBLE_DEVICES=5,6 selects none of the cards → as unreadable: no fallback, and it says why" \
+  '[[ "$(CUDA_VISIBLE_DEVICES=5,6 pick qengine)" == none && "$(CUDA_VISIBLE_DEVICES=5,6 why_of qengine)" == *"couldn'"'"'t read the rig'"'"'s GPU count: CUDA_VISIBLE_DEVICES=5,6 selects none of its cards)" ]]'
+check "  NVIDIA_VISIBLE_DEVICES=0 narrows nothing (#1721): the multi3" \
+  '[[ "$(NVIDIA_VISIBLE_DEVICES=0 pick qengine)" == "qengine/fxg-multi3 force 2026-08-15" ]]'
+mkdir -p "$T/cfgcvd"; printf 'CUDA_VISIBLE_DEVICES=0,1\n' > "$T/cfgcvd/club3090.env"
+check "  a saved CUDA_VISIBLE_DEVICES=0,1 counts too, as switch.sh reads settings: the dual" \
+  '[[ "$(CLUB3090_CONFIG_DIR="$T/cfgcvd" pick qengine)" == "qengine/fxg-dual noforce 2026-08-01" ]]'
+check "  … and the shell's own, even empty, wins over it: the multi3" \
+  '[[ "$(CUDA_VISIBLE_DEVICES= CLUB3090_CONFIG_DIR="$T/cfgcvd" pick qengine)" == "qengine/fxg-multi3 force 2026-08-15" ]]'
 
 echo "   engine-pin-bump.sh's step 4, and the remove note"
 EPBQ() { MODEL_DIR="$MD" bash "$R/scripts/engine-pin-bump.sh" qengine \

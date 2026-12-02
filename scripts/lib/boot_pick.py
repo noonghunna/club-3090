@@ -16,8 +16,9 @@ A bump boots one slug per engine, picked by rule, not by what the release notes 
 
 The rig's GPU count is the cards launch.sh enumerates: compose_hw_detect_gpus in
 scripts/lib/compose-meta.sh (launch.sh picks a slug's cards from it), which tests
-fake with CLUB3090_FAKE_GPUS. It is read only when the fallback is reached, so a
-single-GPU pick never asks nvidia-smi, and at most once per run (gpu_counter).
+fake with CLUB3090_FAKE_GPUS, narrowed to the ones CUDA_VISIBLE_DEVICES selects, as
+preflight's TP check narrows them. It is read only when the fallback is reached, so
+a single-GPU pick never asks nvidia-smi, and at most once per run (gpu_counter).
 
 "Latest" is the compose added most recently at its current path: the first line of
 `git log --diff-filter=A --format=%cs -- <compose_path>` (a path added, deleted and
@@ -102,34 +103,68 @@ def bootable(registry: dict, engine: str, complete: Callable[[str], bool]) -> li
 
 # ── the rig's GPUs: the dual/multi fallback takes only slugs the rig can boot ──
 
-GPUS_UNREAD = "the dual/multi slugs with complete weights went unpicked (couldn't read the rig's GPU count)"
+def gpus_unread(how: str = "") -> str:
+    return ("the dual/multi slugs with complete weights went unpicked "
+            f"(couldn't read the rig's GPU count{': ' + how if how else ''})")
 
 
-def too_few_gpus(n: int) -> str:
-    return f"the dual/multi slugs with complete weights need more GPUs than this rig has ({n})"
+def too_few_gpus(n: int, how: str = "") -> str:
+    return ("the dual/multi slugs with complete weights need more GPUs than this rig has "
+            f"({n}{', ' + how if how else ''})")
 
 
-def rig_gpus(root: Path) -> Optional[int]:
-    """How many GPUs this rig has, as launch.sh enumerates them: compose_hw_detect_gpus
+# The cards preflight's TP check counts: the rows compose_hw_detect_gpus prints, kept
+# when preflight's own selector functions let CUDA_VISIBLE_DEVICES ($2) select them.
+# Prints `narrowed` first when that selector names cards, then one index per card.
+_COUNT_GPUS = r'''
+source "$1/scripts/lib/compose-meta.sh" >/dev/null 2>&1 && source "$1/scripts/preflight.sh" >/dev/null 2>&1 || exit 97
+lines="$(compose_hw_detect_gpus 2>/dev/null)" || exit 1
+sel=""
+_preflight_selector_is_specific "$2" && { sel="$(_preflight_selector_normalize "$2")"; echo narrowed; }
+while IFS=$'\t' read -r idx _; do
+  [[ "$idx" =~ ^[0-9]+$ ]] || continue
+  _preflight_selector_allows_index "$sel" "$idx" && printf '%s\n' "$idx"
+done <<< "$lines"
+exit 0
+'''
+
+
+def rig_gpus(root: Path) -> tuple[Optional[int], str]:
+    """(how many GPUs this rig can boot a slug on, and how they were narrowed, for a reason).
+
+    The cards are the ones launch.sh enumerates, compose_hw_detect_gpus
     (scripts/lib/compose-meta.sh), so CLUB3090_FAKE_GPUS, its test seam, answers here
-    too. None when it can't tell: no nvidia-smi, a failed query, or no GPU listed."""
+    too. Of them, only those CUDA_VISIBLE_DEVICES selects count. It is read as switch.sh
+    reads a setting (the shell, even empty, then your saved settings) and parsed by
+    preflight's selector functions, as its TP check parses it: GPU UUIDs map to indices;
+    empty, `all` and `void` select every card. NVIDIA_VISIBLE_DEVICES doesn't narrow the
+    cards a compose gets (#1721), so it isn't read.
+
+    (None, "") when the cards can't be read: no nvidia-smi, a failed query, none listed.
+    (None, why) when CUDA_VISIBLE_DEVICES selects none of them, which preflight refuses."""
+    import weights_folders as wf  # noqa: PLC0415 — lazy: weights_folders imports this module
+    cvd = wf._setting("CUDA_VISIBLE_DEVICES", root)
     try:
-        res = subprocess.run(
-            ["bash", "-c", 'source "$1/scripts/lib/compose-meta.sh" >/dev/null 2>&1 && compose_hw_detect_gpus',
-             "_", str(root)], capture_output=True, encoding="utf-8", errors="replace", timeout=30)
+        res = subprocess.run(["bash", "-c", _COUNT_GPUS, "_", str(root), cvd], capture_output=True,
+                             encoding="utf-8", errors="replace", timeout=30)
     except (OSError, subprocess.TimeoutExpired):
-        return None
+        return None, ""
     if res.returncode != 0:
-        return None
-    n = sum(1 for line in res.stdout.splitlines() if line.split("\t", 1)[0].strip().isdigit())
-    return n or None
+        return None, ""
+    out = res.stdout.splitlines()
+    n = sum(1 for line in out if line.strip().isdigit())
+    narrowed = "narrowed" in out
+    shown = cvd.replace(" · ", ",")   # the reason lands in a ` · `-separated pin line
+    if not n:
+        return None, (f"CUDA_VISIBLE_DEVICES={shown} selects none of its cards" if narrowed else "")
+    return n, (f"the cards CUDA_VISIBLE_DEVICES={shown} selects" if narrowed else "")
 
 
-def gpu_counter(root: Path) -> Callable[[], Optional[int]]:
+def gpu_counter(root: Path) -> Callable[[], tuple[Optional[int], str]]:
     """rig_gpus(root), read on the first call and kept, so a run over every engine asks once."""
-    memo: list[Optional[int]] = []
+    memo: list[tuple[Optional[int], str]] = []
 
-    def count() -> Optional[int]:
+    def count() -> tuple[Optional[int], str]:
         if not memo:
             memo.append(rig_gpus(root))
         return memo[0]
@@ -144,23 +179,23 @@ def cards_needed(entry: dict) -> Optional[int]:
 
 
 def tier(registry: dict, engine: str, complete: Callable[[str], bool],
-         gpus: Callable[[], Optional[int]]) -> tuple[list[str], str]:
+         gpus: Callable[[], tuple[Optional[int], str]]) -> tuple[list[str], str]:
     """(the slugs the pick ranks, and why there are none).
 
     The bootable single-GPU slugs; with none, the bootable dual/multi slugs whose card
-    count is at most ``gpus()`` (asked only here). Empty, with "" when no candidate's
-    weights are complete, or with the reason when only slugs the rig can't be shown to
-    boot have them: too few GPUs, or a GPU count that couldn't be read. A slug whose
-    compose sits outside the layout (no card count) is left out."""
+    count is at most the rig's, ``gpus()`` (rig_gpus(), asked only here). Empty, with ""
+    when no candidate's weights are complete, or with the reason when only slugs the rig
+    can't be shown to boot have them: too few GPUs, or a GPU count that couldn't be read.
+    A slug whose compose sits outside the layout (no card count) is left out."""
     ok = bootable(registry, engine, complete)
     singles = [s for s in ok if compose_registry.slug_topology(s) == "single"]
     if singles or not ok:
         return singles, ""
-    n = gpus()
+    n, how = gpus()
     if n is None:
-        return [], GPUS_UNREAD
+        return [], gpus_unread(how)
     fit = [s for s in ok if (c := cards_needed(registry[s])) is not None and c <= n]
-    return (fit, "") if fit else ([], too_few_gpus(n))
+    return (fit, "") if fit else ([], too_few_gpus(n, how))
 
 
 class Dater:
@@ -211,9 +246,9 @@ class Dater:
 
 def pick(root: Path, registry: dict, engine: str, complete: Callable[[str], bool], *,
          dater: Optional[Dater] = None,
-         gpus: Optional[Callable[[], Optional[int]]] = None) -> tuple[Optional[Pick], str]:
+         gpus: Optional[Callable[[], tuple[Optional[int], str]]] = None) -> tuple[Optional[Pick], str]:
     """(the engine's boot pick, or None, and why none: "" when no candidate's weights are
-    complete, else the GPU reason tier() gives). ``gpus`` returns the rig's GPU count,
+    complete, else the GPU reason tier() gives). ``gpus`` returns rig_gpus()'s answer,
     asked only for the dual/multi fallback; default gpu_counter(root)."""
     ranked, why = tier(registry, engine, complete, gpus or gpu_counter(root))
     if not ranked:
