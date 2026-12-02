@@ -64,7 +64,7 @@ command grep -q "test-engine-lineage" <<<"$step6" || fail "checklist step 6 shou
 step8="${checklist#*  8. }"
 [[ "$step8" != "$checklist" ]] || fail "a null source_ref should get checklist step 8"
 command grep -q "⚠ Lineage" <<<"$step8" || fail "checklist step 8 should flag the null source_ref"
-command grep -qF "'refs/tags/v999.0.0^{}' 'refs/tags/v999.0.0'" <<<"$step8" \
+command grep -qF "git ls-remote -- https://github.com/vllm-project/vllm 'refs/tags/v999.0.0^{}' refs/tags/v999.0.0" <<<"$step8" \
   || fail "the hand-update hint should name the tag without its flavour, both ^{} and plain"
 
 # 4. write mode against a synthetic fixture root
@@ -207,6 +207,8 @@ engine evil.yml evil-engine '"stock"' example/evil:v1.0.0 '"1.0.0"' "\"$C1\"" "\
 out="$(cd "$TMP" && PIN_BUMP_ROOT="$TMP" bash "$S" evil-engine v2.0.0 --check 2>&1)" || fail "an option-shaped source should be refused, not crash: $out"
 [[ ! -e "$TMP/pwned" ]] || fail "lineage.source ran as a git option (--upload-pack): $out"
 command grep -q "refusing lineage.source" <<<"$out" || fail "an option-shaped lineage.source should be refused by name"
+command grep -q "git ls-remote" <<<"${out#*  8. }" && fail "step 8 must offer no command built from a refused lineage.source"
+command grep -q "no lookup command to offer" <<<"${out#*  8. }" || fail "step 8 should say why it offers no lookup command"
 
 # 5e5. git's stderr that isn't UTF-8 must not crash the lookup, and the report keeps more than
 #      its last line (a fake git on PATH; the real one never runs here)
@@ -222,6 +224,43 @@ print(sha, "|", why)
 PY2
 )" || fail "a non-UTF-8 git error crashed the lookup: $got"
 [[ "$got" == "None | "*"exited 128: warning: first line | fatal: bad "* ]] || fail "the lookup should report git's last lines, decoded with replacement: $got"
+
+# 5e6. how git is called: `--` before the source, the transport allow-list, no prompt, C locale
+#      (each would leave the refusal as the only defence if it went)
+mkdir -p "$TMP/argvgit"
+printf '#!/usr/bin/env bash\nprintf "%%s\\n" "$@" > "%s/argv"\nprintf "%%s|%%s|%%s\\n" "$GIT_ALLOW_PROTOCOL" "$GIT_TERMINAL_PROMPT" "$LC_ALL" > "%s/env"\n' "$TMP" "$TMP" > "$TMP/argvgit/git"
+chmod +x "$TMP/argvgit/git"
+PATH="$TMP/argvgit:$PATH" python3 - "$ROOT_DIR" <<'PY2' >/dev/null || fail "the recording git crashed the lookup"
+import sys
+sys.path.insert(0, sys.argv[1])
+from scripts.lib.profiles import lineage_pin
+lineage_pin.resolve_source_ref("https://example.invalid/repo", "v1.0.0")
+PY2
+[[ "$(sed -n 1,3p "$TMP/argv" | tr '\n' ' ')" == "ls-remote -- https://example.invalid/repo " ]] \
+  || fail "git ls-remote must get -- before the source: $(tr '\n' ' ' < "$TMP/argv")"
+[[ "$(cat "$TMP/env")" == "https:http:git:file|0|C" ]] || fail "git's env should carry the transport allow-list, no prompt and LC_ALL=C: $(cat "$TMP/env")"
+
+# 5e7. step 8's lookup command quotes lineage.source: pasted into a shell, it runs git with the
+#      source as ONE argument and runs nothing else
+engine quote.yml quote-engine '"stock"' example/quote:v1.0.0 '"1.0.0"' "\"$C1\"" '"https://example.invalid/repo; echo X #"'
+out="$(PIN_BUMP_ROOT="$TMP" bash "$S" quote-engine v2.0.0 --check --offline 2>&1)" || fail "quote bump should exit 0: $out"
+cmd="$(command grep -m1 -E '^ +git ls-remote -- ' <<<"${out#*  8. }")" || fail "step 8 should print the lookup command: $out"
+rm -f "$TMP/argv"
+ran="$(cd "$TMP" && PATH="$TMP/argvgit:$PATH" bash -c "$cmd" 2>&1)"
+[[ -z "$ran" ]] || fail "the printed command ran something besides git: $ran"
+[[ "$(sed -n 3p "$TMP/argv")" == "https://example.invalid/repo; echo X #" ]] || fail "the printed command split or cut lineage.source: $cmd"
+[[ "$(sed -n 4,5p "$TMP/argv" | tr '\n' ' ')" == "refs/tags/v2.0.0^{} refs/tags/v2.0.0 " ]] || fail "the printed command's refs are wrong: $cmd"
+
+# 5e8. release -> non-release: base_version stays for a human, the OLD pin's source_ref goes
+engine relnr.yml relnr-engine '"stock"' example/relnr:v3.0.0 '"3.0.0"' "\"$C3\"" "\"$UP\""
+before="$(md5sum "$ENG/relnr.yml")"
+out="$(PIN_BUMP_ROOT="$TMP" bash "$S" relnr-engine nightly-def456 --check 2>&1)" || fail "--check release -> non-release should exit 0: $out"
+[[ "$(md5sum "$ENG/relnr.yml")" == "$before" ]] || fail "--check must not write"
+command grep -qF '+  source_ref: null' <<<"$out" || fail "--check should plan source_ref: null on a release -> non-release bump"
+out="$(PIN_BUMP_ROOT="$TMP" bash "$S" relnr-engine nightly-def456 2>&1)" || fail "release -> non-release bump should exit 0: $out"
+[[ "$(lineage_of relnr.yml base_version)" == '"3.0.0"' ]] || fail "a non-release bump must not guess base_version"
+[[ "$(lineage_of relnr.yml source_ref)" == "null" ]] || fail "a release -> non-release bump must not keep the old release's source_ref"
+command grep -q "'nightly-def456' is not a release tag" <<<"${out#*  8. }" || fail "a non-release bump should be checklist step 8"
 
 # 5f. patched, unquoted values: rewritten quoted (the loader refuses an unquoted version)
 engine patched.yml patched-engine patched example/patched:v1.0.0 1.0.0 "$C1" "$UP"

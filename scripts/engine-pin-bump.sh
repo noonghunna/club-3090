@@ -80,7 +80,7 @@ SELF_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 
 PIN_ROOT="$ROOT" PIN_ENGINE="$ENGINE_ID" PIN_NEW="$NEW_REF_ARG" PIN_CHECK="$CHECK" \
   PIN_OFFLINE="$OFFLINE" PIN_SELF="$SELF_DIR" python3 - <<'PY'
-import difflib, importlib.util, io, os, subprocess, sys
+import difflib, importlib.util, io, os, shlex, subprocess, sys
 
 ROOT = os.environ["PIN_ROOT"]
 ENGINE = os.environ["PIN_ENGINE"]
@@ -209,9 +209,18 @@ elif digest_pin:
                     f"     commit the image was built from, and give the new `# pin-current:` line matching\n"
                     f"     `build <id>` and `commit <sha>` fields (test-engine-lineage checks all three).")
 elif new_ver is None:
-    lineage_step = (f"Lineage ({eng_rel}): '{new_tag}' is not a release tag, so lineage is as it was;\n"
-                    f"     base_version must be null or '{new_tag}' (test-engine-lineage), and source_ref the\n"
-                    f"     commit the image was built from.")
+    # Nothing to derive from a non-release tag, but the old source_ref belongs to the OLD pin:
+    # null it rather than leave it describing an image this profile no longer runs.
+    try:
+        eng_new, n_lin = lp.set_lineage(eng_new, lp.KEEP, None)
+    except ValueError as e:
+        lineage_alert = f"⚠ lineage in {eng_rel} NOT edited ({e})"
+    else:
+        lineage_done.append("source_ref null (the old pin's commit no longer applies)")
+    lineage_step = (f"Lineage ({eng_rel}): '{new_tag}' is not a release tag, so base_version is as it was\n"
+                    f"     and source_ref is null: set base_version to null or '{new_tag}' (test-engine-lineage),\n"
+                    f"     and source_ref to the commit the new image was built from (its\n"
+                    f"     org.opencontainers.image.revision label).")
 else:
     if OFFLINE:
         sha, why = None, "--offline"
@@ -234,15 +243,22 @@ else:
                             f"     org.opencontainers.image.revision label and use the label if they differ (an image\n"
                             f"     can be built from a commit before the tag).")
         else:
-            src = lin.get("source") or "<lineage.source>"
+            src = lin.get("source")
             lineage_done.append(f"source_ref null ({why})")
             lineage_alert = (f"⚠ source_ref is null in {eng_rel}: test-engine-lineage fails until it is set "
                              f"(checklist step 8)")
+            if lp.refused_source(src):
+                # never hand out a command built from a source git would read as an option
+                lookup = (f"label. lineage.source {src!r} is not a usable git location, so there\n"
+                          f"     is no lookup command to offer: fix lineage.source first.")
+            else:
+                refs = " ".join(shlex.quote(r) for r in (f"refs/tags/{base_tag}^{{}}", f"refs/tags/{base_tag}"))
+                lookup = (f"label, or the tag's commit from\n"
+                          f"     git ls-remote -- {shlex.quote(src)} {refs}\n"
+                          f"     (an annotated tag answers on the ^{{}} line, a lightweight one only on the plain one).")
             lineage_step = (f"⚠ Lineage ({eng_rel}): source_ref is null ({why}), and test-engine-lineage\n"
                             f"     fails until you set it to the commit the image was built from: the new image's\n"
-                            f"     org.opencontainers.image.revision label, or the tag's commit from\n"
-                            f"     git ls-remote -- {src} 'refs/tags/{base_tag}^{{}}' 'refs/tags/{base_tag}'\n"
-                            f"     (an annotated tag answers on the ^{{}} line, a lightweight one only on the plain one).")
+                            f"     org.opencontainers.image.revision {lookup}")
 plan(eng_path, eng_new, n_spec + n_disp + n_lin)
 
 seen_paths = set()
@@ -276,7 +292,7 @@ for rel, new_text, n in edits:
         with open(os.path.join(ROOT, rel), "w", encoding="utf-8") as f:
             f.write(new_text)
 if lineage_done:
-    print(f"\nlineage ({lin_rel} engine on a release tag): {'would set' if CHECK else 'set'} {', '.join(lineage_done)}")
+    print(f"\nlineage ({lin_rel} engine): {'would set' if CHECK else 'set'} {', '.join(lineage_done)}")
 if lineage_alert:
     print(lineage_alert)
 if skipped:

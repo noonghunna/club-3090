@@ -14,11 +14,12 @@ What `check()` compares, by the shape of `install.spec` (made-up versions):
 
   repo:v9.8.7 (docker tag)     base_version == "9.8.7" (no leading v; a `-<flavour>` suffix
   name==9.8.7 (pip)              such as -cu130 is a build flavour, not the version), and
-                                 source_ref is a full commit sha (or the release's own tag
-                                 name), never null
+                                 source_ref is a full 40-hex commit, never null (a pip pin
+                                 may name its release's own git tag instead: v9.8.7)
   a digest pin (sha256:...)    the digest names no version, so the `# pin-current:` line
-                                 must: base_version == its `build <id>` field, and its
-                                 `commit <sha>` field must prefix source_ref
+                                 must: base_version == its `build <id>` field, and
+                                 source_ref is a full 40-hex commit its `commit <sha>`
+                                 field is a prefix of
   anything else (nightly-<sha>,  base_version is null or the tag/specifier itself
     a named tag, a pip range)
 
@@ -128,6 +129,9 @@ def check(lineage: dict, install: dict, text: str) -> tuple[str, list[str]]:
         elif not str(ref or "").lower().startswith(c):
             problems.append(f"lineage.source_ref is {ref!r}, but the `# pin-current:` line pins commit {c} "
                             f"— a pin bump left lineage behind")
+        if ref is not None and not _SHA40.fullmatch(str(ref)):
+            problems.append(f"lineage.source_ref {ref!r} is not a full 40-character commit sha (the "
+                            f"`# pin-current:` commit field may be a prefix; source_ref may not)")
         how = f"digest, pin-current build {build}" + (f" (commit {c})" if commit is not None else "")
         return how, problems
     ver = release_version(tok[2:]) if kind == "pip" and tok.startswith("==") else \
@@ -138,14 +142,16 @@ def check(lineage: dict, install: dict, text: str) -> tuple[str, list[str]]:
             problems.append(f"lineage.base_version is {bv!r}, but install.spec pins {tok} (base_version {ver!r}) "
                             f"— a pin bump left lineage behind; set base_version, and source_ref to the commit "
                             f"the image was built from")
-        tags = git_tag_names(tok[2:] if kind == "pip" else tok)
+        # a pip release may name its own git tag (pip installs a version, not an image);
+        # an image's source_ref is the commit it was built from, always a full sha
+        tags = git_tag_names(tok[2:]) if kind == "pip" else []
         if ref is None:
             problems.append("lineage.source_ref is null: a stock or patched engine on a release pin names the "
                             "commit its image was built from (the image's org.opencontainers.image.revision "
                             "label; engine-pin-bump.sh leaves it null when it could not resolve the tag)")
         elif not (_SHA40.fullmatch(str(ref)) or ref in tags):
-            problems.append(f"lineage.source_ref {ref!r} is neither a full commit sha nor the release's tag "
-                            f"({' / '.join(tags)})")
+            problems.append(f"lineage.source_ref {ref!r} is not a full 40-character commit sha"
+                            + (f" or this release's tag ({' / '.join(tags)})" if tags else ""))
         return f"{kind} {tok} -> base_version {ver}, source_ref not null", problems
     # Not a release: nightly-<sha>, a named tag, a pip range. Nothing to derive, so the
     # version is either unclaimed (null) or the pin itself, never a stale release number.
@@ -193,16 +199,21 @@ def lineage_scalars(text: str) -> dict:
 _KEY_LINE = r"(?P<lead>  {key}:)[ \t]*(?P<val>\"(?:[^\"\\]|\\.)*\"|'(?:[^']|'')*'|[^#\n]*?)(?P<comment>[ \t]+#.*)?$"
 
 
-def set_lineage(text: str, base_version: str, source_ref: Optional[str]) -> tuple[str, int]:
+KEEP = object()   # set_lineage: leave this key as it is
+
+
+def set_lineage(text: str, base_version, source_ref) -> tuple[str, int]:
     """Rewrite `base_version` and `source_ref` inside the lineage block, keeping any trailing
     comment. Versions and commits are written quoted (the loader refuses an unquoted version);
-    `source_ref=None` writes a bare `null` (test-engine-lineage then refuses a release pin until
-    someone sets it). Returns (text, lines changed). Raises ValueError unless each key appears
-    exactly once in the block."""
+    None writes a bare `null` (test-engine-lineage then refuses a release pin until someone sets
+    it); KEEP leaves that key alone. Returns (text, lines changed). Raises ValueError unless each
+    key written appears exactly once in the block."""
     lines = text.splitlines(keepends=True)
     block = _lineage_lines(lines)
     changed = 0
     for key, value in (("base_version", base_version), ("source_ref", source_ref)):
+        if value is KEEP:
+            continue
         hits = [i for i in block if re.match(rf"  {key}:", lines[i])]
         if len(hits) != 1:
             raise ValueError(f"expected exactly one `{key}:` line under `lineage:`, found {len(hits)}")
@@ -231,6 +242,11 @@ def git_tag_names(tag: str) -> list[str]:
     return [bare, other]
 
 
+def refused_source(source: Optional[str]) -> bool:
+    """A lineage.source git would read as an option (or no source at all): never passed to git."""
+    return not source or source.startswith("-")
+
+
 def resolve_source_ref(source: str, tag: str, timeout: int = 60) -> tuple[Optional[str], str]:
     """(commit, how) for the release `tag` at the git repo `source`, via `git ls-remote`
     (no GitHub API: no auth, no rate limit). An annotated tag's peeled `^{}` commit wins over
@@ -239,7 +255,7 @@ def resolve_source_ref(source: str, tag: str, timeout: int = 60) -> tuple[Option
     `source` comes from a profile, so it is data, never an option: one starting with `-` is
     refused outright, and `--` ends git's options anyway (a source of
     `--upload-pack=<command>` would otherwise run the command, even under --check)."""
-    if not source or source.startswith("-"):
+    if refused_source(source):
         return None, f"refusing lineage.source {source!r}: a git repository location can't start with '-'"
     names = git_tag_names(tag)
     patterns = [p for n in names for p in (f"refs/tags/{n}^{{}}", f"refs/tags/{n}")]

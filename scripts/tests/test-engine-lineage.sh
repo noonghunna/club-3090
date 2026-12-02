@@ -19,8 +19,9 @@
 #      a release tag `:vX.Y.Z` (or pip `==X.Y.Z`) → "X.Y.Z"; a digest → the
 #      `build` field of its `# pin-current:` line, whose `commit` field must
 #      also prefix `source_ref`; any other tag → null or the tag itself. A
-#      release pin's `source_ref` must be a full commit (never null: that is
-#      what engine-pin-bump.sh writes when it could not resolve the tag).
+#      release or digest pin's `source_ref` must be a full 40-hex commit (a pip
+#      pin may name its own release tag), never null: null is what
+#      engine-pin-bump.sh writes when it could not resolve the tag.
 #      vllm-stable's lineage lagged its pin by two releases before this.
 #      (test-effort-profiles.sh's LLAMA_PIN_BUILDS tripwire reads
 #      llama-cpp-local's base_version too, for its effort disclosure.) The
@@ -124,14 +125,22 @@ cases = {
     "release tag, base_version keeps the v": (dict(REL, relation="patched", base_version="v9.8.7"), TAG, "", "pins v9.8.7"),
     "release tag, null base_version": (dict(REL, base_version=None), TAG, "", "pins v9.8.7"),
     "release tag, null source_ref": (dict(REL, source_ref=None), TAG, "", "source_ref is null"),
-    "release tag, placeholder source_ref": (dict(REL, source_ref="TODO-set-me"), TAG, "", "neither a full commit"),
-    "release tag, short source_ref": (dict(REL, source_ref="5555555"), TAG, "", "neither a full commit"),
+    "release tag, placeholder source_ref": (dict(REL, source_ref="TODO-set-me"), TAG, "", "not a full 40-character"),
+    "release tag, short source_ref": (dict(REL, source_ref="5555555"), TAG, "", "not a full 40-character"),
+    # an image's source_ref is a commit: not even its own release tag's name (only pip may)
+    "release tag, its own tag name as source_ref": (dict(REL, source_ref="v9.8.7"), TAG, "", "not a full 40-character"),
+    "release tag, a stale tag name as source_ref": (dict(REL, source_ref="v9.8.6"), TAG, "", "not a full 40-character"),
     "flavoured tag, stale base_version": (dict(REL, base_version="9.5.6"), FLAV, "", "pins v9.5.7-cu130"),
     "pip ==, stale base_version": (dict(REL, base_version="9.2.1"), PIP, "", "pins ==9.2.2"),
     "pip ==, null source_ref": (dict(REL, base_version="9.2.2", source_ref=None), PIP, "", "source_ref is null"),
+    # pip may name ITS OWN release tag, never just any release-shaped one
+    "pip ==, a stale tag name as source_ref": (dict(REL, base_version="9.2.2", source_ref="v9.2.1"), PIP, "",
+                                               "not a full 40-character commit sha or this release's tag"),
     "digest, base_version != pin-current build": (dict(LCPP, base_version="b98000"), DIG, PC, "pins build 'b98765'"),
     "digest, source_ref != pin-current commit": (dict(LCPP, source_ref="1a2b3c4d" + "0" * 32), DIG, PC, "pins commit 9a8b7c6d5"),
     "digest, null source_ref": (dict(LCPP, source_ref=None), DIG, PC, "pins commit 9a8b7c6d5"),
+    "digest, source_ref only the pin-current prefix": (dict(LCPP, source_ref="9a8b7c6d5"), DIG, PC,
+                                                       "not a full 40-character commit sha"),
     "digest, no pin-current line": (LCPP, DIG, "", "no `# pin-current:` line"),
     "digest, pin-current without a build field": (LCPP, DIG, PC.replace("build b98765 · ", ""), "add one naming the build"),
     "digest, pin-current without a commit field": (LCPP, DIG, PC.replace("commit 9a8b7c6d5 · ", ""), "no `commit <sha>` field"),
