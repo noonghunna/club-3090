@@ -533,11 +533,14 @@ want_why="the dual/multi slugs with complete weights need more GPUs than this ri
 command grep -qF -- "- **Boot:** none: no single-GPU strata slug had complete weights, and $want_why, by the one-slug rule" <<<"$OUT" \
   || fail "too few GPUs: the summary should give the GPU reason: $OUT"
 ok
-# enough fake GPUs, but CUDA_VISIBLE_DEVICES selects one fewer: no boot, the reason naming it
+# enough fake GPUs, but CUDA_VISIBLE_DEVICES selects one fewer: no boot, the reason naming it, on
+# one line however the value was written (a leading space and a trailing newline here)
 sel="$(seq -s, 0 $((MCARDS - 2)))"
 stubs strata 9.9.9
 d="$(fresh_stub)"
-CUDA_VISIBLE_DEVICES="$sel" CLUB3090_FAKE_GPUS="$(fake_gpus "$MCARDS")" MODEL_DIR="$TMP/multi" bump "$d" strata 9.9.9
+CUDA_VISIBLE_DEVICES=" $sel"$'\n' CLUB3090_FAKE_GPUS="$(fake_gpus "$MCARDS")" MODEL_DIR="$TMP/multi" bump "$d" strata 9.9.9
+[[ "$(command grep -A1 '^  # pin-current: ' "$d/scripts/lib/profiles/engines/strata.yml" | tail -1)" == "  # pin-earlier: "* ]] \
+  || fail "CUDA_VISIBLE_DEVICES with a newline: pin-current should stay one line, pin-earlier right under it: $(command grep -A1 'pin-current' "$d/scripts/lib/profiles/engines/strata.yml")"
 [[ $RC -eq 0 && ! -e "$STUB_DIR/calls" ]] || fail "$MSLUG, CUDA_VISIBLE_DEVICES=$sel: no boot, exit 0 (got $RC): $OUT"
 [[ "$(booted_field "$d" strata)" == "none: no single-GPU strata slug had complete weights, and the dual/multi slugs with complete weights need more GPUs than this rig has ($((MCARDS - 1)), the cards CUDA_VISIBLE_DEVICES=$sel selects)" ]] \
   || fail "CUDA_VISIBLE_DEVICES=$sel: the booted field should name the selection: $(booted_field "$d" strata)"

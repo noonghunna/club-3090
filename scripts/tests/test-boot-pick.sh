@@ -30,7 +30,10 @@
 #     no pick and the reason (coverage, the booted text, the remove note); an unreadable
 #     GPU count picks no dual/multi slug and says so, and a single pick never reads it;
 #     only the cards CUDA_VISIBLE_DEVICES selects count (the shell's or a saved one, parsed
-#     by preflight's selector functions); NVIDIA_VISIBLE_DEVICES narrows nothing.
+#     by preflight's selector functions, GPU UUIDs included); NVIDIA_VISIBLE_DEVICES narrows
+#     nothing; a reason quotes the selection on one line, UUIDs cut short; a compose outside
+#     the layout has no card count, so the fallback leaves it out; the remove note, from a
+#     shell that sees less than the rig's whole count, still fires when the weights go.
 #
 # The GPU count comes from CLUB3090_FAKE_GPUS (compose_hw_detect_gpus's test seam): 4
 # cards unless a case says otherwise. `nvidia-smi` on PATH is a stub that logs and fails,
@@ -97,6 +100,7 @@ recipe() {   # <variant> <folder> <file...>: a one-folder recipe of literal file
   recipe gs1 fxg-s1 s1.gguf
   recipe gd2 fxg-d2 d2.gguf
   recipe gm3 fxg-m3 m3.gguf
+  recipe gox fxg-ox ox.gguf
 } > "$R/scripts/lib/profiles/models/fxp.yml"
 
 entry() {   # <slug> <variant> <compose> <status> [engine] [model]
@@ -135,6 +139,7 @@ declare -A COMPOSE=(
   [llamacpp/fxp-s-remote]="$C/single/remote/base.yml"
   [qengine/fxg-single]="$C/single/gs1/base.yml"    [qengine/fxg-dual]="$C/dual/gd2/base.yml"
   [qengine/fxg-multi3]="$C/multi3/gm3/base.yml"
+  [qengine/fxg-offlayout]="$C/dual/base.yml"         # no <quant>/ dir: outside the layout
 )
 # The weight files each slug needs, relative to MODEL_DIR (mkw creates them).
 declare -A FILES=(
@@ -150,6 +155,7 @@ declare -A FILES=(
   [llamacpp/fxp-s-md]="fxp-md/md.gguf fxp-dr/dr.gguf"  [md-main]="fxp-md/md.gguf"   # md-main: without its drafter
   [llamacpp/fxp-s-dronly]="fxp-dr/dr.gguf"
   [qengine/fxg-single]="fxg-s1/s1.gguf" [qengine/fxg-dual]="fxg-d2/d2.gguf" [qengine/fxg-multi3]="fxg-m3/m3.gguf"
+  [qengine/fxg-offlayout]="fxg-ox/ox.gguf"
 )
 declare -A MOUNT=(   # the file each llama.cpp compose hands -m
   [llamacpp/fxp-s-new]=fxp-gs/model-00001-of-00002.gguf [llamacpp/fxp-m4-twin]=fxp-do/do.gguf
@@ -178,6 +184,7 @@ write_registry() {   # the catalog; [extra entries on stdin's argument]
     entry qengine/fxg-single   gs1   "${COMPOSE[qengine/fxg-single]}"   production qengine
     entry qengine/fxg-dual     gd2   "${COMPOSE[qengine/fxg-dual]}"     production qengine
     entry qengine/fxg-multi3   gm3   "${COMPOSE[qengine/fxg-multi3]}"   experimental qengine
+    entry qengine/fxg-offlayout gox  "${COMPOSE[qengine/fxg-offlayout]}" production qengine
     printf '%s' "${1:-}"
     echo; echo "defaults: {}"; echo; echo "engine_preference: {}"; echo; echo "recommended_default_models: []"
   } > "$R/scripts/lib/profiles/registry.yaml"
@@ -253,6 +260,7 @@ at 2026-07-01 "add s-remote (mounts nothing)" "$C/single/remote"
 at 2026-07-10 "add the qengine single" "$C/single/gs1"
 at 2026-08-01 "add the qengine dual" "$C/dual/gd2"
 at 2026-08-15 "add the qengine multi3" "$C/multi3/gm3"
+at 2026-09-01 "add the off-layout compose (the newest)" "$C/dual/base.yml"
 [[ -z "$(g status --porcelain)" ]] || { echo "fixture repo left files uncommitted: $(g status --porcelain)" >&2; exit 1; }
 
 # ── fixture MODEL_DIR: mkw <slug>… creates exactly those slugs' weight files ───────
@@ -535,10 +543,20 @@ check "2 GPUs, only the multi3 complete → none, and coverage --json says why" 
   '[[ "$(CLUB3090_FAKE_GPUS="$G2" pick qengine)" == none && "$(CLUB3090_FAKE_GPUS="$G2" why_of qengine)" == "the dual/multi slugs with complete weights need more GPUs than this rig has (2)" ]]'
 out="$(CLUB3090_FAKE_GPUS="$G2" W coverage)"
 check "  the text view gives the reason, then what the next pin bump does" \
-  '[[ "$(command grep "^qengine " <<<"$out")" == *"none"*"1/3"*"need more GPUs than this rig has (2): its next pin bump skips its boot test" ]]'
+  '[[ "$(command grep "^qengine " <<<"$out")" == *"none"*"1/4"*"need more GPUs than this rig has (2): its next pin bump skips its boot test" ]]'
 check "  4 GPUs → the multi3 alone is the pick" '[[ "$(pick qengine)" == "qengine/fxg-multi3 force 2026-08-15" && -z "$(why_of qengine)" ]]'
+mkw
 check "  no weights at all → none, with no GPU reason (the old text)" \
-  '[[ "$(mkw; CLUB3090_FAKE_GPUS="$G2" why_of qengine)" == "" ]]'
+  '[[ "$(CLUB3090_FAKE_GPUS="$G2" pick qengine)" == none && "$(CLUB3090_FAKE_GPUS="$G2" why_of qengine)" == "" ]]'
+
+echo "   a compose outside the layout has no card count: the fallback leaves it out"
+check "the off-layout slug (compose/dual/base.yml) reads as dual, with no card count" \
+  '[[ "$(cd "$R" && PYTHONPATH=scripts/lib python3 -c "import boot_pick as b; s=\"qengine/fxg-offlayout\"; print(b.compose_registry.slug_topology(s), b.cards_needed(b.compose_registry.get_registry()[s]))")" == "dual None" ]]'
+mkw qengine/fxg-offlayout
+check "  only it complete, 4 GPUs → none" '[[ "$(pick qengine)" == none ]]'
+mkw qengine/fxg-offlayout qengine/fxg-dual
+check "  with the dual complete too → the dual, though the off-layout compose is newer" \
+  '[[ "$(pick qengine)" == "qengine/fxg-dual noforce 2026-08-01" ]]'
 
 echo "   the GPU count unreadable: CLUB3090_FAKE_GPUS unset, and the stub nvidia-smi fails"
 # llama-cpp-local's d-new too, so two engines fall back in each coverage run
@@ -548,12 +566,16 @@ check "only the dual complete → none, and the reason says the GPU count couldn
   '[[ "$(unset CLUB3090_FAKE_GPUS; pick qengine)" == none && "$(unset CLUB3090_FAKE_GPUS; why_of qengine)" == *"couldn'"'"'t read the rig'"'"'s GPU count"* ]]'
 check "  read through the real path: nvidia-smi (the stub) was asked once per run, though two engines fell back" \
   '[[ "$(wc -l < "$SMI_LOG")" == 2 && "$(unset CLUB3090_FAKE_GPUS; pick llama-cpp-local)" == none ]]'
+mkw qengine/fxg-dual
+plan="$(unset CLUB3090_FAKE_GPUS; W remove qengine/fxg-dual --dry-run --json)"
+check "remove the only complete dual, count unreadable → the note still fires, quoting this shell's reason" \
+  '[[ "$(J "d[\"exit\"]" <<<"$plan")" == 0 && "$(note_of <<<"$plan")" == "no qengine slug keeps complete weights once these files go, so the engine'"'"'s next pin bump skips its boot test (from this shell it has no pick even now: "*"couldn'"'"'t read the rig'"'"'s GPU count"* ]]'
 mkw qengine/fxg-single qengine/fxg-dual
 : > "$SMI_LOG"
 check "a single complete as well → the single, as before, and the GPU count is never read" \
   '[[ "$(unset CLUB3090_FAKE_GPUS; pick qengine)" == "qengine/fxg-single noforce 2026-07-10" && ! -s "$SMI_LOG" ]]'
 
-echo "   CUDA_VISIBLE_DEVICES narrows the count, parsed as preflight parses it; NVIDIA_VISIBLE_DEVICES doesn't"
+echo "   CUDA_VISIBLE_DEVICES narrows the count, parsed with preflight's selector functions; NVIDIA_VISIBLE_DEVICES doesn't"
 mkw qengine/fxg-dual qengine/fxg-multi3
 check "4 GPUs, CUDA_VISIBLE_DEVICES=0,1 → the dual; the multi3 is refused" \
   '[[ "$(CUDA_VISIBLE_DEVICES=0,1 pick qengine)" == "qengine/fxg-dual noforce 2026-08-01" ]]'
@@ -572,6 +594,35 @@ check "  a saved CUDA_VISIBLE_DEVICES=0,1 counts too, as switch.sh reads setting
   '[[ "$(CLUB3090_CONFIG_DIR="$T/cfgcvd" pick qengine)" == "qengine/fxg-dual noforce 2026-08-01" ]]'
 check "  … and the shell's own, even empty, wins over it: the multi3" \
   '[[ "$(CUDA_VISIBLE_DEVICES= CLUB3090_CONFIG_DIR="$T/cfgcvd" pick qengine)" == "qengine/fxg-multi3 force 2026-08-15" ]]'
+check "  a newline and spaces in it: the reason quotes it on one line, trimmed (0,7: card 7 isn't there)" \
+  '[[ "$(CUDA_VISIBLE_DEVICES=$'"'"'0,\n 7 '"'"' pick qengine)" == none && "$(CUDA_VISIBLE_DEVICES=$'"'"'0,\n 7 '"'"' why_of qengine)" == "the dual/multi slugs with complete weights need more GPUs than this rig has (1, the cards CUDA_VISIBLE_DEVICES=0,7 selects)" ]]'
+# GPU UUIDs: a stub nvidia-smi that answers only the index,uuid query preflight's normalizer makes
+U0=GPU-0a0a0a0a-1111-2222-3333-444455556666; U1=GPU-1b1b1b1b-1111-2222-3333-444455556666
+UX=GPU-ffffffff-1111-2222-3333-444455556666
+mkdir -p "$T/gpu-uuid"
+cat > "$T/gpu-uuid/nvidia-smi" <<'SH'
+#!/usr/bin/env bash
+case "$*" in
+  *--query-gpu=index,uuid*)
+    for h in 0a0a0a0a 1b1b1b1b 2c2c2c2c 3d3d3d3d; do echo "${h:0:1}, GPU-$h-1111-2222-3333-444455556666"; done ;;
+  *) exit 9 ;;
+esac
+SH
+chmod +x "$T/gpu-uuid/nvidia-smi"
+UP="$T/gpu-uuid:$PATH"
+check "  one GPU UUID → 1 card: no fallback; the reason cuts the UUID to its first 8 characters" \
+  '[[ "$(PATH="$UP" CUDA_VISIBLE_DEVICES=$U0 pick qengine)" == none && "$(PATH="$UP" CUDA_VISIBLE_DEVICES=$U0 why_of qengine)" == "the dual/multi slugs with complete weights need more GPUs than this rig has (1, the cards CUDA_VISIBLE_DEVICES=GPU-0a0a0a0a… selects)" ]]'
+check "  two GPU UUIDs → 2 cards: the dual" \
+  '[[ "$(PATH="$UP" CUDA_VISIBLE_DEVICES=$U0,$U1 pick qengine)" == "qengine/fxg-dual noforce 2026-08-01" ]]'
+check "  an unknown GPU UUID → selects none: no fallback, said with the UUID cut short" \
+  '[[ "$(PATH="$UP" CUDA_VISIBLE_DEVICES=$UX pick qengine)" == none && "$(PATH="$UP" CUDA_VISIBLE_DEVICES=$UX why_of qengine)" == *"CUDA_VISIBLE_DEVICES=GPU-ffffffff… selects none of its cards)" ]]'
+plan="$(CUDA_VISIBLE_DEVICES=0 W remove qengine/fxg-dual --dry-run --json)"
+check "  remove the dual with CUDA_VISIBLE_DEVICES=0: no pick from this shell either way, and the multi3 keeps its weights → no note" \
+  '[[ "$(J "d[\"exit\"]" <<<"$plan")" == 0 && -z "$(note_of <<<"$plan")" ]]'
+mkw qengine/fxg-dual
+plan="$(CUDA_VISIBLE_DEVICES=0 W remove qengine/fxg-dual --dry-run --json)"
+check "  remove the only complete dual with CUDA_VISIBLE_DEVICES=0 (no pick from this shell even now) → the note still fires, naming the selection" \
+  '[[ "$(J "d[\"exit\"]" <<<"$plan")" == 0 && "$(note_of <<<"$plan")" == "no qengine slug keeps complete weights once these files go, so the engine'"'"'s next pin bump skips its boot test (from this shell it has no pick even now: "*"(1, the cards CUDA_VISIBLE_DEVICES=0 selects)"* ]]'
 
 echo "   engine-pin-bump.sh's step 4, and the remove note"
 EPBQ() { MODEL_DIR="$MD" bash "$R/scripts/engine-pin-bump.sh" qengine \
@@ -584,6 +635,15 @@ check "  4 GPUs → it names the multi3 (--force: experimental)" '[[ "$(step4 "$
 out="$(unset CLUB3090_FAKE_GPUS; EPBQ)"
 check "  GPU count unreadable → skip, saying it couldn't be read" \
   '[[ "$(step4 "$out")" == *"booted none: no single-GPU qengine slug had complete weights, and "*"couldn'"'"'t read the rig'"'"'s GPU count"* ]]'
+out="$(CUDA_VISIBLE_DEVICES=$' 0\n' EPBQ)"
+check "  a newline in CUDA_VISIBLE_DEVICES never reaches the booted text: it ends on its own line" \
+  '[[ "$(command grep -c "^     booted none: .*(1, the cards CUDA_VISIBLE_DEVICES=0 selects)\$" <<<"$out")" == 1 ]]'
+out="$(PATH="$UP" CUDA_VISIBLE_DEVICES=$U0 EPBQ)"
+check "  a GPU UUID selection: the booted text carries its first 8 characters, never the whole UUID" \
+  '[[ "$out" == *"booted none: "*"CUDA_VISIBLE_DEVICES=GPU-0a0a0a0a… selects)"* && "$out" != *"$U0"* ]]'
+plan="$(CLUB3090_FAKE_GPUS="$G2" W remove qengine/fxg-multi3 --dry-run --json)"
+check "remove the multi3, its weights alone complete, 2 GPUs: nothing was pickable before → no note" \
+  '[[ "$(J "d[\"exit\"]" <<<"$plan")" == 0 && -z "$(note_of <<<"$plan")" ]]'
 : > "$SMI_LOG"
 mkw qengine/fxg-dual qengine/fxg-multi3
 plan="$(CLUB3090_FAKE_GPUS="$G2" W remove qengine/fxg-dual --dry-run --json)"

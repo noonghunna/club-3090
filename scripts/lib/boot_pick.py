@@ -16,9 +16,13 @@ A bump boots one slug per engine, picked by rule, not by what the release notes 
 
 The rig's GPU count is the cards launch.sh enumerates: compose_hw_detect_gpus in
 scripts/lib/compose-meta.sh (launch.sh picks a slug's cards from it), which tests
-fake with CLUB3090_FAKE_GPUS, narrowed to the ones CUDA_VISIBLE_DEVICES selects, as
-preflight's TP check narrows them. It is read only when the fallback is reached, so
-a single-GPU pick never asks nvidia-smi, and at most once per run (gpu_counter).
+fake with CLUB3090_FAKE_GPUS, narrowed to the ones CUDA_VISIBLE_DEVICES selects,
+parsed with preflight's selector functions. Preflight's own hardware check (vLLM-kind
+slugs whose compose declares its hardware) reads CLUB3090_GPU, then
+NVIDIA_VISIBLE_DEVICES, then CUDA_VISIBLE_DEVICES, so a selection in one of the first
+two can still make it refuse a vLLM dual/multi pick. The count is read only when the
+fallback is reached, so a single-GPU pick never asks nvidia-smi, and at most once per
+run (gpu_counter).
 
 "Latest" is the compose added most recently at its current path: the first line of
 `git log --diff-filter=A --format=%cs -- <compose_path>` (a path added, deleted and
@@ -113,11 +117,16 @@ def too_few_gpus(n: int, how: str = "") -> str:
             f"({n}{', ' + how if how else ''})")
 
 
-# The cards preflight's TP check counts: the rows compose_hw_detect_gpus prints, kept
-# when preflight's own selector functions let CUDA_VISIBLE_DEVICES ($2) select them.
-# Prints `narrowed` first when that selector names cards, then one index per card.
+# The rows compose_hw_detect_gpus prints, kept when CUDA_VISIBLE_DEVICES ($2) selects
+# them, by preflight's selector functions (one parser for both). Prints `narrowed`
+# first when that selector names cards, then one index per card. Exit 97, with the
+# reason on stderr, when a helper can't be loaded or is gone (renamed): fail closed.
 _COUNT_GPUS = r'''
-source "$1/scripts/lib/compose-meta.sh" >/dev/null 2>&1 && source "$1/scripts/preflight.sh" >/dev/null 2>&1 || exit 97
+source "$1/scripts/lib/compose-meta.sh" >/dev/null 2>&1 && source "$1/scripts/preflight.sh" >/dev/null 2>&1 \
+  || { echo "couldn't load scripts/lib/compose-meta.sh and scripts/preflight.sh" >&2; exit 97; }
+declare -F compose_hw_detect_gpus _preflight_selector_is_specific _preflight_selector_normalize \
+  _preflight_selector_allows_index >/dev/null \
+  || { echo "compose_hw_detect_gpus or preflight.sh's selector functions are gone (renamed?)" >&2; exit 97; }
 lines="$(compose_hw_detect_gpus 2>/dev/null)" || exit 1
 sel=""
 _preflight_selector_is_specific "$2" && { sel="$(_preflight_selector_normalize "$2")"; echo narrowed; }
@@ -129,35 +138,62 @@ exit 0
 '''
 
 
+def _one_line(text: str) -> str:
+    """Text a reason can quote: one line, whitespace collapsed, no ` · ` (the reason lands
+    in the `booted` field of a ` · `-separated `# pin-current:` line)."""
+    return " ".join(str(text).split()).replace(" · ", " ")
+
+
+def shown_selection(value: str) -> str:
+    """A CUDA_VISIBLE_DEVICES value as a reason quotes it: each token on one line and
+    trimmed, and a GPU (or MIG) UUID cut to its first 8 characters, so a tracked profile
+    or a PR summary never carries the rig's UUIDs."""
+    toks = []
+    for tok in str(value).split(","):
+        tok = _one_line(tok)
+        if tok[:4].upper() in ("GPU-", "MIG-") and len(tok) > 12:
+            tok = tok[:12] + "…"
+        toks.append(tok)
+    return ",".join(toks)
+
+
 def rig_gpus(root: Path) -> tuple[Optional[int], str]:
     """(how many GPUs this rig can boot a slug on, and how they were narrowed, for a reason).
 
     The cards are the ones launch.sh enumerates, compose_hw_detect_gpus
     (scripts/lib/compose-meta.sh), so CLUB3090_FAKE_GPUS, its test seam, answers here
     too. Of them, only those CUDA_VISIBLE_DEVICES selects count. It is read as switch.sh
-    reads a setting (the shell, even empty, then your saved settings) and parsed by
-    preflight's selector functions, as its TP check parses it: GPU UUIDs map to indices;
-    empty, `all` and `void` select every card. NVIDIA_VISIBLE_DEVICES doesn't narrow the
-    cards a compose gets (#1721), so it isn't read.
+    reads a setting (the shell, even empty, then your saved settings: club_config) and
+    parsed with preflight's selector functions: GPU UUIDs map to indices; empty, `all`
+    and `void` select every card. NVIDIA_VISIBLE_DEVICES doesn't narrow the cards a
+    compose gets (#1721), so it isn't read.
 
     (None, "") when the cards can't be read: no nvidia-smi, a failed query, none listed.
-    (None, why) when CUDA_VISIBLE_DEVICES selects none of them, which preflight refuses."""
-    import weights_folders as wf  # noqa: PLC0415 — lazy: weights_folders imports this module
-    cvd = wf._setting("CUDA_VISIBLE_DEVICES", root)
+    (None, why) when CUDA_VISIBLE_DEVICES selects none of them, or a helper is missing."""
+    import club_config  # noqa: PLC0415
+    cvd = club_config.get("CUDA_VISIBLE_DEVICES", str(root)) or ""
     try:
         res = subprocess.run(["bash", "-c", _COUNT_GPUS, "_", str(root), cvd], capture_output=True,
                              encoding="utf-8", errors="replace", timeout=30)
-    except (OSError, subprocess.TimeoutExpired):
-        return None, ""
+    except (OSError, subprocess.TimeoutExpired) as exc:
+        return None, _one_line(f"counting them failed: {exc}")[:200]
+    if res.returncode == 97:
+        return None, _one_line(res.stderr)[:200] or "couldn't load the helpers that count them"
     if res.returncode != 0:
         return None, ""
     out = res.stdout.splitlines()
     n = sum(1 for line in out if line.strip().isdigit())
     narrowed = "narrowed" in out
-    shown = cvd.replace(" · ", ",")   # the reason lands in a ` · `-separated pin line
+    shown = shown_selection(cvd)
     if not n:
         return None, (f"CUDA_VISIBLE_DEVICES={shown} selects none of its cards" if narrowed else "")
     return n, (f"the cards CUDA_VISIBLE_DEVICES={shown} selects" if narrowed else "")
+
+
+def partial_count(gpus: Callable[[], tuple[Optional[int], str]]) -> bool:
+    """Is ``gpus()`` less than the rig's whole count: unreadable, or narrowed by a selection?"""
+    n, how = gpus()
+    return n is None or bool(how)
 
 
 def gpu_counter(root: Path) -> Callable[[], tuple[Optional[int], str]]:

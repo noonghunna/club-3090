@@ -826,7 +826,11 @@ def lost_boot_picks(idx: Index, plan: "Plan", source: str = "") -> list[str]:
     test the plan's shared-file refusal makes), and its folders read as they do now
     otherwise, since a removal only takes files away. Whether a pick exists doesn't
     depend on which slug is latest, so this asks git nothing; it asks the GPU count
-    (once) only when an engine is left with dual/multi slugs alone (boot_pick.tier)."""
+    (once) only when an engine is left with dual/multi slugs alone (boot_pick.tier).
+
+    A shell that sees less than the rig's whole count (unreadable, or narrowed by
+    CUDA_VISIBLE_DEVICES) may find no pick even before the removal; there the note asks
+    the weights alone, as it did before the GPU rule, and quotes that shell's reason."""
     import boot_pick  # noqa: PLC0415 — boot_pick imports this module for its own callers
     going = {t["resolved"] for t in plan.targets if not t["bookkeeping"]}
     if not going:
@@ -836,12 +840,22 @@ def lost_boot_picks(idx: Index, plan: "Plan", source: str = "") -> list[str]:
     gpus = boot_pick.gpu_counter(idx.root)
     out = []
     for engine in engines:
-        before, _ = boot_pick.tier(idx.registry, engine, lambda s: weights_complete(idx, s), gpus)
-        after, why = boot_pick.tier(idx.registry, engine, lambda s: s not in hit and weights_complete(idx, s), gpus)
-        if before and not after:
-            lost = (f"no {engine} slug keeps complete weights once these files go" if not why else
-                    f"no single-GPU {engine} slug keeps complete weights once these files go, and {why}")
-            out.append(f"{lost}, so {no_pick_outcome(source)} (bash scripts/weights.sh coverage shows each engine's pick)")
+        complete = lambda s: weights_complete(idx, s)  # noqa: E731
+        before, bwhy = boot_pick.tier(idx.registry, engine, complete, gpus)
+        if before:
+            after, why = boot_pick.tier(idx.registry, engine, lambda s: s not in hit and complete(s), gpus)
+            if not after:
+                lost = (f"no {engine} slug keeps complete weights once these files go" if not why else
+                        f"no single-GPU {engine} slug keeps complete weights once these files go, and {why}")
+                out.append(f"{lost}, so {no_pick_outcome(source)} "
+                           "(bash scripts/weights.sh coverage shows each engine's pick)")
+        elif bwhy and boot_pick.partial_count(gpus):
+            # this shell can't see the rig's whole count: ask the weights alone (bootable() is
+            # non-empty here: tier() gives a reason only when some slug's weights are complete)
+            if not [s for s in boot_pick.bootable(idx.registry, engine, complete) if s not in hit]:
+                out.append(f"no {engine} slug keeps complete weights once these files go, so {no_pick_outcome(source)} "
+                           f"(from this shell it has no pick even now: {bwhy}; bash scripts/weights.sh coverage "
+                           "shows each engine's pick)")
     return out
 
 
