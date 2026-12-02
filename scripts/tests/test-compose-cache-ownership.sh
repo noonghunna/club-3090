@@ -25,13 +25,16 @@
 # so even group-writable files inside them can't be removed without sudo. Under $HOME
 # that would be worse. So the launchers create every mounted directory as the user
 # first, and this guard checks the whole chain:
+#   R. the patterns below read sample lines as intended: a read-only patch-file
+#      mount (…/patches/…/kv_cache_utils.py:…:ro) is not a legacy cache mount, and
+#      a trailing comment sets no umask
 #   0. every ${CLUB3090_ENGINE_CACHE_DIR} line is a mount this guard reads, whatever
-#      the container path (/root/…, /cache, /draft-head, …) and quoted or not: a
-#      shape the regex misses would skip every check below without a word (three
+#      the container path (/root/…, /cache, /draft-head, …) and however it's quoted:
+#      a shape the regex misses would skip every check below without a word (three
 #      composes did until the regex was widened)
 #   1. every cache mount's compose runs with the host GID, UID 0, and sets
-#      `umask 0002` outside a comment (catalog_rules.py's cache-umask, a required
-#      rule, reads it the same way)
+#      `umask 0002` outside a comment, trailing ones included (catalog_rules.py's
+#      cache-umask, a required rule, reads it the same way)
 #   2. no compose mounts a cache straight into the repo tree any more, and every
 #      shared-cache mount falls back to its engine's in-repo cache/ (raw compose)
 #   3. every KV disk-tier mount has the data-dir default; the ones whose compose
@@ -47,25 +50,56 @@ FAIL=0
 bad() { echo "FAIL: $1 — expected $2, got $3" >&2; FAIL=1; }
 ok()  { echo "  ✓ $1"; }
 
-# Any container path, with or without quotes around the list item.
-NEW_CACHE_RE='^\s+- "?\$\{CLUB3090_ENGINE_CACHE_DIR:-[^}]*\}/[^:"]+:/'
-OLD_CACHE_RE='^\s+- "?\.\.[^:]*cache[^:]*:/'
+# Any container path; the list item may be quoted either way. The legacy in-repo
+# form is anchored on the cache/ dir itself, so a read-only patch-file mount whose
+# name holds "cache" (…/patches/…/kv_cache_utils.py:/usr/…:ro) doesn't read as one.
+NEW_CACHE_RE='^\s+- ["'\'']?\$\{CLUB3090_ENGINE_CACHE_DIR:-[^}]*\}/[^:"'\'']+:/'
+OLD_CACHE_RE='^\s+- ["'\'']?(\.\./)+cache/[^:]*:/'
+# No `#` before it on its line: a whole-line comment and a trailing one
+# (`user: "0:…"   # the entrypoint sets umask 0002`) both set nothing.
+UMASK_RE='^[^#]*umask 0002'
 KV_MOUNT='- ${KV_OFFLOAD_DIR:-${CLUB3090_DATA_DIR:-../../../../../..}/kv-offload}:/kv-offload'
 live() { command grep -v '/_archive/' | sort; }
+
+# ── R. the patterns, against sample lines ──────────────────────────────────────
+n_re=0
+re_case() {  # <pattern variable> <match|miss> <line>
+  local got=miss
+  command grep -qE "${!1}" <<<"$3" && got=match
+  n_re=$((n_re + 1))
+  [[ "$got" == "$2" ]] || bad "$1 reads a sample line as intended" "$2" "$got: $3"
+}
+re_case NEW_CACHE_RE match '      - ${CLUB3090_ENGINE_CACHE_DIR:-../../../cache}/triton:/root/.triton/cache'
+re_case NEW_CACHE_RE match '      - "${CLUB3090_ENGINE_CACHE_DIR:-../../../cache}/humming:/root/.humming"'
+re_case NEW_CACHE_RE match "      - '\${CLUB3090_ENGINE_CACHE_DIR:-../../../cache}/home:/cache'"
+re_case NEW_CACHE_RE miss  '      # - ${CLUB3090_ENGINE_CACHE_DIR:-../../../cache}/triton:/root/.triton/cache'
+re_case OLD_CACHE_RE match '      - ../../../cache/triton:/root/.triton/cache'
+re_case OLD_CACHE_RE match "      - '../../../cache/home:/cache'"
+re_case OLD_CACHE_RE miss  '      - ../../../patches/vllm-pr40391-perheadkv/v1/core/kv_cache_utils.py:/usr/local/lib/python3.12/dist-packages/vllm/v1/core/kv_cache_utils.py:ro'
+re_case OLD_CACHE_RE miss  '      - ${MODEL_DIR:-../../../../../../models-cache}/some-model:/models:ro'
+re_case OLD_CACHE_RE miss  '      - ${CLUB3090_ENGINE_CACHE_DIR:-../../../cache}/triton:/root/.triton/cache'
+re_case UMASK_RE     match '        umask 0002'
+re_case UMASK_RE     match '    entrypoint: ["bash", "-c", "umask 0002 && exec vllm serve"]'
+re_case UMASK_RE     miss  '    # umask 0002 (group-writable cache files)'
+re_case UMASK_RE     miss  '    user: "0:${DOCKER_GID:-1000}"   # the entrypoint sets umask 0002'
+[[ $FAIL -eq 0 ]] && ok "the patterns read all $n_re sample lines as intended (a patch-file mount is no cache mount; a trailing comment sets no umask)"
 
 mapfile -t mounts < <(command grep -rlE "$NEW_CACHE_RE|$OLD_CACHE_RE" "${ROOT}/models" --include='*.yml' 2>/dev/null | live)
 [[ ${#mounts[@]} -gt 0 ]] || bad "found composes that mount a cache path" "at least one" "none — the scan matched nothing"
 
 # ── 0. every engine-cache line is a mount the checks below read ────────────────
+# _archive/ is matched on the path only. Comments go first, whole-line and trailing,
+# so a note that names the variable isn't taken for a use of it.
 cache_lines="$(command grep -rnE 'CLUB3090_ENGINE_CACHE_DIR' "${ROOT}/models" --include='*.yml' 2>/dev/null \
-               | command grep -v '/_archive/' | command grep -vE '^[^:]+:[0-9]+:\s*#' || true)"
+               | command grep -vE '^[^:]*/_archive/' | command grep -vE '^[^:]+:[0-9]+:\s*#' \
+               | sed -E 's/[[:space:]]+#.*$//' | command grep -E 'CLUB3090_ENGINE_CACHE_DIR' || true)"
 unread="$(command grep -vE "^[^:]+:[0-9]+:${NEW_CACHE_RE#^}" <<<"$cache_lines" | command grep -v '^$' | sed "s#^${ROOT}/##" || true)"
 n_lines="$(command grep -c . <<<"$cache_lines" || true)"
 n_other="$(command grep -cvE ':/root/' <<<"$cache_lines" || true)"
-n_quoted="$(command grep -cE "^[^:]+:[0-9]+:\s+- \"" <<<"$cache_lines" || true)"
+n_quoted="$(command grep -cE "^[^:]+:[0-9]+:\s+- [\"']" <<<"$cache_lines" || true)"
 if [[ -n "$unread" ]]; then
   bad "every \${CLUB3090_ENGINE_CACHE_DIR} line is a mount this guard reads" \
-      "- \${CLUB3090_ENGINE_CACHE_DIR:-../../../cache}/<subdir>:<container path> (quotes optional)" \
+      "a mount written - \${CLUB3090_ENGINE_CACHE_DIR:-../../../cache}/<subdir>:<container path> (bare, \"…\" or '…'). A use that isn't a mount (an environment pass-through, say) escapes every check below: teach leg 0 of this test the new shape and what to check on it, rather than renaming the variable" \
       $'\n'"$(sed 's/^/    /' <<<"$unread")"
 elif [[ "$n_lines" -eq 0 ]]; then
   bad "engine-cache mount lines found" "at least one" "none — the scan matched nothing"
@@ -98,15 +132,16 @@ else
 fi
 
 # The GID alone isn't enough: without `umask 0002` the files come out 0644/0755 and
-# the group can't delete them. A commented `# umask 0002` sets nothing, so it
-# doesn't count (both bucko-vllm composes carry such a note above their entrypoint).
+# the group can't delete them. A `# … umask 0002` comment sets nothing, whole-line or
+# trailing, so it doesn't count (both bucko-vllm composes carry such a note above
+# their entrypoint).
 no_umask=()
 for f in "${mounts[@]}"; do
-  command grep -qE '^[[:space:]]*([^#[:space:]].*)?umask 0002' "$f" || no_umask+=("${f#${ROOT}/}")
+  command grep -qE "$UMASK_RE" "$f" || no_umask+=("${f#${ROOT}/}")
 done
 if [[ ${#no_umask[@]} -gt 0 ]]; then
   bad "every cache-mounting compose sets umask 0002 outside a comment" \
-      "umask 0002 at the top of the entrypoint (bash -c / sh -c) in all ${#mounts[@]}" \
+      "umask 0002 at the top of the entrypoint in all ${#mounts[@]} (an image whose entrypoint is a script complies by wrapping it: sh -c 'umask 0002 && exec <script> …')" \
       $'\n'"$(printf '    %s\n' "${no_umask[@]}")"
 else
   ok "all ${#mounts[@]} set umask 0002 outside a comment, so the group can delete what they write"
@@ -124,7 +159,7 @@ wrong_fb=(); n_shared=0
 while IFS=: read -r f _ line; do
   [[ -n "$f" ]] || continue
   n_shared=$((n_shared + 1))
-  fb="$(sed -E 's/^\s+- "?\$\{CLUB3090_ENGINE_CACHE_DIR:-([^}]*)\}.*/\1/' <<<"$line")"
+  fb="$(sed -E 's/^\s+- ["'\'']?\$\{CLUB3090_ENGINE_CACHE_DIR:-([^}]*)\}.*/\1/' <<<"$line")"
   want="$(cd "$(dirname "$f")/../../.." && pwd)/cache"          # <model>/<engine>/cache
   got="$(cd "$(dirname "$f")" && cd "$fb" 2>/dev/null && pwd)"
   [[ "$got" == "$want" ]] || wrong_fb+=("${f#${ROOT}/}: falls back to '$fb' (→ ${got:-missing}), not its engine's cache/")

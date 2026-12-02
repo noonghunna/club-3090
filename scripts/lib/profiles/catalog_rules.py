@@ -138,11 +138,14 @@ def _cache_mounts(service: dict) -> list[str]:
     return vols
 
 
+_UMASK = re.compile(r"(?m)^[^#\n]*umask 0002")
+
+
 def _sets_umask(text: str) -> bool:
-    """`umask 0002` on a line that isn't a comment. A `# umask 0002` note beside the
-    entrypoint sets nothing; test-compose-cache-ownership reads it the same way."""
-    return any("umask 0002" in line and not line.lstrip().startswith("#")
-               for line in text.splitlines())
+    """`umask 0002` with no `#` before it on its line. A comment naming it sets nothing,
+    whole-line or trailing (`user: "0:..."   # the entrypoint sets umask 0002`);
+    test-compose-cache-ownership reads it the same way."""
+    return bool(_UMASK.search(text))
 
 
 # ── profiles and the tooling's own helpers ───────────────────────────────────
@@ -407,7 +410,9 @@ def _slug_findings(root: Path, slug: str, entry: dict, inp: dict, facts: dict, *
         out.append(Finding("cache-umask", REQUIRED, PASS if umask_ok else FAIL,
                            "entrypoint sets umask 0002" if umask_ok else
                            "no `umask 0002` in the compose outside a comment: cache files won't be "
-                           "group-writable, so ~/.cache/club-3090 needs sudo to clear",
+                           "group-writable, so ~/.cache/club-3090 needs sudo to clear. Set it at the "
+                           "top of the entrypoint; a script entrypoint complies by wrapping it: "
+                           "sh -c 'umask 0002 && exec <script> ...'",
                            DOC_COMPOSES))
 
     restart = str(svc.get("restart", ""))

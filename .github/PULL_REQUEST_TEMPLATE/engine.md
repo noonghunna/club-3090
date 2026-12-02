@@ -33,7 +33,7 @@ Tick what applies, and explain N/A where it doesn't.
 
 ## Composes
 
-- [ ] The conventions in "CONTRACT — composes on a new engine", including the ones no guard checks under a new engine directory: restart knob, cache mounts with the `user:` GID line and `umask 0002`, GPU selection
+- [ ] The conventions in "CONTRACT — composes on a new engine", including the ones no guard checks under a new engine directory: restart knob, GPU selection. Cache mounts carry the `user:` GID line and `umask 0002` (`test-compose-cache-ownership` and the catalog rules check both)
 - [ ] Registry entries for the first slugs ([ADDING_MODELS.md](https://github.com/noonghunna/club-3090/blob/master/docs/ADDING_MODELS.md)); `bash scripts/preflight-add-model.sh <slug>` green for each
 
 ## Export check
