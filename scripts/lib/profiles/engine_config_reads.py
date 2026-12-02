@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Does the pinned engine READ every key a launch setting writes into its config? (gate: test-engine-config-reads)
+"""Does the pinned engine READ every key a launch setting writes into its config? (gates: test-engine-config-reads-check, and test-engine-config-reads in the image)
 
 Why this exists: #1723 wrote Strata's MAX_TOKENS into the run config as `max_tokens`. Strata reads that key only
 in its vision encoder class, so the setting did nothing, and every gate passed: test-launch-knobs proves a value
