@@ -425,10 +425,15 @@ try:
         flags_mode = json.load(f).get("mode", "snapshot")
 except (OSError, ValueError):
     flags_mode = None
-if flags_mode in ("snapshot", "pending-image"):
+if flags_mode == "snapshot":
     print(f"""  7b. {ENGINE} has a vLLM flag snapshot (scripts/lib/profiles/engine-flags/{ENGINE}.json): with the
      new image local, python3 scripts/lib/profiles/engine_flags.py record {ENGINE}
      (or pass --record-flags here); test-engine-flags-snapshot stays red until the pin matches.""")
+elif flags_mode == "pending-image":
+    print(f"""  7b. {ENGINE} has NO vLLM flag snapshot yet: scripts/lib/profiles/engine-flags/{ENGINE}.json is
+     pending-image and records the pin it waits for, so test-engine-flags-snapshot goes red on the pin
+     now. Best: with the new image local, python3 scripts/lib/profiles/engine_flags.py record {ENGINE}
+     (or --record-flags here) takes the first snapshot. Else set that file's `pin` to the new ref.""")
 if lineage_step:
     print(f"  8. {lineage_step}")
 print()
