@@ -15,9 +15,10 @@
 #   2. an undetectable container-side PORT warns;
 #   3. a conforming compose does NOT warn (the negative control — without it the
 #      warning could fire always and still "pass");
-# plus an ANTI-DRIFT check: catalog.sh duplicates detect.py's prefixes/ports
-# because it must run on the launcher's no-extra-deps path, so if detect.py ever
-# changes, this guard fails rather than leaving the warning quietly wrong.
+# plus an ANTI-DRIFT check: catalog.sh cannot import detect.py (it must run on the
+# launcher's no-extra-deps path), so it reads the shell copy of the prefixes/ports
+# in scripts/lib/club-containers.sh. If detect.py and that copy ever disagree, this
+# guard fails rather than leaving the warning quietly wrong.
 set -uo pipefail
 export CLUB3090_CONFIG_DIR=/nonexistent/club-3090-test-config   # tests never read your real settings (#1466)
 export PYTHONUTF8="${PYTHONUTF8:-1}"
@@ -74,30 +75,30 @@ else
   echo "  ok   a conforming compose does not warn"
 fi
 
-# ANTI-DRIFT — catalog.sh's copy must still match detect.py.
-python3 - <<'PY' || rc=1
+# ANTI-DRIFT — the sets catalog.sh reads (club-containers.sh: the prefix fallback
+# minus the estate `club3090-`, and CLUB_ENGINE_PORTS_ANY) must still match detect.py.
+# shellcheck source=../lib/club-containers.sh
+source scripts/lib/club-containers.sh
+python3 - "$CLUB_CONTAINER_PREFIX_RE_FALLBACK" "$CLUB_ENGINE_PORTS_ANY" <<'PY' || rc=1
 import re, sys, pathlib
 det = pathlib.Path("tools/tui-core/club3090_tui_core/detect.py").read_text(encoding="utf-8")
-cat = pathlib.Path("scripts/catalog.sh").read_text(encoding="utf-8")
 m = re.search(r"ENGINE_PREFIXES\s*=\s*re\.compile\(r\"\^\(([^)]*)\)\"\)", det)
-n = re.search(r'_DETECT_PREFIXES\s*=\s*\(([^)]*)\)', cat)
-if not m or not n:
-    print("  FAIL could not read the prefix lists from both files"); sys.exit(1)
+if not m or not sys.argv[1] or not sys.argv[2]:
+    print("  FAIL could not read the prefix lists from detect.py and club-containers.sh"); sys.exit(1)
 det_p = set(x for x in m.group(1).split("|") if x)
-cat_p = set(re.findall(r'"([^"]+)"', n.group(1)))
+cat_p = set(x for x in sys.argv[1].strip("^()").split("|") if x and x != "club3090-")
 if det_p != cat_p:
-    print(f"  FAIL prefix DRIFT — detect.py={sorted(det_p)} catalog.sh={sorted(cat_p)}")
+    print(f"  FAIL prefix DRIFT — detect.py={sorted(det_p)} club-containers.sh={sorted(cat_p)}")
     sys.exit(1)
 mp = re.search(r"PORT_MAP_RE\s*=\s*re\.compile\(\s*\n?\s*r\"[^\"]*\((\d+(?:\|\d+)*)\)", det)
-np_ = re.search(r'_DETECT_PORTS\s*=\s*\(([^)]*)\)', cat)
-if not mp or not np_:
-    print("  FAIL could not read the port lists from both files"); sys.exit(1)
+if not mp:
+    print("  FAIL could not read the port list from detect.py"); sys.exit(1)
 det_ports = set(mp.group(1).split("|"))
-cat_ports = set(re.findall(r'"(\d+)"', np_.group(1)))
+cat_ports = set(x for x in sys.argv[2].split("|") if x)
 if det_ports != cat_ports:
-    print(f"  FAIL port DRIFT — detect.py={sorted(det_ports)} catalog.sh={sorted(cat_ports)}")
+    print(f"  FAIL port DRIFT — detect.py={sorted(det_ports)} club-containers.sh={sorted(cat_ports)}")
     sys.exit(1)
-print("  ok   catalog.sh's copy still matches detect.py (no drift)")
+print("  ok   the sets catalog.sh reads still match detect.py (no drift)")
 PY
 
 [[ "$rc" == "0" ]] && echo "PASS: registration warns when c3 could not see the slug" \

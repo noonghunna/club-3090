@@ -43,6 +43,10 @@ set -uo pipefail
 export PYTHONUTF8="${PYTHONUTF8:-1}"
 cd "$(dirname "${BASH_SOURCE[0]}")/.."
 ROOT="$PWD"
+# The engine port and container-prefix sets come from here (register's detectability
+# warning). Source-time it only assigns variables and defines functions.
+# shellcheck source=lib/club-containers.sh
+source "$ROOT/scripts/lib/club-containers.sh"
 
 die() { printf '[catalog] %s\n' "$*" >&2; exit 2; }
 
@@ -192,6 +196,8 @@ PY_ENG
     # a compose is read mechanically and cannot know whether `-ts 1,1` means a
     # layer split or tensor parallelism in the catalog's sense, so a wrong value
     # nobody saw is worse than a prompt.
+    CLUB_ENGINE_PORTS_ANY="$CLUB_ENGINE_PORTS_ANY" \
+    CLUB_CONTAINER_PREFIX_RE_FALLBACK="$CLUB_CONTAINER_PREFIX_RE_FALLBACK" \
     python3 - "$COMPOSE" "$SPEC" "$ENGINE" "$MODEL" "$WORKLOAD" "$PORT" "$WEIGHTS" \
              "${RROOT:-$ROOT}" "$ETYPE" "$MINSM" "$HFREPO" "$WVARIANT" "$SLUG" <<'PY' || exit $?
 import json, os, re, sys, zlib
@@ -540,12 +546,18 @@ elif f.cpu_offload_gb and int(f.cpu_offload_gb) > 0:
 # satisfy it. WARN, never refuse: the registration is correct, our detector is
 # the narrow part. Tracked in club-3090-todo.md (registry-first detection).
 #
-# ⚠️ These two constants MIRROR club3090_tui_core.detect. They are duplicated
-# because catalog.sh must run on the launcher's no-extra-deps path;
-# test-catalog-detectability.sh asserts they still match, so a change there
-# cannot silently strand this warning.
-_DETECT_PREFIXES = ("vllm-", "llama-cpp-", "ik-llama-", "sglang-", "beellama-", "tabbyapi-", "exl3-", "exllamav3-", "strata-", "qengine-")
-_DETECT_PORTS = ("8000", "8080", "30000", "5000")
+# ⚠️ These two sets MIRROR club3090_tui_core.detect. catalog.sh cannot import it
+# (it must run on the launcher's no-extra-deps path), so they come from the shell's
+# copy in scripts/lib/club-containers.sh, passed in by the caller above:
+# CLUB_ENGINE_PORTS_ANY, and CLUB_CONTAINER_PREFIX_RE_FALLBACK minus `club3090-`
+# (the estate prefix, which detect.py's ENGINE_PREFIXES does not match).
+# test-engine-port-set-drift.sh and test-catalog-detectability.sh assert the shell
+# copy still matches detect.py. No default here: an empty set warns on every compose,
+# which the detectability test's conforming case catches.
+_DETECT_PREFIXES = tuple(
+    p for p in os.environ.get("CLUB_CONTAINER_PREFIX_RE_FALLBACK", "").strip("^()").split("|")
+    if p and p != "club3090-")
+_DETECT_PORTS = tuple(p for p in os.environ.get("CLUB_ENGINE_PORTS_ANY", "").split("|") if p)
 _undetectable = []
 if f.container_name and not f.container_name.startswith(_DETECT_PREFIXES):
     _undetectable.append(
