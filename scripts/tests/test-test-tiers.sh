@@ -20,6 +20,10 @@
 # of these guards had already drifted once (10 missing by 2026-09-28). So the old
 # rule still applies here: a test that greps the tree, or one of the six, must be
 # tagged tree-wide unless it is listed in SLOW_TREE_GREPPERS below.
+#
+# It also holds the selector's own tables (the doc guards, the pin guards, the
+# root-doc readers ...) to files that exist, since the selector skips a name it
+# cannot find rather than failing.
 set -uo pipefail
 export CLUB3090_CONFIG_DIR=/nonexistent/club-3090-test-config   # tests never read your real settings (#1466)
 export PYTHONUTF8="${PYTHONUTF8:-1}"
@@ -31,6 +35,7 @@ python3 - <<'PY'
 import re, sys
 from pathlib import Path
 sys.path.insert(0, "scripts/lib")
+import test_selector as ts
 from test_selector import TIERS, parse_headers
 
 # Tree-grepping tests deliberately NOT in the tree-wide tier, because they are slow
@@ -80,6 +85,21 @@ for name, why in sorted(SLOW_TREE_GREPPERS.items()):
     elif tiers.get(name) == "tree-wide":
         bad.append(f"SLOW_TREE_GREPPERS: {name} is tagged tree-wide now -- remove the stale entry")
 
+# The selector's own tables name tests and paths, and select() drops a name it
+# cannot find, so a deleted or renamed test would quietly fall out of its rule
+# (a doc edit losing its doc guard). Every entry must exist; checked here because
+# this tier runs on every change, including the one that deletes the test.
+table_files = (list(ts.DOC_GUARDS) + list(ts.PIN_GUARDS) + [ts.COCKPIT_FACTS_GUARD, ts.PYTEST_RUNNER]
+               + [t for v in ts.ROOT_DOC_READERS.values() for t in v] + list(ts.NOT_A_REFERENCE)
+               + list(ts.ROOT_DOC_READERS) + list(ts.CATALOG_CORE))
+table_dirs = [f"tools/{p}/tests" for p in ts.TOOL_PKGS]
+for f in table_files:
+    if not Path(f).is_file():
+        bad.append(f"scripts/lib/test_selector.py names {f}, which does not exist -- update the table")
+for d in table_dirs:
+    if not Path(d).is_dir():
+        bad.append(f"scripts/lib/test_selector.py names {d}, which does not exist -- update TOOL_PKGS")
+
 # Refuse a vacuous pass.
 if len(tests) < 100:
     bad.append(f"only {len(tests)} scripts/tests/test-*.sh found -- the glob is pointed at the wrong tree")
@@ -97,5 +117,6 @@ print(f"  ✓ {len(tests)} tests carry exactly one valid tier header: "
       + ", ".join(f"{k} {n}" for k, n in counts.items()))
 print(f"  ✓ {len(discovered)} tests match the old Tier-0 rule: {len(discovered) - len(SLOW_TREE_GREPPERS)} "
       f"tagged tree-wide, {len(SLOW_TREE_GREPPERS)} listed slow; the tree-wide tier holds {n_floor}")
+print(f"  ✓ the selector's {len(table_files) + len(table_dirs)} named tests and paths all exist")
 print("PASS: test-test-tiers")
 PY
