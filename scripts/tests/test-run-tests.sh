@@ -144,7 +144,16 @@ for how in ("INT", "TERM"):
         os.killpg(p.pid, signal.SIGINT)      # what a terminal does on Ctrl-C
     else:
         p.send_signal(signal.SIGTERM)        # a supervisor stopping the runner
-    rc = p.wait(timeout=60)
+    # Generous: this nested run shares a loaded CI runner with the outer suite, and one
+    # SIGTERM run there outlasted 60 s. A run that never exits still fails, with its output.
+    try:
+        rc = p.wait(timeout=180)
+    except subprocess.TimeoutExpired:
+        os.killpg(p.pid, signal.SIGKILL)
+        p.wait()
+        tail = open(os.path.join(T, "int.out")).read()[-800:].replace("\n", "|")
+        print(f"{how} did not exit within 180 s of the signal; its output ends: {tail}")
+        continue
     time.sleep(1)
     out = open(os.path.join(T, "int.out")).read()
     print(f"{how} rc={rc} hang_alive={os.path.exists(f'/proc/{hang}')} said={'interrupted' in out}")

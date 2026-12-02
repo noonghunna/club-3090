@@ -160,7 +160,9 @@ if ! out="$("${hostile[@]}" bash scripts/switch.sh --list 2>&1)"; then
 fi
 # Guard against a vacuous comparison: if the output were pure ASCII, matching
 # bytes would prove nothing about encoding at all.
-if ! printf '%s' "$ref" | grep -qP '[^\x00-\x7F]' 2>/dev/null; then
+# A here-string, not `printf | grep -q`: under pipefail, grep -q exits on the first
+# match and printf can take the SIGPIPE, which reads as "no match" on a loaded runner.
+if ! command grep -qP '[^\x00-\x7F]' <<<"$ref" 2>/dev/null; then
   fail "switch.sh --list emitted no non-ASCII characters; this leg cannot detect an encoding fault"
 fi
 if [[ "$ref" != "$out" ]]; then
