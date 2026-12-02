@@ -24,17 +24,32 @@ Per field:
 
 Where config.json comes from, in order: ``--config-json`` (a fixture; offline),
 ``facts_source.hf_repo``, then the profile's non-GGUF weights repos, default
-variant first. A GGUF-only model has no config.json: point ``facts_source`` at
-its base repo. With ``--strict`` a check that could not run (no source, a
-network error, a 404, zero fields compared) fails; without it, it is reported
-UNCHECKED and passes.
+variant first. Every repo tried is printed.
+
+Outcomes (exit codes of the CLI): pass 0 · fail 1 · warn 3 — a warn is never a
+pass and never a failure:
+  fail  a MISMATCH or STALE field; a declared ``facts_source`` whose config.json
+        can't be read (401, 404, malformed — a typo never falls through to
+        another repo); with ``--strict``, a profile with no readable config.json
+        that is not on the GGUF-only allowlist, or a check that compared nothing
+  warn  HF unreachable (transport error, 429, 5xx, a 403 on a declared source):
+        "facts unverified: HF unreachable (<reason>)"; a profile on the GGUF-only
+        allowlist (``model-facts-unchecked.txt``); without ``--strict``, any
+        profile with no readable config.json
+
+The GGUF-only allowlist holds the profiles that had no config.json source when
+this check landed. It only shrinks: ``allowlist_problems()`` (run by
+scripts/tests/test-check-model-facts.sh) fails an entry that declares
+``facts_source:`` or resolves to a candidate repo, a profile that is gone, and
+any id that is not in the frozen copy, whose sha256 is pinned below.
 
 Consumers: scripts/check-model-facts.py (CLI), scripts/preflight-add-model.sh,
-export_pr.py --network.
+export_pr.py --network (new models only).
 """
 
 from __future__ import annotations
 
+import hashlib
 import json
 import os
 from dataclasses import dataclass, field
@@ -48,6 +63,15 @@ FIELDS = compat.MODEL_FACT_FIELDS
 _PROFILES = Path(__file__).resolve().parent
 CORE_MODELS = _PROFILES / "models"
 LOCAL_MODELS = _PROFILES.parent / "profiles-local" / "models.d"
+
+# The GGUF-only profiles that had no config.json source on 2026-12-02. The live
+# list only shrinks; the frozen copy never changes (its hash is pinned here), so an
+# id can't be added to the live list to get past --strict.
+UNCHECKED_ALLOWLIST = _PROFILES / "model-facts-unchecked.txt"
+UNCHECKED_FROZEN = _PROFILES / "model-facts-unchecked-frozen.txt"
+UNCHECKED_FROZEN_SHA256 = "dad55fd9f4a4701b64924ee7213702e5bb4445c3405bc5a66c88bd779ec39140"
+
+EXIT_PASS, EXIT_FAIL, EXIT_USAGE, EXIT_WARN = 0, 1, 2, 3
 
 
 @dataclass
@@ -65,7 +89,10 @@ class Report:
     model_id: str
     profile_path: Path
     source: str = ""              # the repo / fixture config.json was read from
-    unchecked: str = ""           # why no config.json could be read ("" = it was)
+    unchecked: str = ""           # no config.json could be read: why
+    unreachable: str = ""         # HF could not be reached: why (a warn, never a pass)
+    source_error: str = ""        # the declared facts_source could not be read (a fail)
+    allowlisted: bool = False     # on the GGUF-only allowlist
     fields: list[FieldResult] = field(default_factory=list)
     tried: list[str] = field(default_factory=list)
 
@@ -77,21 +104,34 @@ class Report:
     def failures(self) -> list[FieldResult]:
         return [f for f in self.fields if f.verdict in ("MISMATCH", "STALE")]
 
+    def outcome(self, strict: bool) -> str:
+        if self.failures or self.source_error:
+            return "fail"
+        if self.unreachable:
+            return "warn"
+        if self.unchecked:
+            return "fail" if (strict and not self.allowlisted) else "warn"
+        if self.compared == 0:
+            return "fail" if strict else "warn"
+        return "pass"
+
     def ok(self, strict: bool) -> bool:
-        if self.failures:
-            return False
-        if strict and (self.unchecked or self.compared == 0):
-            return False
-        return True
+        return self.outcome(strict) == "pass"
 
     def lines(self, strict: bool) -> list[str]:
         out = [f"model {self.model_id} ({self.profile_path})"]
+        out += [f"  tried       {t}" for t in self.tried]
+        verdict = self.outcome(strict)
+        if self.source_error:
+            return out + [f"  FAIL: {self.source_error}"]
+        if self.unreachable:
+            return out + [f"  WARN: facts unverified: HF unreachable ({self.unreachable})"]
         if self.unchecked:
-            word = "FAIL" if strict else "UNCHECKED"
-            out.append(f"  {word}: {self.unchecked}")
-            for t in self.tried:
-                out.append(f"    tried {t}")
-            return out
+            if verdict == "fail":
+                return out + [f"  FAIL: {self.unchecked}"]
+            why = (f" (on the GGUF-only allowlist, {UNCHECKED_ALLOWLIST.name})"
+                   if self.allowlisted else "")
+            return out + [f"  WARN: facts unverified: {self.unchecked}{why}"]
         out.append(f"  config.json: {self.source}")
         for f in self.fields:
             if f.verdict == "ok":
@@ -111,10 +151,9 @@ class Report:
                            f"the profile does not declare it")
             else:
                 out.append(f"  unverified  {f.field} = {f.profile}: {f.note}")
-        n_fail = len(self.failures)
-        verdict = "FAIL" if not self.ok(strict) else "ok"
-        tail = "" if self.compared or not strict else " — nothing was compared"
-        out.append(f"  {verdict}: {self.compared} field(s) compared, {n_fail} failing{tail}")
+        word = {"pass": "ok", "fail": "FAIL", "warn": "WARN"}[verdict]
+        tail = " — nothing was compared" if self.compared == 0 else ""
+        out.append(f"  {word}: {self.compared} field(s) compared, {len(self.failures)} failing{tail}")
         return out
 
 
@@ -138,13 +177,17 @@ def load_profile(path: Path) -> dict[str, Any]:
     return data
 
 
+def declared_source(data: dict[str, Any]) -> Optional[str]:
+    src = data.get("facts_source")
+    return str(src["hf_repo"]) if isinstance(src, dict) and src.get("hf_repo") else None
+
+
 def candidate_repos(data: dict[str, Any]) -> list[str]:
     """Repos whose config.json may describe this model: facts_source first, then
     every non-GGUF main-weights repo, the default variant's first."""
     repos: list[str] = []
-    src = data.get("facts_source")
-    if isinstance(src, dict) and src.get("hf_repo"):
-        repos.append(str(src["hf_repo"]))
+    if declared_source(data):
+        repos.append(declared_source(data))
     weights = data.get("weights") or {}
     order = [data.get("default_weight_variant")] + [v for v in weights if v != data.get("default_weight_variant")]
     for v in order:
@@ -157,6 +200,66 @@ def candidate_repos(data: dict[str, Any]) -> list[str]:
             if r and str(r) not in repos:
                 repos.append(str(r))
     return repos
+
+
+# ── the GGUF-only allowlist ─────────────────────────────────────────────────
+def _ids(path: Path) -> list[str]:
+    return [ln.strip() for ln in path.read_text(encoding="utf-8").splitlines()
+            if ln.strip() and not ln.lstrip().startswith("#")]
+
+
+def _frozen_ids(frozen: Path = UNCHECKED_FROZEN, sha256: str = UNCHECKED_FROZEN_SHA256
+                ) -> Optional[set[str]]:
+    """The frozen ids, or None when the file is missing or no longer hashes to the pin."""
+    try:
+        raw = frozen.read_bytes()
+    except OSError:
+        return None
+    if hashlib.sha256(raw).hexdigest() != sha256:
+        return None
+    return set(_ids(frozen))
+
+
+def unchecked_allowlist() -> set[str]:
+    """Live allowlist ∩ the frozen copy (an id added to the live list only is ignored)."""
+    frozen = _frozen_ids()
+    if not frozen:
+        return set()
+    try:
+        return set(_ids(UNCHECKED_ALLOWLIST)) & frozen
+    except OSError:
+        return set()
+
+
+def allowlist_problems(models_dir: Path = CORE_MODELS, allowlist: Path = UNCHECKED_ALLOWLIST,
+                       frozen: Path = UNCHECKED_FROZEN,
+                       sha256: str = UNCHECKED_FROZEN_SHA256) -> list[str]:
+    """Every reason the GGUF-only allowlist is wrong (offline)."""
+    problems: list[str] = []
+    fz = _frozen_ids(frozen, sha256)
+    if fz is None:
+        problems.append(f"{frozen.name} is missing or changed (sha256 pinned in model_facts.py): "
+                        f"it never changes — shrink {allowlist.name} instead")
+    seen: set[str] = set()
+    for mid in _ids(allowlist):
+        where = f"{allowlist.name}: {mid}"
+        if mid in seen:
+            problems.append(f"{where} is listed twice")
+        seen.add(mid)
+        if fz is not None and mid not in fz:
+            problems.append(f"{where} was not GGUF-only without a config.json source when the "
+                            f"list was frozen — declare facts_source: instead")
+        path = models_dir / f"{mid}.yml"
+        if not path.is_file():
+            problems.append(f"{where}: no such profile any more — delete the line")
+            continue
+        data = compat._load_yaml(path)
+        if declared_source(data):
+            problems.append(f"{where} declares facts_source: now — delete the line")
+        elif candidate_repos(data):
+            problems.append(f"{where} has a repo to read config.json from now "
+                            f"({candidate_repos(data)[0]}) — delete the line")
+    return problems
 
 
 # ── config side ─────────────────────────────────────────────────────────────
@@ -180,23 +283,60 @@ def config_values(spec) -> dict[str, tuple[Any, str]]:
     return out
 
 
-def fetch_config(repos: list[str], *, fetcher=None, hf_token: Optional[str] = None
-                 ) -> tuple[Optional[dict], str, list[str]]:
-    """(config, repo it came from, what was tried) through the deriver's own
-    config.json fetch. A 404 moves on to the next repo; a network error stops."""
+class _StatusRecorder:
+    """Wraps the deriver's fetcher so the HTTP status behind a DeriverError is known."""
+
+    def __init__(self, inner):
+        self.inner = inner
+        self.status: Optional[int] = None
+
+    def get(self, url, headers=None, range_=None):
+        r = self.inner.get(url, headers=headers, range_=range_)
+        self.status = r.status
+        return r
+
+
+@dataclass
+class Fetched:
+    config: Optional[dict] = None
+    repo: str = ""
+    tried: list[str] = field(default_factory=list)
+    unreachable: str = ""
+    source_error: str = ""
+
+
+def fetch_config(repos: list[str], *, declared: Optional[str] = None, fetcher=None,
+                 hf_token: Optional[str] = None) -> Fetched:
+    """config.json through the deriver's own fetch, repo by repo. HF unreachable
+    (transport error, 429, 5xx) stops with ``unreachable``; the declared
+    facts_source failing any other way stops with ``source_error`` (never a fall
+    through); a weights repo without a readable config.json moves on."""
     fetcher = fetcher or deriver.HttpFetcher()
     hf_token = hf_token or os.environ.get("HF_TOKEN") or None
-    tried: list[str] = []
+    res = Fetched()
     for repo in repos:
+        rec = _StatusRecorder(fetcher)
+        label = f"{repo} (facts_source)" if repo == declared else repo
         try:
-            cfg, err = deriver._fetch_config_json(repo, fetcher, hf_token)
+            cfg, err = deriver._fetch_config_json(repo, rec, hf_token)
         except deriver.NetworkError as exc:
-            tried.append(f"{repo}: network error ({exc})")
-            return None, "", tried
+            res.tried.append(f"{label}: network error ({exc})")
+            res.unreachable = f"network error: {exc}"
+            return res
+        st = rec.status
         if err is None and isinstance(cfg, dict):
-            return cfg, repo, tried
-        tried.append(f"{repo}: {err}")
-    return None, "", tried
+            res.tried.append(f"{label}: config.json read")
+            res.config, res.repo = cfg, repo
+            return res
+        res.tried.append(f"{label}: HTTP {st} — {err}")
+        if st == 429 or (st is not None and st >= 500) or (repo == declared and st == 403):
+            res.unreachable = f"HTTP {st} from {repo}"
+            return res
+        if repo == declared:
+            res.source_error = (f"facts_source {repo}: its config.json can't be read (HTTP {st}: "
+                                f"{err}) — fix the repo name")
+            return res
+    return res
 
 
 # ── the comparison ──────────────────────────────────────────────────────────
@@ -228,9 +368,11 @@ def compare(data: dict[str, Any], config: dict[str, Any], slug: str) -> list[Fie
     return out
 
 
-def check(profile_path: Path, *, config_json: Optional[Path] = None, fetcher=None) -> Report:
+def check(profile_path: Path, *, config_json: Optional[Path] = None, fetcher=None,
+          allowlist: Optional[set[str]] = None) -> Report:
     data = load_profile(profile_path)
     rep = Report(model_id=str(data.get("id") or profile_path.stem), profile_path=profile_path)
+    rep.allowlisted = rep.model_id in (unchecked_allowlist() if allowlist is None else allowlist)
     if config_json is not None:
         config = json.loads(Path(config_json).read_text(encoding="utf-8"))
         rep.source = f"fixture {config_json}"
@@ -241,13 +383,22 @@ def check(profile_path: Path, *, config_json: Optional[Path] = None, fetcher=Non
             rep.unchecked = ("no repo with a config.json: every weights variant is GGUF or has no "
                              "hf_repo — add facts_source: {hf_repo: <base repo>}")
             return rep
-        config, slug, rep.tried = fetch_config(repos, fetcher=fetcher)
-        if config is None:
+        got = fetch_config(repos, declared=declared_source(data), fetcher=fetcher)
+        rep.tried = got.tried
+        if got.unreachable or got.source_error:
+            rep.unreachable, rep.source_error = got.unreachable, got.source_error
+            return rep
+        if got.config is None:
             rep.unchecked = "could not read a config.json from " + ", ".join(repos)
             return rep
+        config, slug = got.config, got.repo
         rep.source = f"https://huggingface.co/{slug} (main)"
     rep.fields = compare(data, config, slug)
     return rep
+
+
+_RANK = {"pass": 0, "warn": 1, "fail": 2}
+_EXIT = {"pass": EXIT_PASS, "warn": EXIT_WARN, "fail": EXIT_FAIL}
 
 
 def main(argv: Optional[list[str]] = None) -> int:
@@ -257,33 +408,46 @@ def main(argv: Optional[list[str]] = None) -> int:
     ap = argparse.ArgumentParser(
         prog="check-model-facts.py",
         description="Compare a model profile's architecture dims with the config.json its "
-                    "weights repo ships (network) or a fixture (--config-json).")
+                    "weights repo ships (network) or a fixture (--config-json). Exit 0 pass, "
+                    "1 fail, 3 warn (unverified: never a pass).")
     which = ap.add_mutually_exclusive_group(required=True)
     which.add_argument("--model", action="append", metavar="ID",
                        help="model id (core models/ first, then profiles-local/models.d); repeatable")
     which.add_argument("--profile", type=Path, metavar="PATH", help="a model profile YAML file")
+    which.add_argument("--check-allowlist", action="store_true",
+                       help=f"check {UNCHECKED_ALLOWLIST.name} against the profiles (offline)")
     ap.add_argument("--config-json", type=Path, metavar="PATH",
                     help="read this config.json instead of fetching one (offline; one model)")
     ap.add_argument("--strict", action="store_true",
-                    help="also fail when the check could not run or compared nothing")
+                    help="also fail a profile with no readable config.json (unless allowlisted) "
+                         "or a check that compared nothing")
     a = ap.parse_args(argv)
+    if a.check_allowlist:
+        problems = allowlist_problems()
+        for p in problems:
+            print(f"  ✗ {p}")
+        n = len(_ids(UNCHECKED_ALLOWLIST))
+        print(f"check-model-facts: allowlist {'FAIL' if problems else 'ok'} ({n} GGUF-only "
+              f"profile(s) listed, frozen copy {'unchanged' if _frozen_ids() else 'CHANGED'})")
+        return EXIT_FAIL if problems else EXIT_PASS
     try:
         paths = [a.profile] if a.profile else [profile_path_for(m) for m in a.model]
     except FileNotFoundError as exc:
         print(f"check-model-facts: {exc}", file=sys.stderr)
-        return 2
+        return EXIT_USAGE
     if a.config_json and len(paths) != 1:
         print("check-model-facts: --config-json takes exactly one model", file=sys.stderr)
-        return 2
-    rc = 0
+        return EXIT_USAGE
+    worst = "pass"
     for p in paths:
         try:
             rep = check(p, config_json=a.config_json)
         except (compat.ProfileError, OSError, ValueError) as exc:
             print(f"check-model-facts: FAIL {p}: {exc}", file=sys.stderr)
-            rc = 1
+            worst = "fail"
             continue
         print("\n".join(rep.lines(a.strict)))
-        if not rep.ok(a.strict):
-            rc = 1
-    return rc
+        o = rep.outcome(a.strict)
+        if _RANK[o] > _RANK[worst]:
+            worst = o
+    return _EXIT[worst]

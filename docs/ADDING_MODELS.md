@@ -426,7 +426,7 @@ exist; it was closed NO-GO. This is an engine property, not a per-model defect.
 | `test-preflight-shards` | absent shards refuse before boot |
 | `python3 tools/kv-calc.py --calibration` | VRAM predictions ≥80% within ±1.5 GB |
 
-Run the scoped triage via `bash scripts/preflight-add-model.sh <slug>` (it includes the catalog rules, required for a curated slug, without the network checks); the FULL `for t in scripts/tests/*.sh; do bash "$t"; done` stays authoritative before any commit.
+Run the scoped triage via `bash scripts/preflight-add-model.sh <slug>` (it includes the catalog rules, required for a curated slug, without their network checks; it also runs `scripts/check-model-facts.py --strict`, which reads the model's `config.json` from Hugging Face and warns "facts unverified" when HF can't be reached); the FULL `for t in scripts/tests/*.sh; do bash "$t"; done` stays authoritative before any commit.
 
 ## MANUAL judgment calls — no test decides these
 

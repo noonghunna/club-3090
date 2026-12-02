@@ -723,10 +723,12 @@ def model_facts_gaps(state: dict) -> list[str]:
         return [f"{mid}: model facts could not be checked: {exc}"]
     for line in rep.lines(strict=True):
         _info(line)
-    if rep.ok(strict=True):
+    if rep.outcome(strict=True) == "pass":
         return []
-    if rep.unchecked:
-        return [f"{mid}: model facts: {rep.unchecked}"]
+    for why in (rep.source_error, rep.unreachable and f"facts unverified: HF unreachable "
+                f"({rep.unreachable}) — export again when it answers", rep.unchecked):
+        if why:
+            return [f"{mid}: model facts: {why}"]
     if not rep.failures:
         return [f"{mid}: model facts: nothing was compared (config.json from {rep.source})"]
     return [f"{mid}: model facts: {f.field}: profile {f.profile}, config.json {f.config}"
