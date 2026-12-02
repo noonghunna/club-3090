@@ -73,6 +73,7 @@ the whole.
 | [`ARCHITECTURE.md`](ARCHITECTURE.md) | Repo/stack architecture overview. |
 | [`UPSTREAM.md`](UPSTREAM.md) | Upstream PR / issue tracker for this stack. |
 | [`UPSTREAM_ARCHIVE.md`](UPSTREAM_ARCHIVE.md) | Closed rows moved out of `UPSTREAM.md`: history. `deprecate-slug.sh` and `engine-pin-bump.sh` search it too. |
+| [`INCIDENTS.md`](INCIDENTS.md) | Dated stories behind rules in AGENTS.md: what happened, and where the rule it produced lives. |
 | [`NIGHTLY_BUMP_RUNBOOK.md`](NIGHTLY_BUMP_RUNBOOK.md) | Procedure for bumping an engine's image pin: one slug booted, `bench.sh` then `verify-full`, per-engine notes. |
 | [`CONTAINER_RUNTIMES.md`](CONTAINER_RUNTIMES.md) | Docker / container runtime notes. |
 
