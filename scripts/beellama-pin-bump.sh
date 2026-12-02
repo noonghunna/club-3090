@@ -55,5 +55,5 @@ echo
 echo "NEXT (engine-pin policy — validate, then PR; do NOT push silently):"
 echo "  1. git switch -c chore/beellama-pin-\$(echo $latest | grep -oE '[a-f0-9]{6,}$' || echo bump)"
 echo "  2. validate on a 3090: switch.sh --force beellama/gemma-dflash-dual + verify-full (MODEL/URL set)"
-echo "  3. for t in scripts/tests/*.sh; do bash \"\$t\"; done   # gate stays green"
+echo "  3. bash scripts/run-tests.sh --changed origin/master   # gate stays green"
 echo "  4. commit + open a PR (a human merges)."
