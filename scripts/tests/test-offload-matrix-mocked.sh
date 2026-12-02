@@ -197,10 +197,13 @@ echo "  ✓ renderer flags non-OK arms"
 #   * comm filter, because the bracket trick does NOT save a CALLER whose command
 #     line merely quotes the pattern (a wrapper shell running this suite matched);
 #   * `|| true`, because pgrep exits 1 on no-match and under `set -e` a bare
-#     assignment from a failing substitution aborts the suite instead of asserting.
+#     assignment from a failing substitution aborts the suite instead of asserting;
+#   * THIS run's fixture path only: bench-capture and bench-card run the same
+#     fake-llama-server, and a machine-wide pattern counted (and kill -9'd) the
+#     servers of another checkout's suite running beside this one.
 strays() {
   local p out=""
-  for p in $(pgrep -f "[f]ake-llama-server" 2>/dev/null || true); do
+  for p in $(pgrep -f "${TMP}/bin/[f]ake-llama-server" 2>/dev/null || true); do
     [[ -r "/proc/$p/comm" ]] || continue
     if [[ "$(</proc/$p/comm)" == python3* ]]; then out+="$p "; fi
   done
