@@ -5,8 +5,9 @@
 # edited; deprecated compose untouched); the printed checklist's boot step;
 # and lineage: a stock/patched engine moving to a release tag gets base_version
 # and source_ref (git ls-remote on a local fixture repo: annotated, lightweight,
-# missing tag, --offline), a non-release tag / derivative / digest pin gets a
-# note instead, and what the bump writes passes test-engine-lineage's rule.
+# missing tag → source_ref: null, --offline, a flavoured tag, trailing comments,
+# an option-shaped source), a non-release tag / derivative / digest pin gets a
+# checklist step instead, and what the bump writes passes test-engine-lineage's rule.
 set -euo pipefail
 export CLUB3090_CONFIG_DIR=/nonexistent/club-3090-test-config   # tests never read your real settings (#1466)
 export PYTHONUTF8="${PYTHONUTF8:-1}"
@@ -41,7 +42,8 @@ command grep -q "would edit" <<<"$out" || fail "--check output should say 'would
 command grep -q "engines/vllm-stable.yml" <<<"$out" || fail "--check should plan the engine yml"
 command grep -q "v999.0.0-guardtest" <<<"$out" || fail "--check should show the new tag"
 command grep -qF '+  base_version: "999.0.0"' <<<"$out" || fail "--check should plan vllm-stable's lineage.base_version (a stock engine on a release tag)"
-command grep -qF "source_ref NOT updated (--offline)" <<<"$out" || fail "--offline should report source_ref for a hand update"
+command grep -qF '+  source_ref: null' <<<"$out" || fail "--offline should plan source_ref: null (the guard then refuses it until a human sets it)"
+command grep -qF "⚠ source_ref is null in scripts/lib/profiles/engines/vllm-stable.yml" <<<"$out" || fail "a null source_ref should be flagged with the summary"
 after_hash="$(md5sum "$ENGINE_YML" | awk '{print $1}')"
 [[ "$before_hash" == "$after_hash" ]] || fail "--check must not modify the engine yml"
 
@@ -57,6 +59,13 @@ command grep -q "weights are" <<<"$step4" || fail "checklist step 4 should name 
 command grep -q "NIAH" <<<"$checklist" && fail "checklist still asks for a high-ctx NIAH"
 command grep -q "3 warm-up requests" <<<"$checklist" && fail "checklist still asks for hand warm-ups (bench.sh runs its own)"
 command grep -q "No verify-stress, no quality-test" <<<"$step4" || fail "checklist step 4 should rule out verify-stress and quality-test"
+step6="${checklist#*  6. }"; step6="${step6%%  7. *}"
+command grep -q "test-engine-lineage" <<<"$step6" || fail "checklist step 6 should name test-engine-lineage"
+step8="${checklist#*  8. }"
+[[ "$step8" != "$checklist" ]] || fail "a null source_ref should get checklist step 8"
+command grep -q "⚠ Lineage" <<<"$step8" || fail "checklist step 8 should flag the null source_ref"
+command grep -qF "'refs/tags/v999.0.0^{}' 'refs/tags/v999.0.0'" <<<"$step8" \
+  || fail "the hand-update hint should name the tag without its flavour, both ^{} and plain"
 
 # 4. write mode against a synthetic fixture root
 TMP="$(mktemp -d)"; trap 'rm -rf "$TMP"' EXIT
@@ -93,7 +102,7 @@ command grep -q "display_name: Fake engine v2.0.0" "$TMP/scripts/lib/profiles/en
 command grep -q "example/fake:v2.0.0" "$TMP/models/fake/compose/live.yml" || fail "functional (experimental) compose not bumped"
 command grep -q "example/fake:v1.0.0" "$TMP/models/fake/compose/dead.yml" || fail "deprecated compose must stay untouched"
 command grep -q "fake/dead" <<<"$out" || fail "deprecated skip should be listed"
-command grep -q "lineage" <<<"$out" && fail "a profile with no lineage: block should get no lineage edit or note"
+command grep -qE "^lineage \(|^  8\. " <<<"$out" && fail "a profile with no lineage: block should get no lineage edit or checklist step"
 
 # 5. lineage (scripts/lib/profiles/lineage_pin.py): a stock/patched engine moving to a
 #    release tag gets base_version from the tag and source_ref from `git ls-remote` on
@@ -148,7 +157,8 @@ out="$(PIN_BUMP_ROOT="$TMP" bash "$S" stock-engine v2.0.0 2>&1)" || fail "stock 
 [[ "$(lineage_of stock.yml base_version)" == '"2.0.0"' ]] || fail "base_version not set from the tag v2.0.0"
 [[ "$(lineage_of stock.yml source_ref)" == "\"$C2\"" ]] || fail "source_ref should be v2.0.0's commit (peeled), not the tag object"
 command grep -qF "git tag v2.0.0 at $UP (peeled)" <<<"$out" || fail "the report should say where source_ref came from"
-command grep -q "org.opencontainers.image.revision" <<<"$out" || fail "a resolved source_ref should come with the revision-label cross-check"
+[[ "$(command grep -c "org.opencontainers.image.revision" <<<"$out")" == 1 ]] || fail "the revision-label cross-check should print exactly once"
+command grep -q "org.opencontainers.image.revision" <<<"${out#*  8. }" || fail "the revision-label cross-check belongs in checklist step 8"
 [[ "$(guard_problems stock.yml)" == 0 ]] || fail "test-engine-lineage's rule disagrees with what the bump wrote (v2.0.0)"
 
 # 5b. lightweight tag: the tag IS the commit
@@ -161,19 +171,57 @@ before="$(md5sum "$ENG/stock.yml")"
 out="$(PIN_BUMP_ROOT="$TMP" bash "$S" stock-engine v4.0.0 --check 2>&1)" || fail "--check with an unknown upstream tag should exit 0: $out"
 [[ "$(md5sum "$ENG/stock.yml")" == "$before" ]] || fail "--check must not write the lineage"
 command grep -qF '+  base_version: "4.0.0"' <<<"$out" || fail "--check should show the base_version it would write"
-command grep -qF "source_ref NOT updated (no tag v4.0.0 or 4.0.0 at $UP)" <<<"$out" || fail "a failed tag lookup should be reported for a hand update"
+command grep -qF '+  source_ref: null' <<<"$out" || fail "a failed tag lookup should plan source_ref: null"
+command grep -qF "source_ref is null (no tag v4.0.0 or 4.0.0 at $UP)" <<<"${out#*  8. }" || fail "a failed tag lookup should be checklist step 8"
 
-# 5d. --offline writes base_version and leaves source_ref for a hand update
+# 5d. --offline writes base_version and source_ref: null — never the old release's commit, so
+#     test-engine-lineage stays red until a human sets it
 out="$(PIN_BUMP_ROOT="$TMP" bash "$S" stock-engine v4.0.0 --offline 2>&1)" || fail "--offline bump should exit 0: $out"
 [[ "$(lineage_of stock.yml base_version)" == '"4.0.0"' ]] || fail "--offline should still write base_version"
-[[ "$(lineage_of stock.yml source_ref)" == "\"$C3\"" ]] || fail "--offline must leave source_ref alone"
-command grep -qF "source_ref NOT updated (--offline)" <<<"$out" || fail "--offline should report source_ref for a hand update"
+[[ "$(lineage_of stock.yml source_ref)" == "null" ]] || fail "--offline must null source_ref, not keep the old release's commit"
+command grep -qF "source_ref is null (--offline)" <<<"${out#*  8. }" || fail "--offline should be checklist step 8"
+[[ "$(guard_problems stock.yml)" == 1 ]] || fail "the guard should refuse the null source_ref the --offline bump left"
 
 # 5e. a non-release tag: lineage untouched, and the guard says what it must become
 out="$(PIN_BUMP_ROOT="$TMP" bash "$S" stock-engine nightly-abc123 2>&1)" || fail "bump to a non-release tag should exit 0: $out"
 [[ "$(lineage_of stock.yml base_version)" == '"4.0.0"' ]] || fail "a non-release tag must not touch base_version"
-command grep -q "'nightly-abc123' is not a release tag" <<<"$out" || fail "a non-release tag should get a lineage note"
+command grep -q "'nightly-abc123' is not a release tag" <<<"${out#*  8. }" || fail "a non-release tag should get a lineage checklist step"
 [[ "$(guard_problems stock.yml)" == 1 ]] || fail "the guard should flag a release base_version on a non-release tag"
+
+# 5e2. a flavoured image tag (v5.0.0-cu130) resolves its release's git tag (v5.0.0)
+g commit -q --allow-empty -m c5; g tag -a v5.0.0 -m "release 5.0.0"; C5="$(g rev-parse HEAD)"
+out="$(PIN_BUMP_ROOT="$TMP" bash "$S" stock-engine v5.0.0-cu130 2>&1)" || fail "bump to a flavoured tag should exit 0: $out"
+[[ "$(lineage_of stock.yml base_version)" == '"5.0.0"' ]] || fail "a flavoured tag's base_version drops the flavour"
+[[ "$(lineage_of stock.yml source_ref)" == "\"$C5\"" ]] || fail "a flavoured tag should resolve its release's git tag v5.0.0"
+[[ "$(guard_problems stock.yml)" == 0 ]] || fail "test-engine-lineage's rule disagrees with what the bump wrote (v5.0.0-cu130)"
+
+# 5e3. trailing comments on the lineage lines survive the rewrite
+sed -i 's/^  base_version: "5.0.0"$/  base_version: "5.0.0"   # kept/; s/^  source_ref: "\([0-9a-f]*\)"$/  source_ref: "\1"  # also kept/' "$ENG/stock.yml"
+out="$(PIN_BUMP_ROOT="$TMP" bash "$S" stock-engine v2.0.0-cu130 2>&1)" || fail "bump with commented lineage lines should exit 0: $out"
+[[ "$(lineage_of stock.yml base_version)" == '"2.0.0"   # kept' ]] || fail "base_version's trailing comment was lost"
+[[ "$(lineage_of stock.yml source_ref)" == "\"$C2\"  # also kept" ]] || fail "source_ref's trailing comment was lost"
+
+# 5e4. lineage.source is data, never a git option: a source of --upload-pack=<command> must not
+#      run the command, even under --check (it would, without the refusal and the `--`)
+engine evil.yml evil-engine '"stock"' example/evil:v1.0.0 '"1.0.0"' "\"$C1\"" "\"--upload-pack=touch $TMP/pwned\""
+out="$(cd "$TMP" && PIN_BUMP_ROOT="$TMP" bash "$S" evil-engine v2.0.0 --check 2>&1)" || fail "an option-shaped source should be refused, not crash: $out"
+[[ ! -e "$TMP/pwned" ]] || fail "lineage.source ran as a git option (--upload-pack): $out"
+command grep -q "refusing lineage.source" <<<"$out" || fail "an option-shaped lineage.source should be refused by name"
+
+# 5e5. git's stderr that isn't UTF-8 must not crash the lookup, and the report keeps more than
+#      its last line (a fake git on PATH; the real one never runs here)
+mkdir -p "$TMP/fakegit"
+printf '#!/usr/bin/env bash\nprintf "warning: first line\\nfatal: bad \\377\\376 bytes\\n" >&2\nexit 128\n' > "$TMP/fakegit/git"
+chmod +x "$TMP/fakegit/git"
+got="$(PATH="$TMP/fakegit:$PATH" python3 - "$ROOT_DIR" <<'PY2'
+import sys
+sys.path.insert(0, sys.argv[1])
+from scripts.lib.profiles import lineage_pin
+sha, why = lineage_pin.resolve_source_ref("https://example.invalid/repo", "v1.0.0")
+print(sha, "|", why)
+PY2
+)" || fail "a non-UTF-8 git error crashed the lookup: $got"
+[[ "$got" == "None | "*"exited 128: warning: first line | fatal: bad "* ]] || fail "the lookup should report git's last lines, decoded with replacement: $got"
 
 # 5f. patched, unquoted values: rewritten quoted (the loader refuses an unquoted version)
 engine patched.yml patched-engine patched example/patched:v1.0.0 1.0.0 "$C1" "$UP"
@@ -186,13 +234,13 @@ engine deriv.yml deriv-engine derivative example/deriv:v1.0.0 '"0.9.0"' "\"$C1\"
 out="$(PIN_BUMP_ROOT="$TMP" bash "$S" deriv-engine v2.0.0 2>&1)" || fail "derivative bump should exit 0: $out"
 [[ "$(lineage_of deriv.yml base_version)" == '"0.9.0"' ]] || fail "a derivative's base_version must not be edited"
 [[ "$(lineage_of deriv.yml source_ref)" == "\"$C1\"" ]] || fail "a derivative's source_ref must not be edited"
-command grep -q "relation derivative:" <<<"$out" || fail "a derivative bump should get a lineage note"
-command grep -q "NOT updated\|git ls-remote" <<<"$out" && fail "a derivative bump must not look its tag up"
+command grep -q "relation derivative): base_version and source_ref describe" <<<"${out#*  8. }" || fail "a derivative bump should get a lineage checklist step"
+command grep -q "source_ref is null\|git ls-remote\|refusing" <<<"$out" && fail "a derivative bump must not look its tag up"
 
 # 5h. digest-pinned stock: the digest names no version, so lineage is reported, not edited
 engine digest.yml digest-engine '"stock"' "example/dig@sha256:$(printf 'a%.0s' {1..64})" '"b100"' "\"$C1\"" "\"$UP\""
 out="$(PIN_BUMP_ROOT="$TMP" bash "$S" digest-engine "example/dig@sha256:$(printf 'b%.0s' {1..64})" 2>&1)" || fail "digest bump should exit 0: $out"
 [[ "$(lineage_of digest.yml base_version)" == '"b100"' ]] || fail "a digest bump must not guess base_version"
-command grep -q "digest-pinned stock engine" <<<"$out" || fail "a digest-pinned stock bump should say lineage needs hands"
+command grep -q "digest pin): set base_version to the new build" <<<"${out#*  8. }" || fail "a digest-pinned stock bump should make lineage a checklist step"
 
 echo "PASS test-engine-pin-bump"

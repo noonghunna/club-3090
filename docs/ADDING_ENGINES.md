@@ -61,6 +61,8 @@ lineage:
   delta: "<one line: what differs from the base>"
 ```
 
+`source_ref` is the commit the image was built from, which is its `org.opencontainers.image.revision` label when it has one. That is not always the release tag's commit: vLLM 0.22.0's image was built from the parent of its tag commit. On a stock or patched engine's release-tag bump, `engine-pin-bump.sh` writes the tag's commit (`git ls-remote`) as an approximation and asks you to check it against the label. When it can't resolve the tag, it writes `null`, which `test-engine-lineage` refuses on a release pin.
+
 Rules that follow from the class:
 
 - **Anything that isn't stock names a public `source` and `source_ref`.** An image we can't trace to source isn't accepted.

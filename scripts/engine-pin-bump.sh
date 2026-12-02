@@ -12,11 +12,12 @@
 #     `image:` default carrying the old ref        pin-asserting test fixtures (they assert
 #   engines/<engine>.yml  lineage.base_version +     what the resolver EMITS — update after
 #     source_ref, when a stock/patched engine        the resolver is right)
-#     moves to a release tag (source_ref: the      the engine profile's `# pin-` lines (what
-#     tag's commit, by `git ls-remote` on            is pinned now, and the rollback)
-#     lineage.source; --offline skips that)        lineage it can't derive (a digest pin, a
-#                                                    derivative/fork/new engine, a failed tag
-#                                                    lookup); test-engine-lineage checks it
+#     moves to a release tag. source_ref should    the engine profile's `# pin-` lines (what
+#     be the image's build commit (its revision      is pinned now, and the rollback)
+#     label); this writes the release tag's        lineage it can't derive (a digest pin, a
+#     commit from `git ls-remote` on                 derivative/fork/new engine, a null
+#     lineage.source, or null when the lookup        source_ref): checklist step 8
+#     fails or under --offline
 #                                                  docs/UPSTREAM.md mentions (dated bump rows:
 #                                                    history; the Pinned images table has no pin)
 #                                                  prose mentions (engine notes:, compose
@@ -43,8 +44,10 @@
 #   ref; for beellama, scripts/beellama-pin-bump.sh also discovers the newest tag.
 #
 #   --check  dry-run: print the would-be diff and the hand-attention report, write nothing.
-#   --offline  don't resolve lineage.source_ref with `git ls-remote` (no network); it is
-#            reported for a hand update instead. base_version is still written.
+#   --offline  don't resolve lineage.source_ref with `git ls-remote`: it is written as null and
+#            checklist step 8 asks for it (test-engine-lineage fails until it is set). Without
+#            it, a stock/patched release bump makes that one network call (60 s timeout), even
+#            under --check. base_version is written either way.
 #
 # Exit: 0 on success/clean check; 2 on refusal (unknown engine, no-op, malformed ref).
 set -euo pipefail
@@ -178,29 +181,37 @@ for i, l in enumerate(lines):
         warnings.append(f"display_name in {os.path.relpath(eng_path, ROOT)} doesn't carry '{old_tag}' — hand-check it")
 
 # lineage: a stock or patched engine on a release tag IS that release, so base_version is
-# read off the new tag and source_ref is the tag's commit. One rule for this script and
-# test-engine-lineage: scripts/lib/profiles/lineage_pin.py.
+# read off the new tag. source_ref should be the commit the image was built from (its revision
+# label); the tag's commit stands in for it, and checklist step 8 asks for the cross-check.
+# A lookup that can't run writes null, which test-engine-lineage refuses until someone sets it.
+# One rule for this script and the guard: scripts/lib/profiles/lineage_pin.py.
 _ls = importlib.util.spec_from_file_location(
     "lineage_pin", os.path.join(os.environ["PIN_SELF"], "lib/profiles/lineage_pin.py"))
 lp = importlib.util.module_from_spec(_ls)
 _ls.loader.exec_module(lp)
 eng_new, n_lin = "".join(lines), 0
-lineage_done, lineage_hand = [], []
+lineage_done = []     # what was written, for the summary line
+lineage_step = None   # the checklist step lineage needs, if any (printed once, at the end)
+lineage_alert = None  # a ⚠ line shown with the summary too, when a hand step is required
+eng_rel = os.path.relpath(eng_path, ROOT)
 lin = lp.lineage_scalars(eng_text)
 lin_rel = lin.get("relation")
 new_ver = None if digest_pin else lp.release_version(new_tag)
+base_tag = lp.git_tag_names(new_tag)[0]
 if not lin:
     pass   # no lineage block: a local engine that predates the field, nothing to keep in step
 elif lin_rel not in lp.RELATIONS:
-    lineage_hand.append(f"relation {lin_rel}: base_version and source_ref describe this engine's own build, so "
-                        f"they are not derived from the pin; update them if this bump moves them")
+    lineage_step = (f"Lineage ({eng_rel}, relation {lin_rel}): base_version and source_ref describe this\n"
+                    f"     engine's own build, so they are not derived from the pin; update them if this bump\n"
+                    f"     moves them.")
 elif digest_pin:
-    lineage_hand.append(f"digest-pinned {lin_rel} engine: set base_version to the new build and source_ref to its "
-                        f"commit. base_version must equal the `build` field of the new `# pin-current:` line, and "
-                        f"its `commit` field must prefix source_ref (test-engine-lineage checks both)")
+    lineage_step = (f"Lineage ({eng_rel}, digest pin): set base_version to the new build and source_ref to the\n"
+                    f"     commit the image was built from, and give the new `# pin-current:` line matching\n"
+                    f"     `build <id>` and `commit <sha>` fields (test-engine-lineage checks all three).")
 elif new_ver is None:
-    lineage_hand.append(f"'{new_tag}' is not a release tag, so lineage is left as it was: base_version must be "
-                        f"null or '{new_tag}' (test-engine-lineage), and source_ref the commit the image was built from")
+    lineage_step = (f"Lineage ({eng_rel}): '{new_tag}' is not a release tag, so lineage is as it was;\n"
+                    f"     base_version must be null or '{new_tag}' (test-engine-lineage), and source_ref the\n"
+                    f"     commit the image was built from.")
 else:
     if OFFLINE:
         sha, why = None, "--offline"
@@ -211,19 +222,27 @@ else:
     try:
         eng_new, n_lin = lp.set_lineage(eng_new, new_ver, sha)
     except ValueError as e:
-        warnings.append(f"lineage in {os.path.relpath(eng_path, ROOT)} not edited ({e}): set base_version "
-                        f"\"{new_ver}\" and source_ref by hand (test-engine-lineage checks base_version)")
+        lineage_alert = f"⚠ lineage in {eng_rel} NOT edited ({e})"
+        lineage_step = (f"⚠ Lineage ({eng_rel}) was NOT edited ({e}): set base_version \"{new_ver}\" and\n"
+                        f"     source_ref to the commit the image was built from, by hand.")
     else:
         lineage_done.append(f'base_version "{new_ver}"')
         if sha:
             lineage_done.append(f"source_ref {sha} ({why})")
-            lineage_hand.append("cross-check source_ref against the new image's org.opencontainers.image.revision "
-                                "label: that is the commit the image was built from, and it can differ from the "
-                                "tag's (vllm/vllm-openai:v0.22.0 was built from the v0.22.0 tag commit's parent)")
+            lineage_step = (f"Lineage ({eng_rel}): source_ref {'would be' if CHECK else 'was'} set to the commit of git tag {base_tag}. It should\n"
+                            f"     be the commit the image was built from: compare it with the new image's\n"
+                            f"     org.opencontainers.image.revision label and use the label if they differ (an image\n"
+                            f"     can be built from a commit before the tag).")
         else:
-            lineage_hand.append(f"source_ref NOT updated ({why}): set it to the commit the image was built from, "
-                                f"its org.opencontainers.image.revision label or `git ls-remote "
-                                f"{lin.get('source') or '<lineage.source>'} 'refs/tags/{new_tag}^{{}}'`")
+            src = lin.get("source") or "<lineage.source>"
+            lineage_done.append(f"source_ref null ({why})")
+            lineage_alert = (f"⚠ source_ref is null in {eng_rel}: test-engine-lineage fails until it is set "
+                             f"(checklist step 8)")
+            lineage_step = (f"⚠ Lineage ({eng_rel}): source_ref is null ({why}), and test-engine-lineage\n"
+                            f"     fails until you set it to the commit the image was built from: the new image's\n"
+                            f"     org.opencontainers.image.revision label, or the tag's commit from\n"
+                            f"     git ls-remote -- {src} 'refs/tags/{base_tag}^{{}}' 'refs/tags/{base_tag}'\n"
+                            f"     (an annotated tag answers on the ^{{}} line, a lightweight one only on the plain one).")
 plan(eng_path, eng_new, n_spec + n_disp + n_lin)
 
 seen_paths = set()
@@ -258,6 +277,8 @@ for rel, new_text, n in edits:
             f.write(new_text)
 if lineage_done:
     print(f"\nlineage ({lin_rel} engine on a release tag): {'would set' if CHECK else 'set'} {', '.join(lineage_done)}")
+if lineage_alert:
+    print(lineage_alert)
 if skipped:
     print(f"\nskipped {len(skipped)} deprecated compose(s):")
     for slug, status in skipped:
@@ -315,10 +336,6 @@ if prose_files:
         print(f"      {rel}  ({n} line{'s' if n != 1 else ''})")
 if n_hits == 0:
     print(f"  (no other occurrences of '{old_tag}' under scripts/ docs/ models/ services/ c3/)")
-if lineage_hand:
-    print(f"\n  ▸ engine profile lineage ({os.path.relpath(eng_path, ROOT)})")
-    for h in lineage_hand:
-        print(f"      {h}")
 
 print(f"""
 ── remaining checklist (the judgment half — this script can't do it for you) ──
@@ -337,11 +354,13 @@ print(f"""
      front of pin-earlier: it is the rollback); a dated engine-pin row in docs/UPSTREAM.md's
      Active follow-ups saying what the bump inherits (the Pinned images table carries no pin,
      so leave it); a dated models/<model>/CHANGELOG.md entry.
-  6. Targeted guards: test-launch-compat, test-diagnose-profile, test-patch-attribution,
-     registry emit/JSON.
+  6. Targeted guards: test-engine-lineage, test-launch-compat, test-diagnose-profile,
+     test-patch-attribution, registry emit/JSON.
   7. If {ENGINE} has an entry in engine-config-reads.json (its launcher writes the engine's
      own config): docker pull the new image, then
      python3 scripts/lib/profiles/engine_config_reads.py verify {ENGINE} --record
-     (test-engine-config-reads stays red until the evidence is re-checked on it).
-""")
+     (test-engine-config-reads stays red until the evidence is re-checked on it).""")
+if lineage_step:
+    print(f"  8. {lineage_step}")
+print()
 PY
