@@ -114,6 +114,22 @@ weights:
     local_subdir: fxall
     path: fxall
     files: ["*"]
+  m2:         # two of hf's listings in one folder: this revision's and an older one's
+    hf_repo: fixture/fxm
+    local_subdir: fxm
+    path: fxm
+    files: ["*.safetensors", "*.json"]
+  ab:         # repo A's files beside repo B's, whose listing is the only one there
+    hf_repo: fixture/fxab
+    local_subdir: fxab
+    path: fxab
+    files: ["A-*.gguf"]
+    verify_glob: "A-*.gguf"
+  np:         # a listing that is the whole truth: a lone "-00001-of-00002" name is complete
+    hf_repo: fixture/fxnp
+    local_subdir: fxnp
+    path: fxnp
+    files: ["*.safetensors"]
   dm:         # a main glob that also matches the drafter recipe beside it
     hf_repo: fixture/fxd
     local_subdir: fxd
@@ -182,6 +198,9 @@ vllm_compose() {    # <name> <folder under MODEL_DIR>
   entry vllm/fxts                  ts  "$(vllm_compose ts fxts)"
   entry vllm/fxall                 all "$(vllm_compose all fxall)"
   entry llamacpp/fxd               dm  "$(llama_compose dm/base.yml fxd/model.gguf fxd/draft.gguf)"
+  entry vllm/fxm                   m2  "$(vllm_compose m2 fxm)"
+  entry vllm/fxab                  ab  "$(vllm_compose ab fxab)"
+  entry vllm/fxnp                  np  "$(vllm_compose np fxnp)"
   echo
   echo "defaults: {}"
   echo
@@ -222,7 +241,7 @@ build_model_dir() {
   mk "$MD/fxl/notes.json" "a user's own note"
   mk "$MD/fxl/my-finetune/adapter_model.safetensors" "a user's own adapter"
   mk "$MD/fxl/.cache/huggingface/trees/$LREV.json" \
-    '{"format_version": 1, "files": {"README.md": {"size": 5, "blob_id": "a"}, "config.json": {"size": 2, "blob_id": "b"}, "generation_config.json": {"size": 2, "blob_id": "c"}, "model.safetensors": {"size": 7, "blob_id": "d"}}}'
+    '{"format_version": 1, "files": {"README.md": {"size": 5, "blob_id": "a"}, "config.json": {"size": 2, "blob_id": "b"}, "generation_config.json": {"size": 2, "blob_id": "c"}, "model.safetensors": {"size": 7, "blob_id": "d", "lfs_sha256": "0", "lfs_size": 7}}}'
   mk "$MD/fxst/model-00001-of-00003.safetensors"                    # 1 of 3, no index
   mk "$MD/fxbq/Q4/fx-Q4-00001-of-00002.gguf"                        # part 2 of 2 absent
   mk "$MD/fxsub/sub/model.safetensors.index.json" \
@@ -234,6 +253,26 @@ build_model_dir() {
   mk "$MD/fxall/a.bin"; mk "$MD/fxall/.setup-verified.tsv" "sha	1	1	main	a.bin"
   mk "$MD/fxall/.cache/huggingface/download/a.bin.metadata" meta
   mk "$MD/fxd/model.gguf"; mk "$MD/fxd/draft.gguf"
+  # fxm: this revision (aaaa…, the OLDER file) names the two shards and config.json; an
+  # earlier revision (bbbb…, the NEWER file) named old-model.safetensors, still on disk
+  # after a re-download, and old-model-2.safetensors, which is not. extra.json is in
+  # neither but hf has a record of it; notes.json is in neither and has none.
+  mk "$MD/fxm/model-00001-of-00002.safetensors"; mk "$MD/fxm/model-00002-of-00002.safetensors"
+  mk "$MD/fxm/config.json" '{}'; mk "$MD/fxm/old-model.safetensors"
+  mk "$MD/fxm/extra.json" '{}'; mk "$MD/fxm/.cache/huggingface/download/extra.json.metadata" meta
+  mk "$MD/fxm/notes.json" "a user's own note"
+  mk "$MD/fxm/.cache/huggingface/trees/aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa.json" \
+    '{"format_version": 1, "files": {"config.json": {"size": 2, "blob_id": "c"}, "model-00001-of-00002.safetensors": {"size": 7, "blob_id": "1", "lfs_sha256": "1", "lfs_size": 7}, "model-00002-of-00002.safetensors": {"size": 7, "blob_id": "2", "lfs_sha256": "2", "lfs_size": 7}}}'
+  mk "$MD/fxm/.cache/huggingface/trees/bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb.json" \
+    '{"format_version": 1, "files": {"config.json": {"size": 2, "blob_id": "c"}, "old-model.safetensors": {"size": 7, "blob_id": "o", "lfs_sha256": "o", "lfs_size": 7}, "old-model-2.safetensors": {"size": 7, "blob_id": "p", "lfs_sha256": "p", "lfs_size": 7}}}'
+  touch -d '2026-01-01 00:00:00' "$MD/fxm/.cache/huggingface/trees/aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa.json"
+  touch -d '2026-06-01 00:00:00' "$MD/fxm/.cache/huggingface/trees/bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb.json"
+  mk "$MD/fxab/A-model.gguf"; mk "$MD/fxab/B-model.gguf"
+  mk "$MD/fxab/.cache/huggingface/trees/cccccccccccccccccccccccccccccccccccccccc.json" \
+    '{"format_version": 1, "files": {"B-model.gguf": {"size": 7, "blob_id": "b", "lfs_sha256": "b", "lfs_size": 7}}}'
+  mk "$MD/fxnp/odd-00001-of-00002.safetensors"
+  mk "$MD/fxnp/.cache/huggingface/trees/dddddddddddddddddddddddddddddddddddddddd.json" \
+    '{"format_version": 1, "files": {"odd-00001-of-00002.safetensors": {"size": 7, "blob_id": "d", "lfs_sha256": "d", "lfs_size": 7}}}'
 }
 
 # ── stub docker on PATH: no containers running ───────────────────────────────────
@@ -325,9 +364,32 @@ s="$(state vllm/fxl)"
 check "a listed file a pattern matches is absent (*.json still matches): incomplete (got: $s)" \
   '[[ "$s" == "incomplete: 1 file(s) the recipe'"'"'s patterns cover are absent or short: generation_config.json" ]]'
 build_model_dir
-printf 'w' > "$MD/fxl/model.safetensors"
+printf '{"temperature": 0.7}' > "$MD/fxl/generation_config.json"
 s="$(state vllm/fxl)"
-check "a listed file short of its listed size: incomplete (got: $s)" '[[ "$s" == *"absent or short: model.safetensors" ]]'
+check "a listed config edited in place (not LFS: no size to keep): still complete (got: $s)" '[[ "$s" == complete ]]'
+printf 'weight' > "$MD/fxl/model.safetensors"
+s="$(state vllm/fxl)"
+check "a listed weight (LFS) one byte short of its listed size: incomplete (got: $s)" '[[ "$s" == *"absent or short: model.safetensors" ]]'
+
+echo "== several listings in a folder: each counts only for the files it names"
+build_model_dir
+s="$(state vllm/fxm)"
+check "this revision's listing (the most matches) decides completeness, not the newer file (got: $s)" '[[ "$s" == complete ]]'
+plan="$(W remove vllm/fxm --dry-run --json)"
+check "  the shards, config.json, the earlier revision's old-model.safetensors and the recorded extra.json are planned (got: $(targets "$MD/fxm" <<<"$plan"))" \
+  '[[ "$(targets "$MD/fxm" <<<"$plan")" == "config.json extra.json model-00001-of-00002.safetensors model-00002-of-00002.safetensors old-model.safetensors" ]]'
+check "  notes.json — in no listing, no hf record — is the one left alone" \
+  '[[ "$(J "\" | \".join(n[len(\"$MD/fxm/\"):] for n in d[\"notes\"] if \"left alone\" in n)" <<<"$plan")" == "notes.json: left alone (not in the repo listing; \`*.json\` matches it)" ]]'
+rm -f "$MD/fxm/model-00002-of-00002.safetensors"
+s="$(state vllm/fxm)"
+check "  a shard of this revision absent: incomplete (got: $s)" '[[ "$s" == incomplete:* ]]'
+s="$(state vllm/fxab)"
+check "another repo's listing in the folder (it names none of A-*.gguf's files) is ignored: complete (got: $s)" '[[ "$s" == complete ]]'
+plan="$(W remove vllm/fxab --dry-run --json)"
+check "  A-model.gguf is planned, nothing is left alone, B-model.gguf is not touched" \
+  '[[ "$(targets "$MD/fxab" <<<"$plan")" == "A-model.gguf" && "$(J "[n for n in d[\"notes\"] if \"left alone\" in n]" <<<"$plan")" == "[]" ]]'
+s="$(state vllm/fxnp)"
+check "with a listing to ask, a part-set's numbering isn't second-guessed: odd-00001-of-00002 alone is complete (got: $s)" '[[ "$s" == complete ]]'
 
 echo "== negative controls: a glob recipe with files missing is NOT complete"
 build_model_dir
