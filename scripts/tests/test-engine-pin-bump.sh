@@ -70,7 +70,8 @@ command grep -qF "This rig's pick: none. No vllm-stable slug has complete weight
 command grep -qF "booted none: no vllm-stable slug had complete weights on the rig's disk" <<<"$step4" \
   || fail "checklist step 4 should give the booted text for a skipped boot"
 step2="${checklist#*  2. }"; step2="${step2%%  3. *}"
-command grep -q "check-patches-on-image.py" <<<"$step2" || fail "checklist step 2 should run check-patches-on-image.py on the new image"
+command grep -qF "python3 scripts/check-patches-on-image.py vllm-stable vllm/vllm-openai:v999.0.0-guardtest" <<<"$step2" \
+  || fail "checklist step 2 should run check-patches-on-image.py for vllm-stable on the NEW ref: $step2"
 step6="${checklist#*  6. }"; step6="${step6%%  7. *}"
 command grep -q "test-engine-lineage" <<<"$step6" || fail "checklist step 6 should name test-engine-lineage"
 step8="${checklist#*  8. }"
