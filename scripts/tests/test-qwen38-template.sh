@@ -1,4 +1,5 @@
 #!/usr/bin/env bash
+# c3-test-tier: catalog
 # test-qwen38-template — the vendored Qwen3.8 chat template keeps each club-3090
 # change it carries, rendered the way the engines render it.
 #

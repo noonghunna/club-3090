@@ -1,4 +1,5 @@
 #!/usr/bin/env bash
+# c3-test-tier: unit
 #
 # Guard: verify-full's step 9 checks a llama.cpp drafter instead of skipping it.
 #

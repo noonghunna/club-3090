@@ -277,10 +277,10 @@ The compose layout, header and registry contract are the same as in [ADDING_MODE
 | `test-profiles-compat` | the profile loads, cross-references resolve, and every slug fits a canonical scenario |
 | `test-engine-label-matches-compose` | the compose image default equals `install.spec` |
 | `test-launch-knobs` | catalogued knobs reach the container through both delivery channels, and every live compose reads each knob that applies to it, or `knob-conformance.json` says why not |
-| `test-engine-config-reads` | every key a launcher writes into the engine's own config is one the pinned engine reads (checked in the image when it's local) |
+| `test-engine-config-reads-check` / `test-engine-config-reads` | every key a launcher writes into the engine's own config is one the pinned engine reads (`-check` without docker; the other reads it out of the image when it's local) |
 | `test-compose-*` (above) | the compose conventions that cover any engine directory |
 | `bash scripts/preflight-add-model.sh <slug>` | scoped triage per slug |
-| full `for t in scripts/tests/*.sh; do bash "$t"; done` | authoritative before merge; baseline failures against master |
+| `bash scripts/run-tests.sh --offline -j 8` (`--all` adds the docker-image tests where the images are pulled) | authoritative before merge; baseline failures against master |
 | c3 suite | c3's own engine handling (not in `scripts/tests`) |
 
 ## MANUAL judgment calls — no test decides these

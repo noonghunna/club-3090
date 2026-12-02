@@ -1,4 +1,5 @@
 #!/usr/bin/env bash
+# c3-test-tier: docker-image
 # test-compose-flags-accepted — does the pinned image actually ACCEPT every flag
 # its composes pass? (#1370)
 #

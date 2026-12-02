@@ -1,4 +1,6 @@
 #!/usr/bin/env bash
+# c3-test-tier: catalog
+# c3-test-lane: serial-tree
 # Gate: the LiteLLM RUNTIME view follows what is serving, and never eats what
 # isn't ours.
 #

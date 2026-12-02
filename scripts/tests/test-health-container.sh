@@ -1,4 +1,5 @@
 #!/usr/bin/env bash
+# c3-test-tier: unit
 # CONTAINER= generalization for health.sh.
 #
 # health.sh used to hardcode the container match to

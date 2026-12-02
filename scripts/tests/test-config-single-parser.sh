@@ -1,4 +1,5 @@
 #!/usr/bin/env bash
+# c3-test-tier: tree-wide
 # test-config-single-parser — club-3090 settings are parsed in ONE place (club-3090#1466).
 #
 # WHY THIS EXISTS

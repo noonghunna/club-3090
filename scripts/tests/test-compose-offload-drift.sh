@@ -1,4 +1,5 @@
 #!/usr/bin/env bash
+# c3-test-tier: catalog
 # Drift-guard for the registry `offload` facet.
 #
 # WHY THIS EXISTS: `offload` records whether a compose is RESIDENCY-CAPABLE,

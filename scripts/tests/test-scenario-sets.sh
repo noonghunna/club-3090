@@ -1,4 +1,5 @@
 #!/usr/bin/env bash
+# c3-test-tier: unit
 # Guard for scripts/scenario-sets/*.txt: every non-comment line must be a
 # pack-qualified scenario ID (KNOWN_PACK/ID), IDs unique per file, and each
 # file must carry a provenance header (a probe set without provenance decays

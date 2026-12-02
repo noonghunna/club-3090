@@ -1,4 +1,5 @@
 #!/usr/bin/env bash
+# c3-test-tier: catalog
 #
 # Guard: every curated engine profile says where it comes from, and our tooling
 # can classify it.

@@ -1,4 +1,5 @@
 #!/usr/bin/env bash
+# c3-test-tier: tree-wide
 # test-fa2-envelope.sh — fp8-KV FA2 composes must stay inside the kernel's envelope (#1358).
 #
 # WHY: the fa2-fp8kv-sm86 kernel refuses (fatally, killing the engine) a context past

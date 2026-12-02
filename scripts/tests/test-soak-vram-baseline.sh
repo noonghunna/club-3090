@@ -1,4 +1,5 @@
 #!/usr/bin/env bash
+# c3-test-tier: unit
 # test-soak-vram-baseline — the warm-VRAM-baseline anchoring contract (#829).
 #
 # soak-test.sh used to capture its baseline unconditionally at the END of

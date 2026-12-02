@@ -1,4 +1,5 @@
 #!/usr/bin/env bash
+# c3-test-tier: catalog
 # test-replica-catalog-order — a replica model's slugs must appear in the SAME order as its base model's.
 #
 # WHY THIS TEST EXISTS

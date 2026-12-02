@@ -1,4 +1,5 @@
 #!/usr/bin/env bash
+# c3-test-tier: catalog
 # test-report-engine-liveness — stage gating on a dead engine (#830).
 #
 # report.sh ran every stage unconditionally. When the engine died partway

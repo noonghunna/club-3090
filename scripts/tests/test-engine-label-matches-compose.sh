@@ -1,4 +1,5 @@
 #!/usr/bin/env bash
+# c3-test-tier: catalog
 # Drift-guard: a registry entry's `engine` label must name the engine the
 # compose ACTUALLY runs.
 #

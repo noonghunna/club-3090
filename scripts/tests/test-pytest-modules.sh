@@ -1,4 +1,5 @@
 #!/usr/bin/env bash
+# c3-test-tier: catalog
 #
 # Guard: the pytest modules under scripts/tests/ actually RUN.
 #

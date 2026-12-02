@@ -1,4 +1,5 @@
 #!/usr/bin/env bash
+# c3-test-tier: unit
 # test-report-size-notice — report.sh says when its output is too long for one GitHub post (#2103).
 #
 # GitHub takes at most 65,536 characters in an issue or comment; #2103's `report.sh --full` was

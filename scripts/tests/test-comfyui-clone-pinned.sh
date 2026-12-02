@@ -1,4 +1,5 @@
 #!/usr/bin/env bash
+# c3-test-tier: unit
 # test-comfyui-clone-pinned — services/comfyui/entrypoint.sh's clone_pinned must land a
 # node on its pinned commit from whichever mirror still has it (club-3090#1394).
 #

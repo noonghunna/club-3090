@@ -1,4 +1,5 @@
 #!/usr/bin/env bash
+# c3-test-tier: catalog
 # test-switch-gpu-preflight-selection — switch.sh's free-memory preflight checks the cards
 # a selection names, whether it names them by index or by UUID.
 #

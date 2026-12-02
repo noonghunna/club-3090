@@ -1,4 +1,5 @@
 #!/usr/bin/env bash
+# c3-test-tier: catalog
 # Test for switch.sh guard_sampler_env() — non-numeric TEMP/TEMPERATURE drop (#2059).
 #
 # Contract: TEMP/TEMPERATURE are the sampler-temperature knobs, and the composes

@@ -1,4 +1,5 @@
 #!/usr/bin/env bash
+# c3-test-tier: catalog
 # Gate: the litellm LOCAL block is registry-derived, byte-stable, and drift-proof.
 #
 # Covers scripts/lib/litellm-emit.sh (#1078 + Wave-2 follow-up) end to end:

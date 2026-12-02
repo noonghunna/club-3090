@@ -1,4 +1,5 @@
 #!/usr/bin/env bash
+# c3-test-tier: catalog
 # Gate: no two DISTINCT active slugs from DIFFERENT models share a default_port.
 #
 # Why: default_port is the host port the launcher/c3/estate bind a slug to. Two

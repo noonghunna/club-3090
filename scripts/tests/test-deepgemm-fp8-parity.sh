@@ -1,4 +1,5 @@
 #!/usr/bin/env bash
+# c3-test-tier: catalog
 # test-deepgemm-fp8-parity — every fp8/NVFP4-weights vLLM compose MUST carry the
 # `- VLLM_USE_DEEP_GEMM` pass-through so the launcher's consumer-Blackwell
 # auto-disable (_deepgemm_env, sm {8.9, 12.0, 12.1}) actually reaches the

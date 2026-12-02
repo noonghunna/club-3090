@@ -1,4 +1,5 @@
 #!/usr/bin/env bash
+# c3-test-tier: catalog
 # Gate: two weights variants may share a (subdir, verify_glob) ONLY if they
 # resolve to the same artifact.
 #

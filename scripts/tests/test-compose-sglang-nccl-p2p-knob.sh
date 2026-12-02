@@ -1,4 +1,5 @@
 #!/usr/bin/env bash
+# c3-test-tier: tree-wide
 # test-compose-sglang-nccl-p2p-knob — every multi-GPU compose that launches an SGLang
 # server forwards NCCL_P2P_DISABLE into the container.
 #

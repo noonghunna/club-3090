@@ -1,4 +1,5 @@
 #!/usr/bin/env bash
+# c3-test-tier: unit
 # test-verify-full-thinking-check.sh — verify-full [7/10] must pass a healthy concise
 # thinker and still fail the real faults.
 #

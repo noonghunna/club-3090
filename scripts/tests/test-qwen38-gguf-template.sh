@@ -1,4 +1,5 @@
 #!/usr/bin/env bash
+# c3-test-tier: catalog
 # test-qwen38-gguf-template — the vendored Qwen3.8 GGUF chat template is the GGUF's own
 # template plus the effort clamps, and the mainline llama.cpp composes serve it.
 #

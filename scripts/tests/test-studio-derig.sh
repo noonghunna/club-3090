@@ -1,4 +1,5 @@
 #!/usr/bin/env bash
+# c3-test-tier: tree-wide
 # Guards against dev-rig defaults leaking into the studio setup scripts.
 # Regression guard for club-3090 #503 + #504 (sumo-dandan, 2026-06-28):
 #   #503 — standalone services/comfyui/download_*.sh fell back to the rig path

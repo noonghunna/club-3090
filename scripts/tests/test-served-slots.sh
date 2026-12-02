@@ -1,4 +1,5 @@
 #!/usr/bin/env bash
+# c3-test-tier: unit
 # test-served-slots — guards for scripts/lib/served-slots.sh, the ONE served-slot-count
 # detector (#1577), and for how a run that could not read it is reported.
 #

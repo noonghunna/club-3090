@@ -1,4 +1,5 @@
 #!/usr/bin/env bash
+# c3-test-tier: tree-wide
 # DISABLE_CUSTOM_ALL_REDUCE=1 must keep the peer TRANSPORT up while turning
 # vLLM's custom all-reduce kernel off — the #922 mitigation, which until #1332
 # was only reachable by editing a shipped compose (NVLINK_MODE=force_off drops

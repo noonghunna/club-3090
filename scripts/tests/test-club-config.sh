@@ -1,4 +1,5 @@
 #!/usr/bin/env bash
+# c3-test-tier: unit
 # test-club-config — the one config loader, in bash and Python, and the one writer
 # (club-3090#1466).
 #

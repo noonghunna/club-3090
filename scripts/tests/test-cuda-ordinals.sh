@@ -1,4 +1,5 @@
 #!/usr/bin/env bash
+# c3-test-tier: tree-wide
 # test-cuda-ordinals — scripts/lib/cuda-ordinals.sh (club-3090#1462).
 #
 # The helper runs at the top of every SGLang entrypoint, under `set -euo pipefail`,

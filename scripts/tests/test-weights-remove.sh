@@ -1,4 +1,5 @@
 #!/usr/bin/env bash
+# c3-test-tier: catalog
 # test-weights-remove — scripts/weights.sh show / remove (#1814) against a FIXTURE
 # catalog and a FIXTURE model dir. Real deletion happens only under $T.
 #

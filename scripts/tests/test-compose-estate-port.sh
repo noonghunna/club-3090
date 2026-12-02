@@ -1,4 +1,5 @@
 #!/usr/bin/env bash
+# c3-test-tier: catalog
 #
 # Guard: every published port mapping must route through the full two-level
 # override chain `${ESTATE_PORT:-${PORT:-<default>}}`.

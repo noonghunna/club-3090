@@ -1,4 +1,5 @@
 #!/usr/bin/env bash
+# c3-test-tier: catalog
 # test-launch-settings — per-slug launch settings: the resolver, validation before the
 # teardown, delivery to the container, and switch.sh --set/--unset/--explain (#1465, 3b/3c).
 #

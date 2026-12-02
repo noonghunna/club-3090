@@ -1,4 +1,5 @@
 #!/usr/bin/env bash
+# c3-test-tier: catalog
 # Guard: scripts/deprecate-slug.sh marks a curated slug deprecated in every
 # place the deprecation checklist names, refuses what would leave a dead
 # default behind, and restores every file when a check fails after writing.

@@ -1,4 +1,5 @@
 #!/usr/bin/env bash
+# c3-test-tier: tree-wide
 # test-kv-offload-knob — the Qwen3.8-family dual MTP vLLM composes must expose a WORKING, off-by-default
 # KV-offload knob, and only those composes may carry it.
 #

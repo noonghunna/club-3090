@@ -1,4 +1,5 @@
 #!/usr/bin/env bash
+# c3-test-tier: catalog
 # Guard for scripts/strata-pin-bump.sh: the one-command bump for the strata and strata-maya engines.
 #
 # Every case runs on a COPY of the working tree, with stubs for `docker` and `gh` on PATH and for

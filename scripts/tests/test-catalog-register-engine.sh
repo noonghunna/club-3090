@@ -1,4 +1,5 @@
 #!/usr/bin/env bash
+# c3-test-tier: catalog
 # Guard: `catalog.sh register-engine` registers an engine on its own in the LOCAL
 # layer (scripts/lib/profiles-local/engines.d/<id>.yml), before any slug uses it.
 #

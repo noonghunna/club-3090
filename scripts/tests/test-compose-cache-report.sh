@@ -1,4 +1,5 @@
 #!/usr/bin/env bash
+# c3-test-tier: catalog
 #
 # Guard: every SGLang compose must pass `--enable-cache-report`.
 #

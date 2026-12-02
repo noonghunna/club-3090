@@ -1,4 +1,5 @@
 #!/usr/bin/env bash
+# c3-test-tier: catalog
 # Guard: a LOCAL entry can never be resolved as a curated default (#1202 1f).
 #
 # The invariant holds today by construction, not by a check: `X/default` dispatch

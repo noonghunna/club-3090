@@ -1,4 +1,5 @@
 #!/usr/bin/env bash
+# c3-test-tier: catalog
 # Guard: every copy of the engine-internal port set, and of the engine name
 # prefixes, must agree — and ports 5000 / 8080 must only ever admit evidenced
 # engines: OUR containers by name, or an engine image (#1584).

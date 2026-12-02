@@ -1,4 +1,5 @@
 #!/usr/bin/env bash
+# c3-test-tier: catalog
 # test-gpu-select.sh — the shared GPU-UUID resolver (#610 Phase A) has TWO
 # implementations that MUST agree: scripts/lib/gpu-select.sh (bash, for
 # launch.sh) and resolve_gpu_uuids() in estate_cli.py (python, for the estate

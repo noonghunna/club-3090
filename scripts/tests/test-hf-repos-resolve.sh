@@ -1,4 +1,5 @@
 #!/usr/bin/env bash
+# c3-test-tier: network
 # #320: resolve-check that each hf_repo in the weights registry actually exists
 # on HF (HTTP via the HF API), not just string-matches the profile. Catches the
 # renamed / never-existed repo class (#316) that the string-only guard in

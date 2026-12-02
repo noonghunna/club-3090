@@ -290,7 +290,7 @@ boot, and writes the `booted` field, or, with no slug's weights on disk, skips t
    - check that the running container's image is the pinned digest
      (`docker inspect <container> --format '{{.Config.Image}}'`);
    - re-record the settings evidence, `python3 scripts/lib/profiles/engine_config_reads.py verify <engine> --record`
-     (`test-engine-config-reads` stays red until it's re-checked on the new image);
+     (`test-engine-config-reads-check` stays red until it's re-checked on the new image);
    - for Maya, the image build's GPU-free checks, which catch a flag the launcher passes being renamed.
 
 ### Strata

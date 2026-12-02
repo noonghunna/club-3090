@@ -1,4 +1,5 @@
 #!/usr/bin/env bash
+# c3-test-tier: catalog
 # Guard: `catalog.sh prune` removes exactly what `catalog.sh list` reports as
 # unused in the LOCAL layer, and nothing else.
 #

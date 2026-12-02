@@ -1,4 +1,5 @@
 #!/usr/bin/env bash
+# c3-test-tier: unit
 # The hardened hf() wrapper (services/comfyui/comfyui-paths.sh) — #715 gap 2 + #726.
 #
 # Three failure classes, each reproduced with a PATH-shimmed `hf`:

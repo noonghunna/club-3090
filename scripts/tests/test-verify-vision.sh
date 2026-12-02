@@ -1,4 +1,6 @@
 #!/usr/bin/env bash
+# c3-test-tier: unit
+# c3-test-lane: serial-net
 # Guard for verify-full's [10/10] vision check.
 #
 # Exists because a gate that only ever passes is worthless: the vision check was

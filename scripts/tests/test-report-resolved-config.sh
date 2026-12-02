@@ -1,4 +1,5 @@
 #!/usr/bin/env bash
+# c3-test-tier: catalog
 # test-report-resolved-config — report.sh must say what the ENGINE actually ran,
 # and must never hand a secret to a GitHub issue while doing it (club-3090#1265).
 #

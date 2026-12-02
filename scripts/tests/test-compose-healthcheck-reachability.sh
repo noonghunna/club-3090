@@ -1,4 +1,5 @@
 #!/usr/bin/env bash
+# c3-test-tier: catalog
 #
 # Guard: a compose healthcheck may not probe LOOPBACK from inside its own
 # container.

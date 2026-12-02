@@ -1,4 +1,5 @@
 #!/usr/bin/env bash
+# c3-test-tier: unit
 # Guards services/comfyui/comfyui-paths.sh — the shared ComfyUI path derivation.
 # Regression guard for the sumo Discord report (2026-06-27): the ai-studio download
 # ignored MODEL_DIR and hard-failed creating /mnt/models/comfyui/... ("mkdir: Permission

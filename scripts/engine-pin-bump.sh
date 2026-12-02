@@ -401,7 +401,7 @@ print(f"""
   7. If {ENGINE} has an entry in engine-config-reads.json (its launcher writes the engine's
      own config): docker pull the new image, then
      python3 scripts/lib/profiles/engine_config_reads.py verify {ENGINE} --record
-     (test-engine-config-reads stays red until the evidence is re-checked on it).""")
+     (test-engine-config-reads-check stays red until the evidence is re-checked on it).""")
 if lineage_step:
     print(f"  8. {lineage_step}")
 print()

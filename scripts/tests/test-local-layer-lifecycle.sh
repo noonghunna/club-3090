@@ -1,4 +1,5 @@
 #!/usr/bin/env bash
+# c3-test-tier: catalog
 # END-TO-END lifecycle of a LOCAL-layer model: promote it, prove it is really
 # registered, remove it, prove it is really gone.
 #

@@ -1,4 +1,5 @@
 #!/usr/bin/env bash
+# c3-test-tier: catalog
 # Unit test for preflight_compose_gpu_fit — the free-VRAM-vs-util gate (club-3090 #535).
 # vLLM aborts at boot when `free < util × total`; with restart:unless-stopped that becomes
 # a silent 600s restart-loop. This gate must fail FAST + actionably instead. We mock

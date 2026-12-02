@@ -1,4 +1,5 @@
 #!/usr/bin/env bash
+# c3-test-tier: catalog
 #
 # test-effort-profiles — guards the #1951 single-source effort metadata: the
 # `effort:` blocks in the model profiles and the engine profiles, and the

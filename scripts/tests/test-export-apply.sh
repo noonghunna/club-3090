@@ -1,4 +1,5 @@
 #!/usr/bin/env bash
+# c3-test-tier: catalog
 # Guard: `export_pr.py --apply --into <checkout>` puts a bundle into another
 # club-3090 checkout the way a maintainer would by hand, and leaves the target as
 # it was when it can't.

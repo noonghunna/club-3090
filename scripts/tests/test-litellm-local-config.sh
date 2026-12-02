@@ -1,4 +1,5 @@
 #!/usr/bin/env bash
+# c3-test-tier: unit
 # test-litellm-local-config — this rig's own gateway routes and their keys live in the
 # settings dir, and an older install keeps working (club-3090#1466, phase 4c).
 #

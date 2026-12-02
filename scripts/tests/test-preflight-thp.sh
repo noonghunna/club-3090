@@ -1,4 +1,5 @@
 #!/usr/bin/env bash
+# c3-test-tier: catalog
 # test-preflight-thp.sh — the transparent-hugepage hint for CPU-offload slugs.
 #
 # WHY THIS EARNS ITS KEEP: the hint fires on a HOST condition we do not control,

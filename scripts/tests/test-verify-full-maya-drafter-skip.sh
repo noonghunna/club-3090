@@ -1,4 +1,5 @@
 #!/usr/bin/env bash
+# c3-test-tier: unit
 #
 # Guard: verify-full's step 9 skips a Project Maya slug that runs no drafter, and still checks one that does.
 #

@@ -1,4 +1,5 @@
 #!/usr/bin/env bash
+# c3-test-tier: catalog
 # test-registry-compose-defaults — the registry's max_num_seqs / mem_util / max_ctx must match the compose defaults they describe.
 #
 # WHY THIS TEST EXISTS

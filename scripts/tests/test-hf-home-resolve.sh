@@ -1,4 +1,5 @@
 #!/usr/bin/env bash
+# c3-test-tier: unit
 # Guard: deriver.resolve_hf_home precedence (club-3090 #617-followup). A bare
 # `pull.sh <repo>` — only `.env`'s MODEL_DIR set, no explicit HF_HOME — must land
 # on the MODEL DISK (MODEL_DIR/.cache/huggingface), NOT silently on ~/.cache (the

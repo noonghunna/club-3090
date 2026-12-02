@@ -1,4 +1,5 @@
 #!/usr/bin/env bash
+# c3-test-tier: unit
 # M4 round-trip guard — the typed ModelSpec is the CANONICAL write-path input.
 #
 # Proven by unit tests below (no repo writes):

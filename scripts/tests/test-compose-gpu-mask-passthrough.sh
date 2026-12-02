@@ -1,4 +1,5 @@
 #!/usr/bin/env bash
+# c3-test-tier: tree-wide
 # test-compose-gpu-mask-passthrough.sh — every compose that selects GPUs via
 # the NVIDIA_VISIBLE_DEVICES env line MUST also pass CUDA_VISIBLE_DEVICES
 # through (#610): CDI runtimes (NixOS, nvidia-ctk cdi) ignore

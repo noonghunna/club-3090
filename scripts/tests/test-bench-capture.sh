@@ -1,4 +1,6 @@
 #!/usr/bin/env bash
+# c3-test-tier: catalog
+# c3-test-lane: serial-net
 # test-bench-capture — guards for scripts/lib/capture.sh and bench.sh's capture layer.
 #
 # Extends the #835 mocked-scrape pattern: TIER 0 checks that can be made from the

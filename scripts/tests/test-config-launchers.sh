@@ -1,4 +1,5 @@
 #!/usr/bin/env bash
+# c3-test-tier: catalog
 # test-config-launchers — the launchers and tools read settings through the ONE loader
 # (club-3090#1466, phases 1b-1 and 1b-2), driven through their real entry points.
 #

@@ -1,4 +1,5 @@
 #!/usr/bin/env bash
+# c3-test-tier: unit
 # test-model-autodetect — MODEL resolution must never invent a name (#1330).
 #
 # THE BUG THIS LOCKS OUT. `preflight_autodetect_model` no-op'd SILENTLY on an

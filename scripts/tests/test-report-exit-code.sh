@@ -1,4 +1,5 @@
 #!/usr/bin/env bash
+# c3-test-tier: unit
 # test-report-exit-code — inner verdicts must reach report.sh's exit (#813).
 #
 # Committed to on #619: `report.sh --full` exited 0 while verify-stress printed
