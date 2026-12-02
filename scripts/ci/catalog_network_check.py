@@ -27,9 +27,11 @@ from __future__ import annotations
 import argparse
 import fnmatch
 import json
+import os
 import re
 import subprocess
 import sys
+from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
 try:
@@ -43,6 +45,11 @@ MODEL_GLOB = "scripts/lib/profiles/models/*.yml"
 ENGINE_GLOB = "scripts/lib/profiles/engines/*.yml"
 COMPOSE_RE = re.compile(r"^models/.+/compose/.+\.ya?ml$")
 CHECKER = "scripts/lib/profiles/catalog_rules.py"
+KNOWN_STATES = ("pass", "fail", "unchecked")
+KNOWN_LEVELS = ("required", "advisory")
+# A pin bump touches every slug on its engine (35 for Maya). Each check is one process with
+# an HF call and an anonymous manifest lookup (~6 s), so a few run at once.
+WORKERS = int(os.environ.get("CATALOG_CHECK_WORKERS") or 6)
 
 
 class GitError(Exception):
@@ -73,6 +80,10 @@ def judge(rc: int, stdout: str) -> tuple[bool, list[str]]:
         return True, ["catalog_rules.py printed findings without rule/level/state"]
     lines, blocking = [], False
     for f in findings:
+        if f["state"] not in KNOWN_STATES or f["level"] not in KNOWN_LEVELS:
+            blocking = True  # a state this gate doesn't know is never read as a pass
+            lines.append(f"FAIL {f['rule']}: unknown level/state {f['level']!r}/{f['state']!r}")
+            continue
         if f["level"] != "required":
             continue
         if f["state"] == "fail":
@@ -188,8 +199,10 @@ def main(argv: list[str] | None = None) -> int:
             print(f"engine\t{e}")
         return 0
     failed = []
-    for kind, ident in [("slug", s) for s in slugs] + [("engine", e) for e in engines]:
-        blocking, lines = check_one(root, kind, ident)
+    todo = [("slug", s) for s in slugs] + [("engine", e) for e in engines]
+    with ThreadPoolExecutor(max_workers=max(1, WORKERS)) as pool:
+        results = list(pool.map(lambda t: check_one(root, *t), todo))
+    for (kind, ident), (blocking, lines) in zip(todo, results):
         print(f"== {kind} {ident}: {'FAIL' if blocking else 'ok'}")
         for line in lines:
             print(f"   {line}")

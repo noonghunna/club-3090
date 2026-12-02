@@ -4,13 +4,14 @@
 #   1. the gate, on canned catalog_rules.py --json output: a required `fail` fails; only
 #      `unchecked` findings pass (with a warning); an advisory fail passes; empty stdout,
 #      non-JSON, an empty list, findings without rule/level/state, and a non-zero exit all
-#      fail. Without --strict catalog_rules exits 0 on its own findings, so this is the gate,
+#      fail, and so does a level or state it doesn't know. Without --strict catalog_rules
+#      exits 0 on its own findings, so this is the gate,
 #      and "printed nothing" (no PyYAML) must never read as clean.
 #   2. what a change selects, on a fixture repo: a model profile -> every live slug on that
 #      model; a compose -> its live slug; a registry edit -> the entries that changed; an
 #      engine profile -> that engine by its `id:`; deprecated slugs and docs select nothing.
-#   3. end to end with a stub checker: a failing slug fails the job and is named; a
-#      checker that crashes fails the job.
+#   3. end to end with a stub checker (run in parallel): a failing slug fails the job and is
+#      named, every target reports once and in order; a checker that crashes fails the job.
 set -uo pipefail
 export CLUB3090_CONFIG_DIR=/nonexistent/club-3090-test-config   # tests never read your real settings (#1466)
 export PYTHONUTF8="${PYTHONUTF8:-1}"
@@ -44,6 +45,9 @@ judge 0 "[skipped]" 1 "did not print JSON" "non-JSON blocks"
 judge 0 "[]" 1 "no findings list" "an empty findings list blocks"
 judge 0 '[{"rule": "x"}]' 1 "without rule/level/state" "findings without level/state block"
 judge 2 "[$(F status-header required pass ok)]" 1 "exited 2" "a non-zero exit blocks, whatever it printed"
+judge 0 "[$(F weights-download required skipped 'new state'), $(F status-header required pass ok)]" \
+  1 "unknown level/state 'required'/'skipped'" "a state the gate doesn't know blocks"
+judge 0 "[$(F weights-download blocking pass ok)]" 1 "unknown level/state 'blocking'/'pass'" "a level the gate doesn't know blocks"
 
 # ── 2. what a change selects ───────────────────────────────────────────────
 R="$T/repo"; git init -q -b master "$R"
@@ -130,6 +134,9 @@ out="$(python3 "$CN" --root "$R" --base "$BASE" 2>&1)"; rc=$?
 [[ $rc == 1 ]] && command grep -qF "== slug e1/slug-a: ok" <<<"$out" && command grep -qF "== slug e1/slug-b: FAIL" <<<"$out" \
   && command grep -qF "1 failed: slug e1/slug-b" <<<"$out" \
   && ok "end to end: the failing slug fails the job and is named; the passing one is ok" || bad "e2e: rc=$rc $out"
+order="$(command grep -o '^== slug [^:]*' <<<"$out" | tr '\n' ';')"
+[[ "$order" == "== slug e1/slug-a;== slug e1/slug-b;" ]] && ok "each target reports once, in order, from the parallel pool" \
+  || bad "parallel report order: '$order'"
 
 if (( FAILS )); then echo "test-ci-catalog-network-check: FAILED ($FAILS)" >&2; exit 1; fi
 echo "test-ci-catalog-network-check: ok"
