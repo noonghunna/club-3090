@@ -70,7 +70,7 @@ The composes don't currently auto-select Blackwell-specific FP4 compute paths on
 
 ### Do I need NVLink?
 
-No. Our dual-card configs use PCIe-only, no NVLink. Custom all-reduce is disabled in the composes. NVLink would help dual-card TPS but it's not required, and the user has explicitly declined NVLink bridges as a default — adding the dependency would exclude most consumer rigs. (If you *do* want to squeeze more out of the PCIe bus without NVLink — enabling P2P on a patched driver — see [PCIE_P2P.md](PCIE_P2P.md).)
+No. Our dual-card configs don't depend on it: they run over PCIe, and the vLLM and SGLang ones detect NVLink at boot when a bridge is fitted ([HARDWARE.md → NVLink](HARDWARE.md#nvlink)). NVLink helps dual-card TPS, but requiring it would exclude most consumer rigs. Custom all-reduce isn't fixed in the composes either: `scripts/detect_nvlink.sh` turns vLLM's on over NVLink or a driver-confirmed PCIe P2P grant (SGLang's only over a full NVLink mesh) and keeps it off otherwise, and `DISABLE_CUSTOM_ALL_REDUCE=1` is an opt-in override that drops only the kernel. The reference rig has run two RTX 3090s on a 4-slot NVLink bridge since 2026-11-25 and keeps that override set in its own settings until a value-checked NVLink run says otherwise. (If you *do* want to squeeze more out of the PCIe bus without NVLink — enabling P2P on a patched driver — see [PCIE_P2P.md](PCIE_P2P.md).)
 
 ### What dtype/quant should I pick for my GPU?
 
