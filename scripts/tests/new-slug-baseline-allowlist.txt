@@ -5,8 +5,9 @@
 # This list only SHRINKS. Delete a line when its slug gets a baselines.yml entry
 # (a primary row, submissions: or boot_verified:), is deprecated or upstream-gated,
 # or leaves the registry: the gate fails on a line that is no longer needed. It also
-# fails on a line naming a slug that was not unbaselined at 682270db, so a new slug
-# can't be parked here: give it a baselines.yml entry instead.
+# fails on a line naming a slug that is not in new-slug-baseline-frozen.txt (the
+# immutable copy of this list as it started), so a new slug can't be parked here:
+# give it a baselines.yml entry instead.
 bucko-vllm/qwen3.8-flash-next-ple-dual
 bucko-vllm/qwen3.8-flash-next-swift15-dual
 exllamav3/qwen38-flash-next-dual-exl3-305-cpumoe

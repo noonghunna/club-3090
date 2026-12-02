@@ -9,9 +9,9 @@
 # scripts/tests/new-slug-baseline-allowlist.txt, a ratchet that only shrinks:
 #   - an allowlisted slug that now has an entry, is exempt, or left the registry
 #     fails (delete its line);
-#   - an allowlisted slug that was NOT unbaselined at 682270db fails (a new slug
-#     can't be parked there). That check reads the cutover commit with git; in a
-#     clone without it (shallow) it is SKIPPED, visibly, and the rest still run.
+#   - an allowlisted slug that is not in new-slug-baseline-frozen.txt fails (a new
+#     slug can't be parked there). The frozen copy never changes: its sha256 is
+#     pinned below, so the check needs no git history and has no skip path.
 #
 # Pin-staleness is NOT checked here and never fails anything: a pin bump without
 # a re-bench stays a WARN in test-baselines.sh.
@@ -26,19 +26,19 @@ ROOT_DIR="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")/../.." && pwd)"
 cd "$ROOT_DIR"
 
 python3 - <<'PY'
-import subprocess
+import hashlib
 import sys
 from pathlib import Path
 
 import yaml
 
 sys.path.insert(0, ".")
-from scripts.lib.profiles.compose_registry import COMPOSE_REGISTRY, parse_registry_text  # noqa: E402
+from scripts.lib.profiles.compose_registry import COMPOSE_REGISTRY  # noqa: E402
 
-CUTOVER = "682270dba1f88616109baaa54958913b2fd3d767"
 ALLOWLIST = "scripts/tests/new-slug-baseline-allowlist.txt"
+FROZEN = "scripts/tests/new-slug-baseline-frozen.txt"
+FROZEN_SHA256 = "d78ce6fc390c26c2dd692436261621300fc3b1b615481213a3d7da011a3585b2"
 BASELINES = "scripts/lib/profiles/baselines.yml"
-REGISTRY = "scripts/lib/profiles/registry.yaml"
 EXEMPT = ("deprecated", "upstream-gated")
 
 
@@ -64,10 +64,10 @@ def check(statuses: dict, rows: dict, allow: list, frozen) -> list:
             errors.append(f"{ALLOWLIST}: {s} is {statuses[s]} (exempt) — delete its line")
         elif has_entry(rows.get(s)):
             errors.append(f"{ALLOWLIST}: {s} has a baselines.yml entry now — delete its line")
-        if frozen is not None and s not in frozen:
-            errors.append(f"{ALLOWLIST}: {s} was not an unbaselined slug at the cutover "
-                          f"({CUTOVER[:8]}); the list only shrinks — give it a baselines.yml "
-                          f"entry instead (export_pr.py writes a boot_verified: one to fill in)")
+        if s not in frozen:
+            errors.append(f"{ALLOWLIST}: {s} is not in {FROZEN} (the slugs that predate the "
+                          f"gate); the list only shrinks — give it a baselines.yml entry instead "
+                          f"(export_pr.py writes a boot_verified: one to fill in)")
     for s in sorted(unbaselined(statuses, rows) - seen):
         errors.append(f"{s}: new curated slug ({statuses[s]}) with no entry in {BASELINES} — "
                       f"add a primary row, a submissions: row, or a boot_verified: entry "
@@ -75,26 +75,20 @@ def check(statuses: dict, rows: dict, allow: list, frozen) -> list:
     return errors
 
 
-def cutover_set():
-    """Unbaselined, non-exempt slugs at the cutover commit, or None without it."""
-    def show(rel):
-        return subprocess.run(["git", "show", f"{CUTOVER}:{rel}"], capture_output=True,
-                              text=True, encoding="utf-8", check=True).stdout
-    try:
-        subprocess.run(["git", "cat-file", "-e", f"{CUTOVER}^{{commit}}"],
-                       capture_output=True, check=True)
-        reg = parse_registry_text(show(REGISTRY), source=f"{CUTOVER[:8]}:{REGISTRY}")["entries"]
-        rows = (yaml.safe_load(show(BASELINES)) or {}).get("baselines") or {}
-    except (OSError, subprocess.CalledProcessError):
-        return None
-    return unbaselined({s: e.get("status", "production") for s, e in reg.items()}, rows)
+def lines(path):
+    return [ln.strip() for ln in Path(path).read_text(encoding="utf-8").splitlines()
+            if ln.strip() and not ln.lstrip().startswith("#")]
 
 
 statuses = {s: e["status"] for s, e in COMPOSE_REGISTRY.items()}
 rows = (yaml.safe_load(Path(BASELINES).read_text(encoding="utf-8")) or {}).get("baselines") or {}
-allow = [ln.strip() for ln in Path(ALLOWLIST).read_text(encoding="utf-8").splitlines()
-         if ln.strip() and not ln.lstrip().startswith("#")]
-frozen = cutover_set()
+allow = lines(ALLOWLIST)
+got = hashlib.sha256(Path(FROZEN).read_bytes()).hexdigest()
+if got != FROZEN_SHA256:
+    print(f"test-new-slug-baseline: FAIL — {FROZEN} changed (sha256 {got[:12]}…, pinned "
+          f"{FROZEN_SHA256[:12]}…). It never changes: shrink {ALLOWLIST} instead.", file=sys.stderr)
+    sys.exit(1)
+frozen = set(lines(FROZEN))
 
 # ── self-test: the guard catches what it exists for (synthetic catalog) ──────
 S = {"a/old": "experimental", "a/new": "incubating", "a/booted": "experimental",
@@ -110,7 +104,7 @@ selftest = [
     ("an allowlisted exempt slug is stale",
      check(S, R, ["a/old", "a/new", "a/gone"], {"a/old", "a/new", "a/gone"}), "a/gone is deprecated"),
     ("a slug added to the allowlist after the cutover fails",
-     check(S, R, ["a/old", "a/new"], {"a/old"}), "a/new was not an unbaselined slug at the cutover"),
+     check(S, R, ["a/old", "a/new"], {"a/old"}), "a/new is not in"),
 ]
 bad = []
 for label, errs, want in selftest:
@@ -137,11 +131,7 @@ if errors:
         print(f"  ✗ {e}", file=sys.stderr)
     sys.exit(1)
 covered = sum(has_entry(rows.get(s)) for s in required)
-if frozen is None:
-    print(f"  SKIP: cutover commit {CUTOVER[:8]} is not in this clone (shallow?) — the "
-          "'allowlist only shrinks' check did not run")
-else:
-    print(f"  ✓ allowlist ⊆ the {len(frozen)} slugs unbaselined at {CUTOVER[:8]}")
+print(f"  ✓ allowlist ⊆ {FROZEN} ({len(frozen)} slugs, sha256 pinned)")
 print(f"  ✓ {len(required)} curated slugs (deprecated/upstream-gated exempt): {covered} with a "
       f"baselines.yml entry, {len(allow)} pre-cutover on the allowlist, 0 new without one")
 PY
