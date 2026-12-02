@@ -82,8 +82,6 @@ WINDOW = 80
 # Dated blocks over the limit that predate this guard: (opening words, why it is here).
 # Each must still match a dated block over the limit, or it is stale and fails.
 GRANDFATHERED = {
-    "They are the tests tagged `# c3-test-tier: tree-wide`, and":
-        "Tier 0 explanation, moving to CONTRIBUTING.md",
     "- `quality-test.sh` — behavioral quality (`--quick` a few minutes;":
         "### Tests, moving to docs/QUALITY_TEST.md",
     "**Model resolution (all serving tests): they auto-detect — don't":
