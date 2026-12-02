@@ -520,7 +520,7 @@ bounce the PR for:
   `catalog.sh register` printed as advice:
   - the engine and container name read as the same engine family;
   - the internal port is one the serving scripts find;
-  - the cache mount runs with the host group;
+  - the cache mount runs with the host group and sets `umask 0002`;
   - for an engine: lineage, and an image pinned by digest (or, for a stock or patched
     engine, a release tag).
 - **The network rules**, with `--network`: `setup.sh` can download the weights from

@@ -708,6 +708,20 @@ class TestCuratedModelSlugs:
         assert "no-such-patch" in res.stderr and "resolves to nothing" in res.stderr
         assert not (tmp_path / "bundle").exists()
 
+    def test_a_cache_mount_without_the_umask_is_refused(self, core_root, tmp_path):
+        # The sibling's umask line goes, and a comment that names it is left on the
+        # GID line. A comment sets nothing, so the required cache-umask rule refuses.
+        text = _sibling(local_depth=True)
+        bad = re.sub(r"(?m)^[ \t]*umask 0002[ \t]*\n", "", text)
+        bad = bad.replace('    user: "0:${DOCKER_GID:-1000}"\n',
+                          '    user: "0:${DOCKER_GID:-1000}"   # the entrypoint sets umask 0002\n', 1)
+        assert bad != text and bad.count("umask 0002") == 1, "the sibling changed shape"
+        _attach(core_root, {"vllm/qwen36-test-ext-dual": ({}, bad, _local_rel())})
+        res = _run_model(core_root, tmp_path / "bundle")
+        assert res.returncode == 3, res.stdout
+        assert "cache-umask" in res.stderr, res.stderr
+        assert not (tmp_path / "bundle").exists()
+
     def test_a_mount_into_the_gitignored_local_layer_is_refused(self, core_root, tmp_path):
         # It exists on the contributor's machine, so it "resolves" here, and on no
         # one else's: a curated compose must never point into profiles-local.
