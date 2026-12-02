@@ -313,12 +313,20 @@ def _named_in(pats, texts: dict[str, str], skip=()) -> list[str]:
     return [k for k, t in texts.items() if k not in skip and any(p.search(t) for p in pats)]
 
 
-def reverse_refs(path: str, c: Corpus, dirs: bool = False) -> tuple[list[str], bool]:
-    """Tests whose CODE (comment lines dropped) names `path`; True if a test_*.py does."""
-    pats = _ref_patterns(path) + (_dir_ref_patterns(path) if dirs else [])
+def _refs(pats, path: str, c: Corpus) -> tuple[list[str], bool]:
     hits = _named_in(pats, {t: e.code for t, e in c.index.items()}, skip=(path,))
     py_hit = bool(_named_in(pats, c.pymods, skip=(path, *NOT_A_REFERENCE)))
     return hits, py_hit
+
+
+def reverse_refs(path: str, c: Corpus) -> tuple[list[str], bool]:
+    """Tests whose CODE (comment lines dropped) names `path`; True if a test_*.py does."""
+    return _refs(_ref_patterns(path), path, c)
+
+
+def reverse_refs_dirs(path: str, c: Corpus) -> tuple[list[str], bool]:
+    """Tests that copy a directory holding `path` whole (see _dir_ref_patterns)."""
+    return _refs(_dir_ref_patterns(path), path, c)
 
 
 def importers(path: str, c: Corpus) -> list[str]:
@@ -466,15 +474,21 @@ def _select_one(ch: Change, rule: str, c: Corpus) -> tuple[str, list[str], list[
         return rule, by_tiers(idx, ("catalog",)) + refs, [], py
     # script, catalog-core, unmapped: stem + name matches (a stem says little for a
     # non-code file such as a PR template: `slug.md` is not test-*slug*)
-    s, py_s = stem_matches(p, c) if (rule != "unmapped" or p.endswith((".sh", ".py"))) else ([], False)
-    r, py_r = reverse_refs(p, c, dirs=(rule == "unmapped"))
+    is_code = p.endswith((".sh", ".py"))
+    s, py_s = stem_matches(p, c) if (rule != "unmapped" or is_code) else ([], False)
+    r, py_r = reverse_refs(p, c)
     picked, py, tools = s + r, py_s or py_r, []
+    # Tests that copy a directory holding the file are readers too, but they don't say
+    # the file is tested: they must not stand in for the tests of the code that USES it.
+    copiers, py_copy = (reverse_refs_dirs(p, c) if rule == "unmapped" else ([], False))
     if rule == "catalog-core":
         picked = by_tiers(idx, ("catalog",)) + picked
-    elif not picked and not py:
-        # Tested only elsewhere: by the tools/ suites that name it, or through the code
-        # that imports or sources it (one level).
-        tools = tool_suites_naming(p, c)
+    elif (rule == "unmapped" and not is_code) or (not picked and not py):
+        # A non-code file (a template, a manifest, an extension a setup script copies) is
+        # always followed to the code that names it; code is followed only when nothing
+        # tests it directly: to the tools/ suites that name it, and through the code that
+        # imports or sources it (one level).
+        tools = tool_suites_naming(p, c) if is_code or rule != "unmapped" else []
         via = importers(p, c)
         for g in via:
             s, py_s = stem_matches(g, c)
@@ -483,7 +497,7 @@ def _select_one(ch: Change, rule: str, c: Corpus) -> tuple[str, list[str], list[
             py = py or py_s or py_r
         if via or tools:
             rule += " (via " + ", ".join([Path(g).name for g in via] + [f"tools/{t}/tests" for t in tools]) + ")"
-    return rule, picked, tools, py
+    return rule, picked + copiers, tools, py or py_copy
 
 
 def select(changes: list[Change], c: Corpus) -> Selection:

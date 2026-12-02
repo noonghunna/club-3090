@@ -166,10 +166,48 @@ def test_doc_under_scripts_keeps_the_floor():
 def test_pr_templates_are_program_input_not_docs():
     p = ".github/PULL_REQUEST_TEMPLATE/slug.md"                  # export_pr.py fills PR_BODY.md from it
     sel = pick(ts.Change(p))
-    assert rules(sel)[p] == "unmapped"
+    assert rules(sel)[p] == "unmapped (via export_pr.py)"        # followed to the code that fills it
     assert ts.PYTEST_RUNNER in sel.tests                         # test_export_pr.py copies the dir
     assert T + "test-export-apply.sh" in sel.tests               # cp -r .github/PULL_REQUEST_TEMPLATE
     assert FLOOR <= set(sel.tests)
+
+
+def test_a_copied_directory_never_hides_the_code_that_uses_a_file():
+    """The copiers of a directory read a file in it, but the file's real reader is the code
+    that names it: filling bench-row.md's placeholder is submit-bench.sh's job."""
+    sel = pick(ts.Change(".github/PULL_REQUEST_TEMPLATE/bench-row.md"))
+    assert T + "test-submit-bench.sh" in sel.tests
+    assert T + "test-export-apply.sh" in sel.tests               # the copiers still ride along
+    for tool in ("omp", "pi"):
+        sel = pick(ts.Change(f"services/{tool}/extensions/tps-meter.ts"))   # *-setup.sh installs it
+        assert T + f"test-{tool}-setup.sh" in sel.tests, tool
+    sel = pick(ts.Change("scripts/lib/studio-models.tsv"))       # gpu-mode.sh reads the manifest
+    assert any(t.startswith(T + "test-gpu-mode") for t in sel.tests)
+
+
+# Every directory copy the rule is meant to see, as (test, a file inside the copied tree). A
+# refactor of a site (a multi-line tuple, a "$ROOT"/docs spelling) that the per-line copy rule
+# can no longer read turns this red, instead of quietly dropping those tests from selections.
+KNOWN_COPY_SITES = (
+    ("test-catalog-attach.sh", ".github/PULL_REQUEST_TEMPLATE/slug.md"),
+    ("test-catalog-register-compose-path.sh", ".github/PULL_REQUEST_TEMPLATE/slug.md"),
+    ("test-export-apply.sh", ".github/PULL_REQUEST_TEMPLATE/slug.md"),
+    ("test_export_pr.py", ".github/PULL_REQUEST_TEMPLATE/slug.md"),
+    ("test_export_pr.py", "scripts/lib/studio-models.tsv"),
+    ("test-catalog-prune.sh", "models/qwen3.6-27b/README.md"),
+    ("test-catalog-update-list.sh", "models/qwen3.6-27b/README.md"),
+    ("test-catalog-update-profiles.sh", "models/qwen3.6-27b/README.md"),
+    ("test-deprecate-slug.sh", "services/litellm/config.yaml"),
+    ("test-setup-saved-settings.sh", "models/qwen3.6-27b/vllm/compose/single/autoround-int4/minimal.yml"),
+)
+
+
+@pytest.mark.parametrize("test,inside", KNOWN_COPY_SITES)
+def test_known_copy_sites_are_still_seen(test, inside):
+    assert (REPO / inside).is_file(), f"{inside} is gone: pick another file in that tree"
+    code = CORPUS.pymods.get(T + test) if test.endswith(".py") else INDEX[T + test].code
+    hits = sum(len(p.findall(code)) for p in ts._dir_ref_patterns(inside))
+    assert hits > 0, f"the copy rule no longer sees {test}'s copy of the tree holding {inside}"
 
 
 def test_benchmarks_md_skips_the_slow_test_that_only_prints_its_name():
