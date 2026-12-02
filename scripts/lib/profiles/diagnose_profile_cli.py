@@ -22,6 +22,7 @@ from scripts.lib.profiles.compat import (  # noqa: E402
     fits,
     from_compose_name,
     load_profiles,
+    local_engine_schema_warnings,
     to_compose_name,
 )
 from scripts.lib.profiles.compose_registry import get_registry  # noqa: E402
@@ -255,6 +256,16 @@ def overlay_exists(overlay_id: str) -> tuple[bool, str | None]:
     return False, None
 
 
+def local_engine_warning_lines(engine_id: str, root: Path | None = None) -> list[str]:
+    """⚠ lines for THIS engine when it is a local profile that breaks the engine
+    schema. The loader only warns for those (until the next minor release), and
+    this CLI runs it at log level ERROR, so the warning is printed here instead."""
+    found = local_engine_schema_warnings(root) if root else local_engine_schema_warnings()
+    return [f"  ⚠ local engine profile {path.name}: {problem} — it loads today; "
+            "it will be a load error from the next minor release"
+            for path, eid, problem in found if eid == engine_id]
+
+
 def print_overlays(engine) -> bool:
     ok = True
     required = list(engine.required_overlays or [])
@@ -267,6 +278,9 @@ def print_overlays(engine) -> bool:
     if not overlays:
         print("  ✓ vendored_overlays: []")
     for overlay in overlays:
+        # A curated profile's entries are always mappings (the loader refuses anything
+        # else); a local profile may still carry a bare string, which only warns until
+        # the next minor release, so it is read as its own id.
         overlay_id = overlay.get("id") if isinstance(overlay, dict) else str(overlay)
         if isinstance(overlay, dict) and overlay.get("image_baked"):
             # Capability provided by the pinned engine image (not a mountable
@@ -368,6 +382,8 @@ def command_diagnose(args: argparse.Namespace) -> int:
             hardware, nvlink_active, scenario = hardware_for_combo(args, profiles)
             refs = ["model", "workload", "engine"] + (["drafter"] if drafter else [])
         print(f"  ✓ all referenced profiles exist ({', '.join(refs)}, hardware-default={scenario})")
+        for line in local_engine_warning_lines(engine.id):
+            print(line)
     except KeyError as exc:
         print(f"  ✗ missing referenced profile: {exc}")
         print("")

@@ -139,6 +139,7 @@ refuse "an unknown KV format"        "hardware profile"         update-engine --
 refuse "an image_env not allowlisted" "unexpected engine pin export" update-engine --id vllm-myfork --set image_env=MYFORK_IMAGE
 refuse "--add on a scalar"           "works on lists"           update-engine --id vllm-myfork --add display_name=x
 refuse "a lineage the loader rejects" "would not load"          update-engine --id vllm-myfork --set relation=cousin
+refuse "a stability outside the enum" "stability 'preview'"    update-engine --id vllm-myfork --set stability=preview
 before="$(sha256sum "$L/engines.d/vllm-myfork.yml")"
 out="$(cat_ update-engine --id vllm-myfork --add kv_formats=bf16 --dry-run)"; code=$?
 [[ $code -eq 0 && "$(sha256sum "$L/engines.d/vllm-myfork.yml")" == "$before" ]] \

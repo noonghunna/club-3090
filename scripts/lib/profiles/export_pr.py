@@ -49,12 +49,11 @@ deeper) is re-pointed at the same target and reported, never silently.
 ``--apply --into <checkout>`` (maintainer-gated: C3_ALLOW_CORE_PROMOTE=1) also
 puts the bundle into another club-3090 checkout, on the PR branch: the new files,
 registry-entry.yaml merged with the command inside it (run in that checkout), the
-weights snippet added to the curated model profile as text (its comments stay),
-and test-compose-registry-disk's counts raised. It refuses this same checkout (the
-local copies would then define each new variant twice), a target with
-uncommitted changes, and anything already there; checks that the target's
-catalog loads, puts the target back if not, and runs the fast catalog guards
-there. --dry-run prints what it would change.
+weights snippet added to the curated model profile as text (its comments stay).
+It refuses this same checkout (the local copies would then define each new
+variant twice), a target with uncommitted changes, and anything already there;
+checks that the target's catalog loads, puts the target back if not, and runs
+the fast catalog guards there. --dry-run prints what it would change.
 
 Refusals (exit 3, nothing written): what a maintainer would bounce the PR for,
 the required catalog rules (catalog_rules.py; --network adds the Hugging Face
@@ -630,7 +629,10 @@ def engine_gaps(root: Path, eng: dict, *, network: bool) -> tuple[list[str], lis
     sys.path.insert(0, str(root))
     try:
         from scripts.lib.profiles import compat  # noqa: E402
-        compat._engine(prof, eng["path"])
+        # Validated as the file it becomes (engines/<id>.yml), not where it sits now:
+        # the loader only warns about a local profile's nested keys, type and
+        # stability, but refuses them in a curated one.
+        compat._engine(prof, root / _CORE_ENGINES_REL / f"{eid}.yml")
     except Exception as exc:
         gaps.append(f"engines/{eid}.yml does not load: {exc}")
     finally:
@@ -880,8 +882,6 @@ def render_registry_entry_yaml(reg_mod, translated: list[dict], what: str,
             "#   * no `gateway` or DEFAULTS change unless that is the PR's point.",
         ]
     lines += [
-        "#   * bump test-compose-registry-disk.sh's catalog count for every",
-        "#     compose added.",
         "#   * Gateway-reachable? Add services/litellm/config.yaml route → ",
         "#     <default_port> (test-litellm-ports-resolve.sh gates the port).",
         "",
@@ -1220,14 +1220,11 @@ def _apply_model_spec(spec: dict) -> dict:
 # What a maintainer does with a bundle, done by the tool: copy the new files,
 # merge registry-entry.yaml with the command inside it (run IN the target, so the
 # target's own loader writes its registry), add the weights snippet to the
-# curated model profile as text, and bump the compose count the disk guard pins.
+# curated model profile as text.
 # The target is a separate checkout on a PR branch: applying into the checkout
 # whose local layer the bundle came from would leave each new variant defined
 # twice (local extends.d and core), which the loader refuses.
 
-_DISK_TEST_REL = "scripts/tests/test-compose-registry-disk.sh"
-_DISK_ENTRIES = re.compile(r'(len\(COMPOSE_REGISTRY\) == )(\d+)(, f"registry expects )(\d+)( entries)')
-_DISK_FILES = re.compile(r'(len\(disk_paths\) == )(\d+)(, f"disk expects )(\d+)( compose files)')
 APPLY_GUARDS = ("test-compose-registry-disk", "test-compose-status-drift",
                 "test-compose-mounts-resolve", "test-model-weights-registry",
                 "test-docs-slug-tables")
@@ -1255,13 +1252,6 @@ def _target_rel(rel: str) -> str:
     if re.fullmatch(r"models/[^/]+\.yml", rel):
         return f"{_CORE_MODELS_REL}/{rel.split('/', 1)[1]}"
     return rel
-
-
-def _is_compose_file(rel: str) -> bool:
-    """The shape test-compose-registry-disk counts: models/*/*/compose/*/*/*.yml."""
-    parts = rel.split("/")
-    return len(parts) == 7 and parts[0] == "models" and parts[3] == "compose" \
-        and rel.endswith(".yml")
 
 
 def _indented_dumper():
@@ -1331,19 +1321,6 @@ def insert_weights(text: str, variants: dict, tp_add: list[int]) -> str:
     if after != want:
         raise Refusal("adding the weights snippet as text did not give the expected profile "
                       "(an unusual layout); add it by hand")
-    return out
-
-
-def bump_disk_counts(text: str, now: tuple[int, int], add: tuple[int, int]) -> Optional[str]:
-    """test-compose-registry-disk with its two pinned counts raised by ``add``, or
-    None when the literals don't match the target's current counts (already off,
-    so a mechanical bump would only move the drift)."""
-    out = text
-    for rx, cur, n in ((_DISK_ENTRIES, now[0], add[0]), (_DISK_FILES, now[1], add[1])):
-        m = rx.search(out)
-        if not m or m.group(2) != str(cur) or m.group(4) != str(cur):
-            return None
-        out = rx.sub(lambda m: f"{m.group(1)}{cur + n}{m.group(3)}{cur + n}{m.group(5)}", out, 1)
     return out
 
 
@@ -1447,14 +1424,6 @@ def apply_bundle(root: Path, target: Path, files: dict[str, Any], states: list[d
         clash = sorted(set(slugs) & set(have))
         if clash:
             raise Refusal(f"{target}'s registry already has {', '.join(clash)}")
-        now_entries = len(have)
-        now_files = len(set((target / "models").glob("*/*/compose/*/*/*.yml")))
-        add_files = sum(1 for p in new_files if _is_compose_file(p.relative_to(target).as_posix()))
-        disk_test = target / _DISK_TEST_REL
-        bumped = (bump_disk_counts(disk_test.read_text(encoding="utf-8"), (now_entries, now_files),
-                                   (len(slugs), add_files)) if disk_test.is_file() else None)
-        if bumped is not None:
-            modified[disk_test] = bumped
 
     # last of the refusals: the more specific ones above say what's actually wrong
     pages: list[Path] = []
@@ -1485,9 +1454,6 @@ def apply_bundle(root: Path, target: Path, files: dict[str, Any], states: list[d
     if slugs and pages:
         _info(f"  regen  the card pages' slug tables "
               f"({', '.join(p.relative_to(target).as_posix() for p in pages)})")
-    if slugs and (target / _DISK_TEST_REL) not in modified:
-        _info(f"  (not bumped: {_DISK_TEST_REL}'s counts don't match the target today — "
-              "fix them by hand)")
     if branch in ("master", "main"):
         _info(f"  note: {target} is on {branch} — this belongs on a PR branch "
               f"(`git -C {target} switch -c <branch>` first)")
