@@ -80,13 +80,9 @@ ALIASES = {
 WINDOW = 80
 
 # Dated blocks over the limit that predate this guard: (opening words, why it is here).
-# Each must still match a dated block over the limit, or it is stale and fails.
-GRANDFATHERED = {
-    "- `quality-test.sh` — behavioral quality (`--quick` a few minutes;":
-        "### Tests, moving to docs/QUALITY_TEST.md",
-    "**Model resolution (all serving tests): they auto-detect — don't":
-        "### Tests, moving to docs/QUALITY_TEST.md",
-}
+# Each must still match a dated block over the limit, or it is stale and fails. Empty since
+# the long sections moved out of AGENTS.md; a new long story goes to docs/INCIDENTS.md instead.
+GRANDFATHERED = {}
 BLOCK_LIMIT = 1000          # characters: 10 lines of 100 columns
 
 DATE = re.compile(r"\b20\d\d-[01]\d-[0-3]\d\b")
