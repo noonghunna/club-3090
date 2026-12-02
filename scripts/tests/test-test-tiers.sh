@@ -64,9 +64,22 @@ GLOSS = ("tree-wide = a whole-tree invariant, seconds; catalog = reads the shipp
 bad = []
 if tuple(ts.TIERS) != TIERS:
     bad.append(f"scripts/lib/test_selector.py's TIERS {ts.TIERS} differ from the closed set {TIERS}")
-# every test file, subdirectories included (scripts/tests/tier2/ ...): a test that
-# runs outside run-tests.sh still says what it needs
+# every test file, subdirectories included: a test that runs outside run-tests.sh still
+# says what it needs
 tests = sorted(Path("scripts/tests").rglob("test-*.sh"))
+# The selector indexes scripts/tests/test-*.sh only, so a test one level down is run by
+# nothing unless its directory is a deliberate exception. Each entry must still hold a test.
+UNINDEXED_DIRS = {
+    "tier2": "needs a real GPU and a model; run by hand (see its header)",
+}
+for t in tests:
+    sub = t.parent.relative_to("scripts/tests").as_posix()
+    if sub != "." and sub not in UNINDEXED_DIRS:
+        bad.append(f"{t}: run-tests.sh never runs a test in scripts/tests/{sub}/ -- move it up to "
+                   f"scripts/tests/, or add '{sub}' to UNINDEXED_DIRS in test-test-tiers.sh with the reason")
+for d in sorted(UNINDEXED_DIRS):
+    if not list(Path("scripts/tests", d).glob("test-*.sh")):
+        bad.append(f"UNINDEXED_DIRS: scripts/tests/{d}/ holds no test any more -- remove the stale entry")
 tiers = {}
 for t in tests:
     text = t.read_text(encoding="utf-8", errors="replace")
