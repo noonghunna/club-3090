@@ -6,21 +6,27 @@ a flag its pin had dropped, and nothing went red before a boot. The flag lists i
 hand-written and drifted from the pinned images (18200d8f).
 
 One file per vLLM-type engine that has a live (non-deprecated) compose, in engine-flags/<engine-id>.json, in one
-of four modes:
+of four modes. The three without a snapshot list their live `composes`, so a new compose on them goes red
+instead of joining them unchecked:
   snapshot            the flags `vllm serve --help=all` lists in the pinned image (`record` writes it);
   launcher-delegated  the composes never call `vllm serve`: a launcher in the image builds the command line
-                      (`launcher` names it); flags that pass through it are not checked (`reason` says which);
+                      (`launcher` names it). `tokens` lists every --token their entrypoints and commands carry
+                      (none for bucko; HyperQwen's EXTRA_ARGS adds one): those pass the launcher unchecked, and
+                      any change to the list fails until someone looks;
   excluded            left out on purpose (`reason`);
-  pending-image       should have a snapshot, but its pinned image was not on the recording rig (`reason`);
-                      `record` turns it into a snapshot.
+  pending-image       should have a snapshot, but its pinned image was not on the recording rig (`reason`).
+                      `pin` is the profile's install.spec it waits for; `record` turns it into a snapshot.
 
-  check [--engine E] [--compose PATH]
-        no docker, offline (CI runs it). Fails when: a snapshot's pin is not the engine profile's install.spec
-        (a pin bump needs `record`); a live compose passes a --long-flag the snapshot doesn't list; a snapshot
-        compose yields no `vllm serve` call or no flags, or fewer flags than the `--` items in its `command:`
-        (the extraction broke, not the compose); a live vLLM engine has no file; a file is stale (its engine
-        is gone, not type vllm, or has no live compose; a delegated compose now calls `vllm serve` itself or
-        no longer names its launcher). --compose checks one file against --engine's snapshot (the controls).
+  check [--engine E] [--compose PATH] [--snapshots-dir DIR]
+        no docker, offline (CI runs it). Fails when: a snapshot's or pending entry's pin is not the engine
+        profile's install.spec (a pin bump needs `record`); a live compose passes a --long-flag the snapshot
+        doesn't list; a --token in a checked service's entrypoint or command is neither extracted, nor in the
+        snapshot, nor on RAW_IGNORE (the raw complement, below); a RAW_IGNORE entry occurs nowhere (stale; full
+        runs only); a snapshot compose yields no `vllm serve` call or no flags; a live vLLM engine has no
+        file; a file is stale (its engine is gone, not type vllm, or has no live compose; its `composes` or
+        delegated `tokens` differ from the tree; a delegated compose calls `vllm serve` itself or no longer
+        names its launcher). --compose checks one file against --engine's snapshot, and --snapshots-dir reads
+        the files from another directory (both for the controls).
   record ENGINE
         runs the help in the pinned image (docker run --rm --network none, no GPU; never pulls) and writes
         the snapshot. Run after every pin bump (engine-pin-bump.sh prints it; --record-flags runs it).
@@ -35,12 +41,17 @@ The flags of a compose, per service that runs `vllm serve` (sidecars such as the
     that line expands as a word ($AR, "${SPEC_ARGS[@]}"), followed through the arrays those expand, and in
     `set -- …` (it rewrites "$@").
   Comment lines and `$(…)` are dropped first, so `nvidia-smi --query-gpu`, `effort_budget.py --low` and echo
-  text never count, and an array the exec line never expands is not checked: it never reaches vLLM.
-  Normalised as vLLM's parser does: `_` -> `-` and `.key` dropped in the name (`--speculative-config.method`
-  is `--speculative-config`), `=value` cut.
+  text are not extracted. Normalised as vLLM's parser does: `_` -> `-` and `.key` dropped in the name
+  (`--speculative-config.method` is `--speculative-config`), `=value` cut.
+The raw complement (fails closed). The extraction follows the shapes the composes use today; a flag passed some
+  other way (`${A[@]+"${A[@]}"}`, a `for` loop that fills an array, `printf -v`, a second `vllm serve` after
+  `then`) would slip past it. So every --token in the service's entrypoint and command, comment lines aside,
+  must be extracted, or listed in the snapshot, or on RAW_IGNORE: the flags of the shell utilities the
+  entrypoints call. An unknown --token anywhere in the script fails, whatever carries it.
 Not covered: short flags (-O3, -tp); flags a sourced helper adds (fa2/envelope.sh sets FA2_ARGS); flags handed
-  to a delegated launcher (HyperQwen's EXTRA_ARGS); values;
-  argparse prefix abbreviations (an abbreviated flag reads as unknown, never as a silent pass).
+  to a delegated launcher (HyperQwen's EXTRA_ARGS, held to `tokens`); a RAW_IGNORE name or a snapshot flag
+  carried in a shape the extraction misses; values; argparse prefix abbreviations (an abbreviated flag reads
+  as unknown, never as a silent pass).
 
 Hidden aliases. vLLM's EnableDisableAction pairs `--enable-x` with `--disable-x` and still ACCEPTS argparse's
 `--no-` form of the DECLARED option (the one printed first: `--no-enable-x` for `--enable-x, --disable-x`,
@@ -76,6 +87,10 @@ HELP_IN_IMAGE = ["-e", "VLLM_TARGET_DEVICE=cpu", "--entrypoint", "vllm"]
 HELP_ARGS = ["serve", "--help=all"]
 MIN_HELP_FLAGS = 50          # a vLLM serve help lists hundreds; fewer means the parse broke
 RECORD_TIMEOUT_S = 600
+# The shell utilities' own flags in the entrypoints, not vLLM's: nvidia-smi --query-gpu/--format, and
+# effort_budget.py shell-env --engine/--default-effort/--low/--medium/--xhigh. A full `check` fails on an
+# entry that no longer occurs, so the list can't outlive its reason.
+RAW_IGNORE = ("--default-effort", "--engine", "--format", "--low", "--medium", "--query-gpu", "--xhigh")
 
 
 class Fail(Exception):
@@ -241,10 +256,30 @@ def assignments(s: str, name: str) -> list[str]:
     return out
 
 
+def _script_text(script: str) -> str:
+    """`$$` read as `$`, line continuations joined, comment lines dropped."""
+    s = script.replace("$$", "$").replace("\\\n", " ")
+    return "\n".join(ln for ln in s.splitlines() if not ln.lstrip().startswith("#"))
+
+
+_RAW_FLAG = re.compile(r"(?<![\w-])-{2,}([A-Za-z][\w.-]*)")
+
+
+def raw_tokens(svc: dict) -> set[str]:
+    """Every --token in a service's entrypoint and command, however it is carried (comment lines aside)."""
+    ep, cmd = (svc or {}).get("entrypoint"), (svc or {}).get("command")
+    script = _entrypoint_script(ep)
+    if script is not None:
+        text = _script_text(script)
+    else:
+        text = " ".join(map(str, ep)) if isinstance(ep, list) else str(ep or "")
+    text += "\n" + ("\n".join(map(str, cmd)) if isinstance(cmd, list) else str(cmd or ""))
+    return {normalize("--" + m) for m in _RAW_FLAG.findall(text)}
+
+
 def script_flags(script: str) -> tuple[list[str], int]:
     """(flags reaching `vllm serve`, number of `vllm serve` calls) in a bash -c entrypoint."""
-    s = script.replace("$$", "$").replace("\\\n", " ")
-    s = "\n".join(ln for ln in s.splitlines() if not ln.lstrip().startswith("#"))
+    s = _script_text(script)
     calls = [_segment(s, m.end()) for m in _SERVE.finditer(s)]
     feeds = calls + [_segment(s, m.end()) for m in _SET_ARGV.finditer(s)] if calls else []
     flags, queue, seen = [], [], set()
@@ -275,7 +310,7 @@ def _entrypoint_script(ep) -> str | None:
 
 
 def compose_services(doc: dict) -> list[dict]:
-    """One row per service that runs `vllm serve`: its flags, the `command:` floor, the call count."""
+    """One row per service that runs `vllm serve`: its extracted flags, its raw --tokens, the call count."""
     rows = []
     for name, svc in ((doc or {}).get("services") or {}).items():
         svc = svc or {}
@@ -290,11 +325,17 @@ def compose_services(doc: dict) -> list[dict]:
         else:
             continue
         cflags = flags_in_argv(cmd)
-        floor = {normalize(str(t).split()[0]) for t in (cmd if isinstance(cmd, list) else [])
-                 if str(t).startswith("--")}
-        rows.append({"service": name, "flags": sorted(set(sflags) | set(cflags)), "floor": len(floor),
+        rows.append({"service": name, "flags": sorted(set(sflags) | set(cflags)), "raw": sorted(raw_tokens(svc)),
                      "calls": calls})
     return rows
+
+
+def compose_tokens(doc: dict) -> list[str]:
+    """Every --token in every service's entrypoint and command (what a delegated entry records)."""
+    out = set()
+    for svc in ((doc or {}).get("services") or {}).values():
+        out |= raw_tokens(svc or {})
+    return sorted(out)
 
 
 def _load_yaml(path: Path):
@@ -325,8 +366,8 @@ def live_composes() -> dict[str, list[str]]:
     return {k: sorted(v) for k, v in by.items()}
 
 
-def load_snapshot(eid: str) -> dict | None:
-    p = SNAP_DIR / f"{eid}.json"
+def load_snapshot(eid: str, snap_dir: Path = SNAP_DIR) -> dict | None:
+    p = snap_dir / f"{eid}.json"
     return json.loads(p.read_text(encoding="utf-8")) if p.exists() else None
 
 
@@ -352,8 +393,8 @@ def rel(p) -> str:
 
 # ---- check ------------------------------------------------------------------------------------------------
 
-def check_compose(path: Path, accepted: set[str], tag: str) -> tuple[list[str], int]:
-    """(errors, flags checked) for one compose against an accepted set."""
+def check_compose(path: Path, accepted: set[str], tag: str, ignored_seen: set[str]) -> tuple[list[str], int]:
+    """(errors, flags checked) for one compose against an accepted set; adds the RAW_IGNORE hits to ignored_seen."""
     rows = compose_services(_load_yaml(path))
     if not rows:
         return [f"{rel(path)}: no service calls `vllm serve` (a form this parser does not read, or the compose "
@@ -364,15 +405,21 @@ def check_compose(path: Path, accepted: set[str], tag: str) -> tuple[list[str], 
         if not r["flags"]:
             errs.append(f"{where}: extracted ZERO flags: the extraction broke, not the compose")
             continue
-        if len(r["flags"]) < r["floor"]:
-            errs.append(f"{where}: extracted {len(r['flags'])} flags, fewer than the {r['floor']} `--` items "
-                        f"in its command: the extraction broke")
         unknown = [f for f in r["flags"] if f not in accepted]
         if unknown:
             errs.append(f"{where}: passes flag(s) {tag} does not accept: {' '.join(unknown)}")
+        raw = set(r["raw"]) - set(r["flags"])
+        ignored = raw & set(RAW_IGNORE) - accepted
+        ignored_seen |= ignored
+        unseen = sorted(raw - accepted - set(RAW_IGNORE))
+        if unseen:
+            errs.append(f"{where}: carries --token(s) the extraction does not follow and {tag} does not accept: "
+                        f"{' '.join(unseen)}. Pass vLLM flags in a shape the extraction reads (engine_flags.py "
+                        f"docstring); a shell utility's own flag goes on RAW_IGNORE")
         n += len(r["flags"])
-        print(f"  {'✗' if unknown else '✓'} {where}: {len(r['flags'])} flags checked "
-              f"(command: floor {r['floor']}, {r['calls']} vllm serve call{'s' if r['calls'] != 1 else ''})")
+        print(f"  {'✗' if unknown or unseen else '✓'} {where}: {len(r['flags'])} flags checked, "
+              f"{len(r['raw'])} raw --tokens accounted for ({len(ignored)} RAW_IGNORE), "
+              f"{r['calls']} vllm serve call{'s' if r['calls'] != 1 else ''}")
     return errs, n
 
 
@@ -393,23 +440,57 @@ def validate_snapshot(eid: str, snap: dict, spec: str) -> list[str]:
     return errs
 
 
-def check(engine: str | None = None, compose: str | None = None) -> int:
+def validate_entry(eid: str, snap: dict, mode: str, spec: str, paths: list[str]) -> list[str]:
+    """An entry without a snapshot: its fields, and every one of them still true of the tree."""
+    f = f"engine-flags/{eid}.json"
+    errs = [] if snap.get("reason") else [f"{f}: mode {mode} needs a `reason`"]
+    if sorted(snap.get("composes") or []) != paths:
+        listed = set(snap.get("composes") or [])
+        new, gone = sorted(set(paths) - listed), sorted(listed - set(paths))
+        errs.append(f"{f}: stale `composes`: the live set changed (new: {', '.join(new) or 'none'}; gone: "
+                    f"{', '.join(gone) or 'none'}). A new compose on a {mode} engine is not checked: record the "
+                    f"engine, or list it on purpose")
+    if mode == "pending-image" and snap.get("pin") != spec:
+        errs.append(f"{f}: waits for {snap.get('pin')}, but the engine profile pins {spec}. With the image local: "
+                    f"engine_flags.py record {eid}; else set `pin` to the new ref")
+    if mode == "launcher-delegated":
+        launcher = snap.get("launcher") or ""
+        if not launcher:
+            errs.append(f"{f}: launcher-delegated needs `launcher`")
+        tokens = set()
+        for p in paths:
+            doc = _load_yaml(ROOT / p)
+            tokens |= set(compose_tokens(doc))
+            if compose_services(doc):
+                errs.append(f"{f}: stale: {p} calls `vllm serve` itself. Record a snapshot")
+            elif launcher and launcher not in (ROOT / p).read_text(encoding="utf-8"):
+                errs.append(f"{f}: stale: {p} no longer names launcher {launcher!r}")
+        if sorted(tokens) != sorted(snap.get("tokens") or []):
+            errs.append(f"{f}: stale `tokens`: the composes carry {sorted(tokens)}, the entry lists "
+                        f"{sorted(snap.get('tokens') or [])}. They reach vLLM through {launcher or 'the launcher'} "
+                        f"unchecked: check each by hand, then update the list")
+    return errs
+
+
+def check(engine: str | None = None, compose: str | None = None, snap_dir: Path = SNAP_DIR) -> int:
     engines, live = vllm_engines(), live_composes()
-    errs, totals, flags_checked = [], {m: 0 for m in MODES}, 0
+    errs, totals, flags_checked, ignored_seen = [], {m: 0 for m in MODES}, 0, set()
 
     if compose:
         if not engine:
             raise Fail("--compose needs --engine")
-        snap = load_snapshot(engine)
+        snap = load_snapshot(engine, snap_dir)
         if not snap or snap.get("mode", "snapshot") != "snapshot":
             raise Fail(f"{engine}: no flag snapshot to check {compose} against")
-        e, n = check_compose(Path(compose), set(snap["flags"]) | set(snap["derived"]), f"{engine} ({snap['pin']})")
+        e, n = check_compose(Path(compose), set(snap["flags"]) | set(snap["derived"]), f"{engine} ({snap['pin']})",
+                             ignored_seen)
+        sys.stdout.flush()
         for m in e:
             print(f"  ✗ {m}", file=sys.stderr)
         print(f"  {n} flags checked in {compose}")
         return 1 if e else 0
 
-    files = {p.stem for p in SNAP_DIR.glob("*.json")}
+    files = {p.stem for p in snap_dir.glob("*.json")}
     in_scope = {eid for eid in engines if live.get(eid)}
     if engine:
         if engine not in engines:
@@ -421,7 +502,7 @@ def check(engine: str | None = None, compose: str | None = None) -> int:
                     f"(engine_flags.py record {eid}) or add a launcher-delegated / excluded / pending-image file")
 
     for eid in sorted(files):
-        snap = load_snapshot(eid)
+        snap = load_snapshot(eid, snap_dir)
         mode = snap.get("mode", "snapshot")
         if mode not in MODES:
             errs.append(f"engine-flags/{eid}.json: unknown mode {mode!r} (one of {', '.join(MODES)})")
@@ -443,29 +524,25 @@ def check(engine: str | None = None, compose: str | None = None) -> int:
             print(f"== {eid} ({snap['pin']}; recorded {snap['recorded_at']}: {len(snap['flags'])} flags "
                   f"+ {len(snap['derived'])} derived)")
             for p in paths:
-                e, n = check_compose(ROOT / p, accepted, f"{eid} ({snap['pin']})")
+                e, n = check_compose(ROOT / p, accepted, f"{eid} ({snap['pin']})", ignored_seen)
                 errs += e
                 flags_checked += n
             continue
-        if not snap.get("reason"):
-            errs.append(f"engine-flags/{eid}.json: mode {mode} needs a `reason`")
-        if mode == "launcher-delegated":
-            launcher = snap.get("launcher") or ""
-            if not launcher:
-                errs.append(f"engine-flags/{eid}.json: launcher-delegated needs `launcher`")
-            for p in paths:
-                text = (ROOT / p).read_text(encoding="utf-8")
-                if compose_services(_load_yaml(ROOT / p)):
-                    errs.append(f"engine-flags/{eid}.json: stale: {p} calls `vllm serve` itself. Record a snapshot")
-                elif launcher and launcher not in text:
-                    errs.append(f"engine-flags/{eid}.json: stale: {p} no longer names launcher {launcher!r}")
-            print(f"  ⊘ {eid}: launcher-delegated ({launcher}): {len(paths)} compose(s) not flag-checked")
-        else:
-            print(f"  ⊘ {eid}: {mode} ({snap.get('reason')}): {len(paths)} compose(s) UNCHECKED")
+        errs += validate_entry(eid, snap, mode, engines[eid]["spec"], paths)
+        what = f"launcher-delegated ({snap.get('launcher')}; tokens {snap.get('tokens')})" if mode == "launcher-delegated" \
+            else f"{mode} ({snap.get('reason')})"
+        print(f"  ⊘ {eid}: {what}: {len(paths)} compose(s) not flag-checked, all listed")
 
-    print("  composes: " + " · ".join(f"{totals[m]} {m}" for m in MODES) + f"; {flags_checked} flags checked")
-    if not engine and (totals["snapshot"] == 0 or flags_checked == 0):
-        errs.append("checked zero composes: a green here would be meaningless")
+    print("  composes: " + " · ".join(f"{totals[m]} {m}" for m in MODES) + f"; {flags_checked} flags checked; "
+          f"RAW_IGNORE hits: {len(ignored_seen)}/{len(RAW_IGNORE)}")
+    if not engine:
+        if totals["snapshot"] == 0 or flags_checked == 0:
+            errs.append("checked zero composes: a green here would be meaningless")
+        stale = sorted(set(RAW_IGNORE) - ignored_seen)
+        if stale:
+            errs.append(f"stale RAW_IGNORE entr{'ies' if len(stale) > 1 else 'y'} in engine_flags.py, no longer in "
+                        f"any checked entrypoint: {' '.join(stale)}. Delete {'them' if len(stale) > 1 else 'it'}")
+    sys.stdout.flush()   # stdout is block-buffered into a file: the errors must not land mid-line
     for m in errs:
         print(f"  ✗ {m}", file=sys.stderr)
     return 1 if errs else 0
@@ -552,11 +629,16 @@ def selftest() -> int:
                    "--from-nested", "--via-set", "--tail-flag", "--model", "--max-model-len",
                    "--enable-prefix-caching", "--kv"})
     assert rows[0]["flags"] == want, sorted(set(rows[0]["flags"]) ^ set(want))
-    assert rows[0]["floor"] == 4 and rows[0]["calls"] == 1, rows[0]
-    assert compose_services({"services": {"d": {"entrypoint": ["bash", "-c", "exec qwen38-serve \"$$@\"", "--"],
-                                                "command": ["/m", "--x"]}}}) == []
-    print("  ✓ selftest: help parse (hidden --no- aliases derived) and flag extraction (shell utilities, "
-          "comments, echo and unexpanded arrays excluded)")
+    assert rows[0]["calls"] == 1, rows[0]
+    # The raw complement sees what the extraction leaves out (comment lines aside): check() then requires each
+    # to be accepted or on RAW_IGNORE, so an unexpanded array or an echo can't carry an unknown flag either.
+    assert sorted(set(rows[0]["raw"]) - set(rows[0]["flags"])) == [
+        "--format", "--in-echo", "--low", "--never-expanded", "--query-gpu"], rows[0]["raw"]
+    delegated = {"services": {"d": {"entrypoint": ["bash", "-c", "exec qwen38-serve \"$$@\"", "--"],
+                                    "command": ["/m", "--x"]}}}
+    assert compose_services(delegated) == [] and compose_tokens(delegated) == ["--x"]
+    print("  ✓ selftest: help parse (hidden --no- aliases derived), flag extraction (shell utilities, comments, "
+          "echo and unexpanded arrays excluded) and the raw complement (all of them but comments seen)")
     return 0
 
 
@@ -566,13 +648,14 @@ def main(argv=None) -> int:
     c = sub.add_parser("check")
     c.add_argument("--engine")
     c.add_argument("--compose")
+    c.add_argument("--snapshots-dir", type=Path, default=SNAP_DIR)
     r = sub.add_parser("record")
     r.add_argument("engine")
     sub.add_parser("selftest")
     a = ap.parse_args(argv)
     try:
         if a.cmd == "check":
-            return check(a.engine, a.compose)
+            return check(a.engine, a.compose, a.snapshots_dir)
         if a.cmd == "record":
             return record(a.engine)
         return selftest()

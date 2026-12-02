@@ -2,5 +2,10 @@
  "schema": 1,
  "engine_id": "vllm-gemma4-unified",
  "mode": "pending-image",
+ "pin": "vllm/vllm-openai:gemma4-unified",
+ "composes": [
+  "models/gemma-4-12b/vllm/compose/single/autoround-int8/mtp.yml",
+  "models/gemma-4-12b/vllm/compose/single/qat-w4a16/mtp.yml"
+ ],
  "reason": "its pinned image was not local on the recording rig (2026-12-02) and record never pulls; pull the pin, then engine_flags.py record vllm-gemma4-unified"
 }

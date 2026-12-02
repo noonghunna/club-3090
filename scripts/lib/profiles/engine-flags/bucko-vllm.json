@@ -3,5 +3,10 @@
  "engine_id": "bucko-vllm",
  "mode": "launcher-delegated",
  "launcher": "qwen38-serve",
+ "composes": [
+  "models/qwen3.8-flash-next/bucko-vllm/compose/dual/albucino-autoround-int4-fp8ple/base.yml",
+  "models/qwen3.8-flash-next/bucko-vllm/compose/dual/ukisai-swift15-autoround-int4/base.yml"
+ ],
+ "tokens": [],
  "reason": "the compose execs the image's /usr/local/bin/qwen38-serve, which builds the vllm serve line; command: carries model paths only, no flags"
 }
