@@ -277,7 +277,7 @@ The compose layout, header and registry contract are the same as in [ADDING_MODE
 
 | Guard | Requires |
 |---|---|
-| `test-compose-registry-disk` | every compose under a new engine directory is registered (only parked SGLang composes and the vllm-omni compose may be disk-only), and the hard-coded counts are bumped |
+| `test-compose-registry-disk` | every compose under a new engine directory is registered (only parked SGLang composes and the vllm-omni compose may be disk-only). It pins no counts, so a new compose needs no edit there |
 | `test-compose-bind-host`, `test-compose-estate-port` | ports read `"${BIND_HOST:-0.0.0.0}:${ESTATE_PORT:-${PORT:-NNNN}}:<internal port>"` |
 | `test-compose-healthcheck-reachability` | a healthcheck probes the container's own hostname, never loopback (a healthcheck itself is optional) |
 | `test-compose-mounts-resolve` | relative mounts resolve; a compose that mounts caches ships `<model>/<engine>/cache/` with its `.gitignore` |

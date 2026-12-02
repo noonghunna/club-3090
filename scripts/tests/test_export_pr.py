@@ -1238,7 +1238,6 @@ class TestApply:
             f"?? scripts/lib/profiles/models/{MID}.yml",
             f"?? {CORE_COMPOSE_REL}",
             " M scripts/lib/profiles/registry.yaml",
-            " M scripts/tests/test-compose-registry-disk.sh",
             # --apply regenerates the card pages' slug tables (#1663); the slug is dual
             " M docs/DUAL_CARD.md",
         }

@@ -11,7 +11,7 @@
 #                                           freshness -> overlay matching)
 #   - the 9 catalog guard tests that catch the recurring ship-blockers:
 #       test-profiles-compat               (Step 4b: engine/hardware/scenario)
-#       test-compose-registry-disk         (registry <-> disk parity + counts)
+#       test-compose-registry-disk         (registry <-> disk parity)
 #       test-compose-status-drift          (compose header Status <-> registry)
 #       test-compose-mounts-resolve        (the ../ mount depth)
 #       test-model-weights-registry        (files:/verify_glob traps, #910/#911)

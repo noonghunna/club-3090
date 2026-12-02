@@ -19,7 +19,7 @@ Tick what applies, and explain N/A where it doesn't.
 - [ ] The image pulls without credentials: `DOCKER_CONFIG=$(mktemp -d) docker buildx imagetools inspect <spec>`
 - [ ] The catalog rules pass, network checks included: `python3 scripts/lib/profiles/catalog_rules.py --engine <id> --network --strict`, and `--slug <slug>` for each first slug; output under **Export check**
 - [ ] `image_env` set, and allowlisted in **both** launchers (`export_variant_engine_pin` in `switch.sh` and `launch.sh`)
-- [ ] Hardware profiles' `supported_kv_formats`; for `type: vllm`, the kv-calc tables; `test-profiles-compat` engine count bumped
+- [ ] Hardware profiles' `supported_kv_formats`; for `type: vllm`, the kv-calc tables
 - [ ] Patches we carry are in `patches.yml` with their upstream status ([PATCH_POLICY.md](https://github.com/noonghunna/club-3090/blob/master/docs/PATCH_POLICY.md))
 
 ## Tooling
