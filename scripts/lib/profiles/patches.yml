@@ -966,6 +966,8 @@ patches:
       drop_when: "the pinned bucko image ships a server-default thinking budget, or bucko's base gains what vllm-default-thinking-budget needs (then switch these composes to that patch and retire this entry)."
     status: verified
   - id: qwen-w4a8-int8-act
+    deprecated_on: "2026-11-17"
+    deprecation_reason: "its only slug, vllm/qwen38-flash-next-dual, was deprecated 2026-11-17 (retired with the vLLM v0.34.0 pin and held on v0.33.0); kept for a --force launch of that slug."
     # Since the v0.34.0 pin only the retired vllm/qwen38-flash-next-dual mounts this: it stays on
     # vLLM v0.33.0 (a literal image line), where Marlin int8 still exists. Every other compose moved
     # to vllm-humming-w4a8 (Qwen3.8 + ThinkingCap tiers) or dropped W4A8 (Qwen3.6-27B).
@@ -1099,6 +1101,8 @@ patches:
     status: verified
 
   - id: apex-qwen-chat-template
+    deprecated_on: "2026-08-12"
+    deprecation_reason: "its four ik-llama/apex-* slugs were deprecated 2026-08-12 (superseded quants); kept for a --force launch of those slugs."
     model: [qwen3.6-35b-a3b]
     files:
       - models/qwen3.6-35b-a3b/ik-llama/patches/apex-qwen-chat-template.jinja
@@ -1186,6 +1190,8 @@ patches:
     status: suspect
 
   - id: gemma-vllm-gemma4-tool-parser-fixes
+    deprecated_on: "2026-07-02"
+    deprecation_reason: "its slugs vllm/gemma-bf16-mtp and vllm/gemma-int8-mtp were deprecated 2026-07-02 (v0.24.0 consolidation); kept for a --force launch of those slugs."
     model: [gemma-4-31b]
     files:
       - models/gemma-4-31b/vllm/patches/vllm-pr42006-v0.22.0
@@ -1271,6 +1277,8 @@ patches:
     status: suspect
 
   - id: gemma-vllm-pr40391-rebased
+    deprecated_on: "2026-07-02"
+    deprecation_reason: "its only slug, vllm/gemma-int8-mtp, was deprecated 2026-07-02 (v0.24.0 consolidation); the live 26B-A4B slug uses gemma-a4b-vllm-pr40391-rebased. Kept for a --force launch."
     model: [gemma-4-31b]
     files:
       - models/gemma-4-31b/vllm/patches/vllm-pr40391-v0.22.0
@@ -1381,6 +1389,8 @@ patches:
     status: verified
 
   - id: dgemma-gemma-image-fixes
+    deprecated_on: "2026-08-12"
+    deprecation_reason: "its only slug, vllm/diffusiongemma-dual, was deprecated 2026-08-12 (superseded, no production role); kept for a --force launch of that slug."
     model: [diffusiongemma-26b-a4b]
     files:
       - models/diffusiongemma-26b-a4b/vllm/patches/gemma-image-fixes
@@ -1885,6 +1895,8 @@ patches:
   # marker-gated and anchor-checked: a missing or repeated anchor exits 1 and the
   # entrypoint stops the boot (never a silent half-wire).
   - id: qwen4exp-pp-ple-rank0
+    deprecated_on: "2026-11-17"
+    deprecation_reason: "its only slug, vllm/qwen38-flash-next-dual, was deprecated 2026-11-17 (retired with the vLLM v0.34.0 pin and held on v0.33.0); kept for a --force launch of that slug."
     model: [qwen3.8-flash-next]
     files:
       - models/qwen3.8-flash-next/vllm/patches/qwen4exp-pp-ple-rank0/install.sh
@@ -1920,6 +1932,8 @@ patches:
     status: verified
 
   - id: qwen4exp-mtp-pp
+    deprecated_on: "2026-11-17"
+    deprecation_reason: "its only slug, vllm/qwen38-flash-next-dual, was deprecated 2026-11-17 (retired with the vLLM v0.34.0 pin and held on v0.33.0); kept for a --force launch of that slug."
     model: [qwen3.8-flash-next]
     files:
       - models/qwen3.8-flash-next/vllm/patches/qwen4exp-mtp-pp/install.sh
@@ -1955,6 +1969,8 @@ patches:
     status: verified
 
   - id: qwen4exp-mtp-draft-head
+    deprecated_on: "2026-11-17"
+    deprecation_reason: "its only slug, vllm/qwen38-flash-next-dual, was deprecated 2026-11-17 (retired with the vLLM v0.34.0 pin and held on v0.33.0); kept for a --force launch of that slug."
     model: [qwen3.8-flash-next]
     files:
       - models/qwen3.8-flash-next/vllm/patches/qwen4exp-mtp-draft-head/install.sh
@@ -1991,6 +2007,8 @@ patches:
     status: verified
 
   - id: qwen4exp-ple-mmap
+    deprecated_on: "2026-11-17"
+    deprecation_reason: "its only slug, vllm/qwen38-flash-next-dual, was deprecated 2026-11-17 (retired with the vLLM v0.34.0 pin and held on v0.33.0); kept for a --force launch of that slug."
     model: [qwen3.8-flash-next]
     files:
       - models/qwen3.8-flash-next/vllm/patches/qwen4exp-ple-mmap/install.sh
@@ -2054,6 +2072,8 @@ patches:
     status: verified
 
   - id: w4a8-inc-moe
+    deprecated_on: "2026-11-17"
+    deprecation_reason: "its only slug, vllm/qwen38-flash-next-dual, was deprecated 2026-11-17 (retired with the vLLM v0.34.0 pin and held on v0.33.0); kept for a --force launch of that slug."
     model: [qwen3.8-flash-next]
     files:
       - models/qwen3.8-flash-next/vllm/patches/w4a8-inc-moe/install.sh
