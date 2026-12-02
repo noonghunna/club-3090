@@ -16,10 +16,10 @@
 #   4. re-records the settings evidence (engine_config_reads.py verify <engine> --record);
 #   5. boots ONE slug through switch.sh (--force only when its status needs it): the one-slug rule's
 #      pick, the latest single-GPU slug whose weights are on the rig's disk, else the latest dual or
-#      multi-GPU one (scripts/lib/boot_pick.py; `bash scripts/weights.sh coverage` shows it). It
-#      checks the container runs the pinned digest, runs bench.sh FIRST on the fresh boot, then
-#      verify-full on the same boot, reads free RAM and swap, and stops it. With no slug's weights
-#      on disk there is no boot, and pin-current's `booted` field says why;
+#      multi-GPU one the rig has the GPUs for (scripts/lib/boot_pick.py; `bash scripts/weights.sh
+#      coverage` shows it). It checks the container runs the pinned digest, runs bench.sh FIRST on
+#      the fresh boot, then verify-full on the same boot, reads free RAM and swap, and stops it. With
+#      no such slug's weights on disk there is no boot, and pin-current's `booted` field says why;
 #   6. prints a summary for the pin PR: the upstream releases the bump skipped, and the booted model.
 #
 # Guards are not run here (they flake under GPU load): run Tier 0 + the pin guards afterwards.

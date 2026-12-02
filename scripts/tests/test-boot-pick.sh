@@ -24,7 +24,15 @@
 #   the remove note: the last bootable slug's files (or only its companion's) → the
 #     note; a non-last slug's, a folder sibling's (file-level, not folder-level), a
 #     refused plan → no note; a picker that raises never stops the removal;
-#   engine-pin-bump.sh's checklist names the pick, --force, the skip, or why not.
+#   engine-pin-bump.sh's checklist names the pick, --force, the skip, or why not;
+#   the dual/multi fallback takes only slugs the rig has the GPUs for (dual 2, multi<N> N):
+#     a multi3 newer than a dual loses to it on 2 GPUs, wins on 3 and 4; alone on 2 GPUs,
+#     no pick and the reason (coverage, the booted text, the remove note); an unreadable
+#     GPU count picks no dual/multi slug and says so, and a single pick never reads it.
+#
+# The GPU count comes from CLUB3090_FAKE_GPUS (compose_hw_detect_gpus's test seam): 4
+# cards unless a case says otherwise. `nvidia-smi` on PATH is a stub that logs and fails,
+# so no case reads the real one, and a case that unsets the seam reads "unreadable".
 set -uo pipefail
 export CLUB3090_CONFIG_DIR=/nonexistent/club-3090-test-config   # tests never read your real settings (#1466)
 export PYTHONUTF8="${PYTHONUTF8:-1}"
@@ -34,6 +42,13 @@ T="$(mktemp -d)" || exit 1      # never an empty $T: every rm -rf below is under
 [[ -d "$T" ]] || exit 1
 trap 'rm -rf "$T"' EXIT
 FAIL=0
+# the GPU count: 4 fake cards by default; nvidia-smi a stub that logs each call and fails
+fake_gpus() { local i s=""; for ((i = 0; i < $1; i++)); do s+="${s:+,}$i:RTX_3090:24576:8.6"; done; printf '%s' "$s"; }
+export CLUB3090_FAKE_GPUS="$(fake_gpus 4)"
+mkdir -p "$T/gpu"; SMI_LOG="$T/nvidia-smi.log"; : > "$SMI_LOG"
+printf '#!/usr/bin/env bash\necho "nvidia-smi $*" >> "%s"\nexit 9\n' "$SMI_LOG" > "$T/gpu/nvidia-smi"
+chmod +x "$T/gpu/nvidia-smi"
+export PATH="$T/gpu:$PATH"
 ok()  { echo "  ✓ $1"; }
 bad() { echo "  ✗ $1" >&2; FAIL=1; }
 check() { if eval "$2"; then ok "$1"; else bad "$1"; return 1; fi; }
@@ -76,6 +91,10 @@ recipe() {   # <variant> <folder> <file...>: a one-folder recipe of literal file
   # two quants of one bucket folder, each its own recipe
   printf '  b4:\n    hf_repo: fixture/bkt\n    local_subdir: fxp-bkt\n    path: fxp-bkt/Q4\n    files: [Q4/b4.gguf]\n'
   printf '  b8:\n    hf_repo: fixture/bkt\n    local_subdir: fxp-bkt\n    path: fxp-bkt/Q8\n    files: [Q8/b8.gguf]\n'
+  # the GPU cases' slugs, on another engine (qengine), so the ladder above stays as it is
+  recipe gs1 fxg-s1 s1.gguf
+  recipe gd2 fxg-d2 d2.gguf
+  recipe gm3 fxg-m3 m3.gguf
 } > "$R/scripts/lib/profiles/models/fxp.yml"
 
 entry() {   # <slug> <variant> <compose> <status> [engine] [model]
@@ -112,6 +131,8 @@ declare -A COMPOSE=(
   [llamacpp/fxp-s-b8]="$C/single/b8/base.yml"
   [llamacpp/fxp-s-md]="$C/single/md/base.yml"      [llamacpp/fxp-s-dronly]="$C/single/dr/base.yml"
   [llamacpp/fxp-s-remote]="$C/single/remote/base.yml"
+  [qengine/fxg-single]="$C/single/gs1/base.yml"    [qengine/fxg-dual]="$C/dual/gd2/base.yml"
+  [qengine/fxg-multi3]="$C/multi3/gm3/base.yml"
 )
 # The weight files each slug needs, relative to MODEL_DIR (mkw creates them).
 declare -A FILES=(
@@ -126,6 +147,7 @@ declare -A FILES=(
   [llamacpp/fxloc-s]="fxloc/fxloc.gguf"
   [llamacpp/fxp-s-md]="fxp-md/md.gguf fxp-dr/dr.gguf"  [md-main]="fxp-md/md.gguf"   # md-main: without its drafter
   [llamacpp/fxp-s-dronly]="fxp-dr/dr.gguf"
+  [qengine/fxg-single]="fxg-s1/s1.gguf" [qengine/fxg-dual]="fxg-d2/d2.gguf" [qengine/fxg-multi3]="fxg-m3/m3.gguf"
 )
 declare -A MOUNT=(   # the file each llama.cpp compose hands -m
   [llamacpp/fxp-s-new]=fxp-gs/model-00001-of-00002.gguf [llamacpp/fxp-m4-twin]=fxp-do/do.gguf
@@ -151,6 +173,9 @@ write_registry() {   # the catalog; [extra entries on stdin's argument]
     entry llamacpp/fxp-s-dronly dr   "${COMPOSE[llamacpp/fxp-s-dronly]}" deprecated
     entry llamacpp/fxp-s-remote md   "${COMPOSE[llamacpp/fxp-s-remote]}" production
     entry vllm/fxp-v           vv    models/fxp/vllm/compose/single/vv/base.yml production vllm-stable
+    entry qengine/fxg-single   gs1   "${COMPOSE[qengine/fxg-single]}"   production qengine
+    entry qengine/fxg-dual     gd2   "${COMPOSE[qengine/fxg-dual]}"     production qengine
+    entry qengine/fxg-multi3   gm3   "${COMPOSE[qengine/fxg-multi3]}"   experimental qengine
     printf '%s' "${1:-}"
     echo; echo "defaults: {}"; echo; echo "engine_preference: {}"; echo; echo "recommended_default_models: []"
   } > "$R/scripts/lib/profiles/registry.yaml"
@@ -222,6 +247,10 @@ at 2026-06-01 "add the local slug's compose" "$LOC"
 at 2026-06-15 "add s-md (main + drafter)" "$C/single/md"
 at 2026-06-16 "add the drafter-only slug" "$C/single/dr"
 at 2026-07-01 "add s-remote (mounts nothing)" "$C/single/remote"
+# the GPU cases: the multi3 is the NEWEST, so only the GPU filter can make the dual win
+at 2026-07-10 "add the qengine single" "$C/single/gs1"
+at 2026-08-01 "add the qengine dual" "$C/dual/gd2"
+at 2026-08-15 "add the qengine multi3" "$C/multi3/gm3"
 [[ -z "$(g status --porcelain)" ]] || { echo "fixture repo left files uncommitted: $(g status --porcelain)" >&2; exit 1; }
 
 # ── fixture MODEL_DIR: mkw <slug>… creates exactly those slugs' weight files ───────
@@ -478,6 +507,69 @@ out="$(PIN_BUMP_PICK=0 EPB)"
 check "PIN_BUMP_PICK=0 (strata-pin-bump.sh, which boots its own pick) → no pick" \
   '[[ "$(step4 "$out")" == *"no pick here: PIN_BUMP_PICK=0"* && "$(step4 "$out")" != *"switch.sh --force"* ]]'
 
+echo "== the dual/multi fallback: only slugs the rig has the GPUs for (qengine's fixture slugs)"
+check "no case so far read the GPU count through nvidia-smi (the fake count answered, or none was needed)" '[[ ! -s "$SMI_LOG" ]]'
+G1="$(fake_gpus 1)"; G2="$(fake_gpus 2)"; G3="$(fake_gpus 3)"
+why_of() {  # why_of <engine> [repo]: why the engine's coverage row has no pick ("" when it has one)
+  MODEL_DIR="$MD" bash "${2:-$R}/scripts/weights.sh" coverage --json </dev/null | python3 -c '
+import json, sys
+print(next(x for x in json.load(sys.stdin)["engines"] if x["engine"] == sys.argv[1])["why"])' "$1"
+}
+mkw qengine/fxg-dual qengine/fxg-multi3
+check "4 GPUs, a dual and a newer multi3 complete, no single → the multi3 (the newer; experimental → --force)" \
+  '[[ "$(pick qengine)" == "qengine/fxg-multi3 force 2026-08-15" ]]'
+check "3 GPUs, exactly the multi3's count → the multi3" \
+  '[[ "$(CLUB3090_FAKE_GPUS="$G3" pick qengine)" == "qengine/fxg-multi3 force 2026-08-15" ]]'
+check "2 GPUs → the dual, though older: the multi3 needs 3" \
+  '[[ "$(CLUB3090_FAKE_GPUS="$G2" pick qengine)" == "qengine/fxg-dual noforce 2026-08-01" ]]'
+check "  a shallow clone, 2 GPUs → the dual too: the GPUs filter before the dates rank, so one slug is left" \
+  '[[ "$(CLUB3090_FAKE_GPUS="$G2" pick qengine "$S")" == "qengine/fxg-dual noforce "* ]]'
+check "  (its control: 4 GPUs there leave two slugs to rank, so the shallow clone refuses)" \
+  '[[ "$(pick qengine "$S")" == "error: "*"shallow clone"* ]]'
+check "1 GPU → none: the dual needs 2 as well, and coverage says so" \
+  '[[ "$(CLUB3090_FAKE_GPUS="$G1" pick qengine)" == none && "$(CLUB3090_FAKE_GPUS="$G1" why_of qengine)" == *"need more GPUs than this rig has (1)" ]]'
+mkw qengine/fxg-multi3
+check "2 GPUs, only the multi3 complete → none, and coverage --json says why" \
+  '[[ "$(CLUB3090_FAKE_GPUS="$G2" pick qengine)" == none && "$(CLUB3090_FAKE_GPUS="$G2" why_of qengine)" == "the dual/multi slugs with complete weights need more GPUs than this rig has (2)" ]]'
+out="$(CLUB3090_FAKE_GPUS="$G2" W coverage)"
+check "  the text view gives the reason, then what the next pin bump does" \
+  '[[ "$(command grep "^qengine " <<<"$out")" == *"none"*"1/3"*"need more GPUs than this rig has (2): its next pin bump skips its boot test" ]]'
+check "  4 GPUs → the multi3 alone is the pick" '[[ "$(pick qengine)" == "qengine/fxg-multi3 force 2026-08-15" && -z "$(why_of qengine)" ]]'
+check "  no weights at all → none, with no GPU reason (the old text)" \
+  '[[ "$(mkw; CLUB3090_FAKE_GPUS="$G2" why_of qengine)" == "" ]]'
+
+echo "   the GPU count unreadable: CLUB3090_FAKE_GPUS unset, and the stub nvidia-smi fails"
+mkw qengine/fxg-dual
+: > "$SMI_LOG"
+check "only the dual complete → none, and the reason says the GPU count couldn't be read" \
+  '[[ "$(unset CLUB3090_FAKE_GPUS; pick qengine)" == none && "$(unset CLUB3090_FAKE_GPUS; why_of qengine)" == *"couldn'"'"'t read the rig'"'"'s GPU count"* ]]'
+check "  read through the real path: nvidia-smi (the stub) was asked, once per run" \
+  '[[ "$(wc -l < "$SMI_LOG")" == 2 ]]'
+mkw qengine/fxg-single qengine/fxg-dual
+: > "$SMI_LOG"
+check "a single complete as well → the single, as before, and the GPU count is never read" \
+  '[[ "$(unset CLUB3090_FAKE_GPUS; pick qengine)" == "qengine/fxg-single noforce 2026-07-10" && ! -s "$SMI_LOG" ]]'
+
+echo "   engine-pin-bump.sh's step 4, and the remove note"
+EPBQ() { MODEL_DIR="$MD" bash "$R/scripts/engine-pin-bump.sh" qengine \
+           "ghcr.io/bpx03/qengine@sha256:$(printf 'b%.0s' {1..64})" --check --offline 2>&1; }
+mkw qengine/fxg-multi3
+out="$(CLUB3090_FAKE_GPUS="$G2" EPBQ)"; rc=$?
+check "2 GPUs, only the multi3 → skip the boot; the booted text gives the GPU reason, with no ' · ' in it" \
+  '[[ $rc == 0 && "$(step4 "$out")" == *"This rig'"'"'s pick: none. No single-GPU qengine slug has complete weights"*"booted none: no single-GPU qengine slug had complete weights, and the dual/multi slugs with complete weights need more GPUs than this rig has (2)"* && "$(step4 "$out")" != *" · "* ]]'
+check "  4 GPUs → it names the multi3 (--force: experimental)" '[[ "$(step4 "$(EPBQ)")" == *"switch.sh --force qengine/fxg-multi3"* ]]'
+out="$(unset CLUB3090_FAKE_GPUS; EPBQ)"
+check "  GPU count unreadable → skip, saying it couldn't be read" \
+  '[[ "$(step4 "$out")" == *"booted none: no single-GPU qengine slug had complete weights, and "*"couldn'"'"'t read the rig'"'"'s GPU count"* ]]'
+: > "$SMI_LOG"
+mkw qengine/fxg-dual qengine/fxg-multi3
+plan="$(CLUB3090_FAKE_GPUS="$G2" W remove qengine/fxg-dual --dry-run --json)"
+check "remove the dual, 2 GPUs: the multi3 stays complete but can't be picked → the note, with the reason" \
+  '[[ "$(J "d[\"exit\"]" <<<"$plan")" == 0 && "$(note_of <<<"$plan")" == "no single-GPU qengine slug keeps complete weights once these files go, and the dual/multi slugs with complete weights need more GPUs than this rig has (2), so the engine'"'"'s next pin bump skips its boot test"* ]]'
+plan="$(W remove qengine/fxg-dual --dry-run --json)"
+check "  its positive control, 4 GPUs: the multi3 stays pickable → no note" \
+  '[[ "$(J "d[\"exit\"]" <<<"$plan")" == 0 && -z "$(note_of <<<"$plan")" ]]'
+
 echo "== the note can never stop a removal"
 RB="$T/broken-picker"; cp -a "$R" "$RB"
 echo 'raise RuntimeError("boom")' > "$RB/scripts/lib/boot_pick.py"
@@ -490,6 +582,7 @@ out="$(MODEL_DIR="$MD" PATH="$T/bin:$PATH" bash "$RB/scripts/weights.sh" remove 
 check "  and the real removal proceeds" '[[ $rc == 0 && ! -e "$MD/fxp-dn/dn.gguf" && "$out" == *"not checked (RuntimeError: boom)"* ]]'
 
 echo "== the picker module itself"
+check "no case since the unreadable ones read the GPU count through nvidia-smi" '[[ ! -s "$SMI_LOG" ]]'
 check "FUNCTIONAL_STATUSES is imported, never redefined" \
   '[[ -z "$(command grep -n "frozenset({\"production\"" "$ROOT/scripts/lib/boot_pick.py")" && -n "$(command grep -n "compose_registry.FUNCTIONAL_STATUSES" "$ROOT/scripts/lib/boot_pick.py")" ]]'
 
