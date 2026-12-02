@@ -14,6 +14,10 @@
 #     earlier pins one per line, `--filter` narrows it, and pip installs (no image) are left out;
 #   - negative controls: the row check fails on a copy of UPSTREAM.md with a digest put back and with a
 #     tag put back, and the pin-current check fails on a profile without the line.
+#   - the default view (no --pins) lists exactly the non-archive composes this test finds on its own
+#     walk of models/. Its fixed-depth glob matched none of them once composes moved to
+#     compose/<topology>/<quant>/, and it printed "(no compose files matched)" with exit 0; a copy of
+#     the script with that glob put back must fail this check.
 set -euo pipefail
 export CLUB3090_CONFIG_DIR=/nonexistent/club-3090-test-config   # tests never read your real settings (#1466)
 ROOT_DIR="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")/../.." && pwd)"
@@ -106,4 +110,29 @@ command grep -qxF "  - $first" <<<"$hist" || fail "--history should list strata-
 [[ "$(command grep -c '^  - ' <<<"$hist")" -ge 2 ]] || fail "--history should split every earlier pin, ';' inside parentheses included: $hist"
 ok
 
-echo "test-image-pins-view: ok ($pass checks)"
+# ── 4. the default view lists every compose ─────────────────────────────────────────────────────────
+# Expected: every non-archive compose under models/ with an `image:` line, found by find, not by the
+# script's glob. Listed: the per-pin breakdown's `  models/... patches=` lines, colour codes removed.
+mapfile -t want < <(find "$ROOT_DIR/models" -path '*/compose/*' -name '*.yml' -not -path '*/_archive/*' -type f \
+  -exec grep -lE '^[[:space:]]*image:[[:space:]]+' {} + | sed "s#^$ROOT_DIR/##" | LC_ALL=C sort)
+[[ ${#want[@]} -gt 0 ]] || fail "found no compose with an image: line under models/ (the expected set is empty)"
+listed() {  # listed <script> → the compose paths its default view prints, sorted
+  local raw
+  raw="$(REPO="$ROOT_DIR" bash "$1" 2>&1)" || fail "$1 exited non-zero: $raw"
+  sed $'s/\x1b\\[[0-9;]*m//g' <<<"$raw" | sed -nE 's/^  (models\/[^ ]+\.yml) +patches=.*/\1/p' | LC_ALL=C sort
+}
+got="$(listed "$VIEW")"
+[[ "$got" == "$(printf '%s\n' "${want[@]}")" ]] \
+  || fail "the default view lists $(command grep -c . <<<"$got" || true) composes, expected the ${#want[@]} under models/ with an image: line:
+$(diff <(printf '%s\n' "${want[@]}") <(printf '%s\n' "$got") | head -20)"
+ok
+# negative control: the old fixed-depth glob, put back into a copy, lists none of them and must fail
+sed 's#"$REPO"/models/\*/\*/compose/\*\*/\*\.yml#"$REPO"/models/*/*/compose/*/*.yml "$REPO"/models/*/*/compose/*.yml#' "$VIEW" > "$TMP/old-view.sh"
+command grep -qF 'compose/*/*.yml "$REPO"/models/*/*/compose/*.yml' "$TMP/old-view.sh" \
+  || fail "negative control: could not put the old glob back into a copy of the view (its for line changed?)"
+old_got="$(listed "$TMP/old-view.sh")"
+[[ "$old_got" != "$(printf '%s\n' "${want[@]}")" ]] || fail "negative control: the old glob's view passed the check"
+[[ -z "$old_got" ]] || fail "negative control: the old glob was expected to list nothing, listed: $(head -3 <<<"$old_got")"
+ok
+
+echo "test-image-pins-view: ok ($pass checks; the default view lists all ${#want[@]} composes)"

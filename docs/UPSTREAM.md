@@ -91,7 +91,7 @@ are candidates for retirement when their reason resolves. This section answers
 "where the engine pins live" and drives the work in
 [`NIGHTLY_BUMP_RUNBOOK.md`](./NIGHTLY_BUMP_RUNBOOK.md).
 
-Run `bash scripts/maintenance/list-image-pins.sh` for a live snapshot.
+Run `bash scripts/maintenance/list-image-pins.sh` for a live snapshot of the image each compose names as its fallback, grouped by image. The launchers inject the engine profile's pin over that fallback; `--pins` (below) shows the pins.
 
 **Where the pin itself lives.** This table says why each image is pinned, which composes use it and when the pin can retire. The pin itself is in the engine's profile: `install.spec` (what the launchers inject) and, beside it, `# pin-current:` (the release, source commit, date and what was booted) and `# pin-earlier:` (the earlier pins, newest first; the first is the rollback). A pin bump edits the profile, never this table, so bumps of two engines don't conflict here. `bash scripts/maintenance/list-image-pins.sh --pins` prints every engine's current pin and rollback (`--history` adds the earlier pins).
 
