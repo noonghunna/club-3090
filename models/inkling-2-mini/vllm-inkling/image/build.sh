@@ -51,16 +51,21 @@ while (($#)); do
   shift
 done
 [[ "$jobs" =~ ^[1-9][0-9]*$ ]] || die "--jobs must be a positive number, got '$jobs'"
-command -v docker >/dev/null || die "docker not found"
 
 commit="$(git -C "$here" rev-parse HEAD)"
 short="${commit:0:7}"
 
+# shellcheck source=../../../../scripts/lib/image-push-guard.sh
+source "$here/../../../../scripts/lib/image-push-guard.sh"
 if ((push)); then
-  # shellcheck source=../../../../scripts/lib/image-push-guard.sh
-  source "$here/../../../../scripts/lib/image-push-guard.sh"
   why="$(image_push_guard "$here")" || die "not pushing: $why"
 fi
+# Test seam (scripts/tests/test-image-push-guard.sh): stop once the guard has had its say.
+if [[ "${IMAGE_PUSH_GUARD_ONLY:-0}" == 1 ]]; then
+  if ((push)); then echo "[build] push guard passed"; else echo "[build] push guard not applied (no --push)"; fi
+  exit 0
+fi
+command -v docker >/dev/null || die "docker not found"
 
 img="${verify:-$IMAGE:$REV}"
 if [[ -z "$verify" && "$push" == 0 ]]; then

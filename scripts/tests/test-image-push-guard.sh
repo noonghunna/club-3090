@@ -6,7 +6,10 @@
 # own images, 2026-10-20), and a rig build from a dirty or unpublished tree was seen labelled with the
 # wrong commit.
 #
-# For the recipe (Project Maya), in a throwaway repo with its own bare "origin":
+# For EVERY image recipe (models/*/*/image/build.sh: Project Maya, vllm-inkling, and whichever
+# comes next), in a throwaway repo with its own bare "origin":
+#   0. the recipe has the IMAGE_PUSH_GUARD_ONLY seam (a recipe without it is a failure here,
+#      and is never run: it would really build) and at least two recipes are found;
 #   1. clean, at a commit on origin/master   → the guard passes (positive control);
 #   2. a modified tracked file in the recipe → refused;
 #   3. an untracked file in the recipe       → refused;
@@ -14,7 +17,7 @@
 #   5. dirty but no --push                   → the guard isn't applied (test builds stay free);
 #   6. a change OUTSIDE the recipe folder    → still passes (only the recipe goes into the image).
 # IMAGE_PUSH_GUARD_ONLY=1 makes build.sh stop right after the guard, so nothing here touches the
-# network, docker or a GPU.
+# network, docker or a GPU: a stub `docker` first on PATH fails the case if a recipe reaches it.
 set -uo pipefail
 export CLUB3090_CONFIG_DIR=/nonexistent/club-3090-test-config   # tests never read your real settings (#1466)
 export PYTHONUTF8="${PYTHONUTF8:-1}"
@@ -44,14 +47,32 @@ fixture() {  # <name> <recipe dir>
   echo "$clone"
 }
 
+# A docker that must never run: the seam stops every recipe before its first docker call.
+mkdir -p "$work/bin"
+printf '#!/usr/bin/env bash\necho "stub docker called: $*" >&2\nexit 97\n' >"$work/bin/docker"
+chmod +x "$work/bin/docker"
+
 run() {  # <clone> <recipe dir> [build.sh args...]  → prints output, returns build.sh's rc
   local clone="$1" recipe="$2"; shift 2
-  IMAGE_PUSH_GUARD_ONLY=1 bash "$clone/$recipe/build.sh" "$@" 2>&1
+  PATH="$work/bin:$PATH" IMAGE_PUSH_GUARD_ONLY=1 bash "$clone/$recipe/build.sh" "$@" 2>&1
 }
 
-for pair in "maya:models/glm-5.3-flash/strata-maya/image:Dockerfile"; do
-  IFS=: read -r name recipe file <<<"$pair"
+recipes=()
+for b in models/*/*/image/build.sh; do
+  [[ -f "$b" ]] && recipes+=("$(dirname "$b")")
+done
+if (( ${#recipes[@]} >= 2 )); then ok "found ${#recipes[@]} image recipes: ${recipes[*]}"
+else bad "found ${#recipes[@]} image recipe(s) under models/*/*/image/ — expected at least 2 (Maya, vllm-inkling)"; fi
+
+# The edited file is build.sh itself: every recipe has one, and a trailing comment changes nothing.
+file=build.sh
+for recipe in "${recipes[@]}"; do
+  name="$(tr '/' '_' <<<"${recipe#models/}")"
   echo "== $name ($recipe)"
+  if ! command grep -q 'IMAGE_PUSH_GUARD_ONLY' "$recipe/build.sh"; then
+    bad "$recipe/build.sh has no IMAGE_PUSH_GUARD_ONLY seam: add it right after the push guard (see the Maya recipe); not running it"
+    continue
+  fi
   clone="$(fixture "$name" "$recipe")"
 
   out="$(run "$clone" "$recipe" --push)" \
