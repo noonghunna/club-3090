@@ -334,10 +334,8 @@ def boot(root: Path, target: dict, ref: str, logdir: Path) -> dict:
     the same boot: a bench after other requests on one boot reads low (NIGHTLY_BUMP_RUNBOOK.md,
     step 4), and bench.sh's own warm-ups settle the engine before verify-full judges output.
     No verify-stress, no quality-test."""
-    slug = target["slug"]
-    container = lookup(root, "registry_lookup_container", slug)
-    port = lookup(root, "registry_lookup_port", slug)
-    url = f"http://localhost:{port}"
+    slug, container = target["slug"], target["container"]
+    url = f"http://localhost:{target['port']}"
     res = {"slug": slug, "container": container}
     env = dict(os.environ, READY_TIMEOUT=os.environ.get("READY_TIMEOUT", "1800"))
     switch = ["bash", "scripts/switch.sh"] + (["--force"] if target["needs_force"] else []) + [slug]
@@ -358,7 +356,8 @@ def boot(root: Path, target: dict, ref: str, logdir: Path) -> dict:
         brc, btxt = run_logged(root, "bench.sh", url, logdir / "bench.log")
         served = re.search(r"\[autodetect\] served model='([^']*)'", btxt)
         res["served"] = served.group(1) if served else "?"
-        res["bench"] = f"exit {brc}, {bench_headline(btxt)}"
+        decode = bench_decode(btxt)
+        res["bench"] = f"exit {brc}, {bench_headline(decode)}"
         vrc, vlog = run_logged(root, "verify-full.sh", url, logdir / "verify-full.log")
         res["verify"] = f"exit {vrc}, {vlog.count('✓')} ✓ / {vlog.count('✗')} ✗"
         mem = dict(l.split(":", 1) for l in Path("/proc/meminfo").read_text().splitlines() if ":" in l)
@@ -367,6 +366,9 @@ def boot(root: Path, target: dict, ref: str, logdir: Path) -> dict:
                          f"{gib('SwapTotal') - gib('SwapFree'):.1f} GiB")
         if brc != 0:
             raise Failed(f"bench.sh exited {brc}; see {logdir}/bench.log")
+        if not decode:
+            raise Failed(f"bench.sh exited 0 but printed no decode summary for the narrative or code prompt, "
+                         f"so it measured nothing; see {logdir}/bench.log")
         if vrc != 0:
             raise Failed(f"verify-full exited {vrc}; see {logdir}/verify-full.log")
     finally:
@@ -375,17 +377,40 @@ def boot(root: Path, target: dict, ref: str, logdir: Path) -> dict:
     return res
 
 
+# What bench.sh and verify-full read from the environment changes what they run (MODEL=, RUNS=,
+# QUICK=, ONLY=, BENCH_MOCK=1 measures nothing, SKIP_TOOLS=, PREFLIGHT_NO_AUTODETECT=1 skips the
+# API key …), so the bump runs both at their defaults. Left out: the names below, every name
+# with a prefix below, and every `${NAME:-…}` / `${NAME-…}` the two scripts take today (so a knob
+# added to them later is left out too). Only URL is set.
+BOOT_ENV_STRIP = frozenset({"MODEL", "CONTAINER", "RUNS", "QUICK", "ONLY", "WARMUPS", "QUIET", "SKIP_TOOLS",
+                            "ENABLE_THINKING", "THINK_ALWAYS_ON", "ENDPOINT", "PP", "CAPTURE"})
+BOOT_ENV_PREFIXES = ("BENCH_", "VERIFY_", "CAP_", "PREFLIGHT_")
+BOOT_ENV_KEEP = frozenset({"URL", "LC_ALL", "PYTHONUTF8"})
+BOOT_SCRIPTS = ("bench.sh", "verify-full.sh")
+
+
+def boot_env(root: Path, url: str) -> dict[str, str]:
+    knobs = set(BOOT_ENV_STRIP)
+    for s in BOOT_SCRIPTS:
+        knobs |= set(re.findall(r"\$\{([A-Z][A-Z0-9_]*):?[-=]", (root / "scripts" / s).read_text(encoding="utf-8")))
+    env = {k: v for k, v in os.environ.items()
+           if k in BOOT_ENV_KEEP or (k not in knobs and not k.startswith(BOOT_ENV_PREFIXES))}
+    env["URL"] = url
+    return env
+
+
 def run_logged(root: Path, script: str, url: str, log_path: Path) -> tuple[int, str]:
     """Run scripts/<script> against ``url`` with its output in ``log_path``: (exit, log without colour)."""
     say(f"[boot] {script} against {url} (log: {log_path})")
     with open(log_path, "w", encoding="utf-8") as log:
-        rc = subprocess.run(["bash", f"scripts/{script}"], cwd=root, env=dict(os.environ, URL=url),
+        rc = subprocess.run(["bash", f"scripts/{script}"], cwd=root, env=boot_env(root, url),
                             stdout=log, stderr=subprocess.STDOUT).returncode
     return rc, re.sub(r"\x1b\[[0-9;]*m", "", log_path.read_text(encoding="utf-8", errors="replace"))
 
 
-def bench_headline(log: str) -> str:
-    """bench.sh's decode means for the two canonical prompts (`=== summary [narrative] …` blocks)."""
+def bench_decode(log: str) -> dict[str, str]:
+    """bench.sh's decode means for the two canonical prompts (`=== summary [narrative] …` blocks):
+    {label: tok/s}, empty when it measured neither."""
     label, got = "", {}
     for line in log.splitlines():
         m = re.match(r"=== summary \[([^\]]+)\]", line.strip())
@@ -395,9 +420,13 @@ def bench_headline(log: str) -> str:
         m = re.match(r"decode_TPS\s+mean=\s*([0-9.]+)", line.strip())
         if m and label in ("narrative", "code") and label not in got:
             got[label] = m.group(1)
-    if not got:
+    return got
+
+
+def bench_headline(decode: dict[str, str]) -> str:
+    if not decode:
         return "no decode summary in its log"
-    return ", ".join(f"{k} decode {v} tok/s" for k, v in got.items())
+    return ", ".join(f"{k} decode {v} tok/s" for k, v in decode.items())
 
 
 def choose_boot(root: Path, engine: str, slug: str | None) -> tuple[dict | None, str]:
@@ -417,20 +446,24 @@ def choose_boot(root: Path, engine: str, slug: str | None) -> tuple[dict | None,
         if e.get("engine") != engine:
             raise Refuse(f"{slug} is not a {engine} slug (its engine is {e.get('engine')})")
         status = str(e.get("status") or "")
-        return ({"slug": slug, "how": "named with --slug", "needs_force": boot_pick.needs_force(status),
-                 "status": status, "model": str(e.get("model") or ""),
-                 "weights": str(e.get("weights_variant") or "")}, "")
-    try:
-        p, model_dir = boot_pick.pick_on_disk(root, engine)
-    except boot_pick.PickError as e:
-        raise Refuse(f"cannot pick the slug to boot: {e}. Or name it: --slug <slug>")
-    if p is None:
-        say(f"[pick] no {engine} slug has complete weights under MODEL_DIR={model_dir}: no boot")
-        return None, boot_pick.skip_reason(engine)
-    say(f"[pick] {p.slug} ({p.topology}, compose added {p.added or '?'}, {p.status}"
-        f"{', needs --force' if p.needs_force else ''}; MODEL_DIR={model_dir})")
-    return ({"slug": p.slug, "how": "picked by the one-slug rule", "needs_force": p.needs_force,
-             "status": p.status, "model": p.model, "weights": p.weights_variant}, "")
+        target = {"slug": slug, "how": "named with --slug", "needs_force": boot_pick.needs_force(status),
+                  "status": status, "model": str(e.get("model") or ""), "weights": str(e.get("weights_variant") or "")}
+    else:
+        try:
+            p, model_dir = boot_pick.pick_on_disk(root, engine)
+        except boot_pick.PickError as e:
+            raise Refuse(f"cannot pick the slug to boot: {e}. Or name it: --slug <slug>")
+        if p is None:
+            say(f"[pick] no {engine} slug has complete weights under MODEL_DIR={model_dir}: no boot")
+            return None, boot_pick.skip_reason(engine)
+        say(f"[pick] {p.slug} ({p.topology}, compose added {p.added or '?'}, {p.status}"
+            f"{', needs --force' if p.needs_force else ''}; MODEL_DIR={model_dir})")
+        target = {"slug": p.slug, "how": "picked by the one-slug rule", "needs_force": p.needs_force,
+                  "status": p.status, "model": p.model, "weights": p.weights_variant}
+    # Here, not in boot(): a slug the registry can't place refuses before anything is written.
+    target["container"] = lookup(root, "registry_lookup_container", target["slug"])
+    target["port"] = lookup(root, "registry_lookup_port", target["slug"])
+    return target, ""
 
 
 # ── main ────────────────────────────────────────────────────────────────────────────────────────────
