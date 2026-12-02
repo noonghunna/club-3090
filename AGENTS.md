@@ -20,9 +20,9 @@ Before making non-trivial changes:
 
 ## Hardware truths
 
-**The reference rig** (the maintainer's, where all first-party numbers come from): 2× RTX 3090 Ampere SM 8.6, PCIe-only, **no NVLink** (and we won't add it). Its constraints:
+**The reference rig** (the maintainer's, where all first-party numbers come from): 2× RTX 3090 Ampere SM 8.6. Since 2026-11-25 these are two ASUS ROG Strix RTX 3090s joined by a 4-slot NVLink bridge; before that the rig was PCIe-only, so first-party rows dated earlier were measured without NVLink. Its constraints:
 
-- Custom all-reduce must be disabled in vLLM/SGLang configs on PCIe-only multi-GPU topologies (NVLink-assumed paths break).
+- **Custom all-reduce is decided at boot, not in the compose.** `scripts/detect_nvlink.sh` turns vLLM's custom all-reduce kernel on by itself over NVLink or a driver-confirmed PCIe P2P grant (vLLM vetoes it above two GPUs without a full NVLink mesh, #786), SGLang's only over a full NVLink mesh (#2008), and keeps it off otherwise ([`docs/HARDWARE.md`](docs/HARDWARE.md#nvlink), [`docs/PCIE_P2P.md`](docs/PCIE_P2P.md) §0c). `DISABLE_CUSTOM_ALL_REDUCE=1` is an opt-in operator override: it keeps the peer transport and drops only the kernel (#1332). The reference rig keeps it set in `~/.config/club-3090/club3090.env` (`bash scripts/settings.sh set DISABLE_CUSTOM_ALL_REDUCE=1`) by the maintainer's choice; that is the rig's own setting, not a repo default.
 - **Ampere (sm_86) has no native FP8 compute** — there, FP8 KV is a storage optimization only. On Ada/Hopper/Blackwell, FP8 compute paths are real (fp8-weights composes are 5090-safe via the launcher's `VLLM_USE_DEEP_GEMM` pass-through — an arch-conditional guard, not a blanket "everything works on 5090").
 - Speculative decoding using EAGLE or the original DFlash **inside vLLM** is blocked on the Qwen3-Next hybrid-attention family (Qwen3.6, Qwen3.8) on every arch: DeltaNet has no KV rollback (vllm#39931). Two paths work: the built-in **MTP** head, and **DFlash2**, an *external* block-drafter with its own rollback (vllm#52816, native in vLLM since v0.28.0), which the Qwen3.8-27B `super*` / `ultra*` slugs run on vLLM and SGLang. The beellama engine's external DFlash drafter was the other route until that engine was retired on 2026-07-27. See [`docs/UPSTREAM.md`](docs/UPSTREAM.md) — vllm#39931, vllm#52816.
 
@@ -387,7 +387,7 @@ bash benchlocal-cli/tools/build-sandboxes.sh   # ~30 GB free; `docker system pru
 
 ## Things to NOT do
 
-- Don't add NVLink suggestions. The user has explicitly declined.
+- Don't copy the reference rig's `DISABLE_CUSTOM_ALL_REDUCE=1` into a compose or a repo default. On composes that source `detect_nvlink.sh` the boot decides custom all-reduce, and the opt-out belongs in a rig's own settings (see [Hardware truths](#hardware-truths)). NVLink isn't required either: dual-card composes detect it and run without it ([`docs/HARDWARE.md`](docs/HARDWARE.md#nvlink)).
 - Don't recommend EAGLE / DFlash spec-decode on Qwen3-Next single-card. It's blocked by DeltaNet rollback (see [`docs/UPSTREAM.md`](docs/UPSTREAM.md) → vllm#39931). MTP works.
 - Don't enable Genesis behavioral patches (P68/P69 class) by default. They override user intent. If a user wants them, they can flip the env var.
 - Don't claim a TPS number you didn't measure. "Should be ~80" labeled as estimate is fine; "is 80" needs a bench.

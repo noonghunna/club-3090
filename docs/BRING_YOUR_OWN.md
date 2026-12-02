@@ -85,7 +85,7 @@ env MODEL_DIR=/path/to/your/models \
 **Single vs dual** is encoded in the path/key, not a flag: for vLLM the
 `--profile-like` key sets TP (`vllm/minimal` = TP=1, `vllm/dual` = TP=2); for GGUF
 engines you copy a `single/` or `dual/` compose (dual splits layers / `-ts` across
-cards). Custom all-reduce stays disabled on PCIe (no NVLink). See
+cards). Custom all-reduce is decided at boot by `detect_nvlink.sh` (off on PCIe without a P2P grant). See
 [`SINGLE_CARD.md`](SINGLE_CARD.md) / [`DUAL_CARD.md`](DUAL_CARD.md).
 
 ### C — Swap a curated model for a fine-tune / abliterated variant  →  reuse its compose
