@@ -385,7 +385,10 @@ def boot(root: Path, target: dict, ref: str, logdir: Path) -> dict:
 BOOT_ENV_STRIP = frozenset({"MODEL", "CONTAINER", "RUNS", "QUICK", "ONLY", "WARMUPS", "QUIET", "SKIP_TOOLS",
                             "ENABLE_THINKING", "THINK_ALWAYS_ON", "ENDPOINT", "PP", "CAPTURE"})
 BOOT_ENV_PREFIXES = ("BENCH_", "VERIFY_", "CAP_", "PREFLIGHT_")
-BOOT_ENV_KEEP = frozenset({"URL", "LC_ALL", "PYTHONUTF8"})
+# Kept whatever the two scripts' defaults ever name: the engine's API key, the temp dir, the
+# locale and UTF-8 mode, and where the settings live.
+BOOT_ENV_KEEP = frozenset({"URL", "ENGINE_API_KEY", "STRATA_API_KEY", "TMPDIR", "PYTHONUTF8", "LANG", "LC_ALL",
+                           "CLUB3090_CONFIG_DIR"})
 BOOT_SCRIPTS = ("bench.sh", "verify-full.sh")
 
 

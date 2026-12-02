@@ -306,7 +306,7 @@ mkw
 check "   an empty MODEL_DIR → none" '[[ "$(pick llama-cpp-local)" == none ]]'
 out="$(W coverage)"
 check "   the text view says the next pin bump skips the boot test" \
-  '[[ "$(command grep "^llama-cpp-local " <<<"$out")" == *"none"*"0/13"*"its next pin bump skips the boot test"* ]]'
+  '[[ "$(command grep "^llama-cpp-local " <<<"$out")" == *"none"*"0/13"*"its next pin bump skips its boot test"* ]]'
 
 echo "== bootable = EVERY folder the slug mounts complete, and at least one folder"
 mkw md-main llamacpp/fxp-s-tie-b
@@ -382,7 +382,19 @@ mkdir -p "$R/models-cache"
 out="$(env -u MODEL_DIR bash "$R/scripts/weights.sh" coverage 2>&1 </dev/null)"; rc=$?
 check "  with an empty models-cache/ standing in → it runs, and its header says MODEL_DIR is not set" \
   '[[ $rc == 0 && "$out" == *"MODEL_DIR=$R/models-cache (not set anywhere: the checkout'"'"'s models-cache/)"* ]]'
-rmdir "$R/models-cache"
+check "  … and an engine with no pick says what the bump will do there: refuse, not skip" \
+  '[[ "$(command grep "^llama-cpp-local " <<<"$out")" == *"none"*"its next pin bump refuses to pick a slug until MODEL_DIR is set"* && "$out" != *"skips its boot test"* ]]'
+mkdir -p "$R/models-cache/fxp-dn"; printf weights > "$R/models-cache/fxp-dn/dn.gguf"
+plan="$(env -u MODEL_DIR PATH="$T/bin:$PATH" bash "$R/scripts/weights.sh" remove llamacpp/fxp-d-new --dry-run --json </dev/null)"
+check "  the remove note there says the same (the last bootable slug's files, MODEL_DIR set nowhere)" \
+  '[[ "$(J "\" \".join(n for n in d[\"notes\"] if \"pin bump\" in n)" <<<"$plan")" == *"next pin bump refuses to pick a slug until MODEL_DIR is set"* ]]'
+rm -rf "$R/models-cache"
+# weights.sh exports a saved MODEL_DIR before Python runs: the header still says it came from settings.
+mkdir -p "$T/cfg"; printf 'MODEL_DIR=%s\n' "$MD" > "$T/cfg/club3090.env"
+out="$(env -u MODEL_DIR CLUB3090_CONFIG_DIR="$T/cfg" bash "$R/scripts/weights.sh" coverage 2>&1 </dev/null)"
+check "MODEL_DIR only in the settings → the header says so" '[[ "$out" == *"MODEL_DIR=$MD (from your settings)"* ]]'
+out="$(MODEL_DIR="$MD" CLUB3090_CONFIG_DIR="$T/cfg" bash "$R/scripts/weights.sh" coverage 2>&1 </dev/null)"
+check "  and the shell's own MODEL_DIR → the environment" '[[ "$out" == *"MODEL_DIR=$MD (from the environment)"* ]]'
 
 echo "== weights.sh remove: the note when an engine's last bootable weights go"
 note_of() { J '"\n".join(n for n in d["notes"] if "pin bump" in n)'; }

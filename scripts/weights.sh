@@ -45,11 +45,15 @@ esac
 # Only the keys this needs, not every setting: MODEL_DIR, and the file knobs a
 # launch would apply to every llama.cpp compose (weights_folders counts them as
 # extra users, never instead of a compose's own files).
+_md_src=""
+[[ -n "${MODEL_DIR:-}" ]] && _md_src=environment
 for _k in MODEL_DIR GGUF_FILE DRAFT_FILE MMPROJ_FILE; do
   if [[ -z "${!_k+x}" ]] && _v="$(club_config_get "$_k" "$ROOT_DIR" 2>/dev/null)"; then
     export "$_k=$_v"
   fi
 done
 unset _k _v
+# Exported above, a saved MODEL_DIR looks like the shell's own: say which it was.
+[[ -z "$_md_src" && -n "${MODEL_DIR:-}" ]] && _md_src=settings
 
-exec python3 "${ROOT_DIR}/scripts/lib/weights_folders.py" --root "$ROOT_DIR" "$@"
+exec python3 "${ROOT_DIR}/scripts/lib/weights_folders.py" --root "$ROOT_DIR" ${_md_src:+--model-dir-source "$_md_src"} "$@"

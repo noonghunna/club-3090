@@ -807,7 +807,17 @@ def resolve_file_knobs(root: Path) -> dict[str, str]:
     return {k: _setting(k, root) for k in FILE_KNOBS}
 
 
-def lost_boot_picks(idx: Index, plan: "Plan") -> list[str]:
+def no_pick_outcome(source: str) -> str:
+    """What an engine's next pin bump does when none of its slugs has complete weights
+    under this MODEL_DIR: skips its boot test, or, with a MODEL_DIR that only the
+    default supplied, refuses to pick until MODEL_DIR is set (boot_pick.pick_on_disk)."""
+    if source == "default":
+        return ("the engine's next pin bump refuses to pick a slug until MODEL_DIR is set "
+                "(it is set nowhere: the checkout's models-cache/ stands in)")
+    return "the engine's next pin bump skips its boot test"
+
+
+def lost_boot_picks(idx: Index, plan: "Plan", source: str = "") -> list[str]:
     """Engines whose pin-bump pick goes from a slug to none once the plan runs.
 
     The removal is simulated by subtracting the plan's exact weight files, never a
@@ -826,8 +836,8 @@ def lost_boot_picks(idx: Index, plan: "Plan") -> list[str]:
         before = boot_pick.bootable(idx.registry, engine, lambda s: weights_complete(idx, s))
         after = [s for s in before if s not in hit]
         if before and not after:
-            out.append(f"no {engine} slug keeps complete weights once these files go, so the engine's next "
-                       "pin bump skips its boot test (bash scripts/weights.sh coverage shows each engine's pick)")
+            out.append(f"no {engine} slug keeps complete weights once these files go, so "
+                       f"{no_pick_outcome(source)} (bash scripts/weights.sh coverage shows each engine's pick)")
     return out
 
 
@@ -1344,7 +1354,8 @@ def print_coverage(d: dict) -> None:
         if r["error"]:
             rows.append((r["engine"], "?", "", "", "", "", have, r["error"]))
         elif p is None:
-            rows.append((r["engine"], "none", "", "", "", "", have, "its next pin bump skips the boot test"))
+            rows.append((r["engine"], "none", "", "", "", "", have,
+                         no_pick_outcome(d.get("model_dir_source") or "").replace("the engine's ", "its ")))
         else:
             rows.append((r["engine"], p["slug"], "--force" if p["needs_force"] else "", p["topology"],
                          p["added"] or "?", _gib(p["size_bytes"]), have, p["status"]))
@@ -1364,6 +1375,9 @@ def print_coverage(d: dict) -> None:
 def main(argv: Optional[list[str]] = None) -> int:
     ap = argparse.ArgumentParser(prog="weights.sh", description=__doc__.split("\n\n")[0])
     ap.add_argument("--root", required=True, help="repo checkout")
+    # weights.sh exports MODEL_DIR from your settings before this runs, so the environment
+    # alone can't tell where it came from: weights.sh says.
+    ap.add_argument("--model-dir-source", choices=("environment", "settings"), default="")
     sub = ap.add_subparsers(dest="cmd", required=True)
     s = sub.add_parser("show", help="the weights folders a slug mounts")
     s.add_argument("slug")
@@ -1394,6 +1408,8 @@ def main(argv: Optional[list[str]] = None) -> int:
     # settings hold), then the settings themselves, so a direct run reads the same.
     md = args.model_dir.strip()
     model_dir, source = (Path(os.path.abspath(md)), "--model-dir") if md else locate_model_dir(root)
+    if source == "environment" and args.model_dir_source:
+        source = args.model_dir_source
     knobs = resolve_file_knobs(root)
     try:
         idx = build_index(root, model_dir, global_knobs=knobs)
@@ -1422,7 +1438,7 @@ def main(argv: Optional[list[str]] = None) -> int:
         # A plan that would run (dry run or real): does it take an engine's last
         # bootable weights? A note only — it never changes what happens.
         try:
-            d["notes"] += lost_boot_picks(idx, plan)
+            d["notes"] += lost_boot_picks(idx, plan, source)
         except Exception as exc:  # noqa: BLE001 — a note must never stop a removal
             d["notes"].append(f"pin-bump boot coverage not checked ({type(exc).__name__}: {exc})")
     if args.dry_run or rc != EXIT_OK or not (plan.targets or plan.links or plan.dirs):

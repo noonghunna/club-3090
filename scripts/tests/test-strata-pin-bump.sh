@@ -372,6 +372,22 @@ ok
 # ── 8. what the boot hands bench.sh and verify-full, and how it reads bench.sh's output ──────────
 # boot_env on the REAL scripts: knobs only the scripts' own `${NAME:-…}` defaults name are left
 # out too (the boot cases above run stubs, so they only see the fixed names and prefixes).
+# The keys always kept, pinned: even scripts whose `${NAME:-…}` defaults name every one of them
+# (and MODEL, which goes) hand them through.
+KEEP="CLUB3090_CONFIG_DIR ENGINE_API_KEY LANG LC_ALL PYTHONUTF8 STRATA_API_KEY TMPDIR URL"
+FK="$TMP/keep-root"; mkdir -p "$FK/scripts"
+for s in bench.sh verify-full.sh; do
+  { for k in $KEEP MODEL; do printf ': "${%s:-x}"\n' "$k"; done; } > "$FK/scripts/$s"
+done
+kept="$(CLUB3090_CONFIG_DIR=/c ENGINE_API_KEY=k LANG=C.UTF-8 LC_ALL=C.UTF-8 STRATA_API_KEY=s TMPDIR=/t MODEL=m \
+          python3 -c 'import sys; sys.path.insert(0, sys.argv[1]); import strata_pin_bump as s
+from pathlib import Path
+e = s.boot_env(Path(sys.argv[2]), "http://localhost:1")
+print(" ".join(sorted(s.BOOT_ENV_KEEP)), "|", " ".join(sorted(k for k in s.BOOT_ENV_KEEP if k in e)), "|", "MODEL" in e)' \
+          "$PRISTINE/scripts/lib" "$FK")"
+[[ "$kept" == "$KEEP | $KEEP | False" ]] \
+  || fail "BOOT_ENV_KEEP should be exactly '$KEEP', each handed through though a default names it, and MODEL dropped: $kept"
+ok
 envs="$(cd "$PRISTINE" && PROMPT_NARR=x MAX_TOKENS_CODE=1 STRATA_ACCEPT_MIN=0 MODEL=m CAP_TPS=1 \
           python3 -c 'import sys; sys.path.insert(0, "scripts/lib"); import strata_pin_bump as s
 from pathlib import Path
@@ -382,8 +398,15 @@ print(" ".join(sorted(k for k in ("PROMPT_NARR", "MAX_TOKENS_CODE", "STRATA_ACCE
 ok
 # bench.sh's output, as the boot reads it (a format change turns this red)
 d="$(fresh)"
-mock="$(cd "$d" && PREFLIGHT_NO_AUTODETECT=1 PREFLIGHT_MODEL_WAIT_S=0 CONTAINER=none BENCH_MOCK=1 BENCH_RECORD=0 \
-          bash scripts/bench.sh 2>&1)"
+# Hermetic: MODEL set (no /v1/models lookup), URL on a closed port, and a curl on PATH that logs
+# and fails, so no request can reach a server that happens to run on the rig.
+mkdir -p "$TMP/curlbin"
+printf '#!/usr/bin/env bash\necho "curl $*" >> "%s/curl.log"\nexit 7\n' "$TMP" > "$TMP/curlbin/curl"; chmod +x "$TMP/curlbin/curl"
+mock="$(cd "$d" && PATH="$TMP/curlbin:$PATH" MODEL=mock URL=http://127.0.0.1:9 PREFLIGHT_NO_AUTODETECT=1 PREFLIGHT_MODEL_WAIT_S=0 \
+          CONTAINER=none BENCH_MOCK=1 BENCH_RECORD=0 bash scripts/bench.sh 2>&1)"
+if command grep -v 'http://127.0.0.1:9/' "$TMP/curl.log" 2>/dev/null | command grep -q .; then
+  fail "the mocked bench.sh sent a request elsewhere than the closed port: $(cat "$TMP/curl.log")"
+fi
 got="$(python3 -c 'import sys; sys.path.insert(0, sys.argv[1]); import strata_pin_bump as s; print(s.bench_headline(s.bench_decode(sys.stdin.read())))' \
         "$PRISTINE/scripts/lib" <<<"$mock")"
 [[ "$got" == "narrative decode 245.10 tok/s" ]] || fail "bench_decode no longer reads bench.sh's mock summary: '$got'"
