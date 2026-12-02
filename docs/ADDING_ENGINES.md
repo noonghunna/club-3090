@@ -255,7 +255,7 @@ Our standard knobs are catalogued in `scripts/lib/profiles/launch-knobs.json`, o
 - **The registry `chat_template` must name what the compose actually serves.**
   - `native` means the checkpoint's own template.
   - A named template (e.g. `qwen38-reasoning-effort`) must be mounted *and* passed with `--chat-template`; the template patch is registered in `patches.yml`.
-  - `test-qwen38-template` only scans `models/*/vllm/compose`, so a compose in another engine directory isn't checked.
+  - `test-qwen38-template` checks every vLLM-kind compose in the registry, whatever its engine directory: a compose that mounts the Qwen3.8 template must pass it with `--chat-template`.
 - **Match the model family's server-side defaults**, such as Qwen3.8's default `reasoning_effort=low`, or document the difference. A request that names no effort must behave the same on every slug of a model, or say why not.
 
 ### 6. Gateway
@@ -296,7 +296,7 @@ The compose layout, header and registry contract are the same as in [ADDING_MODE
   - All cache-mounting services in a compose must share one image (`engine_cache.py` keys the directory by image id). No guard checks this one.
 - **GPU selection:** copy your family's sibling compose, so the launcher's GPU choice reaches the container. Most families use `device_ids: ['${ESTATE_GPUS:-…}']`. vLLM composes use `- NVIDIA_VISIBLE_DEVICES=${NVIDIA_VISIBLE_DEVICES:-all}` plus a bare `- CUDA_VISIBLE_DEVICES`; `test-compose-gpu-mask-passthrough` checks that form only where it appears.
 - **Multi-GPU:** a compose that sources `detect_nvlink.sh` carries the custom all-reduce knob, `DISABLE_CUSTOM_ALL_REDUCE=${…}` (`test-custom-ar-knob`).
-- **Engine-specific guards:** several guards are hard-wired to `models/*/vllm/compose` (KV-offload knobs, the mamba-SSM knob, the template check, draft sample method, registry compose defaults). Check which apply to your family and follow them.
+- **Engine-specific guards:** several guards select composes by engine kind from the registry (`scripts/tests/lib_registry_composes.py`), not by directory, so a derivative engine directory is covered: KV-offload scope, the CUDA-graph estimate scope and the template check (every vLLM-kind compose); the mamba-SSM knob and draft sample method (Qwen3.8-27B and ThinkingCap vLLM-kind composes); registry compose defaults (by kind). A compose that is in scope but launched by its image's own entrypoint goes in the `EXEMPT` table in `test-mamba-ssm-knob.sh`, with the reason; the entry fails once it goes stale. Check which apply to your family and follow them.
 - **Untracked composes are skipped by `test-compose-entrypoint-env-declared`,** which uses `git ls-files`. Run the full suite after `git add`, not before.
 
 ## GATES — which guard proves what

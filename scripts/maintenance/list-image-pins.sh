@@ -100,28 +100,34 @@ echo ""
 tmp=$(mktemp)
 trap 'rm -f "$tmp"' EXIT
 
-shopt -s nullglob
-# Walk all engine compose dirs: vllm, llama-cpp, sglang, luce, xtransformers, etc.
-# Pattern: models/<model>/<engine>/compose/<topology>/<file>.yml
-for f in "$REPO"/models/*/*/compose/*/*.yml "$REPO"/models/*/*/compose/*.yml; do
+shopt -s nullglob globstar
+# Walk every engine's compose dir, at any depth: the layout is
+# models/<model>/<engine>/compose/<topology>/<quant>/<serving>.yml (AGENTS.md, "Compose layout"), and a
+# fixed-depth pattern matched none of them for months. compose/_archive/ is skipped: nothing boots those.
+# test-image-pins-view.sh counts this view's composes against its own walk of the tree.
+for f in "$REPO"/models/*/*/compose/**/*.yml; do
   [ -f "$f" ] || continue
+  case "/${f#"$REPO"/}" in */_archive/*) continue ;; esac
   # Extract first `image: <repo>:<tag>` line. Match repo/tag flexibly so we
   # cover stable tags (server-cuda), nightly hashes, semver, etc.
-  image=$(grep -E "^[[:space:]]*image:[[:space:]]+" "$f" 2>/dev/null \
+  # A compose writes `image: ${VLLM_IMAGE:-<ref>}`: the launchers inject the engine profile's pin over
+  # it (--pins shows that), so the ref after `:-` is the compose's own fallback, which is what this lists.
+  image=$(command grep -E "^[[:space:]]*image:[[:space:]]+" "$f" 2>/dev/null \
     | head -1 \
     | sed -E 's/^[[:space:]]*image:[[:space:]]+//' \
-    | tr -d '"' | awk '{print $1}' || true)
+    | tr -d '"' | awk '{print $1}' \
+    | sed -E 's/^\$\{[A-Za-z_][A-Za-z0-9_]*:?-(.*)\}$/\1/' || true)
   if [ -z "$image" ]; then
     continue  # No image: line, skip (might be an override-only compose)
   fi
   if [[ "$image" == *'VLLM_NIGHTLY_SHA'* ]]; then
-    engine_profile=$(grep -E "^[[:space:]]*#[[:space:]]*Engine-profile:[[:space:]]*" "$f" 2>/dev/null \
+    engine_profile=$(command grep -E "^[[:space:]]*#[[:space:]]*Engine-profile:[[:space:]]*" "$f" 2>/dev/null \
       | head -1 \
       | sed -E 's/^[[:space:]]*#[[:space:]]*Engine-profile:[[:space:]]*//' \
       | awk '{print $1}' || true)
     engine_file="$REPO/scripts/lib/profiles/engines/${engine_profile}.yml"
     if [ -n "$engine_profile" ] && [ -f "$engine_file" ]; then
-      resolved_spec=$(grep -E "^[[:space:]]*spec:[[:space:]]+" "$engine_file" 2>/dev/null \
+      resolved_spec=$(command grep -E "^[[:space:]]*spec:[[:space:]]+" "$engine_file" 2>/dev/null \
         | head -1 \
         | sed -E 's/^[[:space:]]*spec:[[:space:]]+//' \
         | tr -d '"' | awk '{print $1}' || true)
@@ -134,7 +140,7 @@ for f in "$REPO"/models/*/*/compose/*/*.yml "$REPO"/models/*/*/compose/*.yml; do
   if [ -n "$FILTER" ] && [[ "$image" != *"$FILTER"* ]]; then
     continue
   fi
-  patches=$(grep -oE "patches/[a-zA-Z0-9_./-]+" "$f" 2>/dev/null \
+  patches=$(command grep -oE "patches/[a-zA-Z0-9_./-]+" "$f" 2>/dev/null \
     | sed -E 's|^(patches/[a-zA-Z0-9_-]+).*|\1|' \
     | sort -u | tr '\n' ',' | sed 's/,$//' || true)
   rel="${f#$REPO/}"
@@ -142,8 +148,13 @@ for f in "$REPO"/models/*/*/compose/*/*.yml "$REPO"/models/*/*/compose/*.yml; do
 done
 
 if [ ! -s "$tmp" ]; then
-  echo "${YELLOW}(no compose files matched)${NC}"
-  exit 0
+  # With --filter, matching nothing is an answer. Without it, an empty walk means the layout moved again.
+  if [ -n "$FILTER" ]; then
+    echo "${YELLOW}(no compose matches --filter $FILTER)${NC}"
+    exit 0
+  fi
+  echo "${YELLOW}(no compose files matched)${NC} — no models/*/*/compose/**/*.yml with an image: line under $REPO" >&2
+  exit 1
 fi
 
 # Per-image summary, sorted by repo+tag

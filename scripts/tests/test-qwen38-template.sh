@@ -15,18 +15,19 @@
 # request on vLLM (#1447). A re-vendor from upstream silently drops all four. This
 # renders the file with the same Jinja setup transformers uses (sandboxed,
 # trim_blocks + lstrip_blocks, tojson with sort_keys) and checks each one.
-# Needs python3 with jinja2; prints SKIP without it.
+# The renders need python3 with jinja2 and SKIP without it; the compose check (5) always runs.
 set -uo pipefail
 export CLUB3090_CONFIG_DIR=/nonexistent/club-3090-test-config   # tests never read your real settings (#1466)
 export PYTHONUTF8="${PYTHONUTF8:-1}"
 ROOT="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")/../.." && pwd)"
 TPL="$ROOT/models/qwen3.8-27b/vllm/patches/qwen38-reasoning-effort-template/chat_template.jinja"
 
-if ! python3 -c 'import jinja2' 2>/dev/null; then
-  echo "SKIP: test-qwen38-template needs python3 with jinja2"
-  exit 0
-fi
-
+# 1-4 render the template and need jinja2; 5 only reads the composes, so it runs without it (CI's
+# runner has no jinja2, and the compose check is the part a new slug can break).
+rc=0
+jinja=1
+python3 -c 'import jinja2' 2>/dev/null || jinja=0
+if [ "$jinja" -eq 1 ]; then
 python3 - "$TPL" <<'PY'
 import json, sys
 import jinja2
@@ -117,6 +118,7 @@ for f in fails:
 sys.exit(1 if fails else 0)
 PY
 rc=$?
+fi
 
 # 5. every vLLM compose that mounts this template also NAMES it with --chat-template.
 # vLLM v0.30.0's Anthropic /v1/messages decides whether the template can take a
@@ -125,25 +127,39 @@ rc=$?
 # conversation every turn (vllm#58754). The mount alone serves every other endpoint
 # correctly, so a compose copied from an older sibling would look fine everywhere
 # else. SGLang tests the loaded template and is not checked here.
-python3 - "$ROOT" <<'PY' || rc=1
+# Engine-wide: every vLLM-family compose in the registry, picked by engine kind, so one under a
+# derivative engine directory (vllm-hyperqwen, vllm-lmcache, ...) is checked too.
+s5="$(python3 - "$ROOT" <<'PY'
 import pathlib, re, sys
 root = pathlib.Path(sys.argv[1])
+sys.path.insert(0, str(root / "scripts" / "tests"))
+from lib_registry_composes import registry_composes
 mount = re.compile(r"qwen38-reasoning-effort-template/chat_template\.jinja:([^:\s]+):ro")
+files = registry_composes("vllm", root=root)
 checked, bad = 0, []
-for f in sorted(root.glob("models/*/vllm/compose/**/*.yml")):
-    s = f.read_text(encoding="utf-8")
+for rel in files:
+    s = (root / rel).read_text(encoding="utf-8")
     m = mount.search(s)
     if not m:
         continue
     checked += 1
     if not re.search(r"\n\s*- --chat-template\n\s*- " + re.escape(m.group(1)) + r"\n", s):
-        bad.append(f"{f.relative_to(root)}: mounts {m.group(1)} but does not pass it as --chat-template")
+        bad.append(f"{rel}: mounts {m.group(1)} but does not pass it as --chat-template")
 for b in bad:
     print(f"✗ {b}", file=sys.stderr)
 if checked == 0:
-    print("✗ no vLLM compose mounts the template — the glob or the mount pattern is stale", file=sys.stderr)
+    print(f"✗ none of {len(files)} vLLM composes mounts the template — the registry walk or the mount pattern is stale",
+          file=sys.stderr)
+print(f"{checked} of {len(files)}")
 sys.exit(1 if bad or checked == 0 else 0)
 PY
+)" || rc=1
 
-[ "$rc" -eq 0 ] && echo "test-qwen38-template: ok (later system message in place + append-only, image rule kept, high/max→xhigh, minimal→low, default_reasoning_effort, sorted tool keys, vLLM composes pass --chat-template)"
+if [ "$rc" -eq 0 ]; then
+  if [ "$jinja" -eq 1 ]; then
+    echo "test-qwen38-template: ok (later system message in place + append-only, image rule kept, high/max→xhigh, minimal→low, default_reasoning_effort, sorted tool keys; $s5 vLLM composes mount it and pass --chat-template)"
+  else
+    echo "test-qwen38-template: ok ($s5 vLLM composes mount the template and pass --chat-template); SKIP 1-4: rendering needs python3 with jinja2"
+  fi
+fi
 exit "$rc"

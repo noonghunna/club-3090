@@ -21,6 +21,7 @@
 #   takes ~0.5 GiB from the KV pool and that context would no longer fit).
 set -uo pipefail
 export CLUB3090_CONFIG_DIR=/nonexistent/club-3090-test-config   # tests never read your real settings (#1466)
+export PYTHONUTF8="${PYTHONUTF8:-1}"
 ROOT="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")/../.." && pwd)"
 cd "$ROOT" || exit 1
 fails=0
@@ -33,8 +34,33 @@ DUAL_FAST=(
 )
 # Every Qwen3.8-family vLLM compose — MTP (14) and DFlash (24). Coverage is asserted, not assumed:
 # a new tier that forgets the knob would otherwise simply fall outside this guard's file set.
-mapfile -t FILES < <(ls models/qwen3.8-27b/vllm/compose/*/*/*.yml models/thinkingcap-qwen3.8-27b/vllm/compose/*/*/*.yml 2>/dev/null | command grep -v _archive | sort)
-[[ ${#FILES[@]} -gt 0 ]] || { echo "✗ no Qwen3.8-family vLLM compose found — the file set this guard covers is gone" >&2; exit 1; }
+# Model scope is deliberate (the knob was measured on Qwen3.8-27B and ThinkingCap); the set comes from
+# the registry by model + engine kind, not from the vllm/ directory, so a derivative engine dir is in it.
+QWEN38_MODELS=(--model qwen3.8-27b --model thinkingcap-qwen3.8-27b)
+# In scope by model and kind, but launched by the image's own entrypoint, which builds the `vllm serve`
+# line itself: the compose has no MAMBA_ARGS to wire. Each entry must stay in scope and keep that shape:
+# the value is the launch line that must stay on a non-comment line, with no vllm serve and no knob beside it.
+declare -A EXEMPT=(
+  [models/qwen3.8-27b/vllm-hyperqwen/compose/single/hyperqwen-w4a16/dflash2.yml]="exec bash docker/entrypoint.sh"  # HyperQwen
+)
+scope="$(python3 scripts/tests/lib_registry_composes.py --kind vllm "${QWEN38_MODELS[@]}")" \
+  || { echo "✗ lib_registry_composes.py found no Qwen3.8-family vLLM compose — the file set this guard covers is gone" >&2; exit 1; }
+mapfile -t SCOPE <<< "$scope"
+FILES=()
+for f in "${SCOPE[@]}"; do
+  [[ -n "${EXEMPT[$f]+x}" ]] || FILES+=("$f")
+done
+[[ ${#FILES[@]} -gt 0 && -n "${FILES[0]}" ]] || { echo "✗ no Qwen3.8-family vLLM compose found — the file set this guard covers is gone" >&2; exit 1; }
+for f in "${!EXEMPT[@]}"; do
+  [[ " ${SCOPE[*]} " == *" $f "* ]] || fail "$f: exempt (${EXEMPT[$f]}) but no longer a Qwen3.8-family vLLM compose in the registry — drop the entry"
+  [[ -f "$f" ]] || continue
+  body="$(command grep -vE '^[[:space:]]*#' "$f")"
+  [[ "$body" == *"${EXEMPT[$f]}"* ]] \
+    || fail "$f: exempt as launched by '${EXEMPT[$f]}', which is no longer on a non-comment line — drop or correct the entry"
+  if command grep -qE 'exec vllm serve|MAMBA_ARGS|MAMBA_SSM_CACHE_DTYPE' <<<"$body"; then
+    fail "$f: exempt ('${EXEMPT[$f]}') but now launches vllm serve or carries the knob itself — drop the entry so the guard checks it"
+  fi
+done
 
 # The real block: from `MAMBA_ARGS=()` to the ssm-dtype line, compose `$$` unescaped to `$`.
 block_of() { awk '/MAMBA_ARGS=\(\)/{f=1} f{print} f&&/mamba-ssm-cache-dtype|ssm cache dtype/&&/echo/{exit}' "$1" | sed 's/\$\$/$/g'; }
@@ -75,13 +101,18 @@ for d in "${DUAL_FAST[@]}"; do
     [[ "$on" == *'"1"' ]] || fail "$d: =1 override renders '$on', expected \"1\" (the opt-out must work)"
   fi
 done
-while IFS= read -r f; do
+# Engine-wide: every vLLM-family compose in the registry, picked by engine kind, not by the vllm/ directory.
+vscope="$(python3 scripts/tests/lib_registry_composes.py --kind vllm)" || fail "lib_registry_composes.py --kind vllm failed (cannot check the estimate's scope)"
+mapfile -t VSCOPE <<< "$vscope"
+[[ ${#VSCOPE[@]} -gt 0 && -n "${VSCOPE[0]}" ]] || fail "no vLLM-family compose in the registry — the estimate scope check would pass over nothing"
+for f in "${VSCOPE[@]}"; do
+  [[ -n "$f" ]] && command grep -qE 'VLLM_MEMORY_PROFILER_ESTIMATE_CUDAGRAPHS=\$\{VLLM_MEMORY_PROFILER_ESTIMATE_CUDAGRAPHS:-0\}' "$f" || continue
   is_dual_fast "$f" && continue
   fail "$f: turns the CUDA-graph memory estimate off — only the dual-fast tier does, by measured decision"
-done < <(command grep -rlE 'VLLM_MEMORY_PROFILER_ESTIMATE_CUDAGRAPHS=\$\{VLLM_MEMORY_PROFILER_ESTIMATE_CUDAGRAPHS:-0\}' models/*/vllm/compose --include=*.yml | command grep -v _archive)
+done
 
 if [[ "$fails" -gt 0 ]]; then
   echo "test-mamba-ssm-knob: $fails failure(s) across ${#FILES[@]} composes" >&2
   exit 1
 fi
-echo "test-mamba-ssm-knob: ok (${#FILES[@]} Qwen3.8-family composes default bfloat16; ${#DUAL_FAST[@]} dual-fast with the graph estimate off)"
+echo "test-mamba-ssm-knob: ok (${#FILES[@]} Qwen3.8-family composes default bfloat16, ${#EXEMPT[@]} exempt; ${#DUAL_FAST[@]} dual-fast with the graph estimate off, checked over ${#VSCOPE[@]} vLLM-family composes)"
