@@ -3,8 +3,9 @@
 
 Run through ``scripts/weights.sh`` (it loads MODEL_DIR from the settings).
 
-    weights.sh show   <slug> [--json]
-    weights.sh remove <slug> [--dry-run] [--yes --digest D] [--allow-shared] [--json]
+    weights.sh show     <slug> [--json]
+    weights.sh remove   <slug> [--dry-run] [--yes --digest D] [--allow-shared] [--json]
+    weights.sh coverage [--json]
 
 Nothing here re-implements a rule another part of the repo owns. Three resolvers
 answer the three questions, the same ones a launch asks:
@@ -56,6 +57,11 @@ walked, so a glob whose files sit only there reads incomplete.
 The model directories are MODEL_DIR plus the target of each symlink that sits
 directly in MODEL_DIR (one hop: "this folder lives on another disk"). A target
 that is "/" or contains MODEL_DIR is not a model directory.
+
+A pin bump boots one slug per engine, picked by the weights on disk
+(scripts/lib/boot_pick.py). `coverage` prints each engine's pick, and a removal
+that would leave an engine with no slug whose weights are complete says so in a
+note: that engine's next pin bump skips its boot test. The note never refuses.
 
 Exit codes: 0 ok · 1 error · 3 refused, another slug needs it (--allow-shared)
 · 4 refused, not overridable · 5 not confirmed (--yes, or answer the prompt).
@@ -171,6 +177,7 @@ class Index:
     listings: dict[str, list[str]] = field(default_factory=dict, repr=False)
     records: dict[str, tuple[bool, set[str], set[str]]] = field(default_factory=dict, repr=False)
     repo: dict[str, list[tuple[str, float, dict[str, Optional[int]]]]] = field(default_factory=dict, repr=False)
+    complete: dict[str, bool] = field(default_factory=dict, repr=False)   # weights_complete() answers
 
     def of(self, slug: str) -> list[Mount]:
         return [m for m in self.mounts if m.slug == slug]
@@ -216,7 +223,11 @@ done
     return out
 
 
-def build_index(root: Path, model_dir: Path, *, global_knobs: Optional[dict[str, str]] = None) -> Index:
+def build_index(root: Path, model_dir: Path, *, global_knobs: Optional[dict[str, str]] = None,
+                slugs: Optional[set[str] | list[str]] = None) -> Index:
+    """Every slug's mounts, mapped to recipes. ``slugs`` reads only those slugs'
+    composes: enough for weights_complete() on them, NOT for show or remove, which
+    need every other slug's mounts to say who else uses a file."""
     try:
         registry = compose_registry.get_registry()
     except Exception as exc:  # LocalRegistryError / RegistryDataError
@@ -236,6 +247,8 @@ def build_index(root: Path, model_dir: Path, *, global_knobs: Optional[dict[str,
     jobs: list[tuple[str, str, dict[str, str]]] = []
     job_meta: list[tuple[str, str]] = []
     for slug, entry in sorted(registry.items()):
+        if slugs is not None and slug not in slugs:
+            continue
         cp = str(entry.get("compose_path") or "")
         if not cp:
             idx.warnings.append(f"{slug}: no compose_path in the registry")
@@ -730,6 +743,133 @@ def _folder_state(idx: Index, ms: list[Mount], real: Path) -> tuple[str, str]:
     return "present", "no recipe — completeness unknown"
 
 
+# ── completeness of a whole slug (the pin-bump pick, scripts/lib/boot_pick.py) ──
+
+
+def _folder_groups(idx: Index, slug: str) -> dict[str, list[Mount]]:
+    """The slug's mounts by resolved folder: the folders `show` lists, the same way."""
+    groups: dict[str, list[Mount]] = {}
+    for m in idx.of(slug):
+        groups.setdefault(_real(idx.model_dir / m.folder_rel), []).append(m)
+    return groups
+
+
+def weights_complete(idx: Index, slug: str) -> bool:
+    """Is every folder this slug mounts `complete`: the state `weights.sh show`
+    prints, for every folder it lists (a saved file override's folder included)?
+
+    Not complete: a slug whose compose mounts nothing under MODEL_DIR, and a folder
+    in state `present` (no recipe, so nothing says what complete is). One index
+    answers it for any number of slugs, without show()'s du and folder-user scans;
+    the answer is kept on the index."""
+    if slug not in idx.complete:
+        groups = _folder_groups(idx, slug)
+        idx.complete[slug] = bool(groups) and all(
+            _folder_state(idx, ms, Path(real))[0] == "complete" for real, ms in sorted(groups.items()))
+    return idx.complete[slug]
+
+
+def weights_bytes(idx: Index, slug: str) -> int:
+    """On-disk bytes of the folders the slug mounts (each folder once)."""
+    return sum(_du(Path(real))[0] for real in _folder_groups(idx, slug) if os.path.exists(real))
+
+
+def _setting(key: str, root: Path) -> str:
+    """One setting as switch.sh reads it: the environment (even empty), then the saved
+    settings through club_config, the one parser (it never raises: an unreadable file
+    reads as unset)."""
+    if key in os.environ:
+        return os.environ[key]
+    import club_config  # noqa: PLC0415
+    return club_config.get(key, str(root)) or ""
+
+
+def locate_model_dir(root: Path) -> tuple[Path, str]:
+    """(MODEL_DIR, where it came from: "environment", "settings" or "default", the
+    checkout's models-cache/ that a compose falls back to). Whether it exists is the
+    caller's question: show and remove report a missing folder as such, while a pin
+    bump's pick must not read an unmounted disk as one with no weights."""
+    md = (os.environ.get("MODEL_DIR") or "").strip()
+    if md:
+        return Path(os.path.abspath(md)), "environment"
+    md = _setting("MODEL_DIR", root).strip()
+    if md:
+        return Path(os.path.abspath(md)), "settings"
+    return Path(os.path.abspath(root / "models-cache")), "default"
+
+
+def resolve_model_dir(root: Path) -> Path:
+    return locate_model_dir(root)[0]
+
+
+def resolve_file_knobs(root: Path) -> dict[str, str]:
+    """The global file knobs (GGUF_FILE …), read the same way as MODEL_DIR."""
+    return {k: _setting(k, root) for k in FILE_KNOBS}
+
+
+def no_pick_outcome(source: str) -> str:
+    """What an engine's next pin bump does when none of its slugs has complete weights
+    under this MODEL_DIR: skips its boot test, or, with a MODEL_DIR that only the
+    default supplied, refuses to pick until MODEL_DIR is set (boot_pick.pick_on_disk)."""
+    if source == "default":
+        return ("the engine's next pin bump refuses to pick a slug until MODEL_DIR is set "
+                "(it is set nowhere: the checkout's models-cache/ stands in)")
+    return "the engine's next pin bump skips its boot test"
+
+
+def lost_boot_picks(idx: Index, plan: "Plan", source: str = "") -> list[str]:
+    """Engines whose pin-bump pick goes from a slug to none once the plan runs.
+
+    The removal is simulated by subtracting the plan's exact weight files, never a
+    whole folder: a slug keeps complete weights unless it needs one of them (the
+    test the plan's shared-file refusal makes), and its folders read as they do now
+    otherwise, since a removal only takes files away. Whether a pick exists doesn't
+    depend on which slug is latest, so this asks git nothing."""
+    import boot_pick  # noqa: PLC0415 — boot_pick imports this module for its own callers
+    going = {t["resolved"] for t in plan.targets if not t["bookkeeping"]}
+    if not going:
+        return []
+    hit = {m.slug for m in idx.mounts if any(_covers(c, t) for c in _claims(idx, m) for t in going)}
+    engines = sorted({str(idx.registry[s].get("engine") or "") for s in hit if s in idx.registry})
+    out = []
+    for engine in engines:
+        before = boot_pick.bootable(idx.registry, engine, lambda s: weights_complete(idx, s))
+        after = [s for s in before if s not in hit]
+        if before and not after:
+            out.append(f"no {engine} slug keeps complete weights once these files go, so "
+                       f"{no_pick_outcome(source)} (bash scripts/weights.sh coverage shows each engine's pick)")
+    return out
+
+
+def coverage(idx: Index, source: str = "") -> dict:
+    """Each engine's pin-bump boot pick on this disk (boot_pick.pick), for `coverage`.
+    A MODEL_DIR that isn't a directory is an error, not a disk with no weights."""
+    import boot_pick  # noqa: PLC0415
+    if not idx.model_dir.is_dir():
+        raise WeightsError(f"MODEL_DIR {idx.model_dir} ({source or 'given'}) is not a directory: is the models "
+                           "disk mounted, and is MODEL_DIR set (bash scripts/settings.sh show)?")
+    dater = boot_pick.Dater(idx.root)
+    complete = lambda s: weights_complete(idx, s)  # noqa: E731
+    rows = []
+    for engine in boot_pick.engines(idx.registry):
+        row: dict[str, Any] = {
+            "engine": engine,
+            "candidates": len(boot_pick.candidates(idx.registry, engine)),
+            "bootable": len(boot_pick.bootable(idx.registry, engine, complete)),
+            "pick": None, "error": None,
+        }
+        try:
+            p = boot_pick.pick(idx.root, idx.registry, engine, complete, dater=dater)
+        except boot_pick.PickError as exc:
+            row["error"] = str(exc)
+        else:
+            if p is not None:
+                row["pick"] = {**p.to_dict(), "size_bytes": weights_bytes(idx, p.slug)}
+        rows.append(row)
+    return {"model_dir": str(idx.model_dir), "model_dir_source": source, "engines": rows,
+            "warnings": idx.warnings}
+
+
 # ── remove: the plan ─────────────────────────────────────────────────────────────
 
 
@@ -1201,19 +1341,52 @@ def print_plan(d: dict) -> None:
     print(f"  digest  {d['digest']}")
 
 
+def print_coverage(d: dict) -> None:
+    src = {"default": " (not set anywhere: the checkout's models-cache/)", "settings": " (from your settings)",
+           "environment": " (from the environment)"}.get(d.get("model_dir_source") or "", "")
+    print(f"pin-bump boot picks — MODEL_DIR={d['model_dir']}{src}")
+    print("one slug per engine: the latest single-GPU slug whose weights are complete, else the latest\n"
+          "dual or multi-GPU one, else none (docs/NIGHTLY_BUMP_RUNBOOK.md, step 3)\n")
+    rows = []
+    for r in d["engines"]:
+        p = r["pick"]
+        have = f"{r['bootable']}/{r['candidates']}"
+        if r["error"]:
+            rows.append((r["engine"], "?", "", "", "", "", have, r["error"]))
+        elif p is None:
+            rows.append((r["engine"], "none", "", "", "", "", have,
+                         no_pick_outcome(d.get("model_dir_source") or "").replace("the engine's ", "its ")))
+        else:
+            rows.append((r["engine"], p["slug"], "--force" if p["needs_force"] else "", p["topology"],
+                         p["added"] or "?", _gib(p["size_bytes"]), have, p["status"]))
+    head = ("ENGINE", "PICK", "FORCE", "TOPOLOGY", "ADDED", "SIZE", "COMPLETE", "STATUS / NOTE")
+    widths = [max(len(str(x[i])) for x in rows + [head]) for i in range(len(head) - 1)]
+    for row in [head] + rows:
+        print("  ".join(str(c).ljust(w) for c, w in zip(row, widths)) + "  " + str(row[-1]))
+    print("\nCOMPLETE: of the engine's candidate slugs (curated, neither deprecated nor upstream-gated),\n"
+          "how many have complete weights here. FORCE: switch.sh boots the pick only with --force.")
+    for w in d.get("warnings") or []:
+        print(f"  note: {w}", file=sys.stderr)
+
+
 # ── CLI ──────────────────────────────────────────────────────────────────────────
 
 
 def main(argv: Optional[list[str]] = None) -> int:
     ap = argparse.ArgumentParser(prog="weights.sh", description=__doc__.split("\n\n")[0])
     ap.add_argument("--root", required=True, help="repo checkout")
+    # weights.sh exports MODEL_DIR from your settings before this runs, so the environment
+    # alone can't tell where it came from: weights.sh says.
+    ap.add_argument("--model-dir-source", choices=("environment", "settings"), default="")
     sub = ap.add_subparsers(dest="cmd", required=True)
     s = sub.add_parser("show", help="the weights folders a slug mounts")
     s.add_argument("slug")
     s.add_argument("--json", action="store_true")
     r = sub.add_parser("remove", help="remove a slug's recipe files (dry-run first)")
     r.add_argument("slug")
-    for p in (s, r):
+    c = sub.add_parser("coverage", help="each engine's pin-bump boot pick on this disk (read-only)")
+    c.add_argument("--json", action="store_true")
+    for p in (s, r, c):
         # The model dir to look in; default MODEL_DIR (settings), as switch.sh uses.
         p.add_argument("--model-dir", default="")
     r.add_argument("--dry-run", action="store_true")
@@ -1231,14 +1404,22 @@ def main(argv: Optional[list[str]] = None) -> int:
             stream.reconfigure(encoding="utf-8", errors="backslashreplace")
 
     root = Path(args.root).resolve()
-    md = (args.model_dir or os.environ.get("MODEL_DIR") or "").strip() or str(root / "models-cache")
-    model_dir = Path(os.path.abspath(md))
-    knobs = {k: os.environ.get(k, "") for k in FILE_KNOBS}
+    # MODEL_DIR and the file knobs alike: the environment (weights.sh exports what your
+    # settings hold), then the settings themselves, so a direct run reads the same.
+    md = args.model_dir.strip()
+    model_dir, source = (Path(os.path.abspath(md)), "--model-dir") if md else locate_model_dir(root)
+    if source == "environment" and args.model_dir_source:
+        source = args.model_dir_source
+    knobs = resolve_file_knobs(root)
     try:
         idx = build_index(root, model_dir, global_knobs=knobs)
         if args.cmd == "show":
             d = show(idx, args.slug)
             print(json.dumps(d, indent=1)) if args.json else print_show(d)
+            return EXIT_OK
+        if args.cmd == "coverage":
+            d = coverage(idx, source)
+            print(json.dumps(d, indent=1)) if args.json else print_coverage(d)
             return EXIT_OK
         plan = plan_remove(idx, args.slug)
     except WeightsError as exc:
@@ -1253,6 +1434,13 @@ def main(argv: Optional[list[str]] = None) -> int:
         d["refusals"].append({"code": "changed", "overridable": False,
                               "message": f"the plan changed since the dry run (digest {args.digest} → {d['digest']})"})
         d["exit"] = rc = EXIT_REFUSED
+    if rc == EXIT_OK:
+        # A plan that would run (dry run or real): does it take an engine's last
+        # bootable weights? A note only — it never changes what happens.
+        try:
+            d["notes"] += lost_boot_picks(idx, plan, source)
+        except Exception as exc:  # noqa: BLE001 — a note must never stop a removal
+            d["notes"].append(f"pin-bump boot coverage not checked ({type(exc).__name__}: {exc})")
     if args.dry_run or rc != EXIT_OK or not (plan.targets or plan.links or plan.dirs):
         print(json.dumps(d, indent=1)) if args.json else print_plan(d)
         return rc

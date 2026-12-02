@@ -2,7 +2,9 @@
 # Guard for scripts/engine-pin-bump.sh: syntax, refusal paths, --check is
 # write-free against the real repo, and a full write-mode run against a
 # synthetic PIN_BUMP_ROOT fixture (spec + display_name + functional compose
-# edited; deprecated compose untouched); the printed checklist's boot step;
+# edited; deprecated compose untouched); the printed checklist's boot step and its
+# pick line (with no weights on disk: skip the boot; on a fixture root: no pick, exit
+# still 0 — the pick itself is test-boot-pick.sh's);
 # and lineage: a stock/patched engine moving to a release tag gets base_version
 # and source_ref (git ls-remote on a local fixture repo: annotated, lightweight,
 # missing tag → source_ref: null, --offline, a flavoured tag, trailing comments,
@@ -13,6 +15,9 @@ export CLUB3090_CONFIG_DIR=/nonexistent/club-3090-test-config   # tests never re
 export PYTHONUTF8="${PYTHONUTF8:-1}"
 ROOT_DIR="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")/../.." && pwd)"
 S="${ROOT_DIR}/scripts/engine-pin-bump.sh"
+TMP="$(mktemp -d)"; trap 'rm -rf "$TMP"' EXIT
+export MODEL_DIR="$TMP/no-weights"; mkdir -p "$MODEL_DIR"   # the boot pick reads it: nothing on disk
+unset PIN_BUMP_PICK
 
 fail() { echo "ASSERTION FAILED: $1" >&2; exit 1; }
 
@@ -59,6 +64,10 @@ command grep -q "weights are" <<<"$step4" || fail "checklist step 4 should name 
 command grep -q "NIAH" <<<"$checklist" && fail "checklist still asks for a high-ctx NIAH"
 command grep -q "3 warm-up requests" <<<"$checklist" && fail "checklist still asks for hand warm-ups (bench.sh runs its own)"
 command grep -q "No verify-stress, no quality-test" <<<"$step4" || fail "checklist step 4 should rule out verify-stress and quality-test"
+command grep -qF "This rig's pick: none. No vllm-stable slug has complete weights" <<<"$step4" \
+  || fail "no weights under MODEL_DIR: checklist step 4 should say to skip the boot: $step4"
+command grep -qF "booted none: no vllm-stable slug had complete weights on the rig's disk" <<<"$step4" \
+  || fail "checklist step 4 should give the booted text for a skipped boot"
 step6="${checklist#*  6. }"; step6="${step6%%  7. *}"
 command grep -q "test-engine-lineage" <<<"$step6" || fail "checklist step 6 should name test-engine-lineage"
 step8="${checklist#*  8. }"
@@ -68,7 +77,6 @@ command grep -qF "git ls-remote -- https://github.com/vllm-project/vllm 'refs/ta
   || fail "the hand-update hint should name the tag without its flavour, both ^{} and plain"
 
 # 4. write mode against a synthetic fixture root
-TMP="$(mktemp -d)"; trap 'rm -rf "$TMP"' EXIT
 mkdir -p "$TMP/scripts/lib/profiles/engines" "$TMP/models/fake/compose" "$TMP/docs" "$TMP/services" "$TMP/c3" "$TMP/scripts/tests"
 cat > "$TMP/scripts/lib/profiles/engines/fake.yml" <<'YML'
 schema_version: 1
@@ -102,6 +110,8 @@ command grep -q "display_name: Fake engine v2.0.0" "$TMP/scripts/lib/profiles/en
 command grep -q "example/fake:v2.0.0" "$TMP/models/fake/compose/live.yml" || fail "functional (experimental) compose not bumped"
 command grep -q "example/fake:v1.0.0" "$TMP/models/fake/compose/dead.yml" || fail "deprecated compose must stay untouched"
 command grep -q "fake/dead" <<<"$out" || fail "deprecated skip should be listed"
+command grep -q "This rig's pick: none could be made" <<<"$out" \
+  || fail "a fixture root has no boot picker: step 4 should say so, and the run still exit 0"
 command grep -qE "^lineage \(|^  8\. " <<<"$out" && fail "a profile with no lineage: block should get no lineage edit or checklist step"
 
 # 5. lineage (scripts/lib/profiles/lineage_pin.py): a stock/patched engine moving to a

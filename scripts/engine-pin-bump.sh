@@ -30,7 +30,12 @@
 # the real image, one live boot (bench.sh first on the fresh boot, then verify-full on the
 # same boot), the trackers.
 # This script prints that checklist at the end of its report (AGENTS.md "Engine
-# image pinning" points here); it cannot run it for you.
+# image pinning" points here); it cannot run it for you. Its boot step names the slug
+# the one-slug rule picks on this rig (scripts/lib/boot_pick.py, from MODEL_DIR in your
+# settings), with --force when switch.sh needs it, or says to skip the boot when no slug
+# of the engine has its weights on disk. The pick is advice: it never changes the exit
+# code, and when it can't be made the step says why. PIN_BUMP_PICK=0 leaves it out
+# (strata-pin-bump.sh makes its own pick and boots it).
 #
 # Usage:
 #   scripts/engine-pin-bump.sh <engine-id> <new-tag-or-full-ref> [--check] [--offline]
@@ -353,6 +358,26 @@ if prose_files:
 if n_hits == 0:
     print(f"  (no other occurrences of '{old_tag}' under scripts/ docs/ models/ services/ c3/)")
 
+# ── the boot pick on this rig (docs/NIGHTLY_BUMP_RUNBOOK.md step 3): advice, never fatal ──
+def boot_pick_line():
+    if os.environ.get("PIN_BUMP_PICK", "1") == "0":
+        return "     (no pick here: PIN_BUMP_PICK=0, the caller boots its own)"
+    try:
+        sys.path.insert(0, os.path.join(ROOT, "scripts/lib"))
+        import boot_pick
+        p, model_dir = boot_pick.pick_on_disk(ROOT, ENGINE)
+    except (Exception, SystemExit) as e:   # a fixture root, no PyYAML, no git history …
+        return (f"     This rig's pick: none could be made ({type(e).__name__}: {e}).\n"
+                f"     Pick it by hand by the rule above.")
+    if p is None:
+        return (f"     This rig's pick: none. No {ENGINE} slug has complete weights under\n"
+                f"     MODEL_DIR={model_dir}, so skip the boot and write this in pin-current:\n"
+                f"     booted {boot_pick.skip_reason(ENGINE)}")
+    why = ": switch.sh boots it only with --force" if p.needs_force else ""
+    return (f"     This rig's pick: {p.switch_cmd()}\n"
+            f"     ({p.topology}, compose added {p.added or '?'}, {p.status}{why};\n"
+            f"     model {p.model}, weights {p.weights_variant}; MODEL_DIR={model_dir})")
+
 print(f"""
 ── remaining checklist (the judgment half — this script can't do it for you) ──
   1. arch_patches.yml: add an engine_pin row for {ENGINE}@{new_tag} with loads: true
@@ -366,6 +391,7 @@ print(f"""
      boot, and say why in pin-current's `booted` field). On that fresh boot run bench.sh
      FIRST (its warm-ups come before any judging), then verify-full (MODEL=<served-name>)
      on the same boot. No verify-stress, no quality-test. Name the booted model in the PR.
+{boot_pick_line()}
   5. The engine profile's `# pin-current:` / `# pin-earlier:` lines (the old pin goes to the
      front of pin-earlier: it is the rollback); a dated engine-pin row in docs/UPSTREAM.md's
      Active follow-ups saying what the bump inherits (the Pinned images table carries no pin,
