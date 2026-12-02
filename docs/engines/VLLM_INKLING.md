@@ -45,8 +45,9 @@ unless a release fixes both.
 
 `ghcr.io/noonghunna/vllm-inkling-club3090`, tagged `:r<N>` (the recipe revision) and `:sha-<7>` (the recipe commit).
 The profile pins a digest. The maintainer builds it on the reference rig from master
-(`bash models/inkling-2-mini/vllm-inkling/image/build.sh`), validates every slug on that local image through
-`switch.sh`, then pushes that same image with `build.sh --push`, because a build isn't reproducible bit for bit.
+(`bash models/inkling-2-mini/vllm-inkling/image/build.sh`), boots one slug on that local image through `switch.sh`
+by the [one-slug rule](../NIGHTLY_BUMP_RUNBOOK.md#3-boot-one-slug-on-the-new-pin) (`bench.sh`, then `verify-full`),
+then pushes that same image with `build.sh --push`, because a build isn't reproducible bit for bit.
 `--push` refuses unless the image was built from the commit checked out, that commit is on `origin/master` and the
 recipe folder is clean, and it won't move a published tag. sm_86 cubins also run on sm_89 (RTX 40xx), but the
 slugs pin `supported_sm: [8.6]` because nothing on that architecture has been tested. A 5090 can't run it: the

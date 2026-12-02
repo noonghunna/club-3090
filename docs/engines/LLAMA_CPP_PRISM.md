@@ -20,7 +20,7 @@ The profile pins release `prism-b12232-f702476` by digest, and the launchers inj
 
 **Bumping:**
 1. Pick a release whose assets include `linux-cuda-12.8-x64`; some ship Windows assets only. Check the tarball's sha256 against the release's published digest, then build as the Dockerfile header says.
-2. Boot both slugs on the new image through `switch.sh` and run `verify-full` on each. Its `[9/10]` step fails the MTP slug if nothing was drafted.
+2. Boot one slug on the new image through `switch.sh`, picked by the [one-slug rule](../NIGHTLY_BUMP_RUNBOOK.md#3-boot-one-slug-on-the-new-pin) (today the MTP slug), and run `bench.sh`, then `verify-full`. `verify-full`'s `[9/10]` step fails the MTP slug if nothing was drafted.
 3. Run `scripts/engine-pin-bump.sh llama-cpp-prism ghcr.io/noonghunna/llamacpp-prism@sha256:<digest>`.
 4. Re-check every PrismML row in [UPSTREAM.md](../UPSTREAM.md) against the new release, not just the ones we carry. A PR we had dropped (#189) still arrived through `prism-b10770` and corrupted MTP output at `SPEC_N=2`, until #355 in `prism-b10776` fixed it.
 

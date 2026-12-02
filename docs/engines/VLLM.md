@@ -61,7 +61,7 @@ bash scripts/bench.sh               # 3 warmups + 5 measured (narr + code)
 |---|---|
 | **Heavyweight** | Docker image is ~9 GB. NVIDIA-only. |
 | **Longer cold start** | ~2 min for compile + cudagraph capture. |
-| **Sensitive to upstream API drift** | We pin to a specific nightly SHA (`7a1eb8ac` = `0.20.1rc1.dev16`) to avoid this. Bumping the pin needs re-validation across all five main variants. |
+| **Sensitive to upstream API drift** | We pin a release tag of `vllm/vllm-openai` (`scripts/lib/profiles/engines/vllm-stable.yml`) to avoid this. A pin bump re-validates on one slug, picked by the [one-slug rule](../NIGHTLY_BUMP_RUNBOOK.md#3-boot-one-slug-on-the-new-pin): `bench.sh`, then `verify-full`. |
 | **Frontier features can ship with bugs** | TurboQuant × spec-decode × cudagraph corruption (the whole reason this repo's patches exist). |
 
 ---

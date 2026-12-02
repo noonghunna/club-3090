@@ -45,15 +45,16 @@ bash scripts/maintenance/list-image-pins.sh
 
 This prints the pin distribution + flags drift. Decide:
 
-- **Which pin do you want to retire?** (e.g., the least-used one)
-- **Which pin do you want to consolidate to?** (usually the newest, or the one
-  required by an active bug fix)
-- **Which composes are affected?** (the script lists them per pin)
+- **Which engine are you bumping, and to which pin?** (usually the newest, or the
+  one required by an active bug fix)
+- **Which composes does that move?** All of the engine's composes move together
+  (step 1); the script lists them per pin.
 - **What patches do those composes mount?** (drives migration cost)
 
-Order the work from **lowest patch surface first** — composes with `patches=none`
-or `patches=vllm-marlin-pad` (small) are quick wins; composes with `patches=
-vllm-gemma4-dflash-int8` (~13 patched files) are higher-risk.
+When several engines are due, bump the one with the **lowest patch surface first** —
+an engine whose composes mount `patches=none` or `patches=vllm-marlin-pad` (small) is
+a quick win; one whose composes mount `patches=vllm-gemma4-dflash-int8` (~13 patched
+files) is higher-risk.
 
 ### 1. Branch + bump one engine's pin
 
@@ -71,6 +72,10 @@ bash scripts/engine-pin-bump.sh <engine-id> <new-ref>
 compose of that engine together, and reports the fixtures and prose that still need hands. Don't hand-edit a
 compose's `image:` line: the launchers inject the engine profile's image, so every slug of the engine runs the
 profile's pin whatever its compose says. Bump one engine per branch — keep blast radius small.
+
+⚠️ Until `engine-pin-bump.sh` is synced with this runbook, step 4 of the checklist it prints (3 warm-ups,
+`verify-full`, a high-ctx NIAH) is superseded by steps 3–4 here: one slug, `bench.sh` first, then `verify-full`,
+no NIAH.
 
 ### 2. Patch survival check
 
@@ -118,11 +123,13 @@ Name the booted slug and its model in the PR body, so a reader sees which model 
 that touches only another model's path is still boot-tested on this one.
 
 ```bash
-bash scripts/switch.sh --force <slug>    # switch.sh refuses every status but ✅ / ⚠️ without --force
+bash scripts/switch.sh <slug>            # a 🧪 / 🐣 slug: bash scripts/switch.sh --force <slug>
 docker logs -f <container-name>
 docker inspect <container-name> --format '{{.Config.Image}}'   # must be the new pin
 ```
 
+`switch.sh` refuses every status but ✅ / ⚠️ without `--force`, so a 🧪 or 🐣 pick needs it. `--force` also skips
+the hardware and free-VRAM preflights; `bash scripts/diagnose-profile.sh <slug>` checks the fit without booting.
 `switch.sh` reads your settings and injects the engine profile's image. To run `docker compose` yourself, hand it
 the same settings without `sudo` (which drops your environment); the compose default is already the new pin, since
 `engine-pin-bump.sh` moved it:
@@ -176,9 +183,10 @@ git commit -m "<engine>: pin <new-tag>"
 # Open PR — the booted slug and its model, the bench.sh numbers and the verify-full result in the description
 ```
 
-### 7. Pin retirement (when ALL composes for one tag have moved)
+### 7. Pin retirement (when no compose uses the old pin any more)
 
-When `list-image-pins.sh` shows that the old pin has zero composes:
+An engine's composes move together (step 1), so the old pin is usually unused as soon as its bump lands; an image
+another engine still pins stays. When `list-image-pins.sh` shows the old pin with zero composes:
 
 1. Delete the now-cached image from local docker:
    ```bash
