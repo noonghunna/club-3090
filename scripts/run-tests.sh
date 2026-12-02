@@ -12,8 +12,9 @@
 #   --tier0              tests tagged `tree-wide`: whole-tree invariants, run on every change
 #   --catalog            tree-wide + catalog (reads the shipped registry, composes, profiles)
 #   --offline            tree-wide + catalog + unit: no docker images, no network needed
-#   --all                every tier, including docker-image and network (they skip, loudly,
-#                        where their dependency is missing)
+#   --all                every tier, including docker-image and network. Where their dependency
+#                        is missing they check nothing, end on a "skipped" line and exit 0: they
+#                        count as PASS, and the runner marks them "(says skipped)".
 #   --changed BASE       the tree-wide floor + the tests the changed paths map to (files changed
 #                        on BASE...HEAD plus uncommitted and untracked ones), via
 #                        scripts/lib/test_selector.py. Docs-only changes run the doc guards only.
@@ -42,8 +43,10 @@
 #   --log-dir DIR        keep the logs: each run writes into a fresh DIR/<time>-<pid>/ (default:
 #                        a temp dir, removed when all pass)
 #
-# Statuses: PASS (exit 0) · SKIP (exit 77) · FAIL (anything else; "TIMED OUT" only when
-# the limit was hit) · NO RESULT (a selected test that never reported: counts as a failure).
+# Statuses: PASS (exit 0; "(says skipped)" when its last line says it skipped) · SKIP (exit 77)
+# · FAIL (anything else; "TIMED OUT" only when the limit was hit) · NO RESULT (a selected test
+# that never reported: counts as a failure). A process a test leaves running is sent TERM,
+# then KILL, and its log says whether it is gone.
 # Ctrl-C / TERM / HUP stops every test this run started, then exits 130 / 143 / 129.
 #
 # Tier headers (`# c3-test-tier:`) are enforced by scripts/tests/test-test-tiers.sh.
@@ -74,6 +77,29 @@ elapsed() { awk -v a="$1" -v b="$2" 'BEGIN { printf "%.1f", b - a }'; }
 item_name() {  # <item> -> the stem its .log / .result / .pg files use
   case "$1" in tools/*/tests) printf 'tools-%s' "$(basename "$(dirname "$1")")" ;; *) basename "$1" .sh ;; esac
 }
+# Is this process group still one of ours? A live member must carry this run's
+# RUN_TESTS_LOG_DIR in its environment, so a pgid the kernel has since recycled for an
+# unrelated process is never signalled. Where /proc can't say, the group is trusted.
+# (A process a test starts with a scrubbed environment, `env -i`, can't be recognised.)
+group_is_ours() {  # <pgid>
+  local p pids
+  pids="$(pgrep -g "$1" 2>/dev/null)" || return 1
+  [[ -r /proc/self/environ ]] || return 0
+  for p in $pids; do
+    command grep -qxF "RUN_TESTS_LOG_DIR=${RUN_TESTS_LOG_DIR}" <<<"$(tr '\0' '\n' <"/proc/$p/environ" 2>/dev/null)" && return 0
+  done
+  return 1
+}
+# TERM the group, KILL whatever is still there after 3 s, and say whether it is gone.
+reap_group() {  # <pgid> -> prints "gone" or the pids that survived
+  local i
+  group_is_ours "$1" || { echo gone; return; }
+  kill -TERM -- "-$1" 2>/dev/null
+  for i in $(seq 1 30); do pgrep -g "$1" >/dev/null 2>&1 || { echo gone; return; }; sleep 0.1; done
+  kill -KILL -- "-$1" 2>/dev/null
+  for i in $(seq 1 20); do pgrep -g "$1" >/dev/null 2>&1 || { echo gone; return; }; sleep 0.1; done
+  pgrep -g "$1" 2>/dev/null | tr '\n' ' '
+}
 
 # ── worker: run ONE test or tools suite; called through xargs ───────────────
 if [[ "${1:-}" == "--__run-one" ]]; then
@@ -85,8 +111,10 @@ if [[ "${1:-}" == "--__run-one" ]]; then
   t0="$(now)"
   tmo=()
   if [[ "$limit" != "0" ]] && command -v timeout >/dev/null 2>&1; then
-    tmo=(timeout -k 10 "$limit")
-    [[ "${RUN_TESTS_TIMEOUT_VERBOSE:-0}" == 1 ]] && tmo=(timeout --verbose -k 10 "$limit")
+    # timeout itself runs under the C locale, so the --verbose line it writes on a timeout
+    # reads the same everywhere; the test gets the runner's locale back (LC_ALL unset).
+    tmo=(env LC_ALL=C timeout -k 10 "$limit" env -u LC_ALL)
+    [[ "${RUN_TESTS_TIMEOUT_VERBOSE:-0}" == 1 ]] && tmo=(env LC_ALL=C timeout --verbose -k 10 "$limit" env -u LC_ALL)
   fi
   # GNU timeout puts the test in a process group of its own, so its pid names the group:
   # whatever the test leaves running (a stub server on a fixed port) is killed below, and
@@ -107,12 +135,22 @@ if [[ "${1:-}" == "--__run-one" ]]; then
   if (( ${#tmo[@]} )); then echo "g $pid" >"${RUN_TESTS_LOG_DIR}/${name}.pg"; else echo "p $pid" >"${RUN_TESTS_LOG_DIR}/${name}.pg"; fi
   wait "$pid"; rc=$?
   if (( ${#tmo[@]} )) && command -v pgrep >/dev/null 2>&1 && left="$(pgrep -g "$pid" 2>/dev/null)" && [[ -n "$left" ]]; then
-    printf '\n[run-tests] killed %s process(es) the test left running\n' "$(wc -w <<<"$left")" >>"$log"
-    kill -TERM -- "-$pid" 2>/dev/null
+    survivors="$(reap_group "$pid")"
+    if [[ "$survivors" == gone ]]; then
+      printf '\n[run-tests] killed %s process(es) the test left running\n' "$(wc -w <<<"$left")" >>"$log"
+    else
+      printf '\n[run-tests] the test left %s process(es) running and these survived TERM and KILL: %s\n' \
+        "$(wc -w <<<"$left")" "$survivors" >>"$log"
+    fi
   fi
   dur="$(elapsed "$t0" "$(now)")"
+  note=""
   if (( rc == 0 )); then
     status=PASS
+    # No test exits 77 yet: a whole-test skip ends on a "skipped" line and exits 0. It stays a
+    # PASS, with a note, so a reader sees the test checked nothing here.
+    last="$(command grep -v '^[[:space:]]*$' "$log" | tail -n 1)"
+    command grep -qiE '(^|[^a-z])skipped([^a-z]|$)' <<<"$last" && note="says skipped"
   elif (( rc == 77 )); then
     status=SKIP
   else
@@ -123,8 +161,8 @@ if [[ "${1:-}" == "--__run-one" ]]; then
       printf '\n[run-tests] TIMED OUT after %ss\n' "$limit" >>"$log"
     fi
   fi
-  printf '%s\t%s\t%s\t%s\n' "$status" "$dur" "$rc" "$item" >"${RUN_TESTS_LOG_DIR}/${name}.result"
-  printf '%-4s %7ss  %s\n' "$status" "$dur" "$item"
+  printf '%s\t%s\t%s\t%s\t%s\n' "$status" "$dur" "$rc" "$item" "$note" >"${RUN_TESTS_LOG_DIR}/${name}.result"
+  printf '%-4s %7ss  %s%s\n' "$status" "$dur" "$item" "${note:+  ($note)}"
   exit 0
 fi
 
@@ -348,27 +386,53 @@ pool() {  # <jobs> <item>...
   printf '%s\0' "$@" | xargs -0 -n 1 -P "$jobs" bash "$SELF" --__run-one
 }
 POOL_PIDS=()
-stop_groups() {  # TERM (then KILL) every test this run started that has not reported
+pid_is_ours() {  # <pid>: alive, and (where /proc can say) carrying this run's RUN_TESTS_LOG_DIR
+  kill -0 "$1" 2>/dev/null || return 1
+  [[ -r /proc/self/environ ]] || return 0
+  command grep -qxF "RUN_TESTS_LOG_DIR=${RUN_TESTS_LOG_DIR}" <<<"$(tr '\0' '\n' <"/proc/$1/environ" 2>/dev/null)"
+}
+stop_groups() {  # <TERM|KILL>: signal the tests this run recorded in *.pg. A TERM pass skips a
+                 # test that has reported (its worker reaps what it left); the KILL pass takes
+                 # every recorded group that still has a live member of ours.
   local f kind id name
   for f in "${RUN_DIR}"/*.pg; do
     [[ -e "$f" ]] || continue
     name="$(basename "$f" .pg)"
-    [[ -e "${RUN_DIR}/${name}.result" ]] && continue
+    [[ "$1" != KILL && -e "${RUN_DIR}/${name}.result" ]] && continue
     read -r kind id <"$f" || continue
     [[ "$id" =~ ^[0-9]+$ ]] || continue
-    if [[ "$kind" == g ]]; then kill -"$1" -- "-$id" 2>/dev/null; else kill -"$1" "$id" 2>/dev/null; fi
+    if [[ "$kind" == g ]]; then
+      group_is_ours "$id" && kill -"$1" -- "-$id" 2>/dev/null
+    else
+      pid_is_ours "$id" && kill -"$1" "$id" 2>/dev/null
+    fi
+  done
+}
+still_running() {  # the recorded groups / pids of ours that have a live member
+  local f kind id
+  for f in "${RUN_DIR}"/*.pg; do
+    [[ -e "$f" ]] || continue
+    read -r kind id <"$f" || continue
+    [[ "$id" =~ ^[0-9]+$ ]] || continue
+    if [[ "$kind" == g ]]; then group_is_ours "$id" && printf '%s ' "$(basename "$f" .pg)"
+    else pid_is_ours "$id" && printf '%s ' "$(basename "$f" .pg)"; fi
   done
 }
 on_signal() {
-  local sig="$1" code="$2"
+  local sig="$1" code="$2" left
   trap '' INT TERM HUP
   : >"${RUN_DIR}/.stop"                                    # workers start nothing new
   (( ${#POOL_PIDS[@]} )) && kill -TERM "${POOL_PIDS[@]}" 2>/dev/null
-  stop_groups TERM; sleep 1; stop_groups TERM; sleep 1; stop_groups KILL
+  stop_groups TERM; sleep 1; stop_groups TERM; sleep 1; stop_groups KILL; sleep 0.5
   [[ -n "$sentinel_pid" ]] && kill "$sentinel_pid" 2>/dev/null
   wait 2>/dev/null
+  left="$(still_running)"
   echo
-  echo "== run-tests: interrupted (SIG${sig}): stopped every test this run had started; logs in ${RUN_DIR}"
+  if [[ -z "$left" ]]; then
+    echo "== run-tests: interrupted (SIG${sig}): stopped every test this run had started; logs in ${RUN_DIR}"
+  else
+    echo "== run-tests: interrupted (SIG${sig}); these still have processes running after TERM and KILL: ${left}; logs in ${RUN_DIR}"
+  fi
   exit "$code"
 }
 trap 'on_signal INT 130' INT
@@ -413,11 +477,17 @@ echo "== slowest 10 =="
 command grep . <<<"$results" | sort -t$'\t' -k2,2 -g -r | head -n 10 | awk -F'\t' '{ printf "  %7ss  %s  %s\n", $2, $1, $4 }'
 if (( n_fail )); then
   echo
-  while IFS=$'\t' read -r status dur rc item; do
+  while IFS=$'\t' read -r status dur rc item _note; do
     [[ "$status" == FAIL ]] || continue
     echo "==================== FAIL ${item} (rc=${rc}, ${dur}s) ===================="
     cat "${RUN_DIR}/$(item_name "$item").log"
   done <<<"$results"
+fi
+said_skip="$(awk -F'\t' '$1=="PASS" && $5=="says skipped" { print "  " $4 }' <<<"$results")"
+if [[ -n "$said_skip" ]]; then
+  echo
+  echo "== PASS, but the test says it skipped (it checked nothing here) =="
+  printf '%s\n' "$said_skip"
 fi
 if (( n_none )); then
   echo
@@ -425,7 +495,8 @@ if (( n_none )); then
   printf '  %s\n' "${noresult[@]}"
 fi
 echo
-echo "== run-tests --${MODE}${BASE:+ $BASE}: PASS ${n_pass} · FAIL ${n_fail} · SKIP ${n_skip}$( (( n_none )) && printf ' · NO RESULT %s' "$n_none") · ${total} selected · wall ${wall}s (test time ${busy}s, -j ${JOBS})"
+n_said="$(command grep -c . <<<"$said_skip")"
+echo "== run-tests --${MODE}${BASE:+ $BASE}: PASS ${n_pass}$( (( n_said )) && printf ' (%s say skipped)' "$n_said") · FAIL ${n_fail} · SKIP ${n_skip}$( (( n_none )) && printf ' · NO RESULT %s' "$n_none") · ${total} selected · wall ${wall}s (test time ${busy}s, -j ${JOBS})"
 if (( n_fail || n_none )); then
   echo "   logs kept in ${RUN_DIR}"
   exit 1

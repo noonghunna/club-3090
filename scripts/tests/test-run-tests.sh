@@ -24,15 +24,27 @@ FAILS=0
 ok()  { echo "  ✓ $1"; }
 bad() { echo "  ✗ $1" >&2; FAILS=$((FAILS + 1)); }
 T="$(mktemp -d)"
-TAG="c3rt$$"                       # every planted process carries it, so cleanup finds only ours
-cleanup() { pkill -f "[s]leep 61${TAG#c3rt}" 2>/dev/null; rm -rf "$T"; }
+SLEEP_S="61$$"                     # a sleep length unique to this run: the planted `sleep 61<pid>`
+mine() { pgrep -f "^sleep ${SLEEP_S}\$" 2>/dev/null; }                # exactly ours, nothing longer
+cleanup() {
+  pkill -KILL -f "^sleep ${SLEEP_S}\$" 2>/dev/null
+  [[ -s "$T/stubborn.pid" ]] && kill -KILL "$(cat "$T/stubborn.pid")" 2>/dev/null
+  rm -rf "$T"
+}
 trap cleanup EXIT
-SLEEP_S="61${TAG#c3rt}"            # a sleep length unique to this run: `sleep 61<pid>`
+# The runner's own temp dirs (the default log dir of each nested run) land in $T and go with it.
+export TMPDIR="$T/tmp"; mkdir -p "$TMPDIR"
+# The fixed-port assertion is about the block the RUNNER picks: a TEST_PORT the caller
+# exported would win over it, so it is dropped here on purpose.
+unset TEST_PORT TEST_STUB_PORT
 
 F="$T/repo"
 mkdir -p "$F/scripts/lib" "$F/scripts/tests"
 cp "$ROOT/scripts/run-tests.sh" "$F/scripts/"
 cp "$ROOT/scripts/lib/test_selector.py" "$F/scripts/lib/"
+# A leftover that ignores SIGTERM: the repo's fake server in its probefail scenario. Copied
+# under another name, so no other suite's fake-llama-server leak check can count it.
+cp "$ROOT/scripts/tests/fixtures/offload-matrix/fake-llama-server" "$T/zz-stubborn-server"
 mk() {  # <name> <tier> <lane or -> <body>
   { echo '#!/usr/bin/env bash'; echo "# c3-test-tier: $2"; [[ "$3" != - ]] && echo "# c3-test-lane: $3"
     printf '%s\n' "$4"; } >"$F/scripts/tests/$1"
@@ -44,6 +56,8 @@ mk test-d-skip.sh unit - 'echo "nothing here"; exit 77'
 mk test-e-exit124.sh unit - 'echo "I exit 124 myself"; exit 124'
 mk test-f-hang.sh unit - "echo \$\$ > \"$T/hang.pid\"; sleep $SLEEP_S; echo never"
 mk test-g-leftover.sh unit - "nohup sleep $SLEEP_S >/dev/null 2>&1 & echo left"
+mk test-i-stubborn.sh unit - "FAKE_SCENARIO=probefail FAKE_PID_FILE=\"$T/stubborn.pid\" nohup python3 \"$T/zz-stubborn-server\" -m x >/dev/null 2>&1 &
+for _ in \$(seq 1 50); do [[ -s \"$T/stubborn.pid\" ]] && break; sleep 0.1; done; sleep 0.5; echo left-a-stubborn-one"
 mk test-h-port.sh unit serial-net 'echo "TEST_PORT=${TEST_PORT:-unset}"
 python3 -c "import os, socket, sys
 s = socket.socket()
@@ -58,7 +72,7 @@ summary() { command grep '^== run-tests' "$T/out" | tail -n 1; }
 # --- 1. a reused --log-dir --------------------------------------------------------------
 L="$T/logs"
 run --catalog --log-dir "$L"
-[[ "$RC" == 0 && "$(summary)" == *"PASS 3 · FAIL 0 · SKIP 0 · 3 selected"* ]] \
+[[ "$RC" == 0 && "$(summary)" == *"PASS 3 (1 say skipped) · FAIL 0 · SKIP 0 · 3 selected"* ]] \
   && ok "first run: 3 selected, 3 pass" || bad "first run (rc=$RC): $(summary)"
 run --tier0 --log-dir "$L"
 [[ "$RC" == 0 && "$(summary)" == *"PASS 1 · FAIL 0 · SKIP 0 · 1 selected"* && "$(summary)" != *"NO RESULT"* ]] \
@@ -75,7 +89,8 @@ RT_KILL_WORKER=1 run --catalog --log-dir "$L"
 run --offline --timeout 3 -j 4
 st() { command grep -E "^(PASS|FAIL|SKIP) .*$1" "$T/out" | head -n 1 | awk '{print $1}'; }
 [[ "$(st test-d-skip)" == SKIP ]] && ok "exit 77 is SKIP" || bad "exit 77 -> $(st test-d-skip)"
-[[ "$(st test-c-pass)" == PASS ]] && ok "a passing test whose last line says 'skipped' is PASS" || bad "c -> $(st test-c-pass)"
+[[ "$(st test-c-pass)" == PASS ]] && command grep -qE '^PASS .*test-c-pass\.sh  \(says skipped\)$' "$T/out" \
+  && ok "a passing test whose last line says 'skipped' is PASS, marked (says skipped)" || bad "c -> $(st test-c-pass)"
 [[ "$(st test-e-exit124)" == FAIL ]] && ! command grep -A3 "FAIL scripts/tests/test-e-exit124" "$T/out" | command grep -q "TIMED OUT" \
   && ok "a test that exits 124 by itself is FAIL, not TIMED OUT" || bad "exit 124 mislabelled"
 [[ "$(st test-f-hang)" == FAIL ]] && command grep -A4 "FAIL scripts/tests/test-f-hang" "$T/out" | command grep -q "TIMED OUT after 3s" \
@@ -83,11 +98,15 @@ st() { command grep -E "^(PASS|FAIL|SKIP) .*$1" "$T/out" | head -n 1 | awk '{pri
 rd="$(command grep -oE 'logs kept in .*' "$T/out" | tail -n 1 | sed 's/^logs kept in //')"
 [[ "$(st test-g-leftover)" == PASS ]] && command grep -q "killed 1 process(es) the test left running" "$rd/test-g-leftover.log" 2>/dev/null \
   && ok "a process a passing test leaves behind is killed, and its log says so" || bad "leftover: $(cat "$rd/test-g-leftover.log" 2>&1)"
-pgrep -f "[s]leep $SLEEP_S" >/dev/null && bad "a process a test left (or a timed-out test) is still running" \
+[[ "$(st test-i-stubborn)" == PASS ]] && command grep -q "killed 1 process(es) the test left running" "$rd/test-i-stubborn.log" 2>/dev/null \
+  && ! kill -0 "$(cat "$T/stubborn.pid" 2>/dev/null || echo 0)" 2>/dev/null \
+  && ok "a leftover that ignores SIGTERM is KILLed, and only then reported killed" \
+  || bad "stubborn leftover: pid $(cat "$T/stubborn.pid" 2>/dev/null) alive=$(kill -0 "$(cat "$T/stubborn.pid" 2>/dev/null || echo 0)" 2>/dev/null && echo yes || echo no); log: $(tail -n 2 "$rd/test-i-stubborn.log" 2>&1 | tr '\n' '|')"
+[[ -n "$(mine)" ]] && bad "a process a test left (or a timed-out test) is still running" \
   || ok "nothing the tests started is left running"
 [[ "$(st test-h-port)" == PASS ]] && ok "the fixed-port lane got TEST_PORT and its block's sentinel port was held" \
   || bad "port lane: $(command grep -A3 'test-h-port' "$T/out" | tr '\n' '|')"
-[[ "$(summary)" == *"PASS 5 · FAIL 2 · SKIP 1 · 8 selected"* && "$RC" == 1 ]] && ok "the summary counts what was selected (8) and fails the run" \
+[[ "$(summary)" == *"PASS 6 (1 say skipped) · FAIL 2 · SKIP 1 · 9 selected"* && "$RC" == 1 ]] && ok "the summary counts what was selected (9) and fails the run" \
   || bad "summary (rc=$RC): $(summary)"
 
 # --- 3. interrupts ----------------------------------------------------------------------
@@ -128,7 +147,7 @@ for want in "INT rc=130 hang_alive=False said=True" "TERM rc=143 hang_alive=Fals
   [[ "$int_res" == *"$want"* ]] && ok "SIG${want%% *}: the run exits $code and stops the test it had started" \
     || bad "SIG${want%% *}: want '$want', got: $(tr '\n' '|' <<<"$int_res")"
 done
-pgrep -f "[s]leep $SLEEP_S" >/dev/null && bad "an interrupted run left a test running" \
+[[ -n "$(mine)" ]] && bad "an interrupted run left a test running" \
   || ok "nothing an interrupted run started is left running"
 
 # --- 5. a tools interpreter that can't import the packages ------------------------------
@@ -142,4 +161,5 @@ C3_TOOLS_PYTHON=python3 run --tier0 --include-tools
 cmp -s "$ROOT/scripts/run-tests.sh" "$F/scripts/run-tests.sh" || bad "the fixture is not running this tree's run-tests.sh"
 
 if (( FAILS )); then echo "test-run-tests: $FAILS failure(s)" >&2; exit 1; fi
-echo "test-run-tests: ok (reused --log-dir both ways, statuses, interrupts, port lane, tools fallback)"
+ls "$TMPDIR" | command grep -q . && echo "  (nested runs' temp dirs, removed with \$T: $(ls "$TMPDIR" | wc -l))"
+echo "test-run-tests: ok (reused --log-dir both ways, statuses, stubborn leftovers, interrupts, port lane, tools fallback)"
