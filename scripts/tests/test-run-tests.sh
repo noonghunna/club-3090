@@ -28,7 +28,7 @@ SLEEP_S="61$$"                     # a sleep length unique to this run: the plan
 mine() { pgrep -f "^sleep ${SLEEP_S}\$" 2>/dev/null; }                # exactly ours, nothing longer
 cleanup() {
   pkill -KILL -f "^sleep ${SLEEP_S}\$" 2>/dev/null
-  [[ -s "$T/stubborn.pid" ]] && kill -KILL "$(cat "$T/stubborn.pid")" 2>/dev/null
+  pkill -KILL -f "^python3 $T/zz-stubborn-server " 2>/dev/null   # every one this test started
   rm -rf "$T"
 }
 trap cleanup EXIT
