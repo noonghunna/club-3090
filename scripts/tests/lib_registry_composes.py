@@ -31,7 +31,9 @@ from scripts.lib.profiles.launch_knobs_check import engine_kinds  # noqa: E402
 
 def registry_composes(kind: str, models: set[str] | None = None, root: Path = ROOT) -> list[str]:
     """Repo-relative compose paths of every curated entry whose engine is of `kind` (and whose
-    model is in `models`, when given). Every status counts: a deprecated compose is still on disk."""
+    model is in `models`, when given). Every status counts: a deprecated compose is still on disk.
+    `root` only chooses which checkout's scripts/lib/engine-kind.sh classifies the engines; the
+    registry is always the one imported from this checkout."""
     reg = cr.COMPOSE_REGISTRY
     kinds = engine_kinds(root, (e["engine"] for e in reg.values()))
     out = set()

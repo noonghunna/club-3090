@@ -33,6 +33,7 @@ for f in files:
     s = open(f, encoding="utf-8").read()
     lines = re.findall(r'SPEC_ARGS=\(--speculative-config "(\{[^\n]*\})"\)', s)
     if "--speculative-config" not in s:
+        print(f"UNCHECKED {f}")  # no --speculative-config in the compose (e.g. an image-driven drafter)
         continue
     checked += 1
     if not lines:
@@ -63,6 +64,7 @@ while IFS= read -r line; do
 done <<<"$out"
 checked=$(command grep -oE '^CHECKED [0-9]+' <<<"$out" | cut -d' ' -f2)
 scope=$(command grep -oE '^SCOPE [0-9]+' <<<"$out" | cut -d' ' -f2)
+unchecked=$(sed -n 's/^UNCHECKED //p' <<<"$out" | paste -sd, -)
 [[ "${checked:-0}" -gt 0 ]] || { echo "FAIL: no spec-decode composes found — the search is wrong, not the tree" >&2; exit 1; }
 
 # --- delivery path + NEGATIVE CONTROL ---------------------------------------
@@ -97,4 +99,4 @@ if [[ $fails -gt 0 ]]; then
   echo "$fails draft_sample_method check(s) failed" >&2
   exit 1
 fi
-echo "PASS: $checked of ${scope:-?} Qwen3.8/ThinkingCap vLLM-family composes run spec-decode and pass draft_sample_method (valid JSON, bare knob, guard); unset -> probabilistic, greedy honoured, junk refused"
+echo "PASS: $checked of ${scope:-?} Qwen3.8/ThinkingCap vLLM-family composes pass --speculative-config and carry draft_sample_method (valid JSON, bare knob, guard); unset -> probabilistic, greedy honoured, junk refused; not checked (no --speculative-config): ${unchecked:-none}"

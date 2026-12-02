@@ -38,9 +38,10 @@ DUAL_FAST=(
 # the registry by model + engine kind, not from the vllm/ directory, so a derivative engine dir is in it.
 QWEN38_MODELS=(--model qwen3.8-27b --model thinkingcap-qwen3.8-27b)
 # In scope by model and kind, but launched by the image's own entrypoint, which builds the `vllm serve`
-# line itself: the compose has no MAMBA_ARGS to wire. Each entry must stay in scope and keep that shape.
+# line itself: the compose has no MAMBA_ARGS to wire. Each entry must stay in scope and keep that shape:
+# the value is the launch line that must stay on a non-comment line, with no vllm serve and no knob beside it.
 declare -A EXEMPT=(
-  [models/qwen3.8-27b/vllm-hyperqwen/compose/single/hyperqwen-w4a16/dflash2.yml]="HyperQwen: exec bash docker/entrypoint.sh"
+  [models/qwen3.8-27b/vllm-hyperqwen/compose/single/hyperqwen-w4a16/dflash2.yml]="exec bash docker/entrypoint.sh"  # HyperQwen
 )
 scope="$(python3 scripts/tests/lib_registry_composes.py --kind vllm "${QWEN38_MODELS[@]}")" \
   || { echo "✗ lib_registry_composes.py found no Qwen3.8-family vLLM compose — the file set this guard covers is gone" >&2; exit 1; }
@@ -53,8 +54,11 @@ done
 for f in "${!EXEMPT[@]}"; do
   [[ " ${SCOPE[*]} " == *" $f "* ]] || fail "$f: exempt (${EXEMPT[$f]}) but no longer a Qwen3.8-family vLLM compose in the registry — drop the entry"
   [[ -f "$f" ]] || continue
-  if command grep -qE 'exec vllm serve|MAMBA_ARGS|MAMBA_SSM_CACHE_DTYPE' "$f"; then
-    fail "$f: exempt (${EXEMPT[$f]}) but now launches vllm serve or carries the knob itself — drop the entry so the guard checks it"
+  body="$(command grep -vE '^[[:space:]]*#' "$f")"
+  [[ "$body" == *"${EXEMPT[$f]}"* ]] \
+    || fail "$f: exempt as launched by '${EXEMPT[$f]}', which is no longer on a non-comment line — drop or correct the entry"
+  if command grep -qE 'exec vllm serve|MAMBA_ARGS|MAMBA_SSM_CACHE_DTYPE' <<<"$body"; then
+    fail "$f: exempt ('${EXEMPT[$f]}') but now launches vllm serve or carries the knob itself — drop the entry so the guard checks it"
   fi
 done
 
