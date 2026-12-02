@@ -59,7 +59,7 @@ KEY="$(club_config_get LITELLM_MASTER_KEY "$ROOT_DIR" || true)"
 KEY="${KEY:-sk-litellm-master-key}"   # the compose's default, when nothing is stored
 
 python3 - "$MODELS_YML" "$GATEWAY" "$KEY" "$PRINT" "$AUTO" "$AGENT_DIR/extensions" "$ROOT_DIR" <<'PY'
-import datetime, io, json, os, re, subprocess, sys
+import datetime, hashlib, io, json, os, re, subprocess, sys
 
 path, gateway, key, print_only = sys.argv[1], sys.argv[2], sys.argv[3], sys.argv[4] == "1"
 auto, ext_dir, root = sys.argv[5] == "1", sys.argv[6], sys.argv[7]
@@ -188,6 +188,77 @@ if not variants:
         "silent xhigh, #1690). Fix: run this from a club-3090 checkout whose python3 can "
         "import yaml (PyYAML); `bash scripts/lib/registry-emit.sh --json` says why."
         + ("\n  registry-emit: " + why if why else ""))
+
+# Staleness stamp (the #1951 leftover docs/CODING_AGENTS.md flags): a hash over
+# every input the install's content derives from, so the club-live extension can
+# tell an installed settings file from a stale one and say so, instead of running
+# old ladders in silence. The list is what this run actually reads: this generator,
+# the extension it installs, the generator's own helpers (effort_families, plus the
+# registry chain registry_variants shells out to — registry-emit.sh and
+# compose_registry.py — and litellm_sync, which supplies the rows), the registry,
+# every model/engine profile, EVERY COMPOSE the registry points a slug at (a
+# compose's REASONING_EFFORT and its served names are inputs), and the gitignored
+# local layer when present. Whole-file and conservative: an unrelated commit does
+# not move it; a profile edit, a compose default or a pin bump does.
+def stamp_files(root_: str, variants_: list) -> list:
+    def walk(base: str) -> list:
+        # os.walk, not glob: a checkout under a path containing [ ] * or ? must
+        # not silently match nothing.
+        found = []
+        for dirpath, _dirs, names in os.walk(base):
+            for name in names:
+                p = os.path.join(dirpath, name)
+                if os.path.isfile(p):
+                    found.append(os.path.relpath(p, root_).replace(os.sep, "/"))
+        return found
+    files = ["scripts/omp-setup.sh",
+             "scripts/lib/effort_families.py",
+             "scripts/lib/registry-emit.sh",
+             "scripts/lib/litellm_sync.py",
+             "scripts/lib/profiles/compose_registry.py",
+             "scripts/lib/profiles/registry.yaml",
+             "services/omp/extensions/club-live.ts"]
+    for sub in ("models", "engines"):
+        files += walk(os.path.join(root_, "scripts", "lib", "profiles", sub))
+    files += [v["compose_path"] for v in variants_ if v.get("compose_path")]
+    local = os.path.join(root_, "scripts", "lib", "profiles-local")
+    for sub in ("models.d", "composes", "extends.d"):
+        files += walk(os.path.join(local, sub))
+    if os.path.isfile(os.path.join(local, "registry.local.json")):
+        files.append("scripts/lib/profiles-local/registry.local.json")
+    # Only files that exist: the list the install writes IS the set staleness()
+    # re-hashes, so a listed entry that goes missing later always means drift —
+    # never a catalog row pointing at a compose the pull had already deleted.
+    return sorted({f for f in files if os.path.isfile(os.path.join(root_, *f.split("/")))})
+
+
+def stamp_hash(root_: str, files: list) -> str:
+    """path \\0 content \\n, concatenated — the byte scheme staleness() recomputes,
+    pinned writer-to-reader by test-omp-club-live.sh leg 2b. A file the stamp
+    cannot read is left out rather than killing the install: a catalog row that
+    points at a deleted compose is a broken checkout, and the registry edit that
+    deleted it moves the hash on its own."""
+    h = hashlib.sha256()
+    for rel in files:
+        try:
+            with open(os.path.join(root_, *rel.split("/")), "rb") as fh:
+                data = fh.read()
+        except OSError:
+            continue
+        h.update(rel.encode("utf-8") + b"\x00")
+        h.update(data)
+        h.update(b"\n")
+    return h.hexdigest()
+
+
+# Hashed BEFORE compute_families reads those files, not after: a pull landing in
+# between would otherwise stamp the NEW inputs over the OLD families and read as
+# fresh forever. The other window warns once spuriously — the safe direction,
+# since re-running the script is cheap and idempotent. Only --auto-switching
+# writes the stamp, so a plain run pays nothing for it.
+if auto:
+    STAMP_FILES = stamp_files(root, variants)
+    STAMP_HASH = stamp_hash(root, STAMP_FILES)
 FAMILIES = compute_families(variants, MODEL_FAMILIES, root=root)
 
 # A covered model that produces no family is the same silent-no-effort by a quieter path:
@@ -354,30 +425,12 @@ if auto:
     gw = gateway.rstrip("/")
     if gw.endswith("/v1"):
         gw = gw[:-len("/v1")]
-    # Staleness stamp (the #1951 leftover docs/CODING_AGENTS.md flags): a hash
-    # over every input this run's output derives from, so the club-live
-    # extension can tell an installed settings file from a stale one and say
-    # so instead of silently running old ladders. Covers exactly what the
-    # families and overrides are generated from — the generator, the registry,
-    # and every model/engine profile — so a profile edit or an engine pin
-    # bump changes it; an unrelated commit does not.
-    import glob, hashlib
-    fp_files = ["scripts/omp-setup.sh", "scripts/lib/effort_families.py",
-                "scripts/lib/profiles/registry.yaml"]
-    for sub in ("models", "engines"):
-        for p in glob.glob(os.path.join(root, "scripts", "lib", "profiles", sub, "*.yml")):
-            fp_files.append(os.path.relpath(p, root).replace(os.sep, "/"))
-    fp_files.sort()
-    fp = hashlib.sha256()
-    for rel in fp_files:
-        fp.update(rel.encode("utf-8") + b"\x00")
-        with open(os.path.join(root, rel), "rb") as fh:
-            fp.update(fh.read())
-        fp.update(b"\n")
+    # The stamp itself is built above, before compute_families read the files;
+    # see the stamp_files / stamp_hash comment for what it covers and why.
     settings = {"generatedBy": "club-3090 scripts/omp-setup.sh --auto-switching",
                 "renderedCfg": rendered, "gateway": gw, "key": key,
                 "families": FAMILIES,
-                "source": {"repo": root, "files": fp_files, "hash": fp.hexdigest()}}
+                "source": {"repo": root, "files": STAMP_FILES, "hash": STAMP_HASH}}
     os.makedirs(ext_dir, exist_ok=True)
     jpath = os.path.join(ext_dir, "club-live.json")
     jtmp = jpath + ".tmp"

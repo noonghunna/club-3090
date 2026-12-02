@@ -17,6 +17,9 @@
 #      registry, unmodified) plus blocks from the real render_block, for the ids whose
 #      generated ladder and base rungs differ — the menu narrowing, a stale fold name
 #      landing on the route default, and the rules that need no ladder at all;
+#   2c. the staleness stamp the installer writes: staleness() silent on a matching
+#      stamp, warning with the refresh command on drift, on a dropped input, and
+#      silent on the two cases nothing can prove (no stamp, checkout gone);
 #   3. structural pairings that must not drift.
 # Legs 1 and 2b feed the parser and the host the real generator's output. Leg 2 is the
 # only way to reach the fallbacks the real catalog does not exercise (a family with no
@@ -27,7 +30,7 @@ export PYTHONUTF8="${PYTHONUTF8:-1}"   # test-locale-utf8.sh: every python3 call
 cd "$(dirname "$0")/../.."
 EXT=services/omp/extensions/club-live.ts
 
-# --experimental-strip-types needs Node >= 22.6. Older Node: SKIP the three
+# --experimental-strip-types needs Node >= 22.6. Older Node: SKIP all four
 # TypeScript legs loudly but still run the structural checks below (a
 # hard exit 1 here once turned a Tier-0 box red for no behavioural reason).
 NODE_OK=1
@@ -557,6 +560,12 @@ const waitFor = async (pred, ms) => {
   while (Date.now() < end && !pred()) await new Promise((r) => setTimeout(r, 100));
 };
 const mod = await import(pathToFileURL(process.cwd() + "/services/omp/extensions/club-live.ts").href);
+// Writer vs reader: the stamp omp-setup.sh just wrote must read CLEAN to
+// staleness(). The writer hashes ~300 files in Python and the reader recomputes
+// them in JS, so the two byte schemes can drift apart with both tests green —
+// this is the assertion that pins them together over the real catalog.
+if (mod.staleness(settings) !== undefined)
+	throw new Error("the installed stamp does not read clean: " + mod.staleness(settings));
 mod.default(pi);
 const ctx = { models: { current: () => ({ provider: "club-live", id: "live" }), resolve: (s) => s },
   ui: { notify: () => {} }, setInterval: () => {} };
@@ -631,14 +640,17 @@ else
   command cat "$GEN/omp-setup.log" >&2
 fi
 rm -rf "$GEN"
-fi
 
 # ---- 2c. the staleness stamp (the #1951 leftover) ----------------------------
 # omp-setup.sh stamps club-live.json with a hash over the inputs the install
 # derives from; staleness() recomputes it against the checkout the stamp names.
-# Pinned against a scratch checkout: a matching stamp is silent, editing any
-# input warns with the fix, and both unprovable cases stay silent (no stamp —
-# a pre-stamp install — and a checkout that is gone).
+# Against a scratch checkout: a matching stamp is silent, editing an input warns
+# with the fix (an absolute command; --gateway only when the install's gateway is
+# not the script's default), an input the checkout RENAMED away warns instead of
+# muting the check, and the two unprovable cases stay silent (no stamp — a
+# pre-stamp install — and a checkout that is gone). It imports the extension, so
+# it lives INSIDE the Node block above: with an older Node it must skip with the
+# other TypeScript legs, not run and exit 9 after the SKIP line.
 node --experimental-strip-types --input-type=module -e '
 import { mkdtempSync, writeFileSync, mkdirSync, readFileSync, rmSync } from "node:fs";
 import { join } from "node:path";
@@ -667,21 +679,36 @@ for (const rel of files) {
 	h.update(Buffer.from([0x0a]));
 }
 const src = { repo, files, hash: h.digest("hex") };
-const S = (source) => ({ renderedCfg: "x", gateway: "http://127.0.0.1:4000", key: "k", families: [], source });
-if (mod.staleness(S(src)) !== undefined)
+const S = (gateway, source) => ({ renderedCfg: "x", gateway, key: "k", families: [], source });
+const A = join(repo, "scripts", "omp-setup.sh");
+if (mod.staleness(S("http://127.0.0.1:4000", src)) !== undefined)
 	throw new Error("a matching stamp warned");
 writeFileSync(join(repo, "scripts", "lib", "profiles", "models", "a.yml"), "a: 2\n");
-const msg = mod.staleness(S(src));
-if (!msg || !msg.includes("omp-setup.sh --auto-switching"))
-	throw new Error("drift did not warn with the fix: " + JSON.stringify(msg));
-if (mod.staleness(S(undefined)) !== undefined)
+const drift = mod.staleness(S("http://127.0.0.1:4000", src));
+if (!drift || !drift.includes(`bash ${A} --auto-switching`))
+	throw new Error("drift did not warn with the absolute fix: " + JSON.stringify(drift));
+if (drift.includes("--gateway"))
+	throw new Error("the fix spelled --gateway for the default gateway: " + drift);
+const other = mod.staleness(S("http://127.0.0.1:4100", src));
+if (!other.includes("--gateway http://127.0.0.1:4100/v1"))
+	throw new Error("the fix dropped the non-default gateway of this install: " + other);
+// A listed input the checkout no longer has — a profile renamed away in the same
+// pull that moved registry.yaml — is drift. Reading it as "checkout gone" would
+// silence the check for good.
+writeFileSync(join(repo, "scripts", "lib", "profiles", "models", "a.yml"), "a: 1\n");
+rmSync(join(repo, "scripts", "lib", "profiles", "models", "a.yml"));
+const dropped = mod.staleness(S("http://127.0.0.1:4000", src));
+if (!dropped || !dropped.includes("scripts/lib/profiles/models/a.yml"))
+	throw new Error("a missing input muted the check: " + JSON.stringify(dropped));
+if (mod.staleness(S("http://127.0.0.1:4000", undefined)) !== undefined)
 	throw new Error("a pre-stamp install warned");
-if (mod.staleness(S({ repo: join(T, "gone"), files, hash: src.hash })) !== undefined)
+if (mod.staleness(S("http://127.0.0.1:4000", { repo: join(T, "gone"), files, hash: src.hash })) !== undefined)
 	throw new Error("a missing checkout warned");
 rmSync(T, { recursive: true, force: true });
-console.log("staleness leg: match silent / drift warns with the fix / no stamp silent / missing checkout silent OK");
+console.log("staleness leg: match silent / drift warns with the absolute fix / --gateway only when non-default / a dropped input warns / no stamp silent / missing checkout silent OK");
 process.exit(0);
 '
+fi
 
 # ---- 3. structural pairings --------------------------------------------------
 # The docs must teach the alias the extension registers (the shipped

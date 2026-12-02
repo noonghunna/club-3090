@@ -416,7 +416,7 @@ bash "$ROOT/scripts/omp-setup.sh" --auto-switching --gateway http://127.0.0.1:41
 bash "$ROOT/scripts/omp-setup.sh" --auto-switching --gateway http://127.0.0.1:4100/v1 2>&1 \
   | grep -q 'club-live/live:medium' || bad "--auto-switching must print the modelRoles block to paste"
 python3 - "$PI_CODING_AGENT_DIR/extensions/club-live.json" "$PI_CODING_AGENT_DIR/models.yml" <<'PY' || bad "--auto-switching settings drifted from models.yml or are malformed"
-import io, json, sys, yaml
+import io, json, subprocess, sys, yaml
 j = json.load(io.open(sys.argv[1], encoding="utf-8"))
 ov = yaml.safe_load(io.open(sys.argv[2], encoding="utf-8"))["providers"]["club"]["modelOverrides"]
 if j["gateway"] != "http://127.0.0.1:4100":
@@ -439,6 +439,27 @@ if _h.hexdigest() != src["hash"]:
     print(f"  staleness stamp {src['hash'][:8]} != the inputs it names ({_h.hexdigest()[:8]})", file=sys.stderr); sys.exit(1)
 if not any(_rel.startswith("scripts/lib/profiles/models/") for _rel in src["files"]):
     print("  stamp file list carries no model profiles", file=sys.stderr); sys.exit(1)
+# What the list must COVER, not just that it re-hashes: the generator and the
+# readers it shells out to, the extension the install copies, and every compose
+# the registry points a slug at — a compose's REASONING_EFFORT and its served
+# names decide the families, so a stamp without them would stay silent through
+# the exact pull the check exists for.
+_need = {"scripts/omp-setup.sh", "scripts/lib/effort_families.py",
+         "scripts/lib/registry-emit.sh", "scripts/lib/litellm_sync.py",
+         "scripts/lib/profiles/compose_registry.py", "scripts/lib/profiles/registry.yaml",
+         "services/omp/extensions/club-live.ts"}
+_absent = sorted(_need - set(src["files"]))
+if _absent:
+    print(f"  stamp list omits its own inputs: {_absent}", file=sys.stderr); sys.exit(1)
+_emit = subprocess.run(["bash", os.path.join(src["repo"], "scripts", "lib", "registry-emit.sh"),
+                        "--json"], capture_output=True, text=True, encoding="utf-8")
+_cps = {v["compose_path"] for v in json.loads(_emit.stdout or "{}").get("variants", [])
+        if v.get("compose_path")}
+if not _cps:
+    print("  registry-emit produced no variants to check the stamp against", file=sys.stderr); sys.exit(1)
+_uncovered = sorted(_cps - set(src["files"]))
+if _uncovered:
+    print(f"  stamp covers no compose for {_uncovered[:3]}", file=sys.stderr); sys.exit(1)
 seen = set()
 for fam in j["families"]:
     ladder, cap = fam["ladder"], fam["maxTokens"]
