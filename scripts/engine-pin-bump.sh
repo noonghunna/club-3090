@@ -396,6 +396,10 @@ print(f"""
   2. Re-validate every vendored patch/overlay on the ACTUAL new image (merged→drop,
      drifted→rebase); update patches.yml + engines yml local_status.  ({ENGINE} note:
      if the profile is overlay-free this step is a no-op — say so in the PR.)
+     Run the active code patches of every live {ENGINE} slug against it first (the image
+     must be local; nothing pulled, no GPU, no weights) and paste the table in the PR:
+       python3 scripts/check-patches-on-image.py {ENGINE} {new_ref}
+     A `SKIPPED (needs GPU)` row is not a pass: add --with-gpu while no model is serving.
   3. Fixtures asserting the literal old pin (see report above) → update to {new_tag}.
   4. Boot ONE {ENGINE} slug via switch.sh: the latest single-GPU slug whose weights are
      already on disk (none: the latest dual/multi slug with weights that this rig has the

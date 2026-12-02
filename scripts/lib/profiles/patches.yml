@@ -33,6 +33,10 @@ patches:
       mounted_at: /etc/club3090/fa2
       invoke: bash /etc/club3090/fa2/install.sh
       invoked_before: vllm-serve
+      # install_artifact.py needs the CUDA devices (TP of them), FA2_ARTIFACT_ID and the
+      # fa2-kernels volume its init service fills: check-patches-on-image.py reports it
+      # `SKIPPED (needs GPU)` unless run with --with-gpu.
+      needs_gpu: true
     drift_guard:
       kind: boot
       check: "Installer verifies artifact identity, payload checksums, CUDA/PyTorch/Python ABI, and the FlashAttention metadata/layout interface before installing the prebuilt plugin. No vLLM source files are changed. envelope.sh (sourced before exec) refuses an fp8-KV max-model-len > 262144, the kernel's max_k (#1358; guarded by test-fa2-envelope). It no longer caps --long-prefill-token-threshold at 2048 (dropped 2026-11-11): the v0.1.0 artifact and our fork's build split long causal prefill in mixed batches into per-request calls within max_q themselves, measured at MAX_NUM_SEQS=2 on 2x 3090 with DFlash2 off and on, while the pre-v0.1.0 artifact crashed on the same workload."
@@ -1328,7 +1332,8 @@ patches:
     delivery_spec:
       script: models/gemma-4-26b-a4b/vllm/patches/vllm-pr40391-v0.22.0/install.sh
       mounted_at: /etc/club3090/pr40391
-      invoke: "boot-time: copies kv_cache_shape_utils.py + applies the ~240-line #40391 diff onto stock v0.22.0 (idempotent; fail-loud if the diff does not apply cleanly)"
+      invoke: bash /etc/club3090/pr40391/install.sh
+      note: "boot-time: copies kv_cache_shape_utils.py + applies the ~240-line #40391 diff onto stock v0.22.0 (idempotent; fail-loud if the diff does not apply cleanly)"
       invoked_before: vllm-import
       wired_at: [volumes, entrypoint]
     drift_guard:
@@ -1436,6 +1441,27 @@ patches:
     drift_guard:
       kind: import-and-boot
       check: "Gemma4UnifiedVisionEmbedder loads unquantized AND vision_config.num_soft_tokens defaults to 280; the W4A16 checkpoint boots + serves on the gemma4-unified image with no checkpoint edit"
+      # Run by check-patches-on-image.py in the image, with the compose's PYTHONPATH (no GPU, no weights):
+      # imports the target module, so the sitecustomize finder fires, then drives both wrappers.
+      probe: |
+        import contextlib, importlib, io
+        buf = io.StringIO()
+        with contextlib.redirect_stdout(buf):
+            m = importlib.import_module("vllm.model_executor.models.gemma4_unified")
+        out = buf.getvalue()
+        assert "vision-embedder-unquant" in out and "num_soft_tokens=280" in out, f"sidecar did not apply both fixes: {out.strip()!r}"
+        E, P = m.Gemma4UnifiedVisionEmbedder, m.Gemma4UnifiedProcessingInfo
+        def cell(fn, name):
+            return fn.__closure__[fn.__code__.co_freevars.index(name)]
+        seen = {}
+        cell(E.__init__, "_orig_init").cell_contents = lambda self, config, quant_config=None: seen.update(q=quant_config)
+        E.__init__(object(), object(), quant_config="Q")
+        assert seen.get("q", "unset") is None, f"quant_config reaches the embedder: {seen}"
+        class VC: pass
+        class Cfg: vision_config = VC()
+        cell(P.get_hf_config, "_orig_cfg").cell_contents = lambda self: Cfg()
+        assert P.get_hf_config(object()).vision_config.num_soft_tokens == 280, "num_soft_tokens not defaulted"
+        print("[probe] Gemma4UnifiedVisionEmbedder drops quant_config; num_soft_tokens defaults to 280")
       on_fail: hard-refuse
     capability: gemma4-unified-w4a16-load
     foundational: true
