@@ -7,6 +7,8 @@ its first lines, and may declare a lane:
     # c3-test-tier: tree-wide | catalog | unit | docker-image | network
     # c3-test-lane: serial-net        (binds a FIXED port: one at a time, beside the pool)
     # c3-test-lane: serial-tree       (rewrites a tracked file and restores it: runs alone)
+    # c3-test-lane: serial-results    (writes results/quality/ and deletes what appeared there:
+                                       one at a time with its lane, beside the pool)
 
 Tiers (the closed set test-test-tiers.sh enforces):
   tree-wide     a property of the whole tree (no private classifier, every script
@@ -23,7 +25,7 @@ whole tree-wide tier, because those guards hold conventions no single file names
 (#1341 went red on master by tripping one from a one-file diff).
 
 Output: one `<lane>\t<path>` line per selection. Lanes: `parallel`, `serial-net`,
-`serial-tree`, `tools` (path is a tools/<pkg>/tests pytest suite). Exit 2 on a selection error
+`serial-tree`, `serial-results`, `tools` (path is a tools/<pkg>/tests pytest suite). Exit 2 on a selection error
 (unknown base ref, no merge base) -- never a silent empty or full selection.
 """
 from __future__ import annotations
@@ -38,7 +40,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 
 TIERS = ("tree-wide", "catalog", "unit", "docker-image", "network")
-LANES = ("serial-net", "serial-tree")
+LANES = ("serial-net", "serial-tree", "serial-results")
 HEADER_LINES = 40          # headers must sit in the file's first HEADER_LINES lines
 TIER_RE = re.compile(r"^#\s*c3-test-tier:\s*(.*?)\s*$")
 LANE_RE = re.compile(r"^#\s*c3-test-lane:\s*(.*?)\s*$")

@@ -1,5 +1,6 @@
 #!/usr/bin/env bash
 # c3-test-tier: unit
+# c3-test-lane: serial-results
 #
 export PYTHONUTF8="${PYTHONUTF8:-1}"
 # test-quality-sampling-stamp — guards #1579: every Quality: line says which

@@ -7,7 +7,7 @@
 # header in the first lines of each test:
 #
 #     # c3-test-tier: tree-wide | catalog | unit | docker-image | network
-#     # c3-test-lane: serial-net | serial-tree     (optional: never run beside another)
+#     # c3-test-lane: serial-net | serial-tree | serial-results   (optional: see run-tests.sh)
 #
 # A test with no header, a typo'd tier or two headers is still RUN by every mode
 # (the selector never drops a test it cannot classify), but it fails here, so CI

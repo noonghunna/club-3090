@@ -79,6 +79,7 @@ def test_static_lists_name_real_files():
 @pytest.mark.parametrize("text,tier,lane,nprob", [
     ("#!/usr/bin/env bash\n# c3-test-tier: unit\n", "unit", None, 0),
     ("#!/usr/bin/env bash\n# c3-test-tier: catalog\n# c3-test-lane: serial-net\n", "catalog", "serial-net", 0),
+    ("#!/usr/bin/env bash\n# c3-test-tier: unit\n# c3-test-lane: serial-results\n", "unit", "serial-results", 0),
     ("#!/usr/bin/env bash\necho hi\n", None, None, 1),
     ("#!/usr/bin/env bash\n# c3-test-tier: unti\n", None, None, 1),
     ("#!/usr/bin/env bash\n# c3-test-tier: unit\n# c3-test-tier: catalog\n", None, None, 1),

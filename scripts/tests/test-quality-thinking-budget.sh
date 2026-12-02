@@ -1,5 +1,6 @@
 #!/usr/bin/env bash
 # c3-test-tier: catalog
+# c3-test-lane: serial-results
 #
 export PYTHONUTF8="${PYTHONUTF8:-1}"
 # test-quality-thinking-budget — guards the #1383 contract for

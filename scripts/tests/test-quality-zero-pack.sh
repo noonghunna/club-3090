@@ -1,5 +1,6 @@
 #!/usr/bin/env bash
 # c3-test-tier: unit
+# c3-test-lane: serial-results
 #
 export PYTHONUTF8="${PYTHONUTF8:-1}"
 # test-quality-zero-pack — guards the #1269 / #1270 contract:

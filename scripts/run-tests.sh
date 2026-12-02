@@ -27,8 +27,10 @@
 #                        (they bind a fixed port) run one at a time in a lane of their own beside
 #                        the pool, on a free port block this run picks (TEST_PORT / TEST_STUB_PORT;
 #                        a value you export wins); `serial-tree` ones (they rewrite a tracked file
-#                        and restore it) run alone after everything else. -j 1 runs everything
-#                        one at a time.
+#                        and restore it) run alone after everything else. `serial-results` ones
+#                        (they write results/quality/ and delete every file that appeared there
+#                        while they ran) run one at a time in a second lane beside the pool.
+#                        -j 1 runs everything one at a time.
 #   --timeout S          per-test limit in seconds (default 900; tools suites 2400; 0 = none)
 #   --log-dir DIR        keep every log here (default: a temp dir, removed when all pass)
 #
@@ -154,22 +156,23 @@ esac
 (( INCLUDE_TOOLS )) && [[ "$MODE" != tools ]] && sel_args+=(--include-tools)
 selection="$(python3 "$SELECTOR" "${sel_args[@]}")" || die "test selection failed (above)"
 
-PARALLEL=(); SERIAL_NET=(); SERIAL_TREE=(); TOOLS=()
+PARALLEL=(); SERIAL_NET=(); SERIAL_TREE=(); SERIAL_RESULTS=(); TOOLS=()
 while IFS=$'\t' read -r lane path; do
   case "$lane" in
     parallel)    PARALLEL+=("$path") ;;
     serial-net)  SERIAL_NET+=("$path") ;;
     serial-tree) SERIAL_TREE+=("$path") ;;
+    serial-results) SERIAL_RESULTS+=("$path") ;;
     tools)       TOOLS+=("$path") ;;
     "")          ;;
     *)           die "selector printed an unknown lane '$lane' for $path" ;;
   esac
 done <<<"$selection"
-total=$(( ${#PARALLEL[@]} + ${#SERIAL_NET[@]} + ${#SERIAL_TREE[@]} + ${#TOOLS[@]} ))
+total=$(( ${#PARALLEL[@]} + ${#SERIAL_NET[@]} + ${#SERIAL_TREE[@]} + ${#SERIAL_RESULTS[@]} + ${#TOOLS[@]} ))
 
 if (( LIST )); then
   printf '%s\n' "$selection" | command grep -v '^$'
-  echo "-- ${total} selected (${#PARALLEL[@]} parallel, ${#SERIAL_NET[@]} serial-net, ${#SERIAL_TREE[@]} serial-tree, ${#TOOLS[@]} tools suites)" >&2
+  echo "-- ${total} selected (${#PARALLEL[@]} parallel, ${#SERIAL_NET[@]} serial-net, ${#SERIAL_RESULTS[@]} serial-results, ${#SERIAL_TREE[@]} serial-tree, ${#TOOLS[@]} tools suites)" >&2
   exit 0
 fi
 (( total > 0 )) || die "nothing selected — refusing to report a pass for zero tests"
@@ -276,13 +279,15 @@ echo "run-tests: --${MODE}${BASE:+ $BASE} · ${total} to run · -j ${JOBS} · lo
 t_start="$(now)"
 if (( JOBS == 1 )); then
   ( (( ${#net_env[@]} )) && export "${net_env[@]}"
-    pool 1 "${TOOLS[@]}" "${PARALLEL[@]}" "${SERIAL_NET[@]}" "${SERIAL_TREE[@]}" )
+    pool 1 "${TOOLS[@]}" "${PARALLEL[@]}" "${SERIAL_NET[@]}" "${SERIAL_RESULTS[@]}" "${SERIAL_TREE[@]}" )
 else
   # serial-net: one at a time, beside the pool
   ( (( ${#net_env[@]} )) && export "${net_env[@]}"; pool 1 "${SERIAL_NET[@]}" ) & net_pid=$!
+  # serial-results: the quality-wrapper tests share results/quality/, one at a time, beside the pool
+  pool 1 "${SERIAL_RESULTS[@]}" & res_pid=$!
   # tools suites first: the cockpit's is the longest single item, so it must not start last
   pool "$JOBS" "${TOOLS[@]}" "${PARALLEL[@]}"
-  wait "$net_pid"
+  wait "$net_pid" "$res_pid"
   pool 1 "${SERIAL_TREE[@]}"   # rewrite a tracked file: alone, after everything else
 fi
 wall="$(elapsed "$t_start" "$(now)")"
