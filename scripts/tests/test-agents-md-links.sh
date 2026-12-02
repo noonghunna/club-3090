@@ -97,7 +97,7 @@ TOKEN = re.compile(r"(?<![\w/.-])(?:AGENTS|CLAUDE)\.md(?![\w-])")
 # what may sit between the file name and the title: closing backticks/brackets/bold, a link
 # target, an arrow, a few spaces. A wide gap is a column of a table or an argument list
 # (`need AGENTS.md      "profiles-local"` checks for a word), not a reference.
-CONNECT = r"[`*\]]*(?:\([^)\s]*\))?[`*]*[ \t]{0,3}(?P<arrow>→|->)?[ \t]{0,3}"
+CONNECT = r"[`*\]]*(?:\([^)\s]*\))?[`*]*,?[ \t]{0,3}(?P<arrow>→|->)?[ \t]{0,3}"
 QUOTED = re.compile(CONNECT + r"[\"“](?P<title>[^\"”\n]{2,100}?)[\"”]")
 UNQUOTED = re.compile(CONNECT + r"(?P<title>[A-Z][^\"“”'`()\[\]\n.;,]{1,60}?)(?=\s*(?:[\"'`).;,]|$))")
 ANCHOR_IN = re.compile(r"(?<![\w/.-])(?:\.\./)*(?:AGENTS|CLAUDE)\.md#(?P<anchor>[\w-]+)")

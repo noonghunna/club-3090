@@ -377,7 +377,7 @@ x_default_dispatch   "$PWD" <engine>/default <topology> <model>  # <engine>/defa
 x_default_dispatch   "$PWD" <model>/default <topology> <model>   # the token as the launchers parse it
 ```
 
-`<engine>/default` returns the `defaults:` row whatever the slug's status (`registry_default_target` in `scripts/lib/registry-emit.sh` reads `DEFAULTS` directly); only the `<model>/default` walk skips non-functional slugs. So a row left pointing at a deprecated slug still hands users that dead config through `<engine>/default`: repoint it to a functional sibling (`deprecate-slug.sh --repoint`) or remove it (`--drop-default`). Where no functional default exists, both calls say so and exit 1 ("pick a config explicitly"). Guards: `test-model-default-resolver`, `test-default-resolver`.
+`<engine>/default` returns the `defaults:` row whatever the slug's status (`registry_default_target` in `scripts/lib/registry-emit.sh` reads `DEFAULTS` directly); only the `<model>/default` walk skips non-functional slugs. So a row left pointing at a deprecated slug still hands users that dead config through `<engine>/default`: repoint it to a functional sibling (`deprecate-slug.sh --repoint`) or remove it (`--drop-default`). Where no functional default exists, both calls exit 1: the `<model>/default` walk says "pick a config explicitly", and `<engine>/default` says "no default for model=…" and lists the available defaults. Guards: `test-model-default-resolver`, `test-default-resolver`.
 
 ## CONTRACT — moe-cache / CPU-offload models (extra gates)
 
