@@ -16,9 +16,14 @@
 #   --force: every status outside production/caveats needs it, those two don't;
 #   refusals: a shallow clone, a tree outside git, an undated compose — each only
 #     when dates decide between slugs, each beside the same case picking on a full repo;
+#   bootable = EVERY folder a slug mounts complete, and at least one: main weights
+#     without their drafter companion, or a compose mounting nothing, never pick;
 #   weights_complete() answers what `weights.sh show` answers, slug by slug;
-#   the remove note: the last bootable slug's files → the note; a non-last slug's, a
-#     folder sibling's (file-level, not folder-level), a refused plan → no note;
+#   a MODEL_DIR that isn't a directory, or one set nowhere (the checkout's models-cache/
+#     standing in), is never read as "no weights";
+#   the remove note: the last bootable slug's files (or only its companion's) → the
+#     note; a non-last slug's, a folder sibling's (file-level, not folder-level), a
+#     refused plan → no note; a picker that raises never stops the removal;
 #   engine-pin-bump.sh's checklist names the pick, --force, the skip, or why not.
 set -uo pipefail
 export CLUB3090_CONFIG_DIR=/nonexistent/club-3090-test-config   # tests never read your real settings (#1466)
@@ -64,6 +69,9 @@ recipe() {   # <variant> <folder> <file...>: a one-folder recipe of literal file
   recipe dep fxp-dep dep.gguf
   recipe gated fxp-gated gated.gguf
   recipe wip fxp-wip wip.gguf
+  recipe md fxp-md md.gguf
+  # a drafter: s-md's companion (and the whole of the deprecated s-dronly)
+  printf '  dr:\n    hf_repo: fixture/dr\n    kind: draft\n    local_subdir: fxp-dr\n    path: fxp-dr\n    files: [dr.gguf]\n'
   recipe vv fxp-v config.json model.safetensors
   # two quants of one bucket folder, each its own recipe
   printf '  b4:\n    hf_repo: fixture/bkt\n    local_subdir: fxp-bkt\n    path: fxp-bkt/Q4\n    files: [Q4/b4.gguf]\n'
@@ -102,6 +110,8 @@ declare -A COMPOSE=(
   [llamacpp/fxp-m4-twin]="$C/multi4/dold/twin.yml"  [llamacpp/fxp-s-dep]="$C/single/dep/base.yml"
   [llamacpp/fxp-s-gated]="$C/single/gated/base.yml" [llamacpp/fxp-s-b4]="$C/single/b4/base.yml"
   [llamacpp/fxp-s-b8]="$C/single/b8/base.yml"
+  [llamacpp/fxp-s-md]="$C/single/md/base.yml"      [llamacpp/fxp-s-dronly]="$C/single/dr/base.yml"
+  [llamacpp/fxp-s-remote]="$C/single/remote/base.yml"
 )
 # The weight files each slug needs, relative to MODEL_DIR (mkw creates them).
 declare -A FILES=(
@@ -114,9 +124,12 @@ declare -A FILES=(
   [llamacpp/fxp-s-b4]="fxp-bkt/Q4/b4.gguf" [llamacpp/fxp-s-b8]="fxp-bkt/Q8/b8.gguf"
   [vllm/fxp-v]="fxp-v/config.json fxp-v/model.safetensors"
   [llamacpp/fxloc-s]="fxloc/fxloc.gguf"
+  [llamacpp/fxp-s-md]="fxp-md/md.gguf fxp-dr/dr.gguf"  [md-main]="fxp-md/md.gguf"   # md-main: without its drafter
+  [llamacpp/fxp-s-dronly]="fxp-dr/dr.gguf"
 )
 declare -A MOUNT=(   # the file each llama.cpp compose hands -m
   [llamacpp/fxp-s-new]=fxp-gs/model-00001-of-00002.gguf [llamacpp/fxp-m4-twin]=fxp-do/do.gguf
+  [llamacpp/fxp-s-md]=fxp-md/md.gguf [llamacpp/fxp-s-remote]=none
 )
 write_registry() {   # the catalog; [extra entries on stdin's argument]
   {
@@ -134,6 +147,9 @@ write_registry() {   # the catalog; [extra entries on stdin's argument]
     entry llamacpp/fxp-s-gated gated "${COMPOSE[llamacpp/fxp-s-gated]}" upstream-gated
     entry llamacpp/fxp-s-b4    b4    "${COMPOSE[llamacpp/fxp-s-b4]}"    production
     entry llamacpp/fxp-s-b8    b8    "${COMPOSE[llamacpp/fxp-s-b8]}"    production
+    entry llamacpp/fxp-s-md    md    "${COMPOSE[llamacpp/fxp-s-md]}"    production
+    entry llamacpp/fxp-s-dronly dr   "${COMPOSE[llamacpp/fxp-s-dronly]}" deprecated
+    entry llamacpp/fxp-s-remote md   "${COMPOSE[llamacpp/fxp-s-remote]}" production
     entry vllm/fxp-v           vv    models/fxp/vllm/compose/single/vv/base.yml production vllm-stable
     printf '%s' "${1:-}"
     echo; echo "defaults: {}"; echo; echo "engine_preference: {}"; echo; echo "recommended_default_models: []"
@@ -145,6 +161,13 @@ for s in "${!COMPOSE[@]}"; do
   mkdir -p "$R/$(dirname "${COMPOSE[$s]}")"
   compose_text "$m" > "$R/${COMPOSE[$s]}"
 done
+# s-md mounts its main weights AND a drafter: complete only when both are (every folder).
+{ compose_text fxp-md/md.gguf | sed 's#^      --port 8080#      --model-draft /models/fxp-dr/dr.gguf\n      --port 8080#'; } \
+  > "$R/${COMPOSE[llamacpp/fxp-s-md]}"
+command grep -q -- "--model-draft /models/fxp-dr/dr.gguf" "$R/${COMPOSE[llamacpp/fxp-s-md]}" || { echo "fixture: no drafter in s-md" >&2; exit 1; }
+# s-remote mounts nothing under MODEL_DIR (llama.cpp fetches it from the hub): never complete.
+printf 'services:\n  fx:\n    image: ghcr.io/ggml-org/llama.cpp@sha256:%s\n    command: >\n      --hf-repo fixture/remote --hf-file remote.gguf\n      --port 8080\n' \
+  "$(printf '0%.0s' {1..64})" > "$R/${COMPOSE[llamacpp/fxp-s-remote]}"
 mkdir -p "$R/models/fxp/vllm/compose/single/vv"
 printf 'services:\n  fx:\n    image: vllm/vllm-openai:v0.34.0\n    command: >\n      --model /root/.cache/huggingface/fxp-v\n' \
   > "$R/models/fxp/vllm/compose/single/vv/base.yml"
@@ -196,6 +219,9 @@ at 2026-04-01 "add d-new" "$C/dual/dn"
 at 2026-05-01 "add dep" "$C/single/dep"
 at 2026-05-02 "add gated" "$C/single/gated"
 at 2026-06-01 "add the local slug's compose" "$LOC"
+at 2026-06-15 "add s-md (main + drafter)" "$C/single/md"
+at 2026-06-16 "add the drafter-only slug" "$C/single/dr"
+at 2026-07-01 "add s-remote (mounts nothing)" "$C/single/remote"
 [[ -z "$(g status --porcelain)" ]] || { echo "fixture repo left files uncommitted: $(g status --porcelain)" >&2; exit 1; }
 
 # ── fixture MODEL_DIR: mkw <slug>… creates exactly those slugs' weight files ───────
@@ -207,8 +233,10 @@ mkw() {
     for f in ${FILES[$s]}; do mkdir -p "$MD/$(dirname "$f")"; printf 'weights' > "$MD/$f"; done
   done
 }
+# md-main: s-md's main weights without its drafter, so s-md (newer than every slug here) and
+# s-remote (newest, mounts nothing) stay incomplete through the whole ladder.
 ALL_LLAMA=(llamacpp/fxp-s-new llamacpp/fxp-s-moved llamacpp/fxp-s-readd llamacpp/fxp-s-tie-a
-           llamacpp/fxp-s-tie-b llamacpp/fxp-d-new llamacpp/fxp-m4 llamacpp/fxp-d-old)
+           llamacpp/fxp-s-tie-b llamacpp/fxp-d-new llamacpp/fxp-m4 llamacpp/fxp-d-old md-main)
 EXCLUDED=(llamacpp/fxp-s-dep llamacpp/fxp-s-gated llamacpp/fxloc-s)
 
 # stub docker on PATH: remove checks for running containers; there are none here
@@ -278,7 +306,17 @@ mkw
 check "   an empty MODEL_DIR → none" '[[ "$(pick llama-cpp-local)" == none ]]'
 out="$(W coverage)"
 check "   the text view says the next pin bump skips the boot test" \
-  '[[ "$(command grep "^llama-cpp-local " <<<"$out")" == *"none"*"0/11"*"its next pin bump skips the boot test"* ]]'
+  '[[ "$(command grep "^llama-cpp-local " <<<"$out")" == *"none"*"0/13"*"its next pin bump skips the boot test"* ]]'
+
+echo "== bootable = EVERY folder the slug mounts complete, and at least one folder"
+mkw md-main llamacpp/fxp-s-tie-b
+check "s-md's main weights without its drafter → not bootable, though newer: tie-b" \
+  '[[ "$(pick llama-cpp-local)" == "llamacpp/fxp-s-tie-b noforce 2026-02-01" ]]'
+mkw llamacpp/fxp-s-md llamacpp/fxp-s-tie-b
+check "  its positive control: with the drafter too → s-md (2026-06-15, production → no --force)" \
+  '[[ "$(pick llama-cpp-local)" == "llamacpp/fxp-s-md noforce 2026-06-15" ]]'
+check "s-remote, the newest single, mounts nothing under MODEL_DIR → never bootable (show lists no folder)" \
+  '[[ "$(W show llamacpp/fxp-s-remote --json | J "len(d[\"folders\"])")" == 0 && "$(pick llama-cpp-local)" != llamacpp/fxp-s-remote* ]]'
 
 echo "== weights_complete() answers what weights.sh show answers"
 mkw "${ALL_LLAMA[@]}" vllm/fxp-v llamacpp/fxp-s-b8
@@ -333,6 +371,19 @@ mkw llamacpp/fxp-s-tie-b llamacpp/fxp-s-wip
 check "an uncommitted compose among the singles to rank → refused, naming its slug" \
   '[[ "$(pick llama-cpp-local "$U")" == "error: no git add date for the compose of llamacpp/fxp-s-wip"* ]]'
 
+echo "== a MODEL_DIR that isn't there is not a disk with no weights"
+out="$(MODEL_DIR="$T/no-such-dir" bash "$R/scripts/weights.sh" coverage 2>&1 </dev/null)"; rc=$?
+check "coverage, MODEL_DIR set but missing → error (exit 1), never \"none\"" \
+  '[[ $rc == 1 && "$out" == *"MODEL_DIR $T/no-such-dir (environment) is not a directory"* && "$out" != *"skips the boot"* ]]'
+out="$(env -u MODEL_DIR bash "$R/scripts/weights.sh" coverage 2>&1 </dev/null)"; rc=$?
+check "coverage, MODEL_DIR unset, no settings, no models-cache/ → error (exit 1), naming the default" \
+  '[[ $rc == 1 && "$out" == *"$R/models-cache (default) is not a directory"* ]]'
+mkdir -p "$R/models-cache"
+out="$(env -u MODEL_DIR bash "$R/scripts/weights.sh" coverage 2>&1 </dev/null)"; rc=$?
+check "  with an empty models-cache/ standing in → it runs, and its header says MODEL_DIR is not set" \
+  '[[ $rc == 0 && "$out" == *"MODEL_DIR=$R/models-cache (not set anywhere: the checkout'"'"'s models-cache/)"* ]]'
+rmdir "$R/models-cache"
+
 echo "== weights.sh remove: the note when an engine's last bootable weights go"
 note_of() { J '"\n".join(n for n in d["notes"] if "pin bump" in n)'; }
 mkw llamacpp/fxp-d-new llamacpp/fxp-s-dep vllm/fxp-v
@@ -367,13 +418,20 @@ check "a plan refused as shared (the twin needs the file) runs nothing → no no
 plan="$(W remove llamacpp/fxp-d-old --dry-run --allow-shared --json)"
 check "  with --allow-shared it would run, taking d-old's AND the twin's weights → the note" \
   '[[ "$(J "d[\"exit\"]" <<<"$plan")" == 0 && -n "$(note_of <<<"$plan")" ]]'
+mkw llamacpp/fxp-s-md
+plan="$(W remove llamacpp/fxp-s-dronly --dry-run --json)"
+check "only a companion's file goes (the drafter s-md needs): refused as shared → no note" \
+  '[[ "$(J "d[\"exit\"]" <<<"$plan")" == 3 && -z "$(note_of <<<"$plan")" ]]'
+plan="$(W remove llamacpp/fxp-s-dronly --dry-run --allow-shared --json)"
+check "  with --allow-shared: the plan takes the drafter alone, and s-md, the last bootable slug, loses it → the note" \
+  '[[ "$(J "[t[\"path\"][len(\"$MD/\"):] for t in d[\"targets\"] if not t[\"bookkeeping\"]]" <<<"$plan")" == "['"'"'fxp-dr/dr.gguf'"'"']" && -n "$(note_of <<<"$plan")" ]]'
 mkw vllm/fxp-v llamacpp/fxp-s-tie-b
 plan="$(W remove vllm/fxp-v --dry-run --json)"
 check "the note names the engine that loses its pick (vllm-stable), not another" \
   '[[ "$(note_of <<<"$plan")" == "no vllm-stable slug keeps"* ]]'
 
 echo "== engine-pin-bump.sh: the checklist names the pick"
-EPB() { MODEL_DIR="$MD" bash "$R/scripts/engine-pin-bump.sh" llama-cpp-local \
+EPB() { MODEL_DIR="${EPB_MODEL_DIR:-$MD}" bash "$R/scripts/engine-pin-bump.sh" llama-cpp-local \
           "ghcr.io/ggml-org/llama.cpp@sha256:$(printf 'b%.0s' {1..64})" --check --offline 2>&1; }
 step4() { local c="${1#*remaining checklist}"; c="${c#*  4. }"; printf '%s' "${c%%  5. *}"; }
 mkw "${ALL_LLAMA[@]}"
@@ -394,9 +452,30 @@ mkw "${ALL_LLAMA[@]}"
 out="$(CLUB3090_WEIGHTS_READER_DISABLE=1 EPB)"; rc=$?
 check "the weights reader can't run → no pick, said in step 4, exit still 0" \
   '[[ $rc == 0 && "$(step4 "$out")" == *"none could be made"*"Pick it by hand"* ]]'
+out="$(EPB_MODEL_DIR="$T/no-such-dir" EPB)"; rc=$?
+check "MODEL_DIR missing → no pick and no skip advice: step 4 says why, exit still 0" \
+  '[[ $rc == 0 && "$(step4 "$out")" == *"none could be made"*"is not a directory"* && "$(step4 "$out")" != *"skip the boot"* ]]'
+mkdir -p "$R/models-cache"
+out="$(env -u MODEL_DIR bash "$R/scripts/engine-pin-bump.sh" llama-cpp-local \
+         "ghcr.io/ggml-org/llama.cpp@sha256:$(printf 'b%.0s' {1..64})" --check --offline 2>&1)"; rc=$?
+check "MODEL_DIR unset, an empty models-cache/ standing in → no pick: it won't call that no weights" \
+  '[[ $rc == 0 && "$(step4 "$out")" == *"none could be made"*"set neither in the environment nor in your settings"* ]]'
+rmdir "$R/models-cache"
+mkw "${ALL_LLAMA[@]}"
 out="$(PIN_BUMP_PICK=0 EPB)"
 check "PIN_BUMP_PICK=0 (strata-pin-bump.sh, which boots its own pick) → no pick" \
   '[[ "$(step4 "$out")" == *"no pick here: PIN_BUMP_PICK=0"* && "$(step4 "$out")" != *"switch.sh --force"* ]]'
+
+echo "== the note can never stop a removal"
+RB="$T/broken-picker"; cp -a "$R" "$RB"
+echo 'raise RuntimeError("boom")' > "$RB/scripts/lib/boot_pick.py"
+mkw llamacpp/fxp-d-new
+out="$(MODEL_DIR="$MD" PATH="$T/bin:$PATH" bash "$RB/scripts/weights.sh" remove llamacpp/fxp-d-new --dry-run --json </dev/null)"; rc=$?
+check "a picker that raises → the dry run still exits 0, its plan intact, with a one-line note" \
+  '[[ $rc == 0 && "$(J "len(d[\"targets\"])" <<<"$out")" -ge 1 && "$(J "[n for n in d[\"notes\"] if \"not checked\" in n]" <<<"$out")" == "['"'"'pin-bump boot coverage not checked (RuntimeError: boom)'"'"']" ]]'
+dig="$(J 'd["digest"]' <<<"$out")"
+out="$(MODEL_DIR="$MD" PATH="$T/bin:$PATH" bash "$RB/scripts/weights.sh" remove llamacpp/fxp-d-new --yes --digest "$dig" </dev/null)"; rc=$?
+check "  and the real removal proceeds" '[[ $rc == 0 && ! -e "$MD/fxp-dn/dn.gguf" && "$out" == *"not checked (RuntimeError: boom)"* ]]'
 
 echo "== the picker module itself"
 check "FUNCTIONAL_STATUSES is imported, never redefined" \

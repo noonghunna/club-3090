@@ -774,32 +774,37 @@ def weights_bytes(idx: Index, slug: str) -> int:
     return sum(_du(Path(real))[0] for real in _folder_groups(idx, slug) if os.path.exists(real))
 
 
-def resolve_model_dir(root: Path) -> Path:
-    """MODEL_DIR as weights.sh and switch.sh read it: the environment, then the saved
-    settings (club_config, the one parser), else the checkout's models-cache/."""
+def _setting(key: str, root: Path) -> str:
+    """One setting as switch.sh reads it: the environment (even empty), then the saved
+    settings through club_config, the one parser (it never raises: an unreadable file
+    reads as unset)."""
+    if key in os.environ:
+        return os.environ[key]
+    import club_config  # noqa: PLC0415
+    return club_config.get(key, str(root)) or ""
+
+
+def locate_model_dir(root: Path) -> tuple[Path, str]:
+    """(MODEL_DIR, where it came from: "environment", "settings" or "default", the
+    checkout's models-cache/ that a compose falls back to). Whether it exists is the
+    caller's question: show and remove report a missing folder as such, while a pin
+    bump's pick must not read an unmounted disk as one with no weights."""
     md = (os.environ.get("MODEL_DIR") or "").strip()
-    if not md:
-        try:
-            import club_config  # noqa: PLC0415
-            md = (club_config.get("MODEL_DIR", str(root)) or "").strip()
-        except Exception:  # unreadable settings: the default, as weights.sh falls back
-            md = ""
-    return Path(os.path.abspath(md or str(root / "models-cache")))
+    if md:
+        return Path(os.path.abspath(md)), "environment"
+    md = _setting("MODEL_DIR", root).strip()
+    if md:
+        return Path(os.path.abspath(md)), "settings"
+    return Path(os.path.abspath(root / "models-cache")), "default"
+
+
+def resolve_model_dir(root: Path) -> Path:
+    return locate_model_dir(root)[0]
 
 
 def resolve_file_knobs(root: Path) -> dict[str, str]:
-    """The global file knobs (GGUF_FILE …) the same way: environment, then settings."""
-    out = {}
-    for k in FILE_KNOBS:
-        v = os.environ.get(k)
-        if v is None:
-            try:
-                import club_config  # noqa: PLC0415
-                v = club_config.get(k, str(root))
-            except Exception:
-                v = None
-        out[k] = v or ""
-    return out
+    """The global file knobs (GGUF_FILE …), read the same way as MODEL_DIR."""
+    return {k: _setting(k, root) for k in FILE_KNOBS}
 
 
 def lost_boot_picks(idx: Index, plan: "Plan") -> list[str]:
@@ -826,9 +831,13 @@ def lost_boot_picks(idx: Index, plan: "Plan") -> list[str]:
     return out
 
 
-def coverage(idx: Index) -> dict:
-    """Each engine's pin-bump boot pick on this disk (boot_pick.pick), for `coverage`."""
+def coverage(idx: Index, source: str = "") -> dict:
+    """Each engine's pin-bump boot pick on this disk (boot_pick.pick), for `coverage`.
+    A MODEL_DIR that isn't a directory is an error, not a disk with no weights."""
     import boot_pick  # noqa: PLC0415
+    if not idx.model_dir.is_dir():
+        raise WeightsError(f"MODEL_DIR {idx.model_dir} ({source or 'given'}) is not a directory: is the models "
+                           "disk mounted, and is MODEL_DIR set (bash scripts/settings.sh show)?")
     dater = boot_pick.Dater(idx.root)
     complete = lambda s: weights_complete(idx, s)  # noqa: E731
     rows = []
@@ -847,7 +856,8 @@ def coverage(idx: Index) -> dict:
             if p is not None:
                 row["pick"] = {**p.to_dict(), "size_bytes": weights_bytes(idx, p.slug)}
         rows.append(row)
-    return {"model_dir": str(idx.model_dir), "engines": rows, "warnings": idx.warnings}
+    return {"model_dir": str(idx.model_dir), "model_dir_source": source, "engines": rows,
+            "warnings": idx.warnings}
 
 
 # ── remove: the plan ─────────────────────────────────────────────────────────────
@@ -1322,7 +1332,9 @@ def print_plan(d: dict) -> None:
 
 
 def print_coverage(d: dict) -> None:
-    print(f"pin-bump boot picks — MODEL_DIR={d['model_dir']}")
+    src = {"default": " (not set anywhere: the checkout's models-cache/)", "settings": " (from your settings)",
+           "environment": " (from the environment)"}.get(d.get("model_dir_source") or "", "")
+    print(f"pin-bump boot picks — MODEL_DIR={d['model_dir']}{src}")
     print("one slug per engine: the latest single-GPU slug whose weights are complete, else the latest\n"
           "dual or multi-GPU one, else none (docs/NIGHTLY_BUMP_RUNBOOK.md, step 3)\n")
     rows = []
@@ -1378,9 +1390,11 @@ def main(argv: Optional[list[str]] = None) -> int:
             stream.reconfigure(encoding="utf-8", errors="backslashreplace")
 
     root = Path(args.root).resolve()
+    # MODEL_DIR and the file knobs alike: the environment (weights.sh exports what your
+    # settings hold), then the settings themselves, so a direct run reads the same.
     md = args.model_dir.strip()
-    model_dir = Path(os.path.abspath(md)) if md else resolve_model_dir(root)
-    knobs = {k: os.environ.get(k, "") for k in FILE_KNOBS}
+    model_dir, source = (Path(os.path.abspath(md)), "--model-dir") if md else locate_model_dir(root)
+    knobs = resolve_file_knobs(root)
     try:
         idx = build_index(root, model_dir, global_knobs=knobs)
         if args.cmd == "show":
@@ -1388,7 +1402,7 @@ def main(argv: Optional[list[str]] = None) -> int:
             print(json.dumps(d, indent=1)) if args.json else print_show(d)
             return EXIT_OK
         if args.cmd == "coverage":
-            d = coverage(idx)
+            d = coverage(idx, source)
             print(json.dumps(d, indent=1)) if args.json else print_coverage(d)
             return EXIT_OK
         plan = plan_remove(idx, args.slug)
@@ -1409,8 +1423,8 @@ def main(argv: Optional[list[str]] = None) -> int:
         # bootable weights? A note only — it never changes what happens.
         try:
             d["notes"] += lost_boot_picks(idx, plan)
-        except (WeightsError, OSError, ImportError) as exc:
-            d["notes"].append(f"pin-bump boot coverage not checked: {exc}")
+        except Exception as exc:  # noqa: BLE001 — a note must never stop a removal
+            d["notes"].append(f"pin-bump boot coverage not checked ({type(exc).__name__}: {exc})")
     if args.dry_run or rc != EXIT_OK or not (plan.targets or plan.links or plan.dirs):
         print(json.dumps(d, indent=1)) if args.json else print_plan(d)
         return rc

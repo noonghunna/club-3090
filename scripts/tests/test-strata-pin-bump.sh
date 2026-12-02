@@ -352,7 +352,7 @@ cands = boot_pick.candidates(reg, "strata")
 idx = wf.build_index(root, md, slugs=set(cands))
 literal = lambda m: m.recipe and m.files and not any(c in f for f in m.files for c in "*?[") \
     and not any(f.endswith("/") for f in m.files)
-for s in sorted(cands, key=lambda s: (boot_pick.topology(reg[s]) != "single", s)):
+for s in sorted(cands, key=lambda s: (boot_pick.compose_registry.slug_topology(s) != "single", s)):
     if idx.of(s) and all(literal(m) for m in idx.of(s)):
         for m in idx.of(s):
             for f in m.files:

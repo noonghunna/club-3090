@@ -22,7 +22,8 @@
 #         next pin bump skips the boot test (it never refuses).
 # coverage  read-only: the slug each engine's next pin bump boots — the latest
 #         single-GPU slug whose weights are complete, else the latest dual or
-#         multi-GPU one, else none — whether it needs --force, and its size.
+#         multi-GPU one, else none — whether it needs --force, and its size. A
+#         MODEL_DIR that isn't a directory is an error, not an engine with no weights.
 #
 # MODEL_DIR comes from your settings (`bash scripts/settings.sh show`), like
 # switch.sh; export it to look at another model dir.
@@ -35,7 +36,7 @@ source "${ROOT_DIR}/scripts/lib/club-config.sh"
 case "${1:-}" in
   show|remove|coverage) ;;
   -h|--help|help|"")
-    sed -n '2,26p' "${BASH_SOURCE[0]}" | sed 's/^# \{0,1\}//'
+    sed -n '2,27p' "${BASH_SOURCE[0]}" | sed 's/^# \{0,1\}//'
     [[ -n "${1:-}" ]] && exit 0 || exit 1
     ;;
   *) echo "[weights] unknown command: $1 (show | remove | coverage)" >&2; exit 1 ;;

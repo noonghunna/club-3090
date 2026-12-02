@@ -55,7 +55,7 @@ class Pick:
     engine: str
     slug: str
     status: str
-    topology: str           # the compose's topology dir: single, dual, multi4 …
+    topology: str           # compose_registry.slug_topology(): single, dual or multi
     added: str              # the compose's add date (YYYY-MM-DD); "" when git can't date a lone pick
     needs_force: bool
     model: str
@@ -67,12 +67,6 @@ class Pick:
 
     def to_dict(self) -> dict:
         return {**asdict(self), "switch": self.switch_cmd()}
-
-
-def topology(entry: dict) -> str:
-    """The topology dir of the compose (`models/<m>/<e>/compose/<topology>/…`), or ""."""
-    cp = str(entry.get("compose_path") or "")
-    return cp.split("/compose/", 1)[1].split("/", 1)[0] if "/compose/" in cp else ""
 
 
 def needs_force(status: str) -> bool:
@@ -147,7 +141,7 @@ def pick(root: Path, registry: dict, engine: str, complete: Callable[[str], bool
          dater: Optional[Dater] = None) -> Optional[Pick]:
     """The engine's boot pick, or None when no candidate's weights are complete."""
     ok = bootable(registry, engine, complete)
-    singles = [s for s in ok if topology(registry[s]) == "single"]
+    singles = [s for s in ok if compose_registry.slug_topology(s) == "single"]
     tier = singles or ok
     if not tier:
         return None
@@ -167,7 +161,8 @@ def pick(root: Path, registry: dict, engine: str, complete: Callable[[str], bool
     best = sorted(sorted(tier), key=lambda s: added[s], reverse=True)[0]   # stable: ties stay alphabetical
     e = registry[best]
     status = str(e.get("status") or "")
-    return Pick(engine=engine, slug=best, status=status, topology=topology(e), added=added[best],
+    return Pick(engine=engine, slug=best, status=status, topology=compose_registry.slug_topology(best) or "",
+                added=added[best],
                 needs_force=needs_force(status), model=str(e.get("model") or ""),
                 weights_variant=str(e.get("weights_variant") or ""), compose_path=cp[best])
 
@@ -179,15 +174,30 @@ def skip_reason(engine: str) -> str:
 
 def pick_on_disk(root: Path, engine: str) -> tuple[Optional[Pick], Path]:
     """The pick on this rig: MODEL_DIR and the file knobs from the environment, then
-    the saved settings, as weights.sh reads them. One index of the engine's candidates."""
+    the saved settings, as weights.sh reads them. One index of the engine's candidates.
+
+    "No pick" is a claim about the rig's disk, so it is made only from a MODEL_DIR that
+    is a directory and that someone set: a models disk that isn't mounted, or settings
+    that didn't load (the checkout's models-cache/ standing in), refuse instead."""
     import weights_folders as wf  # noqa: PLC0415 — lazy: weights_folders imports this module
+    root = Path(root)
+    model_dir, source = wf.locate_model_dir(root)
+    if not model_dir.is_dir():
+        where = ("the default: set neither in the environment nor in your settings" if source == "default"
+                 else f"from the {source}")
+        raise PickError(f"MODEL_DIR {model_dir} ({where}) is not a directory: is the models disk mounted? "
+                        "A missing folder is not a disk with no weights")
     try:
         registry = compose_registry.get_registry()
-        model_dir = wf.resolve_model_dir(Path(root))
-        idx = wf.build_index(Path(root), model_dir, global_knobs=wf.resolve_file_knobs(Path(root)),
+        idx = wf.build_index(root, model_dir, global_knobs=wf.resolve_file_knobs(root),
                              slugs=set(candidates(registry, engine)))
     except SystemExit as exc:  # weights.py exits when its reader can't run (no PyYAML)
         raise PickError(f"the weights reader could not run (exit {exc.code}; is PyYAML installed?)") from None
     except Exception as exc:  # WeightsError, LocalRegistryError
         raise PickError(f"the weights on disk could not be read: {exc}") from None
-    return pick(Path(root), idx.registry, engine, lambda s: wf.weights_complete(idx, s)), model_dir
+    p = pick(root, idx.registry, engine, lambda s: wf.weights_complete(idx, s))
+    if p is None and source == "default":
+        raise PickError(f"no {engine} slug has complete weights under {model_dir}, the checkout's models-cache/, "
+                        "which stands in because MODEL_DIR is set neither in the environment nor in your settings. "
+                        "Set MODEL_DIR (bash scripts/settings.sh set MODEL_DIR=...) before saying the rig has none")
+    return p, model_dir
