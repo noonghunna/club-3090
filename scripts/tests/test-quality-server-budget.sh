@@ -1,4 +1,5 @@
 #!/usr/bin/env bash
+# c3-test-tier: unit
 #
 export PYTHONUTF8="${PYTHONUTF8:-1}"
 # test-quality-server-budget — guards the wrapper side of the server-side

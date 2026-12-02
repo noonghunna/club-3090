@@ -1,4 +1,5 @@
 #!/usr/bin/env bash
+# c3-test-tier: unit
 # test-report-ansi — report.sh's output carries no terminal escape sequences.
 #
 # The report is Markdown for a file or an issue, but the tools it embeds (verify-*, soak,

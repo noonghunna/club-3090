@@ -1,4 +1,5 @@
 #!/usr/bin/env bash
+# c3-test-tier: catalog
 # test-compose-entrypoint-env-declared.sh — an entrypoint may only read env vars
 # that docker actually forwards.
 #

@@ -1,4 +1,5 @@
 #!/usr/bin/env bash
+# c3-test-tier: catalog
 #
 export PYTHONUTF8="${PYTHONUTF8:-1}"
 # test-engine-auth — scripts/lib/engine-auth.sh sends an engine's API key with our requests, and only

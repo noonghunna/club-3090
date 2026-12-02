@@ -1,4 +1,5 @@
 #!/usr/bin/env bash
+# c3-test-tier: catalog
 # Guard: scripts/catalog.sh is the front door to the LOCAL layer (#1202 P4).
 #
 # Pins the four properties that make it safe to hand a stranger:

@@ -1,4 +1,5 @@
 #!/usr/bin/env bash
+# c3-test-tier: tree-wide
 #
 # Guard: files a root container writes into a host cache directory must stay the
 # user's to delete — in the repo tree, and now in ~/.cache and ~/.local/share.

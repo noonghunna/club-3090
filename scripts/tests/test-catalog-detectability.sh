@@ -1,4 +1,5 @@
 #!/usr/bin/env bash
+# c3-test-tier: catalog
 # Guard: registering a slug c3 cannot SEE must say so at registration time.
 #
 # The estate layer classifies engine containers by NAME PREFIX and by the

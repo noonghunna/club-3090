@@ -1,4 +1,5 @@
 #!/usr/bin/env bash
+# c3-test-tier: catalog
 # ⛔ SAFETY GUARD: `demote.py` must never touch the curated catalog (#1202 P3).
 #
 # Written BEFORE the local/ hard-cut, deliberately. Until now the only thing

@@ -1,4 +1,6 @@
 #!/usr/bin/env bash
+# c3-test-tier: unit
+# c3-test-lane: serial-net
 # test-bench-card — guards for scripts/lib/card.sh and bench.sh's CARD= toggle.
 #
 # The card is a DECISION RECORD: it gets pasted into an issue and argued from. So

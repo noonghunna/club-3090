@@ -1,4 +1,5 @@
 #!/usr/bin/env bash
+# c3-test-tier: catalog
 #
 # Guard: scripts/lib/profiles/catalog_rules.py, the one checker behind
 # `catalog.sh register` (advisory), `preflight-add-model.sh` and

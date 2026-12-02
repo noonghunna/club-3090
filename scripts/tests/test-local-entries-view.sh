@@ -1,4 +1,5 @@
 #!/usr/bin/env bash
+# c3-test-tier: catalog
 # Guard: `local_entries()` is a MANAGEMENT view of the local layer (#1153).
 #
 # Distinct from get_registry() on purpose. get_registry is the LOOKUP view, where

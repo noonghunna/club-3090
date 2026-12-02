@@ -1,4 +1,5 @@
 #!/usr/bin/env bash
+# c3-test-tier: catalog
 # test-preflight-nv-page-pool.sh — the NVIDIA driver page-pool hint in switch.sh.
 #
 # WHY THIS EARNS ITS KEEP: the hint fires on a HOST condition (a pool left by a

@@ -1,4 +1,5 @@
 #!/usr/bin/env bash
+# c3-test-tier: catalog
 # Every compose that ships a speculative-decoding drafter must expose the SAME
 # switch, and that switch must actually work.
 #

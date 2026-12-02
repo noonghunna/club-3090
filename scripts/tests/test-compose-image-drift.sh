@@ -1,4 +1,5 @@
 #!/usr/bin/env bash
+# c3-test-tier: catalog
 # Drift guard (Codex review, #254/#324): every vLLM compose whose
 # `image: ${VLLM_IMAGE:-<literal>}` default is a FIXED docker image must match the
 # install.spec of the engine its registry slug resolves to. This catches the

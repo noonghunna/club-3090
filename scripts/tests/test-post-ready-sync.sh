@@ -1,4 +1,5 @@
 #!/usr/bin/env bash
+# c3-test-tier: catalog
 # Test for #1522: the gateway (and Open WebUI) get synced when a server becomes
 # ready even though switch.sh did not wait for it.
 #

@@ -1,4 +1,5 @@
 #!/usr/bin/env bash
+# c3-test-tier: catalog
 # Guard: the image recipes refuse `build.sh --push` unless the image's recipe labels would name
 # the code that built it (scripts/lib/image-push-guard.sh). Since 2026-10-17 strata-maya-club3090 is
 # pushed from the maintainer's rig, not GitHub CI (as strata-club3090 was until Strata published its

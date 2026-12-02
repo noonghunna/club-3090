@@ -1,4 +1,5 @@
 #!/usr/bin/env bash
+# c3-test-tier: catalog
 # registry-emit.sh --json — structured JSON catalog emit (shape assertions).
 #
 # Exercises the ADDITIVE direct-invocation path

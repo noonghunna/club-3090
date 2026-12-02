@@ -1,4 +1,5 @@
 #!/usr/bin/env bash
+# c3-test-tier: catalog
 # Guard: `catalog.sh update-weights` and `update-engine` edit LOCAL profiles in
 # place — a weights variant in models.d/ or extends.d/, an engine in engines.d/ —
 # and nothing curated.

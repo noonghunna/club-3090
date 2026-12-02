@@ -1,4 +1,5 @@
 #!/usr/bin/env bash
+# c3-test-tier: unit
 # test-report-gpu-attribution — report.sh says WHO holds each card's VRAM, per
 # card (#1537). The old loop credited the one running club container with every
 # card that had memory in use. Stubs nvidia-smi, docker and /proc; no GPU needed.

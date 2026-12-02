@@ -1,4 +1,5 @@
 #!/usr/bin/env bash
+# c3-test-tier: unit
 # test-default-url-gateway — guards the registry-derived default endpoint in the
 # bench/verify/concurrency-probe scripts (no hand-maintained :8020/:8010 URL
 # literals) and the openwebui → LiteLLM gateway backend collapse.

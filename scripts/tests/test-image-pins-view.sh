@@ -1,4 +1,5 @@
 #!/usr/bin/env bash
+# c3-test-tier: catalog
 # Guard for where an engine pin lives: in the engine's profile, not in docs/UPSTREAM.md.
 #
 # docs/UPSTREAM.md's Pinned images table says why each image is pinned, which composes use it and when

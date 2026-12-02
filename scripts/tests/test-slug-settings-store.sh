@@ -1,4 +1,5 @@
 #!/usr/bin/env bash
+# c3-test-tier: unit
 # test-slug-settings-store — the per-slug launch-settings store, slugs.json (#1465 phase 3c).
 #
 # scripts/lib/slug_settings.py is the only reader and writer of <config dir>/slugs.json.

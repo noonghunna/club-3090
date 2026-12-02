@@ -1,4 +1,5 @@
 #!/usr/bin/env bash
+# c3-test-tier: docker-image
 # Gate: does the pinned engine READ every key a launch setting writes into its config?
 # (scripts/lib/profiles/engine_config_reads.py; evidence in engine-config-reads.json)
 #

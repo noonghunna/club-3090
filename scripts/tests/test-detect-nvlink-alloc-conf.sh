@@ -1,4 +1,5 @@
 #!/usr/bin/env bash
+# c3-test-tier: unit
 # detect_nvlink.sh must DROP expandable_segments on the P2P / custom-all-reduce
 # path (it crashes custom_all_reduce IPC graph-buffer registration — see
 # docs/UPSTREAM.md → vllm#42609) while PRESERVING every other alloc-conf knob the

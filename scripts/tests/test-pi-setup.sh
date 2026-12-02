@@ -1,4 +1,5 @@
 #!/usr/bin/env bash
+# c3-test-tier: catalog
 # test-pi-setup — scripts/pi-setup.sh manages ONE `club` provider in pi's
 # models.json, from a snapshot of the gateway, and never touches anything else.
 #

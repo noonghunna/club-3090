@@ -1,4 +1,5 @@
 #!/usr/bin/env bash
+# c3-test-tier: catalog
 # The slug tables in docs/{SINGLE,DUAL,MULTI}_CARD.md must match the registry.
 #
 # WHY THIS EXISTS

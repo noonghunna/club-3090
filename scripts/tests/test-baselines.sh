@@ -1,4 +1,5 @@
 #!/usr/bin/env bash
+# c3-test-tier: catalog
 # test-baselines — guards for scripts/lib/profiles/baselines.yml + its
 # registry-emit join (catalog-baselines slice 1).
 #

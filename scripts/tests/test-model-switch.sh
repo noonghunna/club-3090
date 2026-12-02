@@ -1,4 +1,5 @@
 #!/usr/bin/env bash
+# c3-test-tier: unit
 # test-model-switch — HTTP contract for tools/model-switch/server.py.
 #
 # Hermetic + offline: no real GPU switch. The service is pointed at a STUB

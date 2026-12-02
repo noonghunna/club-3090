@@ -1,4 +1,5 @@
 #!/usr/bin/env bash
+# c3-test-tier: catalog
 # test-preflight-cpu-offload.sh — guards the CPU-offload preflight checks.
 #
 # WHY THIS EARNS ITS KEEP: these guards only ever fire on configs we DON'T ship.

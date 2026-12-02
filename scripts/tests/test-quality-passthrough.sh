@@ -1,4 +1,5 @@
 #!/usr/bin/env bash
+# c3-test-tier: catalog
 #
 export PYTHONUTF8="${PYTHONUTF8:-1}"
 # test-quality-passthrough — guards the #987/#1023 contract:

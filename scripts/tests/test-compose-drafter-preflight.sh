@@ -1,4 +1,5 @@
 #!/usr/bin/env bash
+# c3-test-tier: catalog
 # Gate: vllm/gemma-26ba4b-single must refuse to boot with a message that names
 # BOTH ways out when its external MTP drafter is missing (club-3090#1304).
 #

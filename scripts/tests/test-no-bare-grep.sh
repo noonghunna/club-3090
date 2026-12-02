@@ -1,4 +1,5 @@
 #!/usr/bin/env bash
+# c3-test-tier: tree-wide
 #
 # Guard: no EXECUTED `grep` in scripts/ may be the bare builtin name.
 #

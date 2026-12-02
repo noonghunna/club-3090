@@ -1,4 +1,6 @@
 #!/usr/bin/env bash
+# c3-test-tier: catalog
+# c3-test-lane: serial-net
 # test-concurrency-probe — offline guards for scripts/concurrency-probe.sh (the
 # #246 Phase 2 soak-validation tool) and scripts/lib/concurrency_probe.py.
 # The live probe needs a running server; these check only what can be verified

@@ -1,4 +1,5 @@
 #!/usr/bin/env bash
+# c3-test-tier: tree-wide
 #
 # Guard: never pipe `nvidia-smi` or `docker logs` into an early-exiting
 # `grep -q` in scripts/.

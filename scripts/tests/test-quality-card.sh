@@ -1,4 +1,5 @@
 #!/usr/bin/env bash
+# c3-test-tier: unit
 #
 export PYTHONUTF8="${PYTHONUTF8:-1}"
 # test-quality-card — guards the #981/#983E/#987 contract on top of the

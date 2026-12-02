@@ -1,4 +1,5 @@
 #!/usr/bin/env bash
+# c3-test-tier: tree-wide
 # test-tests-stub-lifecycle — tree-wide guard: a test that starts a stub server must be able to
 # stop it. Two leak shapes were found in the wild, each leaving servers running for days:
 #

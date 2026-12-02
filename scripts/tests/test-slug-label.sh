@@ -1,4 +1,5 @@
 #!/usr/bin/env bash
+# c3-test-tier: catalog
 # test-slug-label — launched containers carry the registry slug they run (club3090.slug).
 #
 # Two slugs can share one compose file (vllm/dual + vllm/qwen-27b-dual-fast;

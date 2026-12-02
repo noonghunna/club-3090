@@ -1,4 +1,5 @@
 #!/usr/bin/env bash
+# c3-test-tier: catalog
 # test-compose-sampler-profiles.sh — compose ↔ registry sampler drift gate
 # (#984/#1014 Layer 2 guard, same spirit as test-compose-status-drift.sh).
 #

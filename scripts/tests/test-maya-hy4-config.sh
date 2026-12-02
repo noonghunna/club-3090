@@ -1,4 +1,5 @@
 #!/usr/bin/env bash
+# c3-test-tier: catalog
 # Guard: the Hy4-Flash Project Maya recipe (models/hy4-flash/strata-maya/launcher/) writes club-3090's launch settings
 # into maya-hy4.json at every boot (hy4_prepare.py config() through hy4_settings.py), and prepares the pack the way the
 # slugs need. Runs the launcher's own functions against scratch folders (no /opt/maya, no weights):

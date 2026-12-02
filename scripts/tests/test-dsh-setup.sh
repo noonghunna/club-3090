@@ -1,4 +1,5 @@
 #!/usr/bin/env bash
+# c3-test-tier: catalog
 # test-dsh-setup — scripts/dsh-setup.sh manages ONE marked `club` block in each dsh
 # profile's cordis.patch.yml, plus one key line in $DSH_HOME/.env, and never
 # touches anything else.

@@ -1,4 +1,5 @@
 #!/usr/bin/env bash
+# c3-test-tier: unit
 # Gate: report.sh's redacted bundle masks LAN / private IPv4 addresses (paulp83, #1700: the
 # Settings section printed the saved LANIP, and nothing masked an address).
 #   1. this machine's own addresses (REDACT_IPS: the saved LANIP + `hostname -I`) are masked

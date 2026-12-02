@@ -1,4 +1,5 @@
 #!/usr/bin/env bash
+# c3-test-tier: unit
 # test-soak-decode-basis — canvas-granularity decode reporting (#809, soak half).
 #
 # decode TPS = completion_tokens / (wall - ttft) assumes autoregressive

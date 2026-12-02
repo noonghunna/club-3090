@@ -1,4 +1,5 @@
 #!/usr/bin/env bash
+# c3-test-tier: unit
 # Test for verify-stress.sh ceiling ladder (#199) — validates:
 #   1. get_n_ctx() reads llama.cpp /props → default_generation_settings.n_ctx (nested)
 #   2. get_n_ctx() falls back to top-level n_ctx (some llama.cpp forks)

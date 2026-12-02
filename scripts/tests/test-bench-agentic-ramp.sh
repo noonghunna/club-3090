@@ -1,4 +1,5 @@
 #!/usr/bin/env bash
+# c3-test-tier: unit
 # #255: bench-agentic.sh must NOT abort the context ramp when a turn fails to
 # emit a parseable tool call — it should synthesize one, inject the fixture
 # tool_result, count the miss, and reach the configured TURNS. This test stands

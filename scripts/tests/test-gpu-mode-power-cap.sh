@@ -1,4 +1,5 @@
 #!/usr/bin/env bash
+# c3-test-tier: unit
 # test-gpu-mode-power-cap — `gpu-mode power-cap on` must apply the wattage the
 # systemd unit defines, or refuse. It must never apply one of its own.
 #

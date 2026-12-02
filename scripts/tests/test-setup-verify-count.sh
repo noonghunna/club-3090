@@ -1,4 +1,5 @@
 #!/usr/bin/env bash
+# c3-test-tier: unit
 # test-setup-verify-count.sh — #857: setup.sh must never count an unverifiable
 # file as SHA-verified.
 #

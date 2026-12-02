@@ -1,4 +1,5 @@
 #!/usr/bin/env bash
+# c3-test-tier: catalog
 # Guard for scripts/engine-pin-bump.sh: syntax, refusal paths, --check is
 # write-free against the real repo, and a full write-mode run against a
 # synthetic PIN_BUMP_ROOT fixture (spec + display_name + functional compose

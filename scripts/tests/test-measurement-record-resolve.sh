@@ -1,4 +1,5 @@
 #!/usr/bin/env bash
+# c3-test-tier: catalog
 # test-measurement-record-resolve — which slug a measurement record is attributed to (#1477).
 #
 # Every producer of a per-rig measurement record (bench.sh, verify-full.sh, soak-test.sh,

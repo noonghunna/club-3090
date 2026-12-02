@@ -1,4 +1,5 @@
 #!/usr/bin/env bash
+# c3-test-tier: unit
 # Guard: compose-fact derivation has exactly ONE implementation, reachable from
 # BOTH the CLI (scripts/) and the cockpit (tools/serve-cockpit/).
 #

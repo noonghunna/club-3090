@@ -1,4 +1,5 @@
 #!/usr/bin/env bash
+# c3-test-tier: catalog
 # test-omp-setup — scripts/omp-setup.sh manages ONE marked `club` provider block in
 # omp's models.yml and never touches anything else in that file.
 #

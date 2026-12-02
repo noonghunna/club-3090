@@ -1,4 +1,5 @@
 #!/usr/bin/env bash
+# c3-test-tier: unit
 # Guard: scripts/club3090-env.sh finds the running engine and the model it serves.
 #
 # It used its own container-name prefix list until 2026-10-13, which had no arm for

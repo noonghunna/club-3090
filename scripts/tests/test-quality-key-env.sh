@@ -1,4 +1,5 @@
 #!/usr/bin/env bash
+# c3-test-tier: unit
 # test-quality-key-env — quality-test.sh never puts the bearer key on a command line.
 #
 # Why this exists: the wrapper passed the key as `benchlocal-cli --api-key <key>` and as

@@ -1,4 +1,5 @@
 #!/usr/bin/env bash
+# c3-test-tier: catalog
 # test-compose-draft-sample-method.sh — Qwen3.8 / ThinkingCap vLLM spec-decode composes
 # must pass `draft_sample_method` into --speculative-config, from a validated knob.
 #

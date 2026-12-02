@@ -1,4 +1,6 @@
 #!/usr/bin/env bash
+# c3-test-tier: unit
+# c3-test-lane: serial-net
 # test-offload-matrix-mocked — TIER 1 guards for scripts/offload-matrix.sh.
 #
 # Drives the REAL sweep end-to-end against a fake llama-server and a fake nvidia-smi,

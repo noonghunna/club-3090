@@ -1,4 +1,5 @@
 #!/usr/bin/env bash
+# c3-test-tier: unit
 # Guard for scripts/rerun-failed-packs.sh: syntax, arg refusal, dry-run plan
 # (pack extraction + thinking-mode derivation from a synthetic RunResult).
 set -euo pipefail

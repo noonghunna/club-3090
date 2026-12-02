@@ -1,4 +1,5 @@
 #!/usr/bin/env bash
+# c3-test-tier: tree-wide
 # test-mamba-ssm-knob — the Qwen3.8-family vLLM composes must expose a WORKING SSM-state dtype knob.
 #
 # WHY THIS TEST EXISTS

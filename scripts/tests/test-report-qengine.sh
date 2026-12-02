@@ -1,4 +1,5 @@
 #!/usr/bin/env bash
+# c3-test-tier: unit
 # test-report-qengine — report.sh reads a QEngine container the way it reads Strata's (#2103).
 #
 # #2103's `report.sh --full` on QEngine 1.3.6 showed the gaps:
