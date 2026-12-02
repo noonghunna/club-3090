@@ -53,7 +53,7 @@ Otherwise paste `catalog_rules.py --engine <id> --network`, plus `--slug <slug> 
 ## Docs
 
 - [ ] `docs/engines/<ENGINE>.md`, plus a row in `docs/engines/README.md` and a link in `docs/README.md`
-- [ ] `AGENTS.md` engine-pinning table; `docs/UPSTREAM.md` pinned-images row and upstream section; `docs/NIGHTLY_BUMP_RUNBOOK.md` engine section
+- [ ] `docs/ADDING_ENGINES.md` image-pinning table; `docs/UPSTREAM.md` pinned-images row and upstream section; `docs/NIGHTLY_BUMP_RUNBOOK.md` engine section
 - [ ] BENCHMARKS rows; `models/<model>/CHANGELOG.md` entry
 
 ## N/A justifications

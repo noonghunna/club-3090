@@ -69,7 +69,6 @@ SELF = "scripts/tests/test-agents-md-links.sh"
 # file name. phrase -> the title it stands for. Each must still match a reference somewhere,
 # and each target must still resolve; a stale entry fails.
 ALIASES = {
-    "engine-pinning table": "Engine image pinning",       # PR template engine.md, ADDING_ENGINES.md
     "engine-image-pinning policy": "Engine image pinning",  # SGLang EAGLE-3 composes, patch notes
     "upstream-first": "Engine patch provenance — upstream first",  # patches.yml criticality notes
     "upstream first": "Engine patch provenance — upstream first",  # engine-proposal issue form
