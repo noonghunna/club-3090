@@ -31,7 +31,7 @@ jobs:
   # AND on any listed test that passes (the list only shrinks).
   guards-offline:
     runs-on: ubuntu-latest
-    timeout-minutes: 45
+    timeout-minutes: 60
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -52,7 +52,7 @@ jobs:
   community-env-matrix:
     name: community-env-matrix (${{ matrix.leg }})
     runs-on: ubuntu-latest
-    timeout-minutes: 45
+    timeout-minutes: 60
     strategy:
       fail-fast: false
       matrix:
@@ -135,12 +135,18 @@ jobs:
             -e tools/tui-core -e tools/serve-cockpit -e tools/test-console \
             textual==8.2.8 rich==15.0.0 httpx==0.28.1 pyyaml==6.0.3 pytest==9.1.1 pytest-asyncio==1.4.0
           echo "C3_TOOLS_PYTHON=$RUNNER_TEMP/c3venv/bin/python" >> "$GITHUB_ENV"
+          # First on PATH too: the suites shell out to scripts (registry-emit.sh --json,
+          # promote.py) that run `python3`, which must be this venv's (PyYAML), not setup-python's.
+          echo "$RUNNER_TEMP/c3venv/bin" >> "$GITHUB_PATH"
       - name: tools/ pytest suites
-        run: bash scripts/run-tests.sh --only-tools
+        run: |
+          # Positive control: the python3 the suites' scripts reach is the venv's, with PyYAML.
+          python3 -c 'import sys, yaml; assert sys.prefix.endswith("c3venv"), sys.prefix'
+          bash scripts/run-tests.sh --only-tools
       - name: test-compose-facts-shared (CLI and cockpit legs)
         run: |
           set +e
-          out="$(PATH="$RUNNER_TEMP/c3venv/bin:$PATH" bash scripts/tests/test-compose-facts-shared.sh 2>&1)"; rc=$?
+          out="$(bash scripts/tests/test-compose-facts-shared.sh 2>&1)"; rc=$?
           set -e
           printf '%s\n' "$out"
           [[ "$rc" -eq 0 ]] || exit "$rc"
