@@ -1,13 +1,16 @@
 #!/usr/bin/env python3
 """Lint only what a change adds: ruff and shellcheck findings on HEAD vs the merge base (stdlib only).
 
-For every .py / .sh file the change adds, modifies or renames (`git diff --name-status -M`),
+For every .py / .sh file the change adds, modifies or renames (`git diff --raw -M`),
 both versions are linted: the merge base's (from the OLD path for a rename; none for a new
 file) and HEAD's, each written to a scratch tree under the NEW path so path-dependent rules
 see the same name. Findings are counted per (rule, message), and the job fails ONLY when
 HEAD's count for some (rule, message) in a file exceeds the base's. Counting, not set
 membership: a script that already carries one SC2068 still fails when a change adds a
 second. Every finding in a new file is new. Pre-existing findings never fail a change.
+A `line N` in a message is normalised (ruff's F811 names the line it redefines), so a pure
+line shift is not a new finding. SC2148 (no shebang) is not counted under scripts/lib/,
+whose .sh files are sourced, never run. Symlinks are skipped.
 
   lint_changed.py --base <ref> [--head <ref>]
 
@@ -26,6 +29,7 @@ from __future__ import annotations
 import argparse
 import json
 import os
+import re
 import shlex
 import subprocess
 import sys
@@ -48,23 +52,44 @@ def git(*args: str, cwd: Path) -> str:
     return out.stdout
 
 
+SYMLINK_MODE = "120000"
+
+
 def changed_files(root: Path, base: str, head: str) -> list[tuple[str, str | None]]:
-    """[(path at HEAD, path at base or None for a new file)] for the .py/.sh files to lint."""
-    raw = git("diff", "--name-status", "-M", "-z", base, head, cwd=root)
+    """[(path at HEAD, path at base or None for a new file)] for the .py/.sh files to lint.
+    A symlink is skipped (its blob is a path, not code); one that became a file is new."""
+    raw = git("diff", "--raw", "-M", "-z", base, head, cwd=root)
     parts = raw.split("\0")
     out, i = [], 0
     while i < len(parts) and parts[i]:
-        status = parts[i]
+        meta = parts[i].lstrip(":").split()
+        if len(meta) != 5:
+            raise LintError(f"unexpected git diff --raw record: {parts[i]!r}")
+        old_mode, new_mode, status = meta[0], meta[1], meta[4]
         if status[0] in "RC":
             old, new = parts[i + 1], parts[i + 2]
             i += 3
         else:
             old = new = parts[i + 1]
             i += 2
-        if status[0] == "D" or not new.endswith((".py", ".sh")):
+        if status[0] == "D" or new_mode == SYMLINK_MODE or not new.endswith((".py", ".sh")):
             continue
-        out.append((new, None if status[0] in "AC" else old))
+        out.append((new, None if status[0] in "AC" or old_mode == SYMLINK_MODE else old))
     return out
+
+
+# A message that names a line ("Redefinition of unused `x` from line 12", ruff F811) would
+# count as a new finding after a pure line shift; the key keeps the rule and the text only.
+_LINE_REF = re.compile(r"\bline \d+")
+
+
+def _key(rule: str, message: str) -> tuple[str, str]:
+    return rule, _LINE_REF.sub("line N", message)
+
+
+def _sourced_lib(path: str) -> bool:
+    """scripts/lib/**/*.sh are sourced, never run: no shebang by convention (SC2148)."""
+    return path.startswith("scripts/lib/") and path.endswith(".sh")
 
 
 def _cmd(env_name: str, default: str) -> list[str]:
@@ -94,7 +119,7 @@ def ruff_counts(tree: Path, files: list[str]) -> dict[str, Counter]:
         rel = os.path.relpath(os.path.realpath(str(f.get("filename", ""))), os.path.realpath(tree))
         if rel not in counts:
             raise LintError(f"ruff reported a file it was not given: {f.get('filename')!r}")
-        counts[rel][(f.get("code") or "syntax-error", str(f.get("message", "")))] += 1
+        counts[rel][_key(f.get("code") or "syntax-error", str(f.get("message", "")))] += 1
     return counts
 
 
@@ -119,7 +144,9 @@ def shellcheck_counts(tree: Path, files: list[str]) -> dict[str, Counter]:
         rel = os.path.normpath(str(c.get("file", "")))
         if rel not in counts:
             raise LintError(f"shellcheck reported a file it was not given: {c.get('file')!r}")
-        counts[rel][(f"SC{c.get('code')}", str(c.get("message", "")))] += 1
+        if c.get("code") == 2148 and _sourced_lib(rel):
+            continue
+        counts[rel][_key(f"SC{c.get('code')}", str(c.get("message", "")))] += 1
     return counts
 
 

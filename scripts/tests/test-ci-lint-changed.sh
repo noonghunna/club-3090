@@ -6,7 +6,10 @@
 #   2. every finding in a new file is new;
 #   3. a rename with an edit that adds nothing is neutral, and so is a removed finding;
 #   4. a linter that crashes or prints no JSON is an error (exit 2), never a clean run;
-#   5. an unknown base is an error; HEAD == merge base lints nothing and passes.
+#   5. an unknown base is an error; HEAD == merge base lints nothing and passes;
+#   6. a `line N` inside a message (ruff F811) does not make a pure line shift new, while a
+#      second occurrence still counts; SC2148 (no shebang) is not counted on a sourced
+#      scripts/lib/*.sh, and is counted anywhere else; a symlink is not linted.
 # Real ruff/shellcheck are not needed here (CI installs pinned ones): stub linters report
 # one finding per `LINT:<rule>:<message>` line in a file, in each tool's JSON shape, and log
 # what they were given, which is the positive control that both sides were really linted.
@@ -37,6 +40,8 @@ for f in files:
         print("internal error", file=sys.stderr); sys.exit(3)
     for m in re.finditer(r"LINT:([A-Z]*\d+):(.+)", text):
         found.append((f, m.group(1), m.group(2).strip()))
+    if not ruff and f.endswith(".sh") and not text.startswith("#!"):
+        found.append((f, "SC2148", "Tips depend on target shell and yours is unknown. Add a shebang"))
 if os.environ.get("STUB_GARBAGE"):
     print("not json"); sys.exit(0)
 if ruff:
@@ -112,6 +117,27 @@ out="$(lint)"; rc=$?
 [[ $rc == 0 ]] && command grep -qF "nothing to lint" <<<"$out" && ok "HEAD at the merge base lints nothing" || bad "same: rc=$rc $out"
 out="$(python3 "$LC" --root "$R" --base no-such-ref 2>&1)"; rc=$?
 [[ $rc == 2 ]] && command grep -qF "unknown base" <<<"$out" && ok "an unknown base is an error" || bad "unknown base: rc=$rc $out"
+
+# 6. line references, sourced libs, symlinks
+branch lineshift
+printf '# LINT:F811:Redefinition of unused `x` from line 5\n' >"$R/scripts/lib/c.py"; commit c
+BASE_SAVED="$BASE"; BASE="$(git -C "$R" rev-parse HEAD)"   # c.py: one F811 (line 5) at this base
+printf '# a new first line\n# another\n# LINT:F811:Redefinition of unused `x` from line 7\n' >"$R/scripts/lib/c.py"
+commit shifted
+expect 0 "lint-changed: no new findings" "a message's line number moving with the code is not a new finding"
+printf '# LINT:F811:Redefinition of unused `x` from line 9\n' >>"$R/scripts/lib/c.py"; commit second
+expect 1 'F811 Redefinition of unused `x` from line N (merge base 1 → HEAD 2)' "a second F811 still counts once the line is normalised"
+BASE="$BASE_SAVED"
+branch libs
+printf 'helper() { echo hi; }\n' >"$R/scripts/lib/helper.sh"; commit lib
+expect 0 "lint-changed: no new findings" "a sourced scripts/lib/*.sh without a shebang is not an SC2148 finding"
+command grep -q 'scripts/lib/helper.sh' "$STUB_LOG" && ok "positive control: the lib was still linted" || bad "lib not linted: $(cat "$STUB_LOG")"
+printf 'echo no shebang\n' >"$R/scripts/run-me.sh"; commit runme
+expect 1 "scripts/run-me.sh: SC2148" "a script outside scripts/lib/ without a shebang is still SC2148"
+branch symlink
+ln -s a.sh "$R/scripts/link.sh"; commit link
+out="$(lint)"; rc=$?
+[[ $rc == 0 ]] && ! command grep -q 'link.sh' "$STUB_LOG" && ok "a symlink is not linted" || bad "symlink: rc=$rc log=$(cat "$STUB_LOG") $out"
 
 if (( FAILS )); then echo "test-ci-lint-changed: FAILED ($FAILS)" >&2; exit 1; fi
 echo "test-ci-lint-changed: ok"
