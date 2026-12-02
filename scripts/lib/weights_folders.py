@@ -37,6 +37,22 @@ those files), compared by RESOLVED path — variant names lie, paths don't. A
 folder linked from MODEL_DIR onto another disk loses the files at the target,
 and the link goes only once nothing is left behind it.
 
+A `files:` entry can be a glob (`*.safetensors`, `tiktoken/*`, or `tiktoken/`
+for everything below it): setup.sh hands the entries to `hf download` as
+patterns and catalog_rules.py checks them with fnmatch. recipe_files() is the
+one place they become paths, for show, the completeness check, the shared-file
+claims and the removal plan alike. A glob names the files under the recipe
+folder it matches — fnmatch over the path relative to that folder, where `*`
+crosses `/`, as hf matched it — except hf's own .cache/ and setup.sh's verify
+marker. A name with `[` or `?` that exists as written is that one file.
+When hf left any repo listing in the folder
+(.cache/huggingface/trees/<revision>.json), a match counts only if a listing
+names it or hf has a download record of it; any other is a file of your own,
+left alone — on every removal, not just the first — and the dry run says so.
+With no listing at all every match counts, and one hf has no download record
+of carries a note in the dry run. A dir reached through a symlink below the folder is not
+walked, so a glob whose files sit only there reads incomplete.
+
 The model directories are MODEL_DIR plus the target of each symlink that sits
 directly in MODEL_DIR (one hop: "this folder lives on another disk"). A target
 that is "/" or contains MODEL_DIR is not a model directory.
@@ -48,15 +64,18 @@ Exit codes: 0 ok · 1 error · 3 refused, another slug needs it (--allow-shared)
 from __future__ import annotations
 
 import argparse
+import fnmatch
 import hashlib
 import json
 import os
+import posixpath
+import re
 import stat
 import subprocess
 import sys
 from dataclasses import dataclass, field
 from pathlib import Path
-from typing import Any, Optional
+from typing import Any, NamedTuple, Optional
 
 _LIB = Path(__file__).resolve().parent
 for _p in (_LIB / "profiles", _LIB):
@@ -145,6 +164,13 @@ class Index:
     registry: dict
     mounts: list[Mount] = field(default_factory=list)
     warnings: list[str] = field(default_factory=list)
+    # recipe_files() answers and what they came from — the folder walk, hf's download
+    # records, hf's repo listing — one read per folder, so every reader sees the same
+    # expansion.
+    expanded: dict[tuple[str, tuple[str, ...], str], list["Named"]] = field(default_factory=dict, repr=False)
+    listings: dict[str, list[str]] = field(default_factory=dict, repr=False)
+    records: dict[str, tuple[bool, set[str], set[str]]] = field(default_factory=dict, repr=False)
+    repo: dict[str, list[tuple[str, float, dict[str, Optional[int]]]]] = field(default_factory=dict, repr=False)
 
     def of(self, slug: str) -> list[Mount]:
         return [m for m in self.mounts if m.slug == slug]
@@ -277,13 +303,186 @@ def model_roots(model_dir: Path) -> list[str]:
     return roots
 
 
-def _claims(m: Mount, model_dir: Path) -> list[str]:
+class Named(NamedTuple):
+    """What one recipe `files:` entry names in its folder (recipe_files)."""
+    entry: str
+    pattern: Optional[str]      # the fnmatch pattern; None = the entry is one file's name
+    files: list[str]            # paths, relative to the folder, it names
+    unlisted: tuple[str, ...] = ()    # matches hf's repo listing doesn't name: left alone
+    pending: tuple[str, ...] = ()     # names with only hf's download records (in flight)
+    unrecorded: tuple[str, ...] = ()  # matches hf has no download record of (no listing to ask)
+
+
+def _pattern(base: Path, entry: str) -> Optional[str]:
+    """The fnmatch pattern a `files:` entry stands for, or None when it names one file.
+
+    A trailing `/` is everything below that dir (`tiktoken/` = `tiktoken/*`, as hf reads
+    it). `*`, `?` or `[` make a pattern — the characters fnmatch reads, the matcher
+    hf's --include, catalog_rules.py and hf_fetch.py apply — unless a file of exactly
+    that name exists (`model[1].gguf`), which is then the one it names."""
+    if entry.endswith("/"):
+        return entry + "*"
+    if any(c in entry for c in "*?[") and not os.path.lexists(base / entry):
+        return entry
+    return None
+
+
+def _matches(name: str, pattern: str) -> bool:
+    """hf_fetch.expand_includes' test: the exact name, or an fnmatch match."""
+    return name == pattern or fnmatch.fnmatch(name, pattern)
+
+
+def _listing(idx: Index, base: Path) -> list[str]:
+    """Every file below ``base`` as a '/'-joined path relative to it — the names hf matched
+    the recipe's patterns against — minus hf's .cache/ and setup.sh's verify marker.
+
+    A dir linked BELOW ``base`` is not walked, so its files are neither counted nor removed
+    (a literal entry through one is refused as an escape), and a glob whose files sit only
+    there reads incomplete. A linked file is listed, so a removal still refuses it."""
+    key = str(base)
+    if key not in idx.listings:
+        out: list[str] = []
+        for dirpath, dirnames, files in os.walk(base, followlinks=False):
+            dirnames[:] = [d for d in dirnames if d != ".cache"]
+            rel_dir = os.path.relpath(dirpath, base).replace(os.sep, "/")
+            for name in files:
+                rel = name if rel_dir == "." else f"{rel_dir}/{name}"
+                if rel not in FOLDER_BOOKKEEPING:
+                    out.append(rel)
+        idx.listings[key] = sorted(out)
+    return idx.listings[key]
+
+
+def _records(idx: Index, base: Path) -> tuple[bool, set[str], set[str]]:
+    """hf's download records in ``base``: (its download dir exists, names with a
+    .metadata record, names with a .lock or .metadata record)."""
+    key = str(base)
+    if key not in idx.records:
+        stage = base / HF_STAGE
+        meta: set[str] = set()
+        named: set[str] = set()
+        for dirpath, _dirs, files in os.walk(stage, followlinks=False):
+            rel_dir = os.path.relpath(dirpath, stage).replace(os.sep, "/")
+            for n in files:
+                for suffix in (".metadata", ".lock"):
+                    if n.endswith(suffix) and len(n) > len(suffix):
+                        f = n[: -len(suffix)]
+                        f = f if rel_dir == "." else f"{rel_dir}/{f}"
+                        named.add(f)
+                        if suffix == ".metadata":
+                            meta.add(f)
+        idx.records[key] = (stage.is_dir(), meta, named)
+    return idx.records[key]
+
+
+def _repo_listings(idx: Index, base: Path) -> list[tuple[str, float, dict[str, Optional[int]]]]:
+    """Every readable repo listing hf left in ``base`` (.cache/huggingface/trees/<commit>.json,
+    one per revision it downloaded): [(commit, mtime, {path: size, or None})]. A size is
+    kept only for a file the listing marks as LFS (`lfs_sha256`) — the weights; a small
+    file such as a config can be edited in place, so only its presence is checked."""
+    key = str(base)
+    if key not in idx.repo:
+        out: list[tuple[str, float, dict[str, Optional[int]]]] = []
+        try:
+            cands = sorted(p for p in (base / HF_TREES).iterdir() if p.suffix == ".json" and p.is_file())
+        except OSError:
+            cands = []
+        for p in cands:
+            try:
+                data = json.loads(p.read_text(encoding="utf-8"))
+                if data.get("format_version") != 1 or not isinstance(data.get("files"), dict):
+                    continue
+                files: dict[str, Optional[int]] = {}
+                for k, v in data["files"].items():
+                    size = None
+                    if isinstance(v, dict) and v.get("lfs_sha256"):
+                        size = v["lfs_size"] if isinstance(v.get("lfs_size"), int) else v.get("size")
+                    files[str(k)] = size if isinstance(size, int) else None
+                out.append((p.stem, p.stat().st_mtime, files))
+            except (OSError, ValueError, AttributeError):
+                continue
+        idx.repo[key] = out
+    return idx.repo[key]
+
+
+def _listing_for(idx: Index, base: Path, revision: str, matched: set[str]) -> Optional[dict[str, Optional[int]]]:
+    """The repo listing completeness is judged against, or None: the recipe's pinned
+    revision's when hf kept it — always, whatever is on disk — else, of the listings that
+    name at least one of ``matched``, the one naming the most of them (then the newest).
+    One that names none of them describes another download (another repo in the same
+    folder) and isn't chosen."""
+    listings = _repo_listings(idx, base)
+    for commit, _mtime, files in listings:
+        if revision and commit == revision:
+            return files
+    rel = [L for L in listings if any(r in L[2] for r in matched)]
+    if not rel:
+        return None
+    return max(rel, key=lambda L: (sum(1 for r in matched if r in L[2]), L[1], L[0]))[2]
+
+
+def recipe_files(idx: Index, base: Path, entries: list[str], revision: str = "") -> list[Named]:
+    """What each of a recipe's `files:` entries names in the folder ``base``.
+
+    The one seam every reader goes through: show, the completeness check, the claims
+    and the removal plan. A literal entry names itself, on disk or not. A glob names
+    the files of _listing(base) it matches (fnmatch, `*` crossing `/`), and nothing when
+    none does: never the folder as a whole. A glob that is not a plain relative path
+    (absolute, or with `..`) matches nothing; plan_remove refuses the entry itself.
+
+    When hf left ANY repo listing in the folder, a match is the recipe's only if a listing
+    names it or hf has a download record of it; any other match is a file of the user's
+    (`unlisted`, left alone) — also once the recipe's own files are gone, so a second
+    removal can't take what the first left alone. With no listing at all every match is
+    the recipe's, and one hf has no record of is `unrecorded` (the dry run says so).
+    """
+    key = (str(base), tuple(entries), revision)
+    if key in idx.expanded:
+        return idx.expanded[key]
+    pats = {e: _pattern(base, e) for e in entries}
+    hits = {e: ([r for r in _listing(idx, base) if _matches(r, p) and _rel_ok(r)]
+                if p is not None and _rel_ok(e) else [])
+            for e, p in pats.items()}
+    listings = _repo_listings(idx, base)
+    named = set().union(*(L[2] for L in listings))
+    stage_dir, meta, recorded = _records(idx, base)
+    on_disk = set(_listing(idx, base))
+    out: list[Named] = []
+    for e in entries:
+        p = pats[e]
+        if p is None:
+            out.append(Named(e, None, [e]))
+            continue
+        mine = [r for r in hits[e] if not listings or r in named or r in meta]
+        out.append(Named(
+            e, p, mine,
+            unlisted=tuple(r for r in hits[e] if r not in mine),
+            pending=tuple(sorted(f for f in recorded if f not in on_disk and _rel_ok(e) and _matches(f, p)
+                                 and _rel_ok(f))),
+            unrecorded=tuple(r for r in mine if not listings and stage_dir and r not in meta),
+        ))
+    idx.expanded[key] = out
+    return out
+
+
+def _revision(m: Mount) -> str:
+    return str((m.recipe or {}).get("WEIGHT_REVISION") or "")
+
+
+def _named(idx: Index, m: Mount) -> list[Named]:
+    """recipe_files() for one mount's recipe."""
+    return recipe_files(idx, idx.model_dir / m.subdir, m.files, _revision(m))
+
+
+def _claims(idx: Index, m: Mount) -> list[str]:
     """Resolved paths this mount needs; each covers itself and everything below it."""
-    out = [_real(model_dir / m.rel)]
+    out = [_real(idx.model_dir / m.rel)]
     if m.recipe:
-        base = model_dir / m.subdir
-        files = m.files
-        out += [_real(base / f) for f in files] if files else [_real(base)]
+        base = idx.model_dir / m.subdir
+        if m.files:
+            out += [_real(base / r) for n in _named(idx, m) for r in n.files]
+        else:
+            out.append(_real(base))
     return out
 
 
@@ -330,6 +529,100 @@ def _shard_scan_missing(root: Path, folder: Path) -> Optional[list[str]]:
     return [ln.split(":", 1)[-1] for ln in res.stdout.splitlines() if ln.strip()]
 
 
+# A numbered safetensors part-set (model-00002-of-00003.safetensors). preflight's #1042
+# scan knows the index and GGUF part-sets; a glob such as `*.safetensors` fetched without
+# `*.json` leaves no index, so a glob recipe's parts are also checked by their numbering.
+_ST_PART = re.compile(r"^(?P<prefix>.+)-(?P<num>\d+)-of-(?P<total>\d+)\.safetensors$")
+# Any numbered part, GGUF or safetensors: which part-set a name belongs to.
+_ANY_PART = re.compile(r"^(?P<prefix>.+)-(?P<num>\d+)-of-(?P<total>\d+)\.(?P<ext>gguf|safetensors)$")
+
+
+def _part_set(rel: str) -> Optional[tuple[str, str, int, str]]:
+    """(dir, prefix, total, extension) of a numbered part, or None."""
+    hit = _ANY_PART.match(posixpath.basename(rel))
+    return (posixpath.dirname(rel), hit["prefix"], int(hit["total"]), hit["ext"]) if hit else None
+
+
+def _shard_scan_dirs(root: Path, dirs: list[Path]) -> dict[int, list[tuple[str, str]]]:
+    """preflight's #1042 shard scan over several dirs in ONE bash → {position: [(kind,
+    absent name)]}, kind `safetensors` (named by the index) or `gpart` (a GGUF part-set's
+    numbering). A dir it can't scan reports nothing, as _shard_scan_missing's None does."""
+    if not dirs:
+        return {}
+    script = r"""
+source "$1/scripts/preflight.sh" >/dev/null 2>&1 || exit 97
+shift
+i=0
+for d in "$@"; do
+  while IFS= read -r ln; do printf '%s\t%s\n' "$i" "$ln"; done < <(_preflight_shard_scan "$d" 2>/dev/null)
+  i=$((i + 1))
+done
+"""
+    try:
+        res = subprocess.run(["bash", "-c", script, "_", str(root), *map(str, dirs)],
+                             capture_output=True, encoding="utf-8", errors="replace", timeout=300)
+    except (OSError, subprocess.TimeoutExpired):
+        return {}
+    if res.returncode != 0:
+        return {}
+    out: dict[int, list[tuple[str, str]]] = {}
+    for ln in res.stdout.splitlines():
+        i, _, rest = ln.partition("\t")
+        kind, _, name = rest.partition(":")
+        if i.isdigit() and name.strip():
+            out.setdefault(int(i), []).append((kind, name))
+    return out
+
+
+def _glob_gaps(idx: Index, base: Path, revision: str, patterns: set[str], matched: set[str]) -> list[str]:
+    """Files a glob recipe's patterns cover that are absent, or short of their size.
+
+    One match satisfies a glob, so it can't tell a finished download from an interrupted
+    one (`*.safetensors` met by the drafter alone). These can:
+      * the repo listing that describes the recipe's files (_listing_for), when there is
+        one: every file it names that a pattern matches must be on disk — a weight file
+        (LFS) at its listed size;
+      * in EVERY dir that holds a match, not just the top: the #1042 scan of the index's
+        weight_map — and, with no listing to ask, the numbering of a part-set
+        (`-00002-of-00003`, GGUF or safetensors) of every part-set that listing doesn't
+        name — the one it names, it describes in full —
+        counting only names (`<dir>/<name>`) one of the patterns matches, so another
+        quant's broken part-set beside them doesn't count.
+    """
+    gaps: set[str] = set()
+    listed = _listing_for(idx, base, revision, matched)
+    for p, size in (listed or {}).items():
+        if not any(_matches(p, pat) for pat in patterns):
+            continue
+        try:
+            st = os.stat(base / p)
+            whole = stat.S_ISREG(st.st_mode) and (size is None or st.st_size == size)
+        except OSError:
+            whole = False
+        if not whole:
+            gaps.add(p)
+    on_disk = set(_listing(idx, base))
+    described = {k for k in map(_part_set, listed or {}) if k}   # part-sets the listing names
+    dirs = sorted({posixpath.dirname(r) for r in matched})
+    scanned = _shard_scan_dirs(idx.root, [base / d if d else base for d in dirs])
+    for i, d in enumerate(dirs):
+        pre = f"{d}/" if d else ""
+        gaps.update(r for kind, n in scanned.get(i, []) for r in [pre + n]
+                    if (kind != "gpart" or _part_set(r) not in described)
+                    and any(_matches(r, pat) for pat in patterns))
+        parts: dict[str, tuple[int, int]] = {}
+        for r in matched:
+            hit = _ST_PART.match(posixpath.basename(r)) if posixpath.dirname(r) == d else None
+            if hit and _part_set(r) not in described:
+                parts[hit["prefix"]] = (int(hit["total"]), max(len(hit["num"]), len(hit["total"])))
+        for prefix, (total, width) in parts.items():
+            for k in range(1, total + 1):
+                r = f"{pre}{prefix}-{k:0{width}d}-of-{total:0{width}d}.safetensors"
+                if r not in on_disk and any(_matches(r, pat) for pat in patterns):
+                    gaps.add(r)
+    return sorted(gaps)
+
+
 # ── show ─────────────────────────────────────────────────────────────────────────
 
 
@@ -343,7 +636,7 @@ def _folder_users(idx: Index, slug: str, folder_real: str, needed: list[str]) ->
     for m in idx.mounts:
         if m.slug == slug:
             continue
-        claims = _claims(m, idx.model_dir)
+        claims = _claims(idx, m)
         if not any(_intersects(c, folder_real) for c in claims):
             continue
         u = users.setdefault(m.slug, {"slug": m.slug, "status": _status(idx, m.slug), "needs_files": False})
@@ -373,7 +666,7 @@ def show(idx: Index, slug: str) -> dict:
         f["mounts"].append({"class": m.cls, "rel": m.rel, **({"override": m.override} if m.override else {})})
         if m.recipe and m.files:
             base = idx.model_dir / m.subdir
-            f["_needed"] += [_real(base / x) for x in m.files]
+            f["_needed"] += [_real(base / r) for n in _named(idx, m) for r in n.files]
         f.setdefault("_m", []).append(m)
     out = []
     for real, f in folders.items():
@@ -399,13 +692,30 @@ def _folder_state(idx: Index, ms: list[Mount], real: Path) -> tuple[str, str]:
     """complete / incomplete / missing / present (present = no recipe to check against)."""
     with_files = [m for m in ms if m.recipe and m.files]
     if with_files:
-        paths = {idx.model_dir / m.subdir / x for m in with_files for x in m.files}
-        have = sum(1 for p in paths if p.is_file())
-        if have == len(paths):
-            return "complete", ""
+        # One count per `files:` entry: a literal one is there when its file is, a glob
+        # when it matches at least one file.
+        present: dict[str, bool] = {}
+        globbed: dict[tuple[str, str], tuple[set[str], set[str]]] = {}   # (folder, revision) → (patterns, matches)
+        for m in with_files:
+            base = idx.model_dir / m.subdir
+            for n in _named(idx, m):
+                k = str(base / n.entry)
+                present[k] = present.get(k, False) or any((base / r).is_file() for r in n.files)
+                if n.pattern is not None:
+                    pats, hits = globbed.setdefault((str(base), _revision(m)), (set(), set()))
+                    pats.add(n.pattern)
+                    hits.update(n.files)
+        have = sum(present.values())
         if have == 0:
             return "missing", ""
-        return "incomplete", f"{len(paths) - have} of {len(paths)} recipe files absent"
+        if have < len(present):
+            return "incomplete", f"{len(present) - have} of {len(present)} recipe files absent"
+        for (b, rev), (pats, hits) in sorted(globbed.items()):
+            gaps = _glob_gaps(idx, Path(b), rev, pats, hits)
+            if gaps:
+                return "incomplete", (f"{len(gaps)} file(s) the recipe's patterns cover are absent or short: "
+                                      f"{', '.join(gaps[:3])}{' …' if len(gaps) > 3 else ''}")
+        return "complete", ""
     if not real.exists():
         return "missing", ""
     if any(m.recipe for m in ms):
@@ -492,7 +802,7 @@ def plan_remove(idx: Index, slug: str, *, docker: str = "docker") -> Plan:
     roots = model_roots(model_dir)
     entry = idx.registry[slug]
     others = [m for m in idx.mounts if m.slug != slug]
-    other_claims = [(m, _claims(m, model_dir)) for m in others]
+    other_claims = [(m, _claims(idx, m)) for m in others]
 
     mine = idx.of(slug)
     if not mine:
@@ -502,6 +812,7 @@ def plan_remove(idx: Index, slug: str, *, docker: str = "docker") -> Plan:
     top_links: dict[str, Path] = {}
     shared: dict[str, dict] = {}          # folder → {users, files}: ONE refusal per folder
     subdirs: dict[str, tuple[str, str]] = {}   # resolved recipe subdir → (folder shown, recipe)
+    planned: set[str] = set()             # each path once, however many entries match it
     for m in mine:
         folder = model_dir / m.folder_rel
         if not m.recipe:
@@ -534,13 +845,31 @@ def plan_remove(idx: Index, slug: str, *, docker: str = "docker") -> Plan:
             continue
         base = model_dir / m.subdir
         subdirs.setdefault(_real(base), (str(folder), m.key))
-        for f in m.files:
-            if not _rel_ok(f):
-                plan.refuse("escape", f"recipe {m.key}: file {f!r} is not a plain relative path", folder=str(folder))
+        # Every file an entry names — a glob's matches included — passes the same checks.
+        # own=False: a glob's in-flight download, of which only hf's records exist.
+        names: dict[str, bool] = {}
+        unrecorded: dict[str, str] = {}
+        for n in _named(idx, m):
+            if not _rel_ok(n.entry):
+                plan.refuse("escape", f"recipe {m.key}: file {n.entry!r} is not a plain relative path",
+                            folder=str(folder))
                 continue
+            for f, own in [(f, True) for f in n.files] + [(f, False) for f in n.pending]:
+                if not _rel_ok(f):
+                    plan.refuse("escape", f"recipe {m.key}: file {f!r} is not a plain relative path",
+                                folder=str(folder))
+                else:
+                    names[f] = names.get(f, False) or own
+            unrecorded.update((f, n.entry) for f in n.unrecorded)
+            plan.notes += [f"{base / f}: left alone (not in the repo listing; `{n.entry}` matches it)"
+                           for f in n.unlisted]
+        for f, own in names.items():
             raw = base / f
-            for extra_i, p in enumerate([raw] + _hf_bookkeeping(base, f)):
-                bookkeeping = extra_i > 0
+            for extra_i, p in enumerate(([raw] if own else []) + _hf_bookkeeping(base, f)):
+                if str(p) in planned:
+                    continue
+                planned.add(str(p))
+                bookkeeping = extra_i > 0 or not own
                 rel = os.path.relpath(p, model_dir)
                 top, nested = _link_component(model_dir, rel)
                 if nested is not None:
@@ -569,12 +898,15 @@ def plan_remove(idx: Index, slug: str, *, docker: str = "docker") -> Plan:
                     sb = shared.setdefault(str(folder), {"users": set(), "files": 0})
                     sb["users"].update(users)
                     sb["files"] += 1
+                notes = [f"{st.st_nlink} hardlinks — frees nothing until the others go"] if st.st_nlink > 1 else []
+                if not bookkeeping and f in unrecorded:
+                    notes.append(f"`{unrecorded[f]}` matches it, but hf has no download record of it "
+                                 "— check it isn't a file of your own")
                 plan.targets.append({
                     "path": str(p), "resolved": real, "folder": str(folder), "recipe": m.key,
                     "bytes": st.st_blocks * 512, "freed_bytes": st.st_blocks * 512 if st.st_nlink == 1 else 0,
                     "ino": st.st_ino, "bookkeeping": bookkeeping,
-                    **({"note": f"{st.st_nlink} hardlinks — frees nothing until the others go"}
-                       if st.st_nlink > 1 else {}),
+                    **({"note": "; ".join(notes)} if notes else {}),
                 })
     for folder, sb in shared.items():
         plan.refuse("shared", f"{sb['files']} file(s) in {folder} are needed by "
@@ -734,7 +1066,7 @@ def _check_containers(idx: Index, plan: Plan, touched: dict[str, str], *, docker
 
 
 def _target_users(idx: Index, slug: str, real: str) -> set[str]:
-    return {m.slug for m in idx.mounts if m.slug != slug and any(_covers(c, real) for c in _claims(m, idx.model_dir))}
+    return {m.slug for m in idx.mounts if m.slug != slug and any(_covers(c, real) for c in _claims(idx, m))}
 
 
 def _container_slug(idx: Index, c: dict) -> Optional[str]:
@@ -892,8 +1224,11 @@ def main(argv: Optional[list[str]] = None) -> int:
     r.add_argument("--digest", default="", help="refuse unless the plan matches this dry-run digest")
     r.add_argument("--json", action="store_true")
     args = ap.parse_args(argv)
-    if hasattr(sys.stdout, "reconfigure"):
-        sys.stdout.reconfigure(encoding="utf-8")
+    # A glob can match a file whose name isn't valid UTF-8 (it arrives surrogate-escaped):
+    # print it escaped rather than die mid-plan. JSON escapes it on its own.
+    for stream in (sys.stdout, sys.stderr):
+        if hasattr(stream, "reconfigure"):
+            stream.reconfigure(encoding="utf-8", errors="backslashreplace")
 
     root = Path(args.root).resolve()
     md = (args.model_dir or os.environ.get("MODEL_DIR") or "").strip() or str(root / "models-cache")
