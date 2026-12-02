@@ -50,6 +50,22 @@
 #                         slug's default bar (consumers show them rig-labeled);
 #                         a slug MAY carry submissions with no primary row
 #                         (measured on hardware we don't have).
+#   boot_verified         OPTIONAL lightweight entry: the slug BOOTED and passed
+#                         verify-full, with no bench numbers yet. Fields: date,
+#                         engine_pin, rig (rig class), verify_full (the result,
+#                         e.g. "9/9 PASS"), source (PR / discussion link or the
+#                         results/ path), tier: local (the reference rig, the
+#                         default) | submitted (a contributor's rig, e.g. a
+#                         multi-card slug the reference rig can't boot).
+#                         Optional submitted_by. Not a bar: consumers show no TPS
+#                         for it. export_pr.py emits one per new slug with
+#                         FILL-ME placeholders; test-baselines.sh refuses an
+#                         entry that still carries one.
+#
+# NEW curated slugs (registered after the 2026-12-02 cutover) need an entry
+# here — a primary row, submissions:, or boot_verified: — unless deprecated or
+# upstream-gated (scripts/tests/test-new-slug-baseline.sh; slugs that predate
+# it sit in a shrinking allowlist there). Pin-staleness stays a WARN.
 #
 # SEED WAVE 1 (2026-07-04): rows with airtight traceability only — a rebench
 # tag on disk or an unambiguous decode-class BENCHMARKS.md row. Slugs still
