@@ -25,14 +25,14 @@ whole tree-wide tier, because those guards hold conventions no single file names
 (#1341 went red on master by tripping one from a one-file diff).
 
 Output: one `<lane>\t<path>` line per selection. Lanes: `parallel`, `serial-net`,
-`serial-tree`, `serial-results`, `tools` (path is a tools/<pkg>/tests pytest suite). Exit 2 on a selection error
-(unknown base ref, no merge base) -- never a silent empty or full selection.
+`serial-tree`, `serial-results`, `tools` (path is a tools/<pkg>/tests pytest suite).
+Exit 2 on a selection error (unknown base ref, no merge base) -- never a silent empty
+or full selection.
 """
 from __future__ import annotations
 
 import argparse
 import fnmatch
-import os
 import re
 import subprocess
 import sys
@@ -53,8 +53,8 @@ TOOL_PKGS = ("tui-core", "test-console", "serve-cockpit")
 TOOL_CONSUMERS = {"tui-core": TOOL_PKGS, "test-console": ("test-console",),
                   "serve-cockpit": ("serve-cockpit",)}
 
-# ── static test lists. Every name here must exist (test_test_selector.py ratchet). ──
-# Guards whose subject is documentation itself.
+# ── static test lists. Every name here must exist (test-test-tiers.sh checks). ──
+# Guards whose subject is documentation itself. One entry per guard; add new ones here.
 DOC_GUARDS = (
     "scripts/tests/test-docs-slug-tables.sh",
     "scripts/tests/test-docs-slugs-resolve.sh",
@@ -72,6 +72,7 @@ ROOT_DOC_READERS = {
 PIN_GUARDS = (
     "scripts/tests/test-engine-lineage.sh",
     "scripts/tests/test-compose-image-drift.sh",
+    "scripts/tests/test-engine-config-reads-check.sh",
     "scripts/tests/test-engine-config-reads.sh",
     "scripts/tests/test-patch-attribution.sh",
     "scripts/tests/test-switch-registry-parity.sh",
@@ -82,6 +83,11 @@ PIN_GUARDS = (
 PIN_LOOKUP_SKIP_TOKENS = frozenset({"comfyui", "openwebui", "omp", "pi", "studio", "soak", "bench"})
 # compose_facts is shared with the cockpit; its parity guard rides along with c3 edits.
 COCKPIT_FACTS_GUARD = "scripts/tests/test-compose-facts-shared.sh"
+# Files that name repo paths as DATA, not as code they run: this selector (its
+# tables) and its own unit tests (their fixtures). Counting them as references would
+# select their tests for every path they mention. A change to either still reaches
+# its tests by stem (test_*test_selector*.py).
+NOT_A_REFERENCE = frozenset({"scripts/tests/test_test_selector.py", "scripts/lib/test_selector.py"})
 
 # ── path rules ──────────────────────────────────────────────────────────────
 CATALOG_CORE = frozenset({
@@ -95,6 +101,12 @@ ENGINE_PROFILE_GLOB = "scripts/lib/profiles/engines/*.yml"
 PIN_DATA_GLOBS = ("scripts/lib/profiles/engine-config-reads.json",
                   "scripts/lib/profiles/engine-flags/*.json")
 COMPOSE_RE = re.compile(r"^models/.+/compose/.+\.ya?ml$")
+# .github/ holds inputs that programs parse (export_pr.py and submit-bench.sh fill PR
+# bodies from the PR templates), so a change there is code here, not docs.
+NOT_DOC_PREFIXES = (".github/",)
+# Tree-wide guards grep these trees with no file filter (test-studio-derig greps
+# scripts/ and services/), so a doc under them keeps the floor.
+FLOOR_DOC_PREFIXES = ("scripts/", "services/")
 # Lines an engine-profile pin bump touches; any other changed line is catalog-shaped.
 ENGINE_PIN_LINE_RE = re.compile(
     r"^\s*(spec:|display_name:|#\s*pin-(current|earlier):|base_version:|source_ref:)")
@@ -128,6 +140,17 @@ class Change:
 
 
 @dataclass
+class Corpus:
+    """What a selection reads: the bash tests, the pytest modules, and (for the
+    lookups that follow code to its tests elsewhere) the non-test code under
+    scripts/ and tools/, and the tools packages' own tests."""
+    index: dict[str, Entry]
+    pymods: dict[str, str] = field(default_factory=dict)
+    code: dict[str, str] = field(default_factory=dict)            # importer candidates
+    tooltests: dict[str, dict[str, str]] = field(default_factory=dict)   # pkg -> file -> text
+
+
+@dataclass
 class Selection:
     tests: list[str] = field(default_factory=list)      # scripts/tests/test-*.sh
     tools: list[str] = field(default_factory=list)      # tool package names
@@ -142,7 +165,7 @@ class Selection:
                 self.tools.append(p)
 
 
-# ── test index ──────────────────────────────────────────────────────────────
+# ── loading ─────────────────────────────────────────────────────────────────
 def parse_headers(text: str) -> tuple[str | None, str | None, tuple[str, ...]]:
     tiers, lanes, problems = [], [], []
     for line in text.splitlines()[:HEADER_LINES]:
@@ -174,6 +197,10 @@ def strip_comments(text: str) -> str:
     return "\n".join(l for l in text.splitlines() if not l.lstrip().startswith("#"))
 
 
+def _read(p: Path) -> str:
+    return strip_comments(p.read_text(encoding="utf-8", errors="replace"))
+
+
 def load_index(root: Path) -> dict[str, Entry]:
     index = {}
     for p in sorted((root / TESTS_DIR).glob("test-*.sh")):
@@ -186,8 +213,32 @@ def load_index(root: Path) -> dict[str, Entry]:
 
 def load_pymodules(root: Path) -> dict[str, str]:
     """scripts/tests/test_*.py -> comment-stripped text (all run by test-pytest-modules.sh)."""
-    return {p.relative_to(root).as_posix(): strip_comments(p.read_text(encoding="utf-8", errors="replace"))
-            for p in sorted((root / TESTS_DIR).glob("test_*.py"))}
+    return {p.relative_to(root).as_posix(): _read(p) for p in sorted((root / TESTS_DIR).glob("test_*.py"))}
+
+
+def load_code(root: Path) -> dict[str, str]:
+    """Non-test code that can import or source a changed file: scripts/** and the
+    tools/ files outside the three tools packages (whose importers are their own suites)."""
+    out = {}
+    for pat in ("scripts/**/*.sh", "scripts/**/*.py", "tools/**/*.py", "tools/**/*.sh"):
+        for p in root.glob(pat):
+            rel = p.relative_to(root).as_posix()
+            parts = rel.split("/")
+            if rel.startswith(TESTS_DIR + "/") or ".venv" in parts or rel in NOT_A_REFERENCE \
+                    or (parts[0] == "tools" and len(parts) > 1 and parts[1] in TOOL_PKGS):
+                continue
+            out[rel] = _read(p)
+    return out
+
+
+def load_tooltests(root: Path) -> dict[str, dict[str, str]]:
+    return {pkg: {p.relative_to(root).as_posix(): _read(p)
+                  for p in sorted((root / "tools" / pkg / "tests").glob("*.py"))}
+            for pkg in TOOL_PKGS}
+
+
+def load_corpus(root: Path) -> Corpus:
+    return Corpus(load_index(root), load_pymodules(root), load_code(root), load_tooltests(root))
 
 
 def by_tiers(index: dict[str, Entry], tiers) -> list[str]:
@@ -206,17 +257,17 @@ def _stem_variants(path: str) -> set[str]:
     return {stem, stem.replace("_", "-"), stem.replace("-", "_")} - {""}
 
 
-def stem_matches(path: str, index, pymods) -> tuple[list[str], bool]:
+def stem_matches(path: str, c: Corpus) -> tuple[list[str], bool]:
     """`test-*<stem>*.sh` by name (and whether any `test_*<stem>*.py` matched).
     Stems under 4 characters must match a whole dash-separated name token."""
     hits, py_hit = [], False
     for stem in _stem_variants(path):
         dashed = stem.replace("_", "-")
-        for t in index:
+        for t in c.index:
             name = Path(t).name[len("test-"):-len(".sh")]
             if (len(dashed) >= 4 and dashed in name) or dashed in name.split("-"):
                 hits.append(t)
-        for m in pymods:
+        for m in c.pymods:
             name = Path(m).name[len("test_"):-len(".py")]
             if (len(stem) >= 4 and stem.replace("-", "_") in name) or stem in name.split("_"):
                 py_hit = True
@@ -224,8 +275,8 @@ def stem_matches(path: str, index, pymods) -> tuple[list[str], bool]:
 
 
 def _ref_patterns(path: str) -> list[re.Pattern]:
-    """How a test names `path` in code: its repo path, its path below scripts/ or
-    tools/, its basename (unless generic), and for a .py its dotted module."""
+    """How code names `path`: its repo path, its path below scripts/ or tools/, its
+    basename (unless generic), and for a .py its dotted module."""
     pats = {re.escape(path)}
     parts = path.split("/")
     if parts[0] in ("scripts", "tools") and len(parts) > 1:
@@ -240,19 +291,44 @@ def _ref_patterns(path: str) -> list[re.Pattern]:
     return [re.compile(p) for p in pats]
 
 
-# This selector's own unit tests name dozens of repo paths as test DATA; counting
-# them as references would add test-pytest-modules.sh to every one of those edits.
-# A change to the selector still reaches them by stem (test_*test_selector*.py).
-NOT_A_REFERENCE = frozenset({"scripts/tests/test_test_selector.py"})
+# A line that copies a whole directory into a fixture tree.
+_COPY_CONTEXT = r"\bcp\s+-[A-Za-z]*[rRa]|copytree|copy_trees|_COPY_TREES|\brsync\b"
 
 
-def reverse_refs(path: str, index, pymods) -> tuple[list[str], bool]:
+def _dir_ref_patterns(path: str) -> list[re.Pattern]:
+    """A directory holding `path`, copied whole into a fixture tree: `cp -r docs "$T/"`,
+    `_COPY_TREES = (".github/PULL_REQUEST_TEMPLATE",)`. The directory name, on a line
+    that copies, followed by a quote, a space, a bracket, a comma, the end, or a slash
+    then one of those (`docs/*`). A test that copies a tree reads the files in it."""
+    parts = path.split("/")[:-1]
+    # the copy's SOURCE: a repo-relative path, bare or under the test's root variable --
+    # not a destination such as "$T/docs/" or "$r/.github/"
+    src = r"(?:(?<=[\s\"'(=,\[])|(?<=ROOT/)|(?<=ROOT}/)|(?<=_DIR/)|(?<=_DIR}/)|(?<=REPO/)|(?<=REPO}/))"
+    return [re.compile(r"^(?=[^\n]*(?:" + _COPY_CONTEXT + r"))[^\n]*" + src + re.escape("/".join(parts[:i]))
+                       + r"(?=$|[\"'\s)\],]|/[\"'\s*)\],])", re.M)
+            for i in range(1, len(parts) + 1)]
+
+
+def _named_in(pats, texts: dict[str, str], skip=()) -> list[str]:
+    return [k for k, t in texts.items() if k not in skip and any(p.search(t) for p in pats)]
+
+
+def reverse_refs(path: str, c: Corpus, dirs: bool = False) -> tuple[list[str], bool]:
     """Tests whose CODE (comment lines dropped) names `path`; True if a test_*.py does."""
-    pats = _ref_patterns(path)
-    hits = [t for t, i in index.items() if t != path and any(p.search(i.code) for p in pats)]
-    py_hit = any(any(p.search(code) for p in pats) for m, code in pymods.items()
-                 if m != path and m not in NOT_A_REFERENCE)
+    pats = _ref_patterns(path) + (_dir_ref_patterns(path) if dirs else [])
+    hits = _named_in(pats, {t: e.code for t, e in c.index.items()}, skip=(path,))
+    py_hit = bool(_named_in(pats, c.pymods, skip=(path, *NOT_A_REFERENCE)))
     return hits, py_hit
+
+
+def importers(path: str, c: Corpus) -> list[str]:
+    """Non-test code that names `path` (imports it, sources it, loads it by path)."""
+    return _named_in(_ref_patterns(path), c.code, skip=(path,))
+
+
+def tool_suites_naming(path: str, c: Corpus) -> list[str]:
+    pats = _ref_patterns(path)
+    return [pkg for pkg, files in c.tooltests.items() if _named_in(pats, files)]
 
 
 def _changed_lines(diff: str) -> list[str]:
@@ -294,18 +370,25 @@ def old_pins(diff: str) -> list[str]:
     return list(dict.fromkeys(found))
 
 
-def pin_literal_hits(pins, index) -> list[str]:
+def pin_literal_hits(pins, c: Corpus) -> tuple[list[str], bool]:
+    """Tests that assert an old pin literally: the bash tests (outside the areas that
+    only use a pin as sample text) and the pytest modules (-> test-pytest-modules.sh)."""
+    if not pins:
+        return [], False
     hits = []
-    for t, info in index.items():
+    for t, info in c.index.items():
         tokens = set(Path(t).name[len("test-"):-len(".sh")].split("-"))
         if tokens & PIN_LOOKUP_SKIP_TOKENS:
             continue
         if any(pin in info.code for pin in pins):
             hits.append(t)
-    return hits
+    py = any(any(pin in code for pin in pins) for m, code in c.pymods.items() if m not in NOT_A_REFERENCE)
+    return hits, py
 
 
 def is_doc(path: str) -> bool:
+    if path.startswith(NOT_DOC_PREFIXES):
+        return False
     return path.startswith("docs/") or path.endswith(".md")
 
 
@@ -320,7 +403,7 @@ def classify(ch: Change) -> str:
             return "pytest-module"
         return "test-helper"
     if is_doc(p):
-        return "docs"
+        return "docs+floor" if p.startswith(FLOOR_DOC_PREFIXES) else "docs"
     parts = p.split("/")
     if parts[0] == "tools" and len(parts) > 2 and parts[1] in TOOL_PKGS:
         return "tools-package"
@@ -341,61 +424,83 @@ def classify(ch: Change) -> str:
     return "unmapped"
 
 
-def select(changes: list[Change], index: dict[str, Entry], pymods: dict[str, str]) -> Selection:
+def _select_one(ch: Change, rule: str, c: Corpus) -> tuple[str, list[str], list[str], bool]:
+    """-> (rule as explained, tests, tools packages, whether test-pytest-modules.sh is needed)"""
+    idx = c.index
+    p = ch.path
+    if rule == "test-itself":
+        return rule, ([p] if (p in idx and not ch.deleted) else []), [], False
+    if rule == "pytest-module":
+        return rule, [], [], True
+    if rule == "test-helper":      # fixtures/, lib-*: the tests that name them
+        picked, py = reverse_refs(p, c)
+        rel = p[len(TESTS_DIR) + 1:]
+        picked += [t for t, i in idx.items() if rel in i.code]
+        return rule, picked, [], py or any(rel in code for code in c.pymods.values())
+    if rule in ("docs", "docs+floor"):
+        picked = list(DOC_GUARDS)
+        # a doc with a directory: tests that name its path, or copy a directory holding it
+        # (under scripts/ or services/ the floor already covers the whole-tree readers, and
+        # the trees copied there are code: scripts/lib, not its docs)
+        pats = ([re.compile(re.escape(p))] if "/" in p else []) + \
+            (_dir_ref_patterns(p) if rule == "docs" else [])
+        picked += _named_in(pats, {t: e.code for t, e in idx.items()})
+        py = bool(_named_in(pats, c.pymods, skip=NOT_A_REFERENCE))
+        picked += list(ROOT_DOC_READERS.get(p, ()))
+        return rule, picked, [], py
+    if rule == "tools-package":
+        pkg = p.split("/")[1]
+        picked, py = reverse_refs(p, c)          # bash guards that read this file
+        if pkg == "serve-cockpit" and Path(p).name in ("data.py", "compose_facts.py"):
+            picked.append(COCKPIT_FACTS_GUARD)
+        return rule, picked, list(TOOL_CONSUMERS[pkg]), py
+    if rule in ("pin-bump", "pin-bump+catalog"):
+        hits, py = pin_literal_hits(old_pins(ch.diff), c)
+        picked = list(PIN_GUARDS) + hits
+        if rule == "pin-bump+catalog":
+            picked += by_tiers(idx, ("catalog",))
+        refs, py_r = reverse_refs(p, c)
+        return rule, picked + refs, [], py or py_r
+    if rule == "catalog-data":
+        refs, py = reverse_refs(p, c)
+        return rule, by_tiers(idx, ("catalog",)) + refs, [], py
+    # script, catalog-core, unmapped: stem + name matches (a stem says little for a
+    # non-code file such as a PR template: `slug.md` is not test-*slug*)
+    s, py_s = stem_matches(p, c) if (rule != "unmapped" or p.endswith((".sh", ".py"))) else ([], False)
+    r, py_r = reverse_refs(p, c, dirs=(rule == "unmapped"))
+    picked, py, tools = s + r, py_s or py_r, []
+    if rule == "catalog-core":
+        picked = by_tiers(idx, ("catalog",)) + picked
+    elif not picked and not py:
+        # Tested only elsewhere: by the tools/ suites that name it, or through the code
+        # that imports or sources it (one level).
+        tools = tool_suites_naming(p, c)
+        via = importers(p, c)
+        for g in via:
+            s, py_s = stem_matches(g, c)
+            r, py_r = reverse_refs(g, c)
+            picked += s + r
+            py = py or py_s or py_r
+        if via or tools:
+            rule += " (via " + ", ".join([Path(g).name for g in via] + [f"tools/{t}/tests" for t in tools]) + ")"
+    return rule, picked, tools, py
+
+
+def select(changes: list[Change], c: Corpus) -> Selection:
     sel = Selection()
     code_change = False
     for ch in changes:
-        rule = classify(ch)
-        picked: list[str] = []
-        tools: list[str] = []
-        py = False
-
-        def stem_and_refs():
-            nonlocal py
-            s, py_s = stem_matches(ch.path, index, pymods)
-            r, py_r = reverse_refs(ch.path, index, pymods)
-            py = py or py_s or py_r
-            return s + r
-
-        if rule == "test-itself":
-            picked = [ch.path] if (ch.path in index and not ch.deleted) else []
-        elif rule == "pytest-module":
-            py = True
-        elif rule == "test-helper":      # fixtures/, lib-*: the tests that name them
-            picked, py = reverse_refs(ch.path, index, pymods)
-            rel = ch.path[len(TESTS_DIR) + 1:]
-            picked += [t for t, i in index.items() if rel in i.code]
-            py = py or any(rel in c for c in pymods.values())
-        elif rule == "docs":
-            picked = list(DOC_GUARDS)
-            if "/" in ch.path:
-                picked += [t for t, i in index.items() if ch.path in i.code]
-            picked += list(ROOT_DOC_READERS.get(ch.path, ()))
-        elif rule == "tools-package":
-            pkg = ch.path.split("/")[1]
-            tools = list(TOOL_CONSUMERS[pkg])
-            if pkg == "serve-cockpit" and Path(ch.path).name in ("data.py", "compose_facts.py"):
-                picked = [COCKPIT_FACTS_GUARD]
-        elif rule == "catalog-core":
-            picked = by_tiers(index, ("catalog",)) + stem_and_refs()
-        elif rule in ("pin-bump", "pin-bump+catalog"):
-            picked = list(PIN_GUARDS) + pin_literal_hits(old_pins(ch.diff), index)
-            if rule == "pin-bump+catalog":
-                picked += by_tiers(index, ("catalog",))
-            picked += reverse_refs(ch.path, index, pymods)[0]
-        elif rule == "catalog-data":
-            picked = by_tiers(index, ("catalog",)) + reverse_refs(ch.path, index, pymods)[0]
-        else:  # script, unmapped
-            picked = stem_and_refs()
+        base_rule = classify(ch)
+        rule, picked, tools, py = _select_one(ch, base_rule, c)
         if py:
             picked.append(PYTEST_RUNNER)
-        if rule != "docs":
+        if base_rule != "docs":
             code_change = True
-        picked = [t for t in dict.fromkeys(picked) if t in index]
+        picked = [t for t in dict.fromkeys(picked) if t in c.index]
         sel.add(picked, tools)
         sel.explain.append((ch.path, rule, picked + [f"tools/{p}/tests" for p in tools]))
     if code_change or not changes:
-        fl = floor(index)
+        fl = floor(c.index)
         sel.add(fl)
         why = "tree-wide floor (every non-doc change)" if changes else \
             "no changes vs base: the tree-wide floor only"
@@ -457,8 +562,10 @@ def lane_of(index, test):
     return index[test].lane or "parallel"
 
 
-def emit(index, tests, tools, out=sys.stdout):
+def emit(index, tests, tools, exclude=(), out=sys.stdout):
     for t in tests:
+        if index[t].tier in exclude:
+            continue
         out.write(f"{lane_of(index, t)}\t{t}\n")
     for p in tools:
         out.write(f"tools\ttools/{p}/tests\n")
@@ -474,6 +581,8 @@ def main(argv=None) -> int:
     g.add_argument("--check-headers", action="store_true",
                    help="print every header defect; exit 1 if any")
     ap.add_argument("--include-tools", action="store_true", help="add all tools/ suites")
+    ap.add_argument("--exclude-tiers", default="", metavar="T,T",
+                    help="drop tests of these tiers from the output (e.g. docker-image,network)")
     ap.add_argument("--explain", action="store_true", help="with --changed: path -> rule -> tests on stderr")
     ap.add_argument("--root", default=str(Path(__file__).resolve().parents[2]))
     a = ap.parse_args(argv)
@@ -481,6 +590,10 @@ def main(argv=None) -> int:
     index = load_index(root)
     if not index:
         print(f"test_selector: no {TESTS_DIR}/test-*.sh under {root}", file=sys.stderr)
+        return 2
+    exclude = tuple(t for t in a.exclude_tiers.split(",") if t)
+    if [t for t in exclude if t not in TIERS]:
+        print(f"test_selector: unknown tier(s) in --exclude-tiers: {a.exclude_tiers}", file=sys.stderr)
         return 2
 
     if a.check_headers:
@@ -509,7 +622,7 @@ def main(argv=None) -> int:
         if unknown:
             print(f"test_selector: unknown tier(s) {unknown}", file=sys.stderr)
             return 2
-        emit(index, by_tiers(index, want), tools)
+        emit(index, by_tiers(index, want), tools, exclude)
         return 0
 
     try:
@@ -517,7 +630,8 @@ def main(argv=None) -> int:
     except SelectorError as e:
         print(f"test_selector: {e}", file=sys.stderr)
         return 2
-    sel = select(changes, index, load_pymodules(root))
+    corpus = Corpus(index, load_pymodules(root), load_code(root), load_tooltests(root))
+    sel = select(changes, corpus)
     for p in tools:
         sel.add((), [p])
     if a.explain:
@@ -526,9 +640,11 @@ def main(argv=None) -> int:
             if path == "*":
                 shown = f"{len(picked)} tree-wide tests"
             print(f"  {path} -> {rule} -> {shown}", file=sys.stderr)
-        print(f"  = {len(sel.tests)} tests" + (f" + tools: {', '.join(sel.tools)}" if sel.tools else ""),
-              file=sys.stderr)
-    emit(index, sel.tests, sel.tools)
+        dropped = [t for t in sel.tests if index[t].tier in exclude]
+        print(f"  = {len(sel.tests) - len(dropped)} tests" + (f" + tools: {', '.join(sel.tools)}" if sel.tools else "")
+              + (f" ({len(dropped)} {'/'.join(exclude)} tests left out: {', '.join(Path(t).name for t in dropped)})"
+                 if dropped else ""), file=sys.stderr)
+    emit(index, sel.tests, sel.tools, exclude)
     return 0
 
 

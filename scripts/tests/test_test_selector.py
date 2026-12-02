@@ -7,11 +7,15 @@ scripts/run-tests.sh. Run by test-pytest-modules.sh (never standalone):
 The rule tests run against the REAL scripts/tests index with its real tier
 headers, so a selection that only works against a mock cannot pass, and every
 selection is bounded on both sides (more than the floor, fewer than the suite).
-The git-layer tests build a throwaway repo; nothing here writes to the checkout.
+The pin cases read the live pin from the engine profile at run time: this file
+holds no real pin string, so a pin bump neither breaks it nor shows up in
+engine-pin-bump.sh's fixture report. The git-layer tests build a throwaway repo;
+nothing here writes to the checkout.
 """
 
 from __future__ import annotations
 
+import re
 import subprocess
 import sys
 from pathlib import Path
@@ -23,32 +27,33 @@ sys.path.insert(0, str(REPO / "scripts" / "lib"))
 
 import test_selector as ts  # noqa: E402
 
-INDEX = ts.load_index(REPO)
-PYMODS = ts.load_pymodules(REPO)
+CORPUS = ts.load_corpus(REPO)
+INDEX = CORPUS.index
 FLOOR = set(ts.floor(INDEX))
 CATALOG = set(ts.by_tiers(INDEX, ("catalog",)))
 T = "scripts/tests/"
+VLLM_STABLE = "scripts/lib/profiles/engines/vllm-stable.yml"
 
 
 def pick(*changes: ts.Change) -> ts.Selection:
-    return ts.select(list(changes), INDEX, PYMODS)
+    return ts.select(list(changes), CORPUS)
 
 
 def rules(sel: ts.Selection) -> dict[str, str]:
     return {path: rule for path, rule, _ in sel.explain}
 
 
-PIN_DIFF = """\
-diff --git a/scripts/lib/profiles/engines/vllm-stable.yml b/scripts/lib/profiles/engines/vllm-stable.yml
---- a/scripts/lib/profiles/engines/vllm-stable.yml
-+++ b/scripts/lib/profiles/engines/vllm-stable.yml
-@@ -3 +3 @@
--display_name: vLLM stable v0.34.0 (overlay-free)
-+display_name: vLLM stable v0.35.0 (overlay-free)
-@@ -27 +27 @@
--  spec: vllm/vllm-openai:v0.34.0
-+  spec: vllm/vllm-openai:v0.35.0
-"""
+def live_pin() -> tuple[str, str]:
+    """(image repo, tag) of vllm-stable's spec, read now."""
+    m = re.search(r"^\s*spec:\s*(\S+):(\S+)\s*$", (REPO / VLLM_STABLE).read_text(encoding="utf-8"), re.M)
+    assert m, "vllm-stable.yml has no `spec: <repo>:<tag>` line"
+    return m.group(1), m.group(2)
+
+
+def pin_diff(repo: str, old: str, new: str) -> str:
+    return (f"@@ -3 +3 @@\n-display_name: vLLM stable {old} (overlay-free)\n"
+            f"+display_name: vLLM stable {new} (overlay-free)\n"
+            f"@@ -27 +27 @@\n-  spec: {repo}:{old}\n+  spec: {repo}:{new}\n")
 
 
 # ── the index the rules run against ─────────────────────────────────────────
@@ -62,10 +67,11 @@ def test_index_is_the_real_suite():
     # the two slow tree-greppers left the floor (they cost 249 s + 80 s serially)
     assert T + "test-bench-capture.sh" not in FLOOR
     assert T + "test-litellm-sync.sh" not in FLOOR
+    assert CORPUS.code and all(CORPUS.tooltests.values()), "the code / tools-test corpora are empty"
 
 
 def test_static_lists_name_real_files():
-    """Ratchet: a stale name in any of the selector's tables fails here."""
+    """Ratchet (also enforced, tree-wide, by test-test-tiers.sh)."""
     named = (list(ts.DOC_GUARDS) + list(ts.PIN_GUARDS) + [ts.COCKPIT_FACTS_GUARD, ts.PYTEST_RUNNER]
              + [t for ts_ in ts.ROOT_DOC_READERS.values() for t in ts_])
     assert [n for n in named if n not in INDEX] == []
@@ -73,6 +79,11 @@ def test_static_lists_name_real_files():
     assert [p for p in ts.CATALOG_CORE if not (REPO / p).is_file()] == []
     assert [p for p in ts.TOOL_PKGS if not (REPO / "tools" / p / "tests").is_dir()] == []
     assert [p for p in ts.NOT_A_REFERENCE if not (REPO / p).is_file()] == []
+
+
+def test_this_file_holds_no_live_pin():
+    repo, tag = live_pin()
+    assert tag not in Path(__file__).read_text(encoding="utf-8")
 
 
 # ── headers ─────────────────────────────────────────────────────────────────
@@ -97,7 +108,7 @@ def test_broken_header_is_run_not_dropped():
     assert T + "test-zz-broken.sh" in ts.by_tiers(idx, ("tree-wide",))
 
 
-# ── the plan's selector controls ────────────────────────────────────────────
+# ── the selector controls ───────────────────────────────────────────────────
 def test_single_script_edit_gets_floor_and_its_own_tests():
     """#1341: a one-file litellm-emit.sh change must still run the engine-kind guard."""
     sel = pick(ts.Change("scripts/lib/litellm-emit.sh"))
@@ -127,41 +138,92 @@ def test_doc_reverse_ref_by_path():
     assert not (FLOOR & set(sel.tests) - set(ts.DOC_GUARDS))
 
 
+def test_doc_read_by_a_pytest_module_selects_the_pytest_runner():
+    sel = pick(ts.Change("docs/DUAL_CARD.md"))                    # test_export_pr.py copies it
+    assert ts.PYTEST_RUNNER in sel.tests
+
+
+def test_doc_in_a_copied_directory():
+    """A test that copies a whole tree reads every file in it (synthetic index)."""
+    idx = {T + "test-zz-copier.sh": ts.Entry(T + "test-zz-copier.sh", "unit", None, (),
+                                             'cp -r "$ROOT/docs/engines" "$T/docs/"\n')}
+    sel = ts.select([ts.Change("docs/engines/ZZ.md")], ts.Corpus(idx))
+    assert T + "test-zz-copier.sh" in sel.tests
+    idx = {T + "test-zz-reader.sh": ts.Entry(T + "test-zz-reader.sh", "unit", None, (),
+                                             'sys.path.insert(0, "docs/engines")\n')}
+    sel = ts.select([ts.Change("docs/engines/ZZ.md")], ts.Corpus(idx))
+    assert T + "test-zz-reader.sh" not in sel.tests               # not a copy: not a reader
+
+
+def test_doc_under_scripts_keeps_the_floor():
+    """test-studio-derig greps scripts/ and services/ with no file filter."""
+    for p in ("scripts/lib/profiles/launch-knobs.md", "services/litellm/README-zz.md"):
+        sel = pick(ts.Change(p))
+        assert rules(sel)[p] == "docs+floor" and FLOOR <= set(sel.tests), p
+        assert T + "test-studio-derig.sh" in sel.tests
+
+
+def test_pr_templates_are_program_input_not_docs():
+    p = ".github/PULL_REQUEST_TEMPLATE/slug.md"                  # export_pr.py fills PR_BODY.md from it
+    sel = pick(ts.Change(p))
+    assert rules(sel)[p] == "unmapped"
+    assert ts.PYTEST_RUNNER in sel.tests                         # test_export_pr.py copies the dir
+    assert T + "test-export-apply.sh" in sel.tests               # cp -r .github/PULL_REQUEST_TEMPLATE
+    assert FLOOR <= set(sel.tests)
+
+
 def test_benchmarks_md_skips_the_slow_test_that_only_prints_its_name():
     sel = pick(ts.Change("BENCHMARKS.md"))
     assert T + "test-switch-explain.sh" in sel.tests
     assert T + "test-bench-capture.sh" not in sel.tests          # 249 s, mentions it in a string
 
 
-def test_pin_bump_includes_literal_pin_fixtures_and_pin_guards():
-    sel = pick(ts.Change("scripts/lib/profiles/engines/vllm-stable.yml", PIN_DIFF))
-    assert rules(sel)["scripts/lib/profiles/engines/vllm-stable.yml"] == "pin-bump"
-    assert T + "test-launch-compat.sh" in sel.tests              # asserts the literal v0.34.0
+def test_pin_bump_selects_every_test_holding_the_live_pin():
+    repo, tag = live_pin()
+    sel = pick(ts.Change(VLLM_STABLE, pin_diff(repo, tag, "v9.9.9-zz")))
+    assert rules(sel)[VLLM_STABLE] == "pin-bump"
     assert set(ts.PIN_GUARDS) <= set(sel.tests)
-    for skipped in ("test-submit-bench.sh", "test-bench-capture.sh"):   # bench-area: sample text
-        assert T + skipped not in sel.tests
+    holders = [t for t, e in INDEX.items() if tag in e.code
+               and not set(Path(t).name[5:-3].split("-")) & ts.PIN_LOOKUP_SKIP_TOKENS]
+    assert holders, f"no test holds the live pin {tag}: the literal lookup is untested"
+    assert set(holders) <= set(sel.tests)
     assert not CATALOG <= set(sel.tests), "a pin-only diff must not pull the whole catalog tier"
     assert len(sel.tests) < len(INDEX) // 3
 
 
+def test_pin_lookup_on_a_synthetic_index():
+    idx = {T + "test-zz-launch-compat.sh": ts.Entry(T + "test-zz-launch-compat.sh", "catalog", None, (),
+                                                    'assert_contains "$out" "zzrepo/engine:v7.7.7-zz"\n'),
+           T + "test-zz-bench-thing.sh": ts.Entry(T + "test-zz-bench-thing.sh", "unit", None, (),
+                                                  'echo zzrepo/engine:v7.7.7-zz\n')}
+    pym = {T + "test_zz_pins.py": 'assert out == "zzrepo/engine:v7.7.7-zz"\n'}
+    c = ts.Corpus(idx, pym)
+    diff = "-  spec: zzrepo/engine:v7.7.7-zz\n+  spec: zzrepo/engine:v7.7.8-zz\n"
+    hits, py = ts.pin_literal_hits(ts.old_pins(diff), c)
+    assert hits == [T + "test-zz-launch-compat.sh"]                # the bench-area hit is skipped
+    assert py, "a pytest module asserting the old pin must select test-pytest-modules.sh"
+
+
 def test_old_pins_extraction():
-    assert ts.old_pins(PIN_DIFF) == ["v0.34.0"]
+    diff = pin_diff("zzrepo/engine", "v7.7.7-zz", "v7.7.8-zz")
+    assert ts.old_pins(diff) == ["v7.7.7-zz"]
     dig = "sha256:" + "a" * 64
-    assert ts.old_pins(f"-    image: ${{LLAMACPP_IMAGE:-ghcr.io/ggml-org/llama.cpp@{dig}}}\n") == [dig]
-    assert ts.old_pins("-    image: lmsysorg/sglang:latest\n") == ["lmsysorg/sglang:latest"]
+    assert ts.old_pins(f"-    image: ${{LLAMACPP_IMAGE:-zzrepo/llama@{dig}}}\n") == [dig]
+    assert ts.old_pins("-    image: zzrepo/sglang:latest\n") == ["zzrepo/sglang:latest"]
 
 
 def test_engine_profile_with_non_pin_lines_is_also_catalog():
-    diff = PIN_DIFF + "@@ -40 +40 @@\n-  - dense\n+  - dense-new\n"
-    sel = pick(ts.Change("scripts/lib/profiles/engines/vllm-stable.yml", diff))
-    assert rules(sel)["scripts/lib/profiles/engines/vllm-stable.yml"] == "pin-bump+catalog"
+    repo, tag = live_pin()
+    diff = pin_diff(repo, tag, "v9.9.9-zz") + "@@ -40 +40 @@\n-  - dense\n+  - dense-new\n"
+    sel = pick(ts.Change(VLLM_STABLE, diff))
+    assert rules(sel)[VLLM_STABLE] == "pin-bump+catalog"
     assert CATALOG <= set(sel.tests)
 
 
 def test_compose_image_only_is_pin_bump_else_catalog():
     c = "models/qwen3.6-27b/vllm/compose/dual/autoround-int4/fp8-mtp.yml"
-    img = ("@@ -60 +60 @@\n-    image: ${VLLM_IMAGE:-vllm/vllm-openai:v0.34.0}\n"
-           "+    image: ${VLLM_IMAGE:-vllm/vllm-openai:v0.35.0}\n")
+    img = ("@@ -60 +60 @@\n-    image: ${VLLM_IMAGE:-zzrepo/engine:v7.7.7-zz}\n"
+           "+    image: ${VLLM_IMAGE:-zzrepo/engine:v7.7.8-zz}\n")
     assert rules(pick(ts.Change(c, img)))[c] == "pin-bump"
     flags = "@@ -70 +70 @@\n-      --max-num-seqs 2\n+      --max-num-seqs 4\n"
     sel = pick(ts.Change(c, flags))
@@ -173,12 +235,19 @@ def test_tools_test_console_runs_only_its_suite():
     sel = pick(ts.Change("tools/test-console/club3090_test_console/runner.py"))
     assert sel.tools == ["test-console"]
     assert FLOOR <= set(sel.tests)
-    assert set(sel.tests) == FLOOR                                # no bash suites beyond the floor
 
 
 def test_tools_tui_core_runs_its_consumers():
     sel = pick(ts.Change("tools/tui-core/club3090_tui_core/registry.py"))
     assert sorted(sel.tools) == sorted(["tui-core", "test-console", "serve-cockpit"])
+
+
+def test_tools_edit_also_runs_the_bash_guards_that_read_it():
+    sel = pick(ts.Change("tools/tui-core/club3090_tui_core/detect.py"))
+    assert T + "test-engine-port-set-drift.sh" in sel.tests
+    assert T + "test-catalog-detectability.sh" in sel.tests
+    sel = pick(ts.Change("tools/serve-cockpit/club3090_cockpit/services.py"))
+    assert T + "test-engine-cache.sh" in sel.tests and sel.tools == ["serve-cockpit"]
 
 
 def test_cockpit_data_py_rides_with_the_facts_guard():
@@ -189,8 +258,26 @@ def test_cockpit_data_py_rides_with_the_facts_guard():
 
 def test_unrelated_edits_never_pull_the_cockpit_suite():
     for p in ("scripts/switch.sh", "docs/FAQ.md", "scripts/lib/profiles/registry.yaml",
-              "models/qwen3.6-27b/README.md"):
+              "models/qwen3.6-27b/README.md", "scripts/lib/club-config.sh"):
         assert "serve-cockpit" not in pick(ts.Change(p)).tools, p
+
+
+def test_code_tested_only_in_a_tools_suite_selects_that_suite():
+    for p in ("scripts/lib/profiles/bootlog_solve.py", "scripts/lib/profiles/hf_search.py"):
+        sel = pick(ts.Change(p))
+        assert "serve-cockpit" in sel.tools, p
+        assert "tools/serve-cockpit/tests" in rules(sel)[p], rules(sel)[p]
+
+
+def test_code_without_tests_reaches_its_importers_tests():
+    for p in ("scripts/lib/profiles/compose_header.py", "scripts/lib/profiles/core_layout.py",
+              "scripts/lib/profiles/catalog_list.py", "scripts/lib/profiles/unregister_engine.py",
+              "scripts/lib/qengine-log.sh"):
+        assert not ts.stem_matches(p, CORPUS)[0] and not ts.reverse_refs(p, CORPUS)[0], \
+            f"{p} has direct tests now: pick another example"
+        sel = pick(ts.Change(p))
+        assert "(via " in rules(sel)[p], (p, rules(sel)[p])
+        assert len(set(sel.tests) - FLOOR) > 0 or ts.PYTEST_RUNNER in sel.tests, p
 
 
 def test_core_catalog_edit_runs_catalog_and_floor():
@@ -278,7 +365,7 @@ def test_git_committed_rename_lists_both_paths(repo: Path):
 
 def test_new_or_deleted_engine_profile_is_catalog_shaped():
     for ch in (ts.Change("scripts/lib/profiles/engines/brand-new.yml"),
-               ts.Change("scripts/lib/profiles/engines/vllm-stable.yml", "-id: vllm-stable\n", deleted=True)):
+               ts.Change(VLLM_STABLE, "-id: vllm-stable\n", deleted=True)):
         assert ts.classify(ch) == "pin-bump+catalog"
 
 
@@ -294,13 +381,18 @@ def test_git_no_merge_base_is_an_error(repo: Path):
         ts.git_changes(repo, "master")
 
 
-def test_cli_exit_codes(tmp_path: Path):
+def test_cli_exit_codes_and_tier_exclusion(tmp_path: Path):
     def run(*a):
         return subprocess.run([sys.executable, str(REPO / "scripts/lib/test_selector.py"), *a],
                               capture_output=True, text=True)
     assert run("--changed", "no-such-ref-anywhere").returncode == 2
     assert run("--tiers", "bogus").returncode == 2
     assert run("--tools-only", "bogus").returncode == 2
+    assert run("--tiers", "all", "--exclude-tiers", "bogus").returncode == 2
     r = run("--tiers", "tree-wide")
     assert r.returncode == 0 and len(r.stdout.splitlines()) == len(FLOOR)
+    allt = run("--tiers", "all").stdout.splitlines()
+    off = run("--tiers", "all", "--exclude-tiers", "docker-image,network").stdout.splitlines()
+    dropped = {line.split("\t")[1] for line in allt} - {line.split("\t")[1] for line in off}
+    assert dropped and all(INDEX[t].tier in ("docker-image", "network") for t in dropped)
     assert run("--check-headers").returncode == 0
