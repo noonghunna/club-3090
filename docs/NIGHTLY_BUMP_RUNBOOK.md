@@ -21,8 +21,8 @@ It exists because:
 When to consider a bump:
 
 - A new vLLM nightly fixes a bug we depend on (track via `docs/UPSTREAM.md`).
-- We have **pin drift** — `scripts/maintenance/list-image-pins.sh` shows >1 tag
-  for the same engine. Goal: collapse to one tag per engine.
+- We have **pin drift** — `bash scripts/maintenance/list-image-pins.sh --pins` shows
+  several engine profiles pinning different tags of the same image. Goal: fewer tags to keep.
 - Disk pressure on the docker partition (`docker system df` shows multiple
   large nightlies cached with low reclaimable).
 
@@ -40,21 +40,23 @@ When NOT to bump:
 ### 0. Identify scope
 
 ```bash
-bash scripts/maintenance/list-image-pins.sh
+bash scripts/maintenance/list-image-pins.sh --pins               # every engine's pin and its rollback
+bash scripts/engine-pin-bump.sh <engine-id> <new-ref> --check    # what a bump would move; writes nothing
 ```
 
-This prints the pin distribution + flags drift. Decide:
+Decide:
 
 - **Which engine are you bumping, and to which pin?** (usually the newest, or the
   one required by an active bug fix)
-- **Which composes does that move?** All of the engine's composes move together
-  (step 1); the script lists them per pin.
-- **What patches do those composes mount?** (drives migration cost)
+- **Which composes does that move?** All of the engine's non-deprecated composes move
+  together (step 1); `--check` lists them.
+- **What patches do those composes mount?** (drives migration cost;
+  `scripts/lib/profiles/patches.yml` is the source of truth)
 
 When several engines are due, bump the one with the **lowest patch surface first** —
-an engine whose composes mount `patches=none` or `patches=vllm-marlin-pad` (small) is
-a quick win; one whose composes mount `patches=vllm-gemma4-dflash-int8` (~13 patched
-files) is higher-risk.
+an engine whose composes mount no patch or only `vllm-marlin-pad` (small) is a quick
+win; one whose composes mount `vllm-gemma4-dflash-int8` (~13 patched files) is
+higher-risk.
 
 ### 1. Branch + bump one engine's pin
 
@@ -183,10 +185,12 @@ git commit -m "<engine>: pin <new-tag>"
 # Open PR — the booted slug and its model, the bench.sh numbers and the verify-full result in the description
 ```
 
-### 7. Pin retirement (when no compose uses the old pin any more)
+### 7. Pin retirement (when no engine pins the old image any more)
 
-An engine's composes move together (step 1), so the old pin is usually unused as soon as its bump lands; an image
-another engine still pins stays. When `list-image-pins.sh` shows the old pin with zero composes:
+An engine's composes move together (step 1), so once its bump lands the launchers no longer run the old image for it
+(a deprecated compose keeps its old `image:` default, but the launchers inject the profile's pin). Before deleting
+the old image, check that no other engine still pins it: `bash scripts/maintenance/list-image-pins.sh --pins` lists
+every engine's image. When none does:
 
 1. Delete the now-cached image from local docker:
    ```bash
