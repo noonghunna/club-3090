@@ -14,25 +14,30 @@ one non-deprecated slug on <engine-id>. Each gets a throwaway container:
 `docker run --rm --network none --pull never`, no weights, no GPU, removed afterwards.
 
   install_script        mounts the script's folder at delivery_spec.mounted_at and runs
-                        delivery_spec.invoke verbatim (so `python3 …/apply.py` runs as the compose
-                        runs it). Pass = exit code 0.
+                        delivery_spec.invoke verbatim (`python3 …/apply.py` too, not `bash <script>`).
+                        Pass = exit code 0.
   python_sidecar        runs drift_guard.probe (python) with the compose's environment, e.g. its
                         PYTHONPATH. No probe = FAIL: `import vllm` alone loads no model module.
-  site_package_overlay  mounts each overlay_files[] src at its dest and imports that module.
+  site_package_overlay  mounts each overlay_files[] src at its dest, imports that module and fails
+                        unless it was imported FROM the dest (a moved python path would otherwise
+                        import the stock file while docker creates a stale dest).
 
 From the slug's compose (the first non-deprecated slug of the patch on <engine-id>, named in each
 row) it takes: the bind mounts under /etc/club3090/ (helpers such as effort_budget.py; never
 weights or caches), the `environment:` entries resolved with the compose's own defaults (a bare
 name stays unset; nothing is read from your shell or settings), and the entrypoint lines before the
 invoke that `eval` a /etc/club3090 helper (the effort-budget shell-env line, whose exports the
-installers read).
+installers read), with the plain one-line assignments those lines read (SGLang's `_reff=`).
+A row says `⚠` when the invoke is not found in the slug's script or the helper eval comes after
+it; a helper eval that reads a variable with no plain assignment fails the row.
 
 delivery_spec.needs_gpu: true (fa2-fp8kv-sm86) reports `SKIPPED (needs GPU)` and is never counted
 as a pass. --with-gpu runs it with `--gpus all`, the compose environment, and each named volume the
 service mounts, filled first by the companion service that exports it (the fa2-kernels init image).
 
 The image must already be local: nothing is pulled. Exit 0 = no FAIL (skips are listed), 1 = a
-patch failed, 2 = usage / catalog error, 3 = the image is not local.
+patch failed, 2 = usage / catalog / docker error (an unknown engine id included), 3 = the image is
+not local. A container or volume that cleanup could not remove is named on stderr.
 
 Not covered: installers that a compose runs one after another are run one at a time here, so an
 anchor that one patch moves for the next is not seen.
@@ -41,8 +46,11 @@ anchor that one patch moves for the next is not seen.
 from __future__ import annotations
 
 import argparse
+import json
 import os
 import re
+import shlex
+import signal
 import subprocess
 import sys
 from dataclasses import dataclass, field
@@ -114,7 +122,10 @@ def interpolate(s: str) -> str:
 
 # ── catalog ────────────────────────────────────────────────────────────────────────────────
 def load_catalog(root: Path):
-    import yaml  # not a launcher path: patches.yml is YAML, as patch_attribution.py reads it
+    try:
+        import yaml  # not a launcher path: patches.yml is YAML, as patch_attribution.py reads it
+    except ImportError:
+        raise CheckError("PyYAML is not installed (patches.yml is YAML). Fix: python3 -m pip install pyyaml")
 
     sys.path.insert(0, str(REPO_ROOT / "scripts/lib/profiles"))
     from compose_registry import load_registry_data  # noqa: E402
@@ -248,6 +259,14 @@ def service_env(svc: Service) -> list[tuple[str, str]]:
     return items
 
 
+def service_env_names(svc: Service) -> set[str]:
+    """Every name the compose's environment: declares, bare ones included."""
+    env = svc.svc.get("environment") or []
+    if isinstance(env, dict):
+        return {str(k) for k in env}
+    return {str(e).split("=", 1)[0] for e in env}
+
+
 def entrypoint_script(svc: Service) -> str:
     """The `bash -c` script: the item after -c in entrypoint, else the first command item
     (entrypoint: ["/bin/bash", "-c"] with the script under command:, as the SGLang composes do)."""
@@ -267,24 +286,77 @@ def entrypoint_script(svc: Service) -> str:
 
 
 _SHELL_REF = re.compile(r"\$\$\{?([A-Za-z_][A-Za-z0-9_]*)")
+_SHELL_REF_DEFAULTED = re.compile(r"\$\$\{([A-Za-z_][A-Za-z0-9_]*):?[-=]")
+_ASSIGN = re.compile(r"\s*(?:export\s+)?([A-Za-z_][A-Za-z0-9_]*)=(.*)$")
 
 
-def prelude_lines(script: str, invoke: str | None) -> list[str]:
-    """Entrypoint lines before the invoke that `eval` a /etc/club3090 helper's output, plus the
-    earlier one-line assignments of the shell variables those lines read (SGLang's `_reff=`)."""
-    lines = script.splitlines()
-    stop = next((i for i, ln in enumerate(lines) if invoke and invoke in ln), len(lines))
-    keep = {i for i, ln in enumerate(lines[:stop]) if HELPER_PREFIX in ln and re.search(r"\beval\b", ln)}
+def _logical_lines(script: str) -> list[str]:
+    """The script's lines with backslash continuations joined."""
+    out, cur = [], ""
+    for ln in script.splitlines():
+        if ln.rstrip().endswith("\\"):
+            cur += ln.rstrip()[:-1] + " "
+            continue
+        out.append(cur + ln)
+        cur = ""
+    if cur:
+        out.append(cur)
+    return out
+
+
+def _is_comment(ln: str) -> bool:
+    return ln.lstrip().startswith("#")
+
+
+def _plain_assignment(ln: str) -> bool:
+    """`NAME=value` and nothing else: one shell word, no command substitution, no second command."""
+    m = _ASSIGN.match(ln)
+    if not m:
+        return False
+    value = m.group(2).strip()
+    if "$(" in value or "`" in value:
+        return False
+    try:
+        lex = shlex.shlex(value, posix=True, punctuation_chars=True)
+        lex.whitespace_split = True
+        return len(list(lex)) <= 1
+    except ValueError:
+        return False
+
+
+def prelude_lines(script: str, invoke: str | None, env_names: set[str], slug: str
+                  ) -> tuple[list[str], list[str]]:
+    """(lines to run before the invoke, warnings). The lines: every `eval` of a /etc/club3090 helper
+    before the invoke, plus the earlier plain one-line assignments of the shell variables they read.
+    Raises CheckError when such a variable has no plain assignment (it would run empty here)."""
+    lines = _logical_lines(script)
+    code = [i for i, ln in enumerate(lines) if ln.strip() and not _is_comment(ln)]
+    helper = [i for i in code if HELPER_PREFIX in lines[i] and re.search(r"\beval\b", lines[i])]
+    stop = next((i for i in code if invoke and invoke in lines[i]), None)
+    warnings = []
+    if stop is None:
+        warnings.append(f"invoke not found in {slug}'s script: ran it after every /etc/club3090 helper eval there")
+        stop = len(lines)
+    keep = {i for i in helper if i < stop}
+    if helper and not keep:
+        warnings.append(f"{slug} evals its /etc/club3090 helper after this invoke: not run here, as in the compose")
     todo = sorted(keep)
     while todo:
         i = todo.pop()
-        for var in set(_SHELL_REF.findall(lines[i])):
-            assign = re.compile(rf"\s*(?:export\s+)?{re.escape(var)}=")
-            j = next((k for k in range(i - 1, -1, -1) if assign.match(lines[k])), None)
-            if j is not None and j not in keep:
+        own = _ASSIGN.match(lines[i])
+        skip = set(_SHELL_REF_DEFAULTED.findall(lines[i])) | env_names | ({own.group(1)} if own else set())
+        for var in sorted(set(_SHELL_REF.findall(lines[i])) - skip):
+            rx = re.compile(rf"\s*(?:export\s+)?{re.escape(var)}=")
+            j = next((k for k in range(i - 1, -1, -1) if not _is_comment(lines[k]) and rx.match(lines[k])), None)
+            if j is None:
+                raise CheckError(f"{slug}: the helper eval reads ${var}, which has no assignment before it")
+            if not _plain_assignment(lines[j]):
+                raise CheckError(f"{slug}: the helper eval reads ${var}, whose assignment is not a plain "
+                                 f"NAME=value (not run here): {lines[j].strip()!r}")
+            if j not in keep:
                 keep.add(j)
                 todo.append(j)
-    return [interpolate(lines[i].strip()) for i in sorted(keep)]
+    return [interpolate(lines[i].strip()) for i in sorted(keep)], warnings
 
 
 # ── per-patch plan ───────────────────────────────────────────────────────────────────────────
@@ -300,14 +372,29 @@ class Plan:
     user: str | None = None
     script: str = ""
     error: str | None = None
+    warnings: list = field(default_factory=list)
 
 
-def _module_of(dest: str) -> str | None:
+def _module_of(dest: str) -> str:
     m = re.search(r"/(?:site|dist)-packages/(.+)\.py$", dest)
     if not m:
-        return None
+        raise CheckError(f"site_package_overlay: {dest} is not a .py under site-/dist-packages, "
+                         "so there is no module to import")
     mod = m.group(1).replace("/", ".")
     return mod[: -len(".__init__")] if mod.endswith(".__init__") else mod
+
+
+# Imports each overlaid module and fails unless it came from the overlay's dest: when the image's
+# python moves, docker creates the stale dest path and the import would succeed on the stock file.
+OVERLAY_PROBE = """\
+import importlib, json, os
+pairs = json.loads(os.environ["C3_PATCHCHECK_OVERLAY"])
+for mod, dest in pairs:
+    got = getattr(importlib.import_module(mod), "__file__", None) or "(no __file__)"
+    if os.path.realpath(got) != os.path.realpath(dest):
+        raise SystemExit(f"{mod} was imported from {got}, not from the overlay mounted at {dest}")
+print("imported from the overlay: " + ", ".join(m for m, _ in pairs))
+"""
 
 
 def build_plan(root: Path, patch: dict, slug: str, entries: dict) -> Plan:
@@ -353,7 +440,8 @@ def build_plan(root: Path, patch: dict, slug: str, entries: dict) -> Plan:
         plan.user = interpolate(str(user)) if user else None
         script = entrypoint_script(svc)
         if mech == "install_script":
-            body = prelude_lines(script, spec["invoke"]) + [spec["invoke"]]
+            pre, plan.warnings = prelude_lines(script, spec["invoke"], service_env_names(svc), slug)
+            body = pre + [spec["invoke"]]
         elif mech == "python_sidecar":
             probe = (patch.get("drift_guard") or {}).get("probe")
             if not probe:
@@ -362,14 +450,14 @@ def build_plan(root: Path, patch: dict, slug: str, entries: dict) -> Plan:
             plan.env.append(("C3_PATCHCHECK_PROBE", probe))
             body = ['python3 -c "$C3_PATCHCHECK_PROBE"']
         else:
-            mods = [m for m in (_module_of(d) for _, d, _ in own if d.endswith(".py")) if m]
-            if not mods:
-                raise CheckError("site_package_overlay: no importable module in overlay_files[].dest")
-            imports = "; ".join(f"importlib.import_module({m!r})" for m in mods)
-            body = [f"python3 -c \"import importlib; {imports}; print('imported: {', '.join(mods)}')\""]
+            pairs = [(_module_of(d), d) for _, d, _ in own if not d.startswith(HELPER_PREFIX)]
+            plan.env += [("C3_PATCHCHECK_PROBE", OVERLAY_PROBE), ("C3_PATCHCHECK_OVERLAY", json.dumps(pairs))]
+            body = ['python3 -c "$C3_PATCHCHECK_PROBE"']
         plan.script = "\n".join(["export PYTHONUTF8=\"${PYTHONUTF8:-1}\"", *body])
     except CheckError as exc:
         plan.error = str(exc)
+    except Exception as exc:   # a compose that doesn't parse fails its row, not the whole table
+        plan.error = f"{type(exc).__name__}: {_last_line(str(exc))}"
     return plan
 
 
@@ -394,10 +482,18 @@ def _docker(args: list[str], timeout: int | None = None) -> subprocess.Completed
 
 
 def image_local(ref: str) -> bool:
+    """True when the image is local, False when docker says it isn't; any other docker error
+    (a daemon that is down, a permission problem) raises with docker's own message."""
     try:
-        return _docker(["image", "inspect", ref]).returncode == 0
+        res = _docker(["image", "inspect", ref], timeout=120)
     except FileNotFoundError:
         raise CheckError("docker is not installed or not on PATH")
+    if res.returncode == 0:
+        return True
+    err = (res.stderr or res.stdout).strip()
+    if "no such image" in err.lower() or "no such object" in err.lower():
+        return False
+    raise CheckError(f"docker image inspect {ref} failed: {_last_line(err)}")
 
 
 def _last_line(text: str) -> str:
@@ -425,7 +521,8 @@ def run_plan(plan: Plan, image: str, with_gpu: bool, n: int, timeout: int) -> tu
             if comp is None or not comp["image"]:
                 return "FAIL", f"named volume {vol} has no companion service to fill it"
             tmp = f"{tag}-v{k}"
-            res = _docker(["volume", "create", tmp], timeout=60)
+            res = _docker(["volume", "create", "--label", f"c3-patchcheck.patch={plan.patch_id}", tmp],
+                          timeout=60)
             if res.returncode != 0:
                 return "FAIL", f"docker volume create {tmp}: {_last_line(res.stderr + res.stdout)}"
             made_volumes.append(tmp)
@@ -463,10 +560,31 @@ def run_plan(plan: Plan, image: str, with_gpu: bool, n: int, timeout: int) -> tu
         return ("PASS" if res.returncode == 0 else "FAIL"), (last if res.returncode == 0
                                                               else f"exit {res.returncode}: {last}")
     finally:
-        _docker(["rm", "-f", tag], timeout=60)
-        for vol in made_volumes:
-            _docker(["rm", "-f", f"{vol}-fill"], timeout=60)
-            _docker(["volume", "rm", "-f", vol], timeout=60)
+        _cleanup([tag, *(f"{v}-fill" for v in made_volumes)], made_volumes)
+
+
+def _cleanup(containers: list[str], volumes: list[str]) -> None:
+    """Remove what this patch created; name on stderr whatever is left behind."""
+    left = []
+    for name in containers:
+        try:
+            res = _docker(["rm", "-f", name], timeout=60)
+        except (subprocess.TimeoutExpired, OSError) as exc:
+            left.append(f"container {name} ({type(exc).__name__})")
+            continue
+        if res.returncode != 0 and "no such container" not in (res.stderr or "").lower():
+            left.append(f"container {name} ({_last_line(res.stderr or res.stdout)})")
+    for vol in volumes:
+        try:
+            res = _docker(["volume", "rm", "-f", vol], timeout=60)
+        except (subprocess.TimeoutExpired, OSError) as exc:
+            left.append(f"volume {vol} ({type(exc).__name__})")
+            continue
+        if res.returncode != 0:
+            left.append(f"volume {vol} ({_last_line(res.stderr or res.stdout)})")
+    for what in left:
+        print(f"check-patches-on-image: ⚠ cleanup left {what}; remove it by hand "
+              f"(docker ps -a / docker volume ls --filter label=c3-patchcheck.patch)", file=sys.stderr)
 
 
 def _fill_or_fail(fill: list[str], name: str, timeout: int) -> str | None:
@@ -491,6 +609,8 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument("--root", type=Path, default=REPO_ROOT, help=argparse.SUPPRESS)
     args = ap.parse_args(argv)
     root = args.root.resolve()
+    # SIGTERM unwinds like Ctrl-C, so the finally blocks remove the containers and temp volumes
+    signal.signal(signal.SIGTERM, lambda signum, frame: sys.exit(128 + signum))
     try:
         patches, entries = load_catalog(root)
         if args.list_engines:
@@ -499,6 +619,10 @@ def main(argv: list[str] | None = None) -> int:
             return 0
         if not args.engine:
             ap.error("engine is required (or --list-engines)")
+        if not (root / "scripts/lib/profiles/engines" / f"{args.engine}.yml").is_file() \
+                and not any(e.get("engine") == args.engine for e in entries.values()):
+            raise CheckError(f"unknown engine {args.engine!r}: no scripts/lib/profiles/engines/"
+                             f"{args.engine}.yml and no registry slug uses it (--list-engines lists them)")
         image = args.image or engine_spec(root, args.engine)
         todo = active_patches(patches, entries, args.engine)
         if not todo:
@@ -518,20 +642,24 @@ def main(argv: list[str] | None = None) -> int:
     for n, (patch, slug) in enumerate(todo):
         plan = build_plan(root, patch, slug, entries)
         verdict, detail = run_plan(plan, image, args.with_gpu, n, args.timeout)
-        rows.append((patch["id"], slug, verdict, detail))
-        print(f"  {verdict:<20} {patch['id']}", flush=True)
+        if plan.warnings and not plan.error:
+            detail += "  ⚠ " + "; ".join(plan.warnings)
+        rows.append((patch["id"], slug, verdict, detail, bool(plan.warnings)))
+        print(f"  {verdict:<20} {patch['id']}{'  ⚠' if plan.warnings else ''}", flush=True)
 
     w_id = max(len("PATCH"), *(len(r[0]) for r in rows))
     w_slug = max(len("SLUG (env + mounts)"), *(len(r[1]) for r in rows))
     w_v = max(len("VERDICT"), *(len(r[2]) for r in rows))
     print()
     print(f"{'PATCH':<{w_id}}  {'SLUG (env + mounts)':<{w_slug}}  {'VERDICT':<{w_v}}  LAST LINE")
-    for pid, slug, verdict, detail in rows:
+    for pid, slug, verdict, detail, _ in rows:
         print(f"{pid:<{w_id}}  {slug:<{w_slug}}  {verdict:<{w_v}}  {detail}")
     n_pass = sum(r[2] == "PASS" for r in rows)
     n_skip = sum(r[2] == SKIP_GPU for r in rows)
     n_fail = sum(r[2] == "FAIL" for r in rows)
-    print(f"\n{args.engine}: {n_pass} passed, {n_skip} skipped (needs GPU), {n_fail} failed")
+    n_warn = sum(r[4] for r in rows)
+    print(f"\n{args.engine}: {n_pass} passed, {n_skip} skipped (needs GPU), {n_fail} failed"
+          + (f"; {n_warn} with a ⚠ (read the row)" if n_warn else ""))
     return 1 if n_fail else 0
 
 
