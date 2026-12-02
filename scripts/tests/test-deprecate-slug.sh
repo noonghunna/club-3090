@@ -83,6 +83,9 @@ cp -r models "$R/"
 cp -r services/litellm "$R/services/"
 cp -r tools/tui-core "$R/tools/"
 mkdir -p "$R/docs" "$R/tools/docs"; cp docs/UPSTREAM.md docs/SINGLE_CARD.md docs/DUAL_CARD.md docs/MULTI_CARD.md "$R/docs/"
+# Closed rows move from UPSTREAM.md to UPSTREAM_ARCHIVE.md; one naming the slug must still be listed.
+[[ -f docs/UPSTREAM_ARCHIVE.md ]] && cp docs/UPSTREAM_ARCHIVE.md "$R/docs/"
+printf '| [#1](https://example.invalid/1) — fixture | ✅ Resolved | ran on `vllm/dual` | — |\n' >> "$R/docs/UPSTREAM_ARCHIVE.md"
 cp tools/docs/slug_tables.py "$R/tools/docs/"
 DUAL_PAGE="$R/docs/DUAL_CARD.md"
 dual_table() { awk '/BEGIN GENERATED: slug-table dual/{f=1} f; /END GENERATED: slug-table dual/{f=0}' "$DUAL_PAGE"; }   # the generated block only: prose may name a slug
@@ -167,6 +170,10 @@ command grep -q "# status: deprecated" "$R/services/litellm/config.yaml" && ok "
   && ok "reports the resolver result, mentions (models/ too) and CHANGELOG" || fail "report: $out"
 [[ "$out" != *"/CHANGELOG.md:"* && "$out" != *"fp8-mtp.yml:"* ]] \
   && ok "the mention scan skips CHANGELOGs and the deprecated compose itself" || fail "scan noise: $out"
+arc_n="$(command grep -c '' "$R/docs/UPSTREAM_ARCHIVE.md")"
+arc_part="${out#*docs/UPSTREAM_ARCHIVE.md names it in archived rows}"; arc_part="${arc_part%%  docs that name it*}"
+[[ "$arc_part" != "$out" && "$arc_part" == *"docs/UPSTREAM_ARCHIVE.md:$arc_n: | [#1](https://example.invalid/1)"* ]] \
+  && ok "a row moved to docs/UPSTREAM_ARCHIVE.md is still found, under its own heading" || fail "archived row: $out"
 S1="$(state)"
 out="$(dep vllm/dual --reason "$WHY")"; code=$?
 [[ $code -eq 0 && "$out" == *"already deprecated"* && "$(state)" == "$S1" ]] && ok "a second run is a no-op" || fail "rerun (rc=$code): $out"

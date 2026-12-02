@@ -105,7 +105,19 @@ COMPOSE_REGISTRY = {
                   "status": "deprecated"},
 }
 PYF
+# Closed upstream rows move from docs/UPSTREAM.md to docs/UPSTREAM_ARCHIVE.md. A mention of the
+# old pin in either must still reach the report, each under its own heading, not as prose.
+printf '| [#1](https://example.invalid/1) — fixture | 🟡 Open | live row, on example/fake:v1.0.0 | — |\n' > "$TMP/docs/UPSTREAM.md"
+printf '| [#2](https://example.invalid/2) — fixture | ✅ Resolved | archived row, on example/fake:v1.0.0 | — |\n' > "$TMP/docs/UPSTREAM_ARCHIVE.md"
 out="$(PIN_BUMP_ROOT="$TMP" bash "$S" fake-engine v2.0.0 2>&1)" || fail "fixture write run should exit 0"
+up_part="${out#*▸ docs/UPSTREAM.md — }"; up_part="${up_part%%▸ *}"
+arc_part="${out#*▸ docs/UPSTREAM_ARCHIVE.md — }"; arc_part="${arc_part%%▸ *}"
+[[ "$up_part" != "$out" ]] && command grep -qF "docs/UPSTREAM.md:1:" <<<"$up_part" \
+  || fail "the live UPSTREAM.md row naming the old pin is missing from its report heading: $out"
+[[ "$arc_part" != "$out" ]] && command grep -qF "docs/UPSTREAM_ARCHIVE.md:1:" <<<"$arc_part" \
+  || fail "the archived UPSTREAM_ARCHIVE.md row naming the old pin is missing from its report heading: $out"
+command grep -qE "^ +docs/UPSTREAM_ARCHIVE.md +\(" <<<"$out" && fail "the archive was counted as prose instead of listed"
+rm -f "$TMP/docs/UPSTREAM.md" "$TMP/docs/UPSTREAM_ARCHIVE.md"
 command grep -q "spec: example/fake:v2.0.0" "$TMP/scripts/lib/profiles/engines/fake.yml" || fail "spec not bumped"
 command grep -q "display_name: Fake engine v2.0.0" "$TMP/scripts/lib/profiles/engines/fake.yml" || fail "display_name not bumped"
 command grep -q "example/fake:v2.0.0" "$TMP/models/fake/compose/live.yml" || fail "functional (experimental) compose not bumped"
