@@ -414,8 +414,11 @@ bash "$ROOT/scripts/omp-setup.sh" --auto-switching --gateway http://127.0.0.1:41
   || bad "--auto-switching wrote config.yml — the roles stay the user's"
 [[ "$(stat -c '%a' "$PI_CODING_AGENT_DIR/extensions/club-live.json")" == "600" ]] \
   || bad "club-live.json holds the gateway key and must be mode 600"
-bash "$ROOT/scripts/omp-setup.sh" --auto-switching --gateway http://127.0.0.1:4100/v1 2>&1 \
-  | grep -q 'club-live/live:medium' || bad "--auto-switching must print the modelRoles block to paste"
+# Capture, then grep: `... | grep -q` under pipefail failed whenever omp was not on PATH, because
+# omp-setup.sh then echoes an install hint after the matched line and takes the SIGPIPE.
+auto_out="$(bash "$ROOT/scripts/omp-setup.sh" --auto-switching --gateway http://127.0.0.1:4100/v1 2>&1)" \
+  || bad "--auto-switching (second run) failed: $auto_out"
+command grep -qF 'club-live/live:medium' <<<"$auto_out" || bad "--auto-switching must print the modelRoles block to paste"
 python3 - "$PI_CODING_AGENT_DIR/extensions/club-live.json" "$PI_CODING_AGENT_DIR/models.yml" <<'PY' || bad "--auto-switching settings drifted from models.yml or are malformed"
 import io, json, sys, yaml
 j = json.load(io.open(sys.argv[1], encoding="utf-8"))
@@ -465,7 +468,7 @@ export PI_CODING_AGENT_DIR="$T/agent-remote"
 if out="$(bash "$ROOT/scripts/omp-setup.sh" --auto-switching --gateway http://192.0.2.1:4000/v1 2>&1)"; then
   bad "--auto-switching must refuse a gateway on another machine"
 fi
-printf '%s\n' "$out" | grep -q 'not on this machine' \
+command grep -q 'not on this machine' <<<"$out" \
   || bad "--auto-switching must say why it refused a gateway on another machine"
 [ ! -e "$PI_CODING_AGENT_DIR/models.yml" ] && [ ! -e "$PI_CODING_AGENT_DIR/extensions" ] \
   || bad "--auto-switching with a gateway on another machine must write nothing"
@@ -489,7 +492,7 @@ mkdir -p "$T/stub"
 printf '#!/usr/bin/env bash\nexit 1\n' > "$T/stub/docker"; chmod +x "$T/stub/docker"
 out="$(PATH="$T/stub:$PATH" bash "$ROOT/scripts/omp-setup.sh" --auto-switching 2>&1)" \
   || bad "--auto-switching must still install when no litellm container runs here"
-printf '%s\n' "$out" | grep -q 'no litellm container runs on this machine' \
+command grep -q 'no litellm container runs on this machine' <<<"$out" \
   || bad "--auto-switching must warn when no litellm container runs here"
 python3 - "$PI_CODING_AGENT_DIR/extensions/club-live.json" "$ROOT/services/litellm/config.runtime.yaml" <<'PY' \
   || bad "without a litellm container, renderedCfg must be this checkout's rendered view"

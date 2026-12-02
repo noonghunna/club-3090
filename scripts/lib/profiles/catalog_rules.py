@@ -278,9 +278,12 @@ def _image_inspect(spec: str) -> tuple[str, str]:
     if not shutil.which("docker"):
         return "error", "docker is not installed here"
     with tempfile.TemporaryDirectory() as cfg:
-        out = subprocess.run(["docker", "buildx", "imagetools", "inspect", spec],
-                             capture_output=True, text=True, encoding="utf-8",
-                             env=dict(os.environ, DOCKER_CONFIG=cfg), timeout=90, check=False)
+        try:
+            out = subprocess.run(["docker", "buildx", "imagetools", "inspect", spec],
+                                 capture_output=True, text=True, encoding="utf-8",
+                                 env=dict(os.environ, DOCKER_CONFIG=cfg), timeout=90, check=False)
+        except subprocess.TimeoutExpired:  # a slow registry is unchecked, not a crash (exit 2)
+            return "error", "timed out after 90 s"
     if out.returncode == 0:
         return "ok", ""
     err = (out.stderr or out.stdout).strip().splitlines()[-1:] or [""]
@@ -604,14 +607,26 @@ def _weights_rules(root: Path, entry: dict, network: bool, hf: Callable) -> list
             out.append(Finding("weights-download", REQUIRED, UNCHECKED,
                                f"not checked: Hugging Face API unreachable for {repo}", DOC_CASES))
             continue
-        if status in (401, 403):
+        where = f"{repo}{'@' + str(rev) if rev else ''}"
+        if status == 401:
+            # Anonymous: a gated repo answers 200 on this endpoint (with `gated` set), so
+            # 401 means the repo is missing or private, and setup.sh can't download it.
+            out.append(Finding("weights-download", REQUIRED, FAIL,
+                               f"{where} does not resolve or is private on Hugging Face (HTTP 401)",
+                               DOC_CASES))
+            continue
+        if status == 403:
             out.append(Finding("weights-download", REQUIRED, UNCHECKED,
                                f"not checked: {repo} needs a token to list ({status})", DOC_CASES))
             continue
+        if status == 429 or 500 <= status <= 599:
+            out.append(Finding("weights-download", REQUIRED, UNCHECKED,
+                               f"not checked: Hugging Face rate-limited / unavailable for {repo} "
+                               f"(HTTP {status})", DOC_CASES))
+            continue
         if status != 200 or not isinstance(info, dict):
             out.append(Finding("weights-download", REQUIRED, FAIL,
-                               f"{repo}{'@' + str(rev) if rev else ''} does not resolve on Hugging Face "
-                               f"(HTTP {status})", DOC_CASES))
+                               f"{where} does not resolve on Hugging Face (HTTP {status})", DOC_CASES))
             continue
         files = [s.get("rfilename", "") for s in info.get("siblings") or []]
         patterns = w.get("files") or ["*"]

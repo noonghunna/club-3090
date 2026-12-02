@@ -922,8 +922,13 @@ _preflight_escapes_mount() {
 # ${MODEL_DIR} itself at /models, so /models/<sub> in the container is
 # ${MODEL_DIR}/<sub> on the host.
 _preflight_compose_mounts_model_dir_whole() {
+  # No `grep -q` at the end of this pipe: the launchers and their tests run under pipefail,
+  # and once -q had matched and exited, the first grep's SIGPIPE turned "mounts it" into
+  # "doesn't", so a SGLang slug with no weights on disk passed preflight (seen under load:
+  # 4 of 960 calls on the reference rig, and test-preflight-compose-deps on GitHub's runner).
+  # A plain grep reads to the end; its matches go nowhere.
   command grep -hv '^[[:space:]]*#' "$@" 2>/dev/null \
-    | command grep -qE '\$\{MODEL_DIR[^}]*\}:/models(:ro)?(["'"'"'[:space:]]|$)'
+    | command grep -E '\$\{MODEL_DIR[^}]*\}:/models(:ro)?(["'"'"'[:space:]]|$)' >/dev/null
 }
 
 # _preflight_compose_command_model_paths <compose>... — the /models/<path> elements

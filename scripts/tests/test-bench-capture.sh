@@ -840,7 +840,9 @@ echo "  ✓ BENCH_GPUS: sums, labels, dmon and link state follow the selection; 
 # process tree holds a compute context on, by nvidia-smi's compute apps. A real
 # parent + child, with the context on the CHILD, so the tree walk is exercised.
 bash -c 'sleep 600 & wait' & _gp=$!
-_gc=""; for _i in 1 2 3 4 5 6 7 8 9 10; do _gc="$(pgrep -P "$_gp" | head -1)"; [[ -n "$_gc" ]] && break; sleep 0.2; done
+# `|| true`: until the child exists pgrep finds nothing and exits 1, and under `set -e` +
+# pipefail that ended the whole test with no message (GitHub's runner, 2026-12-02).
+_gc=""; for _i in 1 2 3 4 5 6 7 8 9 10; do _gc="$(pgrep -P "$_gp" | head -1)" || true; [[ -n "$_gc" ]] && break; sleep 0.2; done
 [[ -n "$_gc" ]] || fail "could not start the parent/child pair for the GPU-follow test"
 gi() {   # $1=FAKE_APPS $2=SERVER_PID $3=BENCH_GPUS → "BENCH_GPUS|CAP_NGPU|vram|CAP_GPUS_SOURCE"
   PATH="$TMP/bin:$PATH" FAKE_NGPU=3 FAKE_VRAM_MIB=22000,22000,1000 FAKE_APPS="$1" \

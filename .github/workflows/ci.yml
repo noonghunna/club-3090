@@ -1,0 +1,218 @@
+# CI for pull requests and pushes to master. Informational while it burns in: no job is
+# required to merge yet, and direct doc commits to master stay allowed (CI reports on them
+# after the push). CONTRIBUTING.md, "Running the repo's tests", says what each job covers and
+# what only a rig can check.
+#
+# Security: pull_request only (never pull_request_target), read-only token, no secrets,
+# third-party actions pinned to a full commit SHA. The checkout keeps no credentials.
+name: CI
+
+on:
+  pull_request:
+  push:
+    branches: [master]
+
+permissions:
+  contents: read
+
+concurrency:
+  # One group per PR, so a newer push cancels the older run on it. A push to master gets a
+  # group of its own (the run id): GitHub keeps only ONE pending run per group, so a shared
+  # master group would still cancel a queued run when a third push lands. Every master run
+  # finishes, and the burn-in's count of consecutive green master runs is never broken by a
+  # cancellation.
+  group: ci-${{ github.event.pull_request.number || github.run_id }}
+  cancel-in-progress: true
+
+jobs:
+  # Every offline test (tree-wide + catalog + unit tiers). The runner has no GPU, nvidia-smi,
+  # weights or omp: the tests that need one are listed with their reason in
+  # scripts/tests/ci-expected-failures.txt, and the checker fails CI on any unlisted failure
+  # AND on any listed test that passes (the list only shrinks).
+  guards-offline:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.12"
+      # `locales` (localedef + the ISO-8859-1 charmap) is on GitHub's ubuntu-24.04 image (the
+      # runner-images toolset), so nothing is apt-installed; leg B fails if it ever goes missing.
+      - name: Install test dependencies
+        run: python -m pip install --disable-pip-version-check pyyaml==6.0.3 pytest==9.1.1
+      - name: Offline suite against the expected-failures list
+        run: python3 scripts/ci/expected_failures.py run --list scripts/tests/ci-expected-failures.txt -- --offline -j 4
+
+  # What community rigs run that this rig doesn't: a bare python3 without PyYAML, a real
+  # single-byte locale, and Ubuntu 22.04's Python 3.10 (scripts/ only: tools/ needs 3.11).
+  community-env-matrix:
+    name: community-env-matrix (${{ matrix.leg }})
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - leg: A no PyYAML
+            python: "3.12"
+          - leg: B ISO-8859-1 locale
+            python: "3.12"
+          - leg: C Python 3.10
+            python: "3.10"
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: ${{ matrix.python }}
+      - name: "A: launcher table path with no PyYAML"
+        if: startsWith(matrix.leg, 'A ')
+        run: |
+          # Positive control: a leg that had PyYAML would pass while checking nothing.
+          if python3 -c 'import yaml' 2>/dev/null; then
+            echo "::error::PyYAML is importable from $(command -v python3); this leg must run without it"
+            exit 1
+          fi
+          bash scripts/tests/test-registry-emit-no-yaml.sh
+          bash scripts/switch.sh --help >/dev/null
+          bash scripts/launch.sh --help >/dev/null
+          out="$(bash scripts/switch.sh --list)"
+          sed -n '1,8p' <<<"$out"
+          n="$(sed -n 's/.*variants: \([0-9][0-9]*\).*/\1/p' <<<"$out" | sed -n 1p)"
+          if [[ -z "$n" || "$n" -eq 0 ]]; then
+            echo "::error::switch.sh --list printed no variants without PyYAML"
+            exit 1
+          fi
+          echo "switch.sh --list: $n variants without PyYAML"
+      - name: "B: test-locale-utf8 on a real en_US.ISO-8859-1 locale"
+        if: startsWith(matrix.leg, 'B ')
+        run: |
+          localedef --help >/dev/null   # from the image's `locales` package; no apt-get here
+          python -m pip install --disable-pip-version-check pyyaml==6.0.3
+          set +e
+          out="$(bash scripts/tests/test-locale-utf8.sh 2>&1)"; rc=$?
+          set -e
+          printf '%s\n' "$out"
+          [[ "$rc" -eq 0 ]] || exit "$rc"
+          # The test passes with "functional leg SKIPPED" when localedef can't build the
+          # locale; on this leg that would check nothing, so it fails here.
+          if ! command grep -qF 'functional leg on a real ISO-8859-1 locale' <<<"$out"; then
+            echo "::error::the functional leg did not run on a real ISO-8859-1 locale"
+            exit 1
+          fi
+      - name: "C: offline suite on Python 3.10 (scripts/ only)"
+        if: startsWith(matrix.leg, 'C ')
+        run: |
+          python3 -c 'import sys; assert sys.version_info[:2] == (3, 10), sys.version'
+          python -m pip install --disable-pip-version-check pyyaml==6.0.3 pytest==9.1.1
+          python3 scripts/ci/expected_failures.py run --list scripts/tests/ci-expected-failures.txt \
+            --list scripts/tests/ci-expected-failures-py310.txt -- --offline -j 4
+
+  # The three tools/ packages (requires-python >= 3.11) in a clean venv, at the versions the
+  # reference rig's cockpit venv runs, and the cockpit identity check on both import paths.
+  tools-tests:
+    runs-on: ubuntu-latest
+    timeout-minutes: 50
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.12"
+      - name: Install tui-core, serve-cockpit and test-console
+        run: |
+          python -m venv "$RUNNER_TEMP/c3venv"
+          # One call, so pip finds club3090-tui-core here, not on PyPI ([tool.uv.sources] is uv's).
+          "$RUNNER_TEMP/c3venv/bin/python" -m pip install --disable-pip-version-check \
+            -e tools/tui-core -e tools/serve-cockpit -e tools/test-console \
+            textual==8.2.8 rich==15.0.0 httpx==0.28.1 pyyaml==6.0.3 pytest==9.1.1 pytest-asyncio==1.4.0
+          echo "C3_TOOLS_PYTHON=$RUNNER_TEMP/c3venv/bin/python" >> "$GITHUB_ENV"
+          # First on PATH too: the suites shell out to scripts (registry-emit.sh --json,
+          # promote.py) that run `python3`, which must be this venv's (PyYAML), not setup-python's.
+          echo "$RUNNER_TEMP/c3venv/bin" >> "$GITHUB_PATH"
+      - name: tools/ pytest suites
+        run: |
+          # Positive control: the python3 the suites' scripts reach is the venv's, with PyYAML.
+          python3 -c 'import sys, yaml; assert sys.prefix.endswith("c3venv"), sys.prefix'
+          bash scripts/run-tests.sh --only-tools
+      - name: test-compose-facts-shared (CLI and cockpit legs)
+        run: |
+          set +e
+          out="$(bash scripts/tests/test-compose-facts-shared.sh 2>&1)"; rc=$?
+          set -e
+          printf '%s\n' "$out"
+          [[ "$rc" -eq 0 ]] || exit "$rc"
+          for want in 'both import paths agree' 'IS the shared class'; do
+            if ! command grep -qF "$want" <<<"$out"; then
+              echo "::error::test-compose-facts-shared did not report '$want'"
+              exit 1
+            fi
+          done
+
+  # ruff and shellcheck on the .py/.sh files the change touches: fails only on findings it
+  # ADDS (per rule and message, by count). Informational until it is shown noise-free.
+  lint-changed:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.12"
+      - name: Install pinned linters
+        run: |
+          python -m pip install --disable-pip-version-check ruff==0.17.5 shellcheck-py==0.11.0.1
+          # The image has its own shellcheck in /usr/bin: assert the pinned ones are the ones on PATH.
+          r="$(ruff --version)"; s="$(shellcheck --version | sed -n 's/^version: //p')"
+          echo "ruff: $r · shellcheck: $s"
+          [[ "$r" == "ruff 0.17.5" && "$s" == "0.11.0" ]] || { echo "::error::linters are not the pinned versions"; exit 1; }
+      - name: Lint what the change adds
+        env:
+          EVENT_NAME: ${{ github.event_name }}
+          BASE_REF: ${{ github.base_ref }}
+          BEFORE: ${{ github.event.before }}
+        run: |
+          if [[ "$EVENT_NAME" == pull_request ]]; then
+            base="origin/$BASE_REF"
+          else
+            base="$BEFORE"
+            if [[ -z "$base" || "$base" =~ ^0+$ ]] || ! git cat-file -e "$base^{commit}" 2>/dev/null; then
+              echo "::warning::no previous master commit to compare this push against ($base); nothing linted"
+              exit 0
+            fi
+          fi
+          python3 scripts/ci/lint_changed.py --base "$base"
+
+  # The network rules (anonymous HF download, anonymous image pull) on the curated slugs and
+  # engines a pull request touches. Never required: HF 403/429/5xx and registry timeouts are
+  # warnings; a missing or private hf_repo (HTTP 401), a bad revision, a files: glob that
+  # matches nothing or an image that needs credentials fails it.
+  catalog-network-check:
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.12"
+      - name: Install PyYAML
+        run: python -m pip install --disable-pip-version-check pyyaml==6.0.3
+      - name: Network rules on the changed slugs and engines
+        env:
+          BASE_REF: ${{ github.base_ref }}
+        run: python3 scripts/ci/catalog_network_check.py --base "origin/$BASE_REF"

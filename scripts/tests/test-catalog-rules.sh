@@ -228,7 +228,13 @@ cases = {  # label: (entry, hf fake, expected state)
     "files: globs match": (globbed, lambda r, v: (200, {"siblings": siblings_for(w_globbed)}), cr.PASS),
     "files: glob matches nothing": (globbed, lambda r, v: (200, {"siblings": [{"rfilename": "README.md"}]}), cr.FAIL),
     "404": (whole, lambda r, v: (404, None), cr.FAIL),
-    "401": (whole, lambda r, v: (401, None), cr.UNCHECKED),
+    # Anonymous 401 = missing or private (a gated repo answers 200 here), so the
+    # download would fail: a typo'd or deleted hf_repo must not read as unchecked.
+    "401": (whole, lambda r, v: (401, None), cr.FAIL),
+    "403": (whole, lambda r, v: (403, None), cr.UNCHECKED),
+    "429 rate limit": (whole, lambda r, v: (429, None), cr.UNCHECKED),
+    "500": (whole, lambda r, v: (500, None), cr.UNCHECKED),
+    "503": (whole, lambda r, v: (503, None), cr.UNCHECKED),
     "unreachable": (whole, lambda r, v: (None, None), cr.UNCHECKED),
 }
 for label, (e, hf, want) in cases.items():
@@ -257,6 +263,35 @@ check(cr._image_rule("ghcr.io/x/y:v1", "", True, lambda s: ("ok", "")).state == 
       "an image with no install.method (the compose's own image) was not pulled")
 check(cr._image_rule("", "docker_image", True, boom).state == cr.FAIL, "an install with no image passed")
 check(cr._image_rule("x", "conda", True, boom).state == cr.UNCHECKED, "an unknown install method passed")
+
+# _image_inspect itself (not through _image_rule's injected inspect=, which bypasses
+# it): a registry slower than the 90 s limit is ("error", ...) -> unchecked, never an
+# exception that escapes to main() as exit 2.
+import subprocess as _sp  # noqa: E402
+def _timeout_run(cmd, **kw):
+    raise _sp.TimeoutExpired(cmd, kw.get("timeout"))
+_saved_run, _saved_which = cr.subprocess.run, cr.shutil.which
+cr.subprocess.run, cr.shutil.which = _timeout_run, (lambda name: "/usr/bin/" + name)
+try:
+    try:
+        got = cr._image_inspect("ghcr.io/x/y:v1")
+    except Exception as exc:  # the bug this pins: the timeout escaped
+        got = ("raised", repr(exc))
+finally:
+    cr.subprocess.run, cr.shutil.which = _saved_run, _saved_which
+check(got[0] == "error" and "timed out" in got[1],
+      f"_image_inspect on a registry timeout: expected ('error', 'timed out ...'), got {got}")
+calls = []
+def _ok_run(cmd, **kw):  # positive control: the patched run() is the one _image_inspect calls
+    calls.append(cmd)
+    return _sp.CompletedProcess(cmd, 0, "", "")
+cr.subprocess.run, cr.shutil.which = _ok_run, (lambda name: "/usr/bin/" + name)
+try:
+    got = cr._image_inspect("ghcr.io/x/y:v1")
+finally:
+    cr.subprocess.run, cr.shutil.which = _saved_run, _saved_which
+check(got == ("ok", "") and calls and calls[0][:3] == ["docker", "buildx", "imagetools"],
+      f"_image_inspect positive control: expected ('ok', '') from the patched run, got {got} ({calls})")
 
 # ── 5b. image pin: digest for derivative / fork / new; release tag for stock / patched
 def pin(relation, spec, *, text=None, method="docker_image"):
