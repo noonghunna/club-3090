@@ -3,5 +3,5 @@
  "engine_id": "bucko-vllm",
  "mode": "launcher-delegated",
  "launcher": "qwen38-serve",
- "reason": "the compose execs the image's /usr/local/bin/qwen38-serve, which builds the vllm serve line; command: carries only the model path"
+ "reason": "the compose execs the image's /usr/local/bin/qwen38-serve, which builds the vllm serve line; command: carries model paths only, no flags"
 }

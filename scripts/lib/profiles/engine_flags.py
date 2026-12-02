@@ -9,7 +9,7 @@ One file per vLLM-type engine that has a live (non-deprecated) compose, in engin
 of four modes:
   snapshot            the flags `vllm serve --help=all` lists in the pinned image (`record` writes it);
   launcher-delegated  the composes never call `vllm serve`: a launcher in the image builds the command line
-                      (`launcher` names it), so there is no flag set of ours to check;
+                      (`launcher` names it); flags that pass through it are not checked (`reason` says which);
   excluded            left out on purpose (`reason`);
   pending-image       should have a snapshot, but its pinned image was not on the recording rig (`reason`);
                       `record` turns it into a snapshot.
@@ -38,7 +38,8 @@ The flags of a compose, per service that runs `vllm serve` (sidecars such as the
   text never count, and an array the exec line never expands is not checked: it never reaches vLLM.
   Normalised as vLLM's parser does: `_` -> `-` and `.key` dropped in the name (`--speculative-config.method`
   is `--speculative-config`), `=value` cut.
-Not covered: short flags (-O3, -tp); flags a sourced helper adds (fa2/envelope.sh sets FA2_ARGS); values;
+Not covered: short flags (-O3, -tp); flags a sourced helper adds (fa2/envelope.sh sets FA2_ARGS); flags handed
+  to a delegated launcher (HyperQwen's EXTRA_ARGS); values;
   argparse prefix abbreviations (an abbreviated flag reads as unknown, never as a silent pass).
 
 Hidden aliases. vLLM's EnableDisableAction pairs `--enable-x` with `--disable-x` and still ACCEPTS argparse's

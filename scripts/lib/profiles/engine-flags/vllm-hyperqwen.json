@@ -3,5 +3,5 @@
  "engine_id": "vllm-hyperqwen",
  "mode": "launcher-delegated",
  "launcher": "docker/entrypoint.sh",
- "reason": "the compose runs the image's own docker/entrypoint.sh single (start_qwen.sh builds the vllm serve line from env), so no flag of ours reaches vllm serve"
+ "reason": "the compose runs the image's docker/entrypoint.sh single, and its start_qwen.sh builds the vllm serve line from env. Flags still reach vllm serve through EXTRA_ARGS, which that launcher appends (the compose puts --default-chat-template-kwargs there, and a user's EXTRA_ARGS goes the same way): they are not checked here"
 }
