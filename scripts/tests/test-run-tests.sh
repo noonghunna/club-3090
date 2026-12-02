@@ -57,6 +57,8 @@ mk test-j-partial.sh unit - 'echo "test-j-partial: ok (179 checked; 34 not resol
 mk test-e-exit124.sh unit - 'echo "I exit 124 myself"; exit 124'
 mk test-f-hang.sh unit - "echo \$\$ > \"$T/hang.pid\"; sleep $SLEEP_S; echo never"
 mk test-g-leftover.sh unit - "nohup sleep $SLEEP_S >/dev/null 2>&1 & echo left"
+# A leftover started with a scrubbed environment: no RUN_TESTS_LOG_DIR to recognise it by.
+mk test-k-envi.sh unit - "env -i sleep $SLEEP_S >/dev/null 2>&1 & echo left-an-env-i-one"
 mk test-i-stubborn.sh unit - "FAKE_SCENARIO=probefail FAKE_PID_FILE=\"$T/stubborn.pid\" nohup python3 \"$T/zz-stubborn-server\" -m x >/dev/null 2>&1 &
 for _ in \$(seq 1 50); do [[ -s \"$T/stubborn.pid\" ]] && break; sleep 0.1; done; sleep 0.5; echo left-a-stubborn-one"
 mk test-h-port.sh unit serial-net 'echo "TEST_PORT=${TEST_PORT:-unset}"
@@ -105,11 +107,14 @@ rd="$(command grep -oE 'logs kept in .*' "$T/out" | tail -n 1 | sed 's/^logs kep
   && ! kill -0 "$(cat "$T/stubborn.pid" 2>/dev/null || echo 0)" 2>/dev/null \
   && ok "a leftover that ignores SIGTERM is KILLed, and only then reported killed" \
   || bad "stubborn leftover: pid $(cat "$T/stubborn.pid" 2>/dev/null) alive=$(kill -0 "$(cat "$T/stubborn.pid" 2>/dev/null || echo 0)" 2>/dev/null && echo yes || echo no); log: $(tail -n 2 "$rd/test-i-stubborn.log" 2>&1 | tr '\n' '|')"
+[[ "$(st test-k-envi)" == PASS ]] && command grep -q "killed 1 process(es) the test left running" "$rd/test-k-envi.log" 2>/dev/null \
+  && ok "a leftover started under env -i is killed too, and only then reported killed" \
+  || bad "env -i leftover: $(tail -n 2 "$rd/test-k-envi.log" 2>&1 | tr '\n' '|')"
 [[ -n "$(mine)" ]] && bad "a process a test left (or a timed-out test) is still running" \
   || ok "nothing the tests started is left running"
 [[ "$(st test-h-port)" == PASS ]] && ok "the fixed-port lane got TEST_PORT and its block's sentinel port was held" \
   || bad "port lane: $(command grep -A3 'test-h-port' "$T/out" | tr '\n' '|')"
-[[ "$(summary)" == *"PASS 7 (1 say skipped) · FAIL 2 · SKIP 1 · 10 selected"* && "$RC" == 1 ]] && ok "the summary counts what was selected (10) and fails the run" \
+[[ "$(summary)" == *"PASS 8 (1 say skipped) · FAIL 2 · SKIP 1 · 11 selected"* && "$RC" == 1 ]] && ok "the summary counts what was selected (11) and fails the run" \
   || bad "summary (rc=$RC): $(summary)"
 
 # --- 3. interrupts ----------------------------------------------------------------------

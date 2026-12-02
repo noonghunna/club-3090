@@ -91,9 +91,13 @@ group_is_ours() {  # <pgid>
   return 1
 }
 # TERM the group, KILL whatever is still there after 3 s, and say whether it is gone.
-reap_group() {  # <pgid> -> prints "gone" or the pids that survived
+# `trusted`: the caller has just waited on this group's leader, so the kernel cannot have
+# recycled the id while a member lives, and the environ check (which can't recognise a
+# process started under `env -i`) is skipped. Without it, a group not recognised as ours
+# is left alone and reported as such, never as killed.
+reap_group() {  # <pgid> [trusted] -> prints "gone", "unowned", or the pids that survived
   local i
-  group_is_ours "$1" || { echo gone; return; }
+  [[ "${2:-}" == trusted ]] || group_is_ours "$1" || { echo unowned; return; }
   kill -TERM -- "-$1" 2>/dev/null
   for i in $(seq 1 30); do pgrep -g "$1" >/dev/null 2>&1 || { echo gone; return; }; sleep 0.1; done
   kill -KILL -- "-$1" 2>/dev/null
@@ -135,9 +139,12 @@ if [[ "${1:-}" == "--__run-one" ]]; then
   if (( ${#tmo[@]} )); then echo "g $pid" >"${RUN_TESTS_LOG_DIR}/${name}.pg"; else echo "p $pid" >"${RUN_TESTS_LOG_DIR}/${name}.pg"; fi
   wait "$pid"; rc=$?
   if (( ${#tmo[@]} )) && command -v pgrep >/dev/null 2>&1 && left="$(pgrep -g "$pid" 2>/dev/null)" && [[ -n "$left" ]]; then
-    survivors="$(reap_group "$pid")"
+    survivors="$(reap_group "$pid" trusted)"   # we just waited on this group's leader
     if [[ "$survivors" == gone ]]; then
       printf '\n[run-tests] killed %s process(es) the test left running\n' "$(wc -w <<<"$left")" >>"$log"
+    elif [[ "$survivors" == unowned ]]; then
+      printf '\n[run-tests] the test left %s process(es) running; not signalled (ownership unconfirmed)\n' \
+        "$(wc -w <<<"$left")" >>"$log"
     else
       printf '\n[run-tests] the test left %s process(es) running and these survived TERM and KILL: %s\n' \
         "$(wc -w <<<"$left")" "$survivors" >>"$log"
@@ -412,13 +419,16 @@ stop_groups() {  # <TERM|KILL>: signal the tests this run recorded in *.pg. A TE
     fi
   done
 }
-still_running() {  # the recorded groups / pids of ours that have a live member
+still_running() {  # the recorded groups / pids that still have a live member: ours by name, and
+                   # any we couldn't confirm as ours (never signalled) marked "(unconfirmed)"
   local f kind id
   for f in "${RUN_DIR}"/*.pg; do
     [[ -e "$f" ]] || continue
     read -r kind id <"$f" || continue
     [[ "$id" =~ ^[0-9]+$ ]] || continue
-    if [[ "$kind" == g ]]; then group_is_ours "$id" && printf '%s ' "$(basename "$f" .pg)"
+    if [[ "$kind" == g ]]; then
+      if group_is_ours "$id"; then printf '%s ' "$(basename "$f" .pg)"
+      elif pgrep -g "$id" >/dev/null 2>&1; then printf '%s(unconfirmed) ' "$(basename "$f" .pg)"; fi
     else pid_is_ours "$id" && printf '%s ' "$(basename "$f" .pg)"; fi
   done
 }
@@ -435,7 +445,7 @@ on_signal() {
   if [[ -z "$left" ]]; then
     echo "== run-tests: interrupted (SIG${sig}): stopped every test this run had started; logs in ${RUN_DIR}"
   else
-    echo "== run-tests: interrupted (SIG${sig}); these still have processes running after TERM and KILL: ${left}; logs in ${RUN_DIR}"
+    echo "== run-tests: interrupted (SIG${sig}); these still have processes running: ${left}(\"unconfirmed\" = not signalled, ownership could not be confirmed); logs in ${RUN_DIR}"
   fi
   exit "$code"
 }
