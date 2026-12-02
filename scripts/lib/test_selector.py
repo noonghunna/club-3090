@@ -59,6 +59,7 @@ DOC_GUARDS = (
     "scripts/tests/test-docs-slug-tables.sh",
     "scripts/tests/test-docs-slugs-resolve.sh",
     "scripts/tests/test-docs-local-layer.sh",
+    "scripts/tests/test-agents-md-links.sh",
 )
 # Root-level docs: their basenames are too common to reverse-reference (a test
 # printing "BENCHMARKS.md row" does not read BENCHMARKS.md), so their readers
