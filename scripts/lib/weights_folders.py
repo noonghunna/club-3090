@@ -45,12 +45,12 @@ claims and the removal plan alike. A glob names the files under the recipe
 folder it matches — fnmatch over the path relative to that folder, where `*`
 crosses `/`, as hf matched it — except hf's own .cache/ and setup.sh's verify
 marker. A name with `[` or `?` that exists as written is that one file.
-When hf left repo listings in the folder
-(.cache/huggingface/trees/<revision>.json) that name the recipe's matches, a
-match counts if a listing names it or hf has a download record of it; any
-other is a file of your own, left alone, and the dry run says so. Without such
-a listing every match counts, and one hf has no download record of carries a
-note in the dry run. A dir reached through a symlink below the folder is not
+When hf left any repo listing in the folder
+(.cache/huggingface/trees/<revision>.json), a match counts only if a listing
+names it or hf has a download record of it; any other is a file of your own,
+left alone — on every removal, not just the first — and the dry run says so.
+With no listing at all every match counts, and one hf has no download record
+of carries a note in the dry run. A dir reached through a symlink below the folder is not
 walked, so a glob whose files sit only there reads incomplete.
 
 The model directories are MODEL_DIR plus the target of each symlink that sits
@@ -394,7 +394,9 @@ def _repo_listings(idx: Index, base: Path) -> list[tuple[str, float, dict[str, O
                     continue
                 files: dict[str, Optional[int]] = {}
                 for k, v in data["files"].items():
-                    size = v.get("lfs_size", v.get("size")) if isinstance(v, dict) and v.get("lfs_sha256") else None
+                    size = None
+                    if isinstance(v, dict) and v.get("lfs_sha256"):
+                        size = v["lfs_size"] if isinstance(v.get("lfs_size"), int) else v.get("size")
                     files[str(k)] = size if isinstance(size, int) else None
                 out.append((p.stem, p.stat().st_mtime, files))
             except (OSError, ValueError, AttributeError):
@@ -404,16 +406,18 @@ def _repo_listings(idx: Index, base: Path) -> list[tuple[str, float, dict[str, O
 
 
 def _listing_for(idx: Index, base: Path, revision: str, matched: set[str]) -> Optional[dict[str, Optional[int]]]:
-    """The repo listing that describes a recipe's files on disk, or None: of the listings
-    that name at least one of ``matched``, the recipe's pinned revision's, else the one
-    naming the most of them (then the newest). A listing that names none of them is
-    another download's — another repo in the same folder — and is ignored."""
-    rel = [L for L in _repo_listings(idx, base) if any(r in L[2] for r in matched)]
-    if not rel:
-        return None
-    for commit, _mtime, files in rel:
+    """The repo listing completeness is judged against, or None: the recipe's pinned
+    revision's when hf kept it — always, whatever is on disk — else, of the listings that
+    name at least one of ``matched``, the one naming the most of them (then the newest).
+    One that names none of them describes another download (another repo in the same
+    folder) and isn't chosen."""
+    listings = _repo_listings(idx, base)
+    for commit, _mtime, files in listings:
         if revision and commit == revision:
             return files
+    rel = [L for L in listings if any(r in L[2] for r in matched)]
+    if not rel:
+        return None
     return max(rel, key=lambda L: (sum(1 for r in matched if r in L[2]), L[1], L[0]))[2]
 
 
@@ -426,11 +430,11 @@ def recipe_files(idx: Index, base: Path, entries: list[str], revision: str = "")
     none does: never the folder as a whole. A glob that is not a plain relative path
     (absolute, or with `..`) matches nothing; plan_remove refuses the entry itself.
 
-    When hf's repo listings in the folder name any of the recipe's matches, a match is
-    the recipe's if one of them names it or hf has a download record of it; any other
-    match is a file of the user's (`unlisted`, left alone). Listings that name none of
-    the matches are another download's and don't count; with none left, every match
-    is the recipe's, and one hf has no record of is `unrecorded` (the dry run says so).
+    When hf left ANY repo listing in the folder, a match is the recipe's only if a listing
+    names it or hf has a download record of it; any other match is a file of the user's
+    (`unlisted`, left alone) — also once the recipe's own files are gone, so a second
+    removal can't take what the first left alone. With no listing at all every match is
+    the recipe's, and one hf has no record of is `unrecorded` (the dry run says so).
     """
     key = (str(base), tuple(entries), revision)
     if key in idx.expanded:
@@ -439,8 +443,8 @@ def recipe_files(idx: Index, base: Path, entries: list[str], revision: str = "")
     hits = {e: ([r for r in _listing(idx, base) if _matches(r, p) and _rel_ok(r)]
                 if p is not None and _rel_ok(e) else [])
             for e, p in pats.items()}
-    every = {r for rs in hits.values() for r in rs}
-    named = set().union(*(L[2] for L in _repo_listings(idx, base) if any(r in L[2] for r in every)))
+    listings = _repo_listings(idx, base)
+    named = set().union(*(L[2] for L in listings))
     stage_dir, meta, recorded = _records(idx, base)
     on_disk = set(_listing(idx, base))
     out: list[Named] = []
@@ -449,13 +453,13 @@ def recipe_files(idx: Index, base: Path, entries: list[str], revision: str = "")
         if p is None:
             out.append(Named(e, None, [e]))
             continue
-        mine = [r for r in hits[e] if not named or r in named or r in meta]
+        mine = [r for r in hits[e] if not listings or r in named or r in meta]
         out.append(Named(
             e, p, mine,
             unlisted=tuple(r for r in hits[e] if r not in mine),
             pending=tuple(sorted(f for f in recorded if f not in on_disk and _rel_ok(e) and _matches(f, p)
                                  and _rel_ok(f))),
-            unrecorded=tuple(r for r in mine if not named and stage_dir and r not in meta),
+            unrecorded=tuple(r for r in mine if not listings and stage_dir and r not in meta),
         ))
     idx.expanded[key] = out
     return out
@@ -529,6 +533,14 @@ def _shard_scan_missing(root: Path, folder: Path) -> Optional[list[str]]:
 # scan knows the index and GGUF part-sets; a glob such as `*.safetensors` fetched without
 # `*.json` leaves no index, so a glob recipe's parts are also checked by their numbering.
 _ST_PART = re.compile(r"^(?P<prefix>.+)-(?P<num>\d+)-of-(?P<total>\d+)\.safetensors$")
+# Any numbered part, GGUF or safetensors: which part-set a name belongs to.
+_ANY_PART = re.compile(r"^(?P<prefix>.+)-(?P<num>\d+)-of-(?P<total>\d+)\.(?P<ext>gguf|safetensors)$")
+
+
+def _part_set(rel: str) -> Optional[tuple[str, str, int, str]]:
+    """(dir, prefix, total, extension) of a numbered part, or None."""
+    hit = _ANY_PART.match(posixpath.basename(rel))
+    return (posixpath.dirname(rel), hit["prefix"], int(hit["total"]), hit["ext"]) if hit else None
 
 
 def _shard_scan_dirs(root: Path, dirs: list[Path]) -> dict[int, list[tuple[str, str]]]:
@@ -572,7 +584,8 @@ def _glob_gaps(idx: Index, base: Path, revision: str, patterns: set[str], matche
         (LFS) at its listed size;
       * in EVERY dir that holds a match, not just the top: the #1042 scan of the index's
         weight_map — and, with no listing to ask, the numbering of a part-set
-        (`-00002-of-00003`, GGUF or safetensors), which a listing makes redundant —
+        (`-00002-of-00003`, GGUF or safetensors) of every part-set that listing doesn't
+        name — the one it names, it describes in full —
         counting only names (`<dir>/<name>`) one of the patterns matches, so another
         quant's broken part-set beside them doesn't count.
     """
@@ -589,18 +602,18 @@ def _glob_gaps(idx: Index, base: Path, revision: str, patterns: set[str], matche
         if not whole:
             gaps.add(p)
     on_disk = set(_listing(idx, base))
+    described = {k for k in map(_part_set, listed or {}) if k}   # part-sets the listing names
     dirs = sorted({posixpath.dirname(r) for r in matched})
     scanned = _shard_scan_dirs(idx.root, [base / d if d else base for d in dirs])
     for i, d in enumerate(dirs):
         pre = f"{d}/" if d else ""
-        gaps.update(r for kind, n in scanned.get(i, []) if listed is None or kind != "gpart"
-                    for r in [pre + n] if any(_matches(r, pat) for pat in patterns))
-        if listed is not None:
-            continue
+        gaps.update(r for kind, n in scanned.get(i, []) for r in [pre + n]
+                    if (kind != "gpart" or _part_set(r) not in described)
+                    and any(_matches(r, pat) for pat in patterns))
         parts: dict[str, tuple[int, int]] = {}
         for r in matched:
             hit = _ST_PART.match(posixpath.basename(r)) if posixpath.dirname(r) == d else None
-            if hit:
+            if hit and _part_set(r) not in described:
                 parts[hit["prefix"]] = (int(hit["total"]), max(len(hit["num"]), len(hit["total"])))
         for prefix, (total, width) in parts.items():
             for k in range(1, total + 1):

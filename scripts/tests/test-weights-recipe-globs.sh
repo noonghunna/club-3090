@@ -130,6 +130,12 @@ weights:
     local_subdir: fxnp
     path: fxnp
     files: ["*.safetensors"]
+  gb:         # A's part-set beside B's file, and only B's listing in the folder
+    hf_repo: fixture/fxgb
+    local_subdir: fxgb
+    path: fxgb
+    files: ["*.gguf"]
+    verify_glob: "*.gguf"
   dm:         # a main glob that also matches the drafter recipe beside it
     hf_repo: fixture/fxd
     local_subdir: fxd
@@ -201,6 +207,7 @@ vllm_compose() {    # <name> <folder under MODEL_DIR>
   entry vllm/fxm                   m2  "$(vllm_compose m2 fxm)"
   entry vllm/fxab                  ab  "$(vllm_compose ab fxab)"
   entry vllm/fxnp                  np  "$(vllm_compose np fxnp)"
+  entry vllm/fxgb                  gb  "$(vllm_compose gb fxgb)"
   echo
   echo "defaults: {}"
   echo
@@ -268,8 +275,13 @@ build_model_dir() {
   touch -d '2026-01-01 00:00:00' "$MD/fxm/.cache/huggingface/trees/aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa.json"
   touch -d '2026-06-01 00:00:00' "$MD/fxm/.cache/huggingface/trees/bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb.json"
   mk "$MD/fxab/A-model.gguf"; mk "$MD/fxab/B-model.gguf"
+  mk "$MD/fxab/.cache/huggingface/download/A-model.gguf.metadata" meta   # A came through hf too
   mk "$MD/fxab/.cache/huggingface/trees/cccccccccccccccccccccccccccccccccccccccc.json" \
     '{"format_version": 1, "files": {"B-model.gguf": {"size": 7, "blob_id": "b", "lfs_sha256": "b", "lfs_size": 7}}}'
+  mk "$MD/fxgb/A-00001-of-00002.gguf"; mk "$MD/fxgb/.cache/huggingface/download/A-00001-of-00002.gguf.metadata" meta
+  mk "$MD/fxgb/B.gguf"                                               # A's part 2 is absent
+  mk "$MD/fxgb/.cache/huggingface/trees/eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee.json" \
+    '{"format_version": 1, "files": {"B.gguf": {"size": 7, "blob_id": "b", "lfs_sha256": "b", "lfs_size": null}}}'
   mk "$MD/fxnp/odd-00001-of-00002.safetensors"
   mk "$MD/fxnp/.cache/huggingface/trees/dddddddddddddddddddddddddddddddddddddddd.json" \
     '{"format_version": 1, "files": {"odd-00001-of-00002.safetensors": {"size": 7, "blob_id": "d", "lfs_sha256": "d", "lfs_size": 7}}}'
@@ -358,6 +370,14 @@ check "  with a listing to ask, no target carries the no-record note" \
 RMY vllm/fxl >/dev/null; rc=$?
 check "remove --yes: rc 0, the listed files are gone, the user's two files are not" \
   '[[ $rc == 0 && ! -e "$MD/fxl/model.safetensors" && ! -e "$MD/fxl/config.json" && -f "$MD/fxl/notes.json" && -f "$MD/fxl/my-finetune/adapter_model.safetensors" ]]'
+plan="$(W remove vllm/fxl --dry-run --json)"
+check "the same removal again: the user's two files are still left alone, not planned (got: $(targets "$MD/fxl" <<<"$plan"))" \
+  '[[ -z "$(targets "$MD/fxl" <<<"$plan")" && "$(J "len([n for n in d[\"notes\"] if \"left alone\" in n])" <<<"$plan")" == 2 ]]'
+s="$(state vllm/fxl)"
+check "  and the folder, its weights gone, does not read complete from the user's leftovers (got: $s)" '[[ "$s" == missing ]]'
+RMY vllm/fxl >/dev/null; rc=$?
+check "  a second real removal: rc 0, and both of the user's files survive it" \
+  '[[ $rc == 0 && -f "$MD/fxl/notes.json" && -f "$MD/fxl/my-finetune/adapter_model.safetensors" ]]'
 build_model_dir
 rm -f "$MD/fxl/generation_config.json"
 s="$(state vllm/fxl)"
@@ -384,10 +404,23 @@ rm -f "$MD/fxm/model-00002-of-00002.safetensors"
 s="$(state vllm/fxm)"
 check "  a shard of this revision absent: incomplete (got: $s)" '[[ "$s" == incomplete:* ]]'
 s="$(state vllm/fxab)"
-check "another repo's listing in the folder (it names none of A-*.gguf's files) is ignored: complete (got: $s)" '[[ "$s" == complete ]]'
+check "another repo's listing in the folder doesn't decide for A-*.gguf, whose file hf recorded: complete (got: $s)" '[[ "$s" == complete ]]'
 plan="$(W remove vllm/fxab --dry-run --json)"
 check "  A-model.gguf is planned, nothing is left alone, B-model.gguf is not touched" \
   '[[ "$(targets "$MD/fxab" <<<"$plan")" == "A-model.gguf" && "$(J "[n for n in d[\"notes\"] if \"left alone\" in n]" <<<"$plan")" == "[]" ]]'
+rm -f "$MD/fxab/.cache/huggingface/download/A-model.gguf.metadata"
+plan="$(W remove vllm/fxab --dry-run --json)"
+check "  without hf's record of it, beside a listing that doesn't name it, A-model.gguf is left alone (fails safe)" \
+  '[[ -z "$(targets "$MD/fxab" <<<"$plan")" && "$(J "len([n for n in d[\"notes\"] if \"left alone\" in n])" <<<"$plan")" == 1 ]]'
+s="$(state vllm/fxgb)"
+check "a part-set the only listing doesn't name is still checked by its numbering: incomplete (got: $s)" \
+  '[[ "$s" == *"absent or short: A-00002-of-00002.gguf" ]]'
+mk "$MD/fxgb/A-00002-of-00002.gguf"; mk "$MD/fxgb/.cache/huggingface/download/A-00002-of-00002.gguf.metadata" meta
+s="$(state vllm/fxgb)"
+check "  positive control — with part 2 there: complete (got: $s)" '[[ "$s" == complete ]]'
+printf 'w' > "$MD/fxgb/B.gguf"
+s="$(state vllm/fxgb)"
+check "  a listed weight whose lfs_size is null is still held to its size: incomplete (got: $s)" '[[ "$s" == *"absent or short: B.gguf" ]]'
 s="$(state vllm/fxnp)"
 check "with a listing to ask, a part-set's numbering isn't second-guessed: odd-00001-of-00002 alone is complete (got: $s)" '[[ "$s" == complete ]]'
 
