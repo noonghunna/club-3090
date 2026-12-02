@@ -1,0 +1,6 @@
+{
+ "schema": 1,
+ "engine_id": "vllm-lmcache",
+ "mode": "excluded",
+ "reason": "left out of the first snapshots: rig engine sweeps skip it and its digest is not pulled on the recording rig"
+}

@@ -1,0 +1,7 @@
+{
+ "schema": 1,
+ "engine_id": "vllm-hyperqwen",
+ "mode": "launcher-delegated",
+ "launcher": "docker/entrypoint.sh",
+ "reason": "the compose runs the image's own docker/entrypoint.sh single (start_qwen.sh builds the vllm serve line from env), so no flag of ours reaches vllm serve"
+}

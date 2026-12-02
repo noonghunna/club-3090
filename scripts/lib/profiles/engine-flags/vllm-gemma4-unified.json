@@ -1,0 +1,6 @@
+{
+ "schema": 1,
+ "engine_id": "vllm-gemma4-unified",
+ "mode": "pending-image",
+ "reason": "its pinned image was not local on the recording rig (2026-12-02) and record never pulls; pull the pin, then engine_flags.py record vllm-gemma4-unified"
+}

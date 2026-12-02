@@ -75,6 +75,7 @@ PIN_GUARDS = (
     "scripts/tests/test-compose-image-drift.sh",
     "scripts/tests/test-engine-config-reads-check.sh",
     "scripts/tests/test-engine-config-reads.sh",
+    "scripts/tests/test-engine-flags-snapshot.sh",
     "scripts/tests/test-patch-attribution.sh",
     "scripts/tests/test-switch-registry-parity.sh",
     "scripts/tests/test-launch-registry-parity.sh",
