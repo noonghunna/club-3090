@@ -1,28 +1,33 @@
 #!/usr/bin/env python3
 """Run scripts/run-tests.sh in CI against a tracked list of expected failures (stdlib only).
 
-GitHub-hosted runners have no GPU, no nvidia-smi, no model weights and no omp, so a
-few offline tests fail there for reasons that say nothing about the change under
-test. They are listed, each with its reason, in scripts/tests/ci-expected-failures.txt,
-and this script turns "run-tests failed" into a verdict that holds the list to account:
+GitHub-hosted runners have no GPU, no nvidia-smi and no model weights, so a few
+offline tests fail (or check nothing) there for reasons that say nothing about the
+change under test. They are listed, each with its reason, in
+scripts/tests/ci-expected-failures.txt (every job that runs the suite), plus a list per
+job for what fails only there (e.g. ci-expected-failures-py310.txt), and this script
+turns "run-tests failed" into a verdict that holds the lists to account:
 
   * a FAIL that is not listed fails the job (a real regression);
+  * a test that checked nothing on this runner (exit 77, or a PASS whose last line
+    says it skipped) and is not listed fails the job: a skip is not a pass;
   * a selected test that never reported (NO RESULT) fails the job;
-  * a listed test that PASSED fails the job: the entry is stale, remove it (the list
-    only shrinks, and an entry nobody re-checks would hide the next regression);
+  * a listed test that really PASSED fails the job: the entry is stale, remove it (the
+    lists only shrink, and an entry nobody re-checks would hide the next regression);
   * a listed path that no longer exists fails the job (stale);
-  * an entry without a reason, or listed twice, fails the job;
+  * an entry without a reason, separated by a tab, or listed twice fails the job;
   * run-tests exiting anything but 0 or 1, or a result set that doesn't match the
     selection or the exit code, fails the job (never a false clean).
 
-A listed test that this selection didn't run is reported and left alone: the same list
-serves the --offline run on every Python version.
+A listed test that this selection didn't run is reported and left alone.
 
-  expected_failures.py run   [--list FILE] -- <run-tests.sh arguments>
-  expected_failures.py check --list FILE --selection FILE --run-dir DIR --rc N
+  expected_failures.py run   [--list FILE]... -- <run-tests.sh arguments>
+  expected_failures.py check --list FILE [--list FILE]... --selection FILE --run-dir DIR --rc N
 
 `run` lists the selection (run-tests.sh ... --list), runs the suite with a log dir of
-its own, then checks it. `check` is the verdict alone, for the unit test's fixtures.
+its own (kept, and named, when the verdict is not OK), then checks it. `check` is the
+verdict alone, for the unit test's fixtures. --list defaults to
+scripts/tests/ci-expected-failures.txt; give it again for each extra list.
 
 Exit: 0 every failure was expected and no entry is stale · 1 otherwise · 2 usage error.
 """
@@ -39,20 +44,29 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[2]
 DEFAULT_LIST = "scripts/tests/ci-expected-failures.txt"
 STATUSES = ("PASS", "FAIL", "SKIP")
+SAID_SKIP = "SAYS-SKIP"        # run-tests.sh: PASS whose last line says it skipped
+NOT_PASSING = ("FAIL", "SKIP", SAID_SKIP)
 
 
 @dataclass
 class Listed:
     reasons: dict[str, str] = field(default_factory=dict)
     problems: list[str] = field(default_factory=list)
+    names: list[str] = field(default_factory=list)
 
 
-def read_list(path: Path) -> Listed:
-    """`<path> <reason...>` per line; `#` comments and blank lines are skipped."""
-    out = Listed()
+def read_list(path: Path, out: Listed | None = None) -> Listed:
+    """`<path> <reason...>` per line, separated by a space; `#` comments and blank lines are
+    skipped. Pass `out` to merge another list into it (an item in both is a duplicate)."""
+    out = out if out is not None else Listed()
+    out.names.append(path.name)
     for n, raw in enumerate(path.read_text(encoding="utf-8").splitlines(), 1):
         line = raw.strip()
         if not line or line.startswith("#"):
+            continue
+        if "\t" in line:
+            out.problems.append(f"{path.name}:{n}: a TAB in the entry; separate the path and the "
+                                "reason with a space")
             continue
         item, _, reason = line.partition(" ")
         reason = reason.strip()
@@ -61,7 +75,8 @@ def read_list(path: Path) -> Listed:
                                 "GitHub runner and what fixes it)")
             continue
         if item in out.reasons:
-            out.problems.append(f"{path.name}:{n}: {item} is listed twice")
+            out.problems.append(f"{path.name}:{n}: {item} is listed twice (across "
+                                f"{', '.join(out.names)})")
             continue
         out.reasons[item] = reason
     return out
@@ -81,7 +96,7 @@ def read_selection(text: str) -> list[str]:
 
 
 def read_results(run_dir: Path) -> tuple[dict[str, str], list[str]]:
-    """{item: status} from the run's *.result files, plus format problems."""
+    """{item: PASS|FAIL|SKIP|SAYS-SKIP} from the run's *.result files, plus format problems."""
     results, problems = {}, []
     for f in sorted(run_dir.glob("*.result")):
         for line in f.read_text(encoding="utf-8").splitlines():
@@ -92,7 +107,8 @@ def read_results(run_dir: Path) -> tuple[dict[str, str], list[str]]:
                 problems.append(f"{f.name}: unreadable result line {line!r} (did run-tests.sh "
                                 "change its .result format?)")
                 continue
-            results[parts[3]] = parts[0]
+            said = len(parts) > 4 and parts[0] == "PASS" and parts[4].strip() == "says skipped"
+            results[parts[3]] = SAID_SKIP if said else parts[0]
     return results, problems
 
 
@@ -119,9 +135,15 @@ def check(root: Path, listed: Listed, selection: list[str], results: dict[str, s
     if rc == 1 and not failed and not missing:
         errors.append("run-tests.sh exited 1 but no test FAILED or went missing: the verdicts disagree")
 
-    unexpected = [i for i in failed if i not in listed.reasons]
-    for item in unexpected:
-        errors.append(f"FAIL {item} is not an expected failure")
+    for item in failed:
+        if item not in listed.reasons:
+            errors.append(f"FAIL {item} is not an expected failure")
+    skipped = sorted(i for i, s in results.items() if s in ("SKIP", SAID_SKIP))
+    for item in skipped:
+        if item not in listed.reasons:
+            how = "exited 77" if results[item] == "SKIP" else "passed, but its last line says it skipped"
+            errors.append(f"SKIPPED {item} {how}: it checked nothing on this runner; make it run "
+                          "here, or list it with the reason")
     for item, reason in sorted(listed.reasons.items()):
         if not (root / item).exists():
             errors.append(f"STALE {item}: listed in {list_name} but no longer exists; remove the entry")
@@ -129,38 +151,51 @@ def check(root: Path, listed: Listed, selection: list[str], results: dict[str, s
             lines.append(f"  not run  {item} (outside this selection; not judged)")
         elif results.get(item) == "FAIL":
             lines.append(f"  XFAIL    {item}: {reason}")
+        elif results.get(item) in ("SKIP", SAID_SKIP):
+            lines.append(f"  XSKIP    {item}: {reason}")
         elif item in results:
-            how = "passed" if results[item] == "PASS" else "was skipped (exit 77)"
-            errors.append(f"STALE {item}: listed in {list_name} but it {how} on this runner; "
+            errors.append(f"STALE {item}: listed in {list_name} but it passed on this runner; "
                           "remove the entry")
-    n_x = sum(1 for i in listed.reasons if results.get(i) == "FAIL" and i in selected)
+    n_x = sum(1 for i in listed.reasons if results.get(i) in NOT_PASSING and i in selected)
     lines.insert(0, f"== expected failures ({list_name}): {len(listed.reasons)} listed, "
-                    f"{n_x} failed as expected")
+                    f"{n_x} failed or skipped as expected")
+    said = [i for i in skipped if i not in listed.reasons]
+    if said:
+        lines.append("  checked nothing here (unlisted): " + ", ".join(said))
     if errors:
         lines.append("")
         lines.extend(f"  ✗ {e}" for e in errors)
         lines.append(f"== ci verdict: FAILED ({len(errors)} problem(s) above)")
         return 1, lines
-    lines.append(f"== ci verdict: OK ({len(results)} reported; every failure is listed and no entry is stale)")
+    lines.append(f"== ci verdict: OK ({len(results)} reported; every failure and skip is listed, "
+                 "and no entry is stale)")
     return 0, lines
 
 
+def read_lists(paths: list[Path]) -> Listed:
+    listed = Listed()
+    for p in paths:
+        read_list(p, listed)
+    return listed
+
+
 def _check_cli(args) -> int:
-    listed = read_list(Path(args.list))
+    paths = [Path(p) for p in args.list]
     selection = read_selection(Path(args.selection).read_text(encoding="utf-8"))
     results, problems = read_results(Path(args.run_dir))
-    code, lines = check(Path(args.root), listed, selection, results, problems, args.rc,
-                        Path(args.list).name)
+    code, lines = check(Path(args.root), read_lists(paths), selection, results, problems, args.rc,
+                        " + ".join(p.name for p in paths))
     print("\n".join(lines))
     return code
 
 
 def _run_cli(args, rest: list[str]) -> int:
     runner = ["bash", str(ROOT / "scripts/run-tests.sh"), *rest]
-    listed_path = Path(args.list) if Path(args.list).is_absolute() else ROOT / args.list
-    if not listed_path.is_file():
-        print(f"expected_failures: no list at {listed_path}", file=sys.stderr)
-        return 2
+    paths = [Path(p) if Path(p).is_absolute() else ROOT / p for p in (args.list or [DEFAULT_LIST])]
+    for p in paths:
+        if not p.is_file():
+            print(f"expected_failures: no list at {p}", file=sys.stderr)
+            return 2
     sel = subprocess.run([*runner, "--list"], capture_output=True, text=True, encoding="utf-8",
                          check=False, cwd=ROOT)
     if sel.returncode != 0:
@@ -169,6 +204,7 @@ def _run_cli(args, rest: list[str]) -> int:
         return 2
     selection = read_selection(sel.stdout)
     logs = Path(tempfile.mkdtemp(prefix="ci-run-tests."))
+    code = 1
     try:
         sys.stdout.flush()
         rc = subprocess.run([*runner, "--log-dir", str(logs)], check=False, cwd=ROOT).returncode
@@ -177,13 +213,16 @@ def _run_cli(args, rest: list[str]) -> int:
             print(f"expected_failures: expected one run dir under {logs}, found {len(runs)}")
             return 1
         results, problems = read_results(runs[0])
-        code, lines = check(ROOT, read_list(listed_path), selection, results, problems, rc,
-                            listed_path.name)
+        code, lines = check(ROOT, read_lists(paths), selection, results, problems, rc,
+                            " + ".join(p.name for p in paths))
         print()
         print("\n".join(lines))
         return code
     finally:
-        shutil.rmtree(logs, ignore_errors=True)
+        if code == 0:
+            shutil.rmtree(logs, ignore_errors=True)
+        else:
+            print(f"expected_failures: logs kept in {logs}")
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -195,9 +234,9 @@ def main(argv: list[str] | None = None) -> int:
     ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     sub = ap.add_subparsers(dest="cmd", required=True)
     r = sub.add_parser("run", help="run the suite, then check it")
-    r.add_argument("--list", default=DEFAULT_LIST)
+    r.add_argument("--list", action="append", help=f"an expected-failures list (default {DEFAULT_LIST}; repeat for more)")
     c = sub.add_parser("check", help="check a finished run (fixtures)")
-    c.add_argument("--list", required=True)
+    c.add_argument("--list", action="append", required=True)
     c.add_argument("--selection", required=True)
     c.add_argument("--run-dir", required=True)
     c.add_argument("--rc", type=int, required=True)

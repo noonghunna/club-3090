@@ -1,11 +1,15 @@
 # Offline tests that fail on a GitHub-hosted runner for reasons that say nothing about the change
-# under test: the runner has no GPU, no nvidia-smi, no model weights and no omp. The CI jobs run
-# `scripts/run-tests.sh --offline` through scripts/ci/expected_failures.py, which reads this file.
+# under test: the runner has no GPU, no nvidia-smi, no model weights, and the suite's python has
+# no tools/ dependencies. The CI jobs that run `scripts/run-tests.sh --offline` (guards-offline,
+# and community-env-matrix's Python 3.10 leg) do it through scripts/ci/expected_failures.py, which
+# reads this file. A failure seen in ONE job only goes in that job's own list instead
+# (ci-expected-failures-py310.txt for the 3.10 leg).
 #
 # One entry per line: `<test path> <reason>`. The reason says why it fails on the runner and what
 # fixes it. The list only SHRINKS, and the checker holds it to that:
 #   - an unlisted failure fails CI;
 #   - a listed test that PASSES fails CI (stale: delete the line in the PR that fixed it);
+#   - an unlisted test that checks nothing here (exit 77, or "skipped" as its last line) fails CI;
 #   - a listed path that no longer exists fails CI; an entry with no reason fails CI.
 # Never list a flaky test: it will pass on some runs and fail CI as stale. Fix it instead.
 # The fix for each entry below is a follow-up PR that makes the test supply what it reads
@@ -23,4 +27,4 @@ scripts/tests/test-parallel-boot.sh subprocess.run(["nvidia-smi", "topo", "-m"])
 scripts/tests/test-pod-cli.sh "create chat (TP=1 on GPU 1)" needs a second GPU from the real nvidia-smi; stub nvidia-smi with two cards
 scripts/tests/test-preflight-autodetect.sh soak.sh stops with "'nvidia-smi' not found in PATH" before its remote-URL host-mode leg; stub nvidia-smi in the test
 scripts/tests/test-pullemit-capture.sh G1 reads the .pull-captures/ manifests other tests (test-hwdetect) write into the checkout during the run, and on a runner their topology_summary_canonical is empty; give G1 a fixture capture dir of its own
-scripts/tests/test-omp-setup.sh with no omp on PATH omp-setup.sh echoes a hint after the modelRoles block, and `... | grep -q` under pipefail turns the SIGPIPE into a failure; capture the output first, then grep it
+scripts/tests/test-compose-facts-shared.sh its cockpit leg imports club3090_cockpit.data, which pulls in tui-core's detect.py and so httpx, which only the tools venv carries (it runs with that venv in the tools-tests job); stdlib-only import of data.py, or a visible skip without the tools deps, removes it
