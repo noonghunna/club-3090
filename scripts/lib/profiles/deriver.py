@@ -50,7 +50,10 @@ import urllib.request
 from dataclasses import dataclass, field
 from enum import Enum
 from pathlib import Path
-from typing import Any, Callable, Optional
+from typing import TYPE_CHECKING, Any, Callable, Optional
+
+if TYPE_CHECKING:  # annotations only; imported at call time below
+    from .model_spec import ModelSpec
 
 REPO_ROOT = Path(__file__).resolve().parents[3]
 _HF_API = "https://huggingface.co/api/models"
