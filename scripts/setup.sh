@@ -967,8 +967,14 @@ _hf_download_repo() {
   # (scripts/lib/profiles/hf_fetch.py, #804). A preflight that can't run (offline, no python)
   # changes nothing: the classic path below runs as before.
   local fetch="${ROOT_DIR:-}/scripts/lib/profiles/hf_fetch.py" transport="" f
+  # A recipe's `files:` can be glob patterns (*.safetensors, tiktoken/*) for hf to match.
+  # Split them on whitespace WITHOUT pathname expansion (`read -a` does none): an unquoted
+  # ${files} would first expand each pattern against $PWD, and a match there would replace
+  # the pattern hf was meant to get.
+  local -a file_list=()
+  read -r -a file_list <<< "${files}"
   local fetch_args=("$repo" --local-dir "${dest}" "${rev_args[@]}")
-  for f in ${files}; do fetch_args+=(--include "$f"); done
+  for f in "${file_list[@]}"; do fetch_args+=(--include "$f"); done
   if [[ -f "$fetch" ]] && command -v python3 >/dev/null 2>&1; then
     transport="$(python3 "$fetch" "${fetch_args[@]}" --preflight 2>/dev/null | sed -n 's/^transport: //p' | head -1)" || transport=""
   fi
@@ -1013,9 +1019,10 @@ _hf_download_repo() {
   local attempt=1 rc=0
   while :; do
     rc=0
-    # files is intentionally word-split: empty -> whole repo; non-empty -> selected files.
+    # The files, one argument each (file_list, above): empty -> whole repo; non-empty ->
+    # selected files, or patterns hf matches when there are two or more.
     HF_HUB_ENABLE_HF_TRANSFER=1 HF_HUB_DISABLE_XET=1 \
-      "${cli}" download "$repo" ${files} "${rev_args[@]}" --local-dir "${dest}" || rc=$?
+      "${cli}" download "$repo" "${file_list[@]}" "${rev_args[@]}" --local-dir "${dest}" || rc=$?
     if [[ "${rc}" -eq 0 ]]; then
       return 0
     fi

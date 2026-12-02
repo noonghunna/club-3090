@@ -1168,7 +1168,23 @@ _preflight_weight_hf_command() {
   # same bytes setup.sh would. Unset -> no flag (track HEAD).
   local rev=""
   [[ -n "${WEIGHT_REVISION:-}" ]] && rev=" --revision ${WEIGHT_REVISION}"
-  if [[ -n "${WEIGHT_FILES:-}" ]]; then
+  local -a entries=()
+  local f includes="" globbed=0
+  read -r -a entries <<< "${WEIGHT_FILES:-}"
+  for f in "${entries[@]}"; do
+    case "$f" in *[\*\?\[]*) globbed=1 ;; esac
+  done
+  if [[ "$globbed" == "1" ]]; then
+    # A glob entry (*.safetensors, tiktoken/*) is a pattern for hf, so the line hands
+    # every entry to --include, quoted: unquoted, the user's shell expands it against
+    # their cwd first, and hf reads a lone positional name as one literal file (and
+    # ignores --include once any positional name is given, so never a mix).
+    for f in "${entries[@]}"; do
+      includes+=" --include '${f//\'/\'\\\'\'}'"
+    done
+    printf 'hf download %s%s%s --local-dir %s/%s' \
+      "$WEIGHT_REPO" "$includes" "$rev" "$model_dir_expr" "$WEIGHT_SUBDIR"
+  elif [[ -n "${WEIGHT_FILES:-}" ]]; then
     printf 'hf download %s %s%s --local-dir %s/%s' \
       "$WEIGHT_REPO" "$WEIGHT_FILES" "$rev" "$model_dir_expr" "$WEIGHT_SUBDIR"
   else
