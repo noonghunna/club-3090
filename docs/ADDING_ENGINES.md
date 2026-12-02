@@ -257,8 +257,8 @@ The compose layout, header and registry contract are the same as in [ADDING_MODE
 - **Restart policy:** `restart: ${CLUB3090_RESTART:-unless-stopped}`. `test-compose-restart-policy` scans every engine's composes.
 - **Cache ownership:**
   - Mount caches as `${CLUB3090_ENGINE_CACHE_DIR:-../../../cache}/<subdir>:<container path>`, with `user: "0:${DOCKER_GID:-1000}"` and `umask 0002` at the top of the entrypoint. Otherwise the files the container writes into `~/.cache/club-3090/` come out `root:root` and need sudo to clear.
-  - `test-compose-cache-ownership` only matches mounts whose container path starts with `/root/`, and nothing checks for the umask.
-  - All cache-mounting services in a compose must share one image (`engine_cache.py` keys the directory by image id).
+  - `test-compose-cache-ownership` reads every such mount, whatever its container path and quoted or not, and fails a compose without the GID line or without a `umask 0002` outside a comment. `catalog_rules.py` requires both (`cache-ownership`, `cache-umask`), so `export_pr.py --check` refuses a bundle that lacks either.
+  - All cache-mounting services in a compose must share one image (`engine_cache.py` keys the directory by image id). No guard checks this one.
 - **GPU selection:** copy your family's sibling compose, so the launcher's GPU choice reaches the container. Most families use `device_ids: ['${ESTATE_GPUS:-…}']`. vLLM composes use `- NVIDIA_VISIBLE_DEVICES=${NVIDIA_VISIBLE_DEVICES:-all}` plus a bare `- CUDA_VISIBLE_DEVICES`; `test-compose-gpu-mask-passthrough` checks that form only where it appears.
 - **Multi-GPU:** a compose that sources `detect_nvlink.sh` carries the custom all-reduce knob, `DISABLE_CUSTOM_ALL_REDUCE=${…}` (`test-custom-ar-knob`).
 - **Engine-specific guards:** several guards are hard-wired to `models/*/vllm/compose` (KV-offload knobs, the mamba-SSM knob, the template check, draft sample method, registry compose defaults). Check which apply to your family and follow them.

@@ -25,7 +25,13 @@
 # so even group-writable files inside them can't be removed without sudo. Under $HOME
 # that would be worse. So the launchers create every mounted directory as the user
 # first, and this guard checks the whole chain:
-#   1. every cache mount's compose runs with the host GID, UID 0     (unchanged)
+#   0. every ${CLUB3090_ENGINE_CACHE_DIR} line is a mount this guard reads, whatever
+#      the container path (/root/…, /cache, /draft-head, …) and quoted or not: a
+#      shape the regex misses would skip every check below without a word (three
+#      composes did until the regex was widened)
+#   1. every cache mount's compose runs with the host GID, UID 0, and sets
+#      `umask 0002` outside a comment (catalog_rules.py's cache-umask, a required
+#      rule, reads it the same way)
 #   2. no compose mounts a cache straight into the repo tree any more, and every
 #      shared-cache mount falls back to its engine's in-repo cache/ (raw compose)
 #   3. every KV disk-tier mount has the data-dir default; the ones whose compose
@@ -41,15 +47,33 @@ FAIL=0
 bad() { echo "FAIL: $1 — expected $2, got $3" >&2; FAIL=1; }
 ok()  { echo "  ✓ $1"; }
 
-NEW_CACHE_RE='^\s+- \$\{CLUB3090_ENGINE_CACHE_DIR:-[^}]*\}/[^:]+:/root/'
-OLD_CACHE_RE='^\s+- \.\.[^:]*cache[^:]*:/root/'
+# Any container path, with or without quotes around the list item.
+NEW_CACHE_RE='^\s+- "?\$\{CLUB3090_ENGINE_CACHE_DIR:-[^}]*\}/[^:"]+:/'
+OLD_CACHE_RE='^\s+- "?\.\.[^:]*cache[^:]*:/'
 KV_MOUNT='- ${KV_OFFLOAD_DIR:-${CLUB3090_DATA_DIR:-../../../../../..}/kv-offload}:/kv-offload'
 live() { command grep -v '/_archive/' | sort; }
 
 mapfile -t mounts < <(command grep -rlE "$NEW_CACHE_RE|$OLD_CACHE_RE" "${ROOT}/models" --include='*.yml' 2>/dev/null | live)
 [[ ${#mounts[@]} -gt 0 ]] || bad "found composes that mount a cache path" "at least one" "none — the scan matched nothing"
 
-# ── 1. host GID, UID 0 ─────────────────────────────────────────────────────────
+# ── 0. every engine-cache line is a mount the checks below read ────────────────
+cache_lines="$(command grep -rnE 'CLUB3090_ENGINE_CACHE_DIR' "${ROOT}/models" --include='*.yml' 2>/dev/null \
+               | command grep -v '/_archive/' | command grep -vE '^[^:]+:[0-9]+:\s*#' || true)"
+unread="$(command grep -vE "^[^:]+:[0-9]+:${NEW_CACHE_RE#^}" <<<"$cache_lines" | command grep -v '^$' | sed "s#^${ROOT}/##" || true)"
+n_lines="$(command grep -c . <<<"$cache_lines" || true)"
+n_other="$(command grep -cvE ':/root/' <<<"$cache_lines" || true)"
+n_quoted="$(command grep -cE "^[^:]+:[0-9]+:\s+- \"" <<<"$cache_lines" || true)"
+if [[ -n "$unread" ]]; then
+  bad "every \${CLUB3090_ENGINE_CACHE_DIR} line is a mount this guard reads" \
+      "- \${CLUB3090_ENGINE_CACHE_DIR:-../../../cache}/<subdir>:<container path> (quotes optional)" \
+      $'\n'"$(sed 's/^/    /' <<<"$unread")"
+elif [[ "$n_lines" -eq 0 ]]; then
+  bad "engine-cache mount lines found" "at least one" "none — the scan matched nothing"
+else
+  ok "all $n_lines engine-cache mount lines are read by this guard ($n_other outside /root/, $n_quoted quoted)"
+fi
+
+# ── 1. host GID, UID 0, umask 0002 ─────────────────────────────────────────────
 missing=()
 for f in "${mounts[@]}"; do
   command grep -q 'user: "0:' "$f" || missing+=("${f#${ROOT}/}")
@@ -73,6 +97,21 @@ else
   ok "every one keeps UID 0 (the images need root); only the GID is the host's"
 fi
 
+# The GID alone isn't enough: without `umask 0002` the files come out 0644/0755 and
+# the group can't delete them. A commented `# umask 0002` sets nothing, so it
+# doesn't count (both bucko-vllm composes carry such a note above their entrypoint).
+no_umask=()
+for f in "${mounts[@]}"; do
+  command grep -qE '^[[:space:]]*([^#[:space:]].*)?umask 0002' "$f" || no_umask+=("${f#${ROOT}/}")
+done
+if [[ ${#no_umask[@]} -gt 0 ]]; then
+  bad "every cache-mounting compose sets umask 0002 outside a comment" \
+      "umask 0002 at the top of the entrypoint (bash -c / sh -c) in all ${#mounts[@]}" \
+      $'\n'"$(printf '    %s\n' "${no_umask[@]}")"
+else
+  ok "all ${#mounts[@]} set umask 0002 outside a comment, so the group can delete what they write"
+fi
+
 # ── 2. the shared location, with the in-repo cache as the raw-compose fallback ──
 bare="$(command grep -nE "$OLD_CACHE_RE" "${mounts[@]}" 2>/dev/null | sed "s#^${ROOT}/##")"
 if [[ -n "$bare" ]]; then
@@ -85,7 +124,7 @@ wrong_fb=(); n_shared=0
 while IFS=: read -r f _ line; do
   [[ -n "$f" ]] || continue
   n_shared=$((n_shared + 1))
-  fb="$(sed -E 's/^\s+- \$\{CLUB3090_ENGINE_CACHE_DIR:-([^}]*)\}.*/\1/' <<<"$line")"
+  fb="$(sed -E 's/^\s+- "?\$\{CLUB3090_ENGINE_CACHE_DIR:-([^}]*)\}.*/\1/' <<<"$line")"
   want="$(cd "$(dirname "$f")/../../.." && pwd)/cache"          # <model>/<engine>/cache
   got="$(cd "$(dirname "$f")" && cd "$fb" 2>/dev/null && pwd)"
   [[ "$got" == "$want" ]] || wrong_fb+=("${f#${ROOT}/}: falls back to '$fb' (→ ${got:-missing}), not its engine's cache/")

@@ -91,7 +91,7 @@ for eid in cr.LINEAGE_NO_SOURCE_REF:
 # ── 3. one passing and one failing fixture per required rule, one batch ─────
 HEADER = "# Profile (at-a-glance):\n#   Model:     Fixture\n#   Status:    🐣 Incubating\n"
 def compose(name, *, header=True, container="vllm-fixture", port="8000", cache=False,
-            user=True, umask=True, restart=True, image=True):
+            user=True, umask=True, umask_note=False, restart=True, image=True):
     lines = [HEADER if header else "# no profile header\n", "services:\n  engine:\n"]
     if image:
         lines.append("    image: vllm/vllm-openai:v0.31.0\n")
@@ -104,6 +104,8 @@ def compose(name, *, header=True, container="vllm-fixture", port="8000", cache=F
         if user:
             lines.append('    user: "0:${DOCKER_GID:-1000}"\n')
         lines.append("    volumes:\n      - ${CLUB3090_ENGINE_CACHE_DIR:-~/.cache/club-3090}/vllm:/root/.cache\n")
+        if umask_note:  # a comment that names the umask but sets nothing
+            lines.append("    # the entrypoint sets umask 0002\n")
         lines.append("    entrypoint: [\"bash\", \"-c\", \"" + ("umask 0002 && " if umask else "") + "exec vllm serve\"]\n")
     path = tmp / f"{name}.yml"
     path.write_text("".join(lines), encoding="utf-8")
@@ -132,8 +134,14 @@ FIX = {  # slug -> (entry, the non-pass findings expected, network rules aside)
                                {("discoverable", "required", "fail")}),
     "fx/no-header": (entry(compose("header", header=False)), {("status-header", "required", "fail")}),
     "fx/cache-root-owned": (entry(compose("cache", cache=True, user=False, umask=False, restart=False)),
-                            {("cache-ownership", "required", "fail"), ("cache-umask", "advisory", "fail"),
+                            {("cache-ownership", "required", "fail"), ("cache-umask", "required", "fail"),
                              ("restart-knob", "advisory", "fail")}),
+    # The GID line alone: the umask rule must block on its own, not ride on cache-ownership.
+    "fx/cache-no-umask": (entry(compose("nomask", cache=True, umask=False)),
+                          {("cache-umask", "required", "fail")}),
+    # A `# ... umask 0002` comment is not an entrypoint that sets it.
+    "fx/cache-umask-comment-only": (entry(compose("masknote", cache=True, umask=False, umask_note=True)),
+                                    {("cache-umask", "required", "fail")}),
     "fx/good-again": (entry(compose("good2")), set()),
 }
 fx_registry = {s: e for s, (e, _) in FIX.items()}
@@ -154,6 +162,9 @@ want = [("vllm", "unknown", "vllm", "8000"), ("unknown", "unknown", "unknown", "
         ("vllm", "llamacpp", "unknown", "")]
 check(got == want, f"helper facts misaligned: {got} != {want}")
 check(not cr.blocking(batch["fx/good"], network=False), "fx/good blocks")
+for s in ("fx/cache-no-umask", "fx/cache-umask-comment-only"):
+    check([f.rule for f in cr.blocking(batch[s], network=False)] == ["cache-umask"],
+          f"{s}: cache-umask alone should block (export_pr --check / preflight --strict)")
 check(not any(f.level == cr.ADVISORY for f in cr.blocking(batch["fx/cache-root-owned"], network=True)),
       "an advisory finding blocked")
 one = cr.check_slug(root, "fx/wrong-family-container", registry=fx_registry)

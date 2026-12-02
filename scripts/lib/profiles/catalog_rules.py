@@ -138,6 +138,13 @@ def _cache_mounts(service: dict) -> list[str]:
     return vols
 
 
+def _sets_umask(text: str) -> bool:
+    """`umask 0002` on a line that isn't a comment. A `# umask 0002` note beside the
+    entrypoint sets nothing; test-compose-cache-ownership reads it the same way."""
+    return any("umask 0002" in line and not line.lstrip().startswith("#")
+               for line in text.splitlines())
+
+
 # ── profiles and the tooling's own helpers ───────────────────────────────────
 
 def _yaml_files(*dirs: Path):
@@ -396,10 +403,11 @@ def _slug_findings(root: Path, slug: str, entry: dict, inp: dict, facts: dict, *
                            "cache mount runs with the host GID (user: \"0:...\")" if user_ok else
                            "cache mount without user: \"0:${DOCKER_GID:-1000}\": its files come out "
                            "root:root in ~/.cache/club-3090", DOC_COMPOSES))
-        umask_ok = "umask 0002" in text
-        out.append(Finding("cache-umask", ADVISORY, PASS if umask_ok else FAIL,
+        umask_ok = _sets_umask(text)
+        out.append(Finding("cache-umask", REQUIRED, PASS if umask_ok else FAIL,
                            "entrypoint sets umask 0002" if umask_ok else
-                           "no `umask 0002` in the compose: cache files won't be group-writable",
+                           "no `umask 0002` in the compose outside a comment: cache files won't be "
+                           "group-writable, so ~/.cache/club-3090 needs sudo to clear",
                            DOC_COMPOSES))
 
     restart = str(svc.get("restart", ""))
