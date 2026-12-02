@@ -67,15 +67,21 @@ SELF = "scripts/tests/test-agents-md-links.sh"
 
 # Unquoted phrases that name an AGENTS.md section when they sit within WINDOW characters of the
 # file name. phrase -> the title it stands for. Each must still match a reference somewhere,
-# and each target must still resolve; a stale entry fails.
+# and each target must still resolve; a stale entry fails. Where they are used today:
+#   engine-image-pinning policy   the SGLang EAGLE-3 composes and two SGLang patch notes
+#   upstream-first / upstream first   patches.yml criticality notes; the engine-proposal form
+#   file-encoding rule   club3090-env.sh     precedence   launch.sh and switch.sh (image-pin arm)
+#   Status enum   serve-cockpit's data.py    bench protocol   bench.sh's canonical sampler
+# (Kept in comments: a file named on a code line reads, to the test runner's selector, as a
+# file this test covers.)
 ALIASES = {
-    "engine-image-pinning policy": "Engine image pinning",  # SGLang EAGLE-3 composes, patch notes
-    "upstream-first": "Engine patch provenance — upstream first",  # patches.yml criticality notes
-    "upstream first": "Engine patch provenance — upstream first",  # engine-proposal issue form
-    "file-encoding rule": "File encoding",                 # club3090-env.sh
-    "precedence": "Precedence",                             # launch.sh / switch.sh image-pin arm
-    "Status enum": "Status enum",                           # serve-cockpit data.py
-    "bench protocol": "Bench protocol",                     # bench.sh's canonical sampler
+    "engine-image-pinning policy": "Engine image pinning",
+    "upstream-first": "Engine patch provenance — upstream first",
+    "upstream first": "Engine patch provenance — upstream first",
+    "file-encoding rule": "File encoding",
+    "precedence": "Precedence",
+    "Status enum": "Status enum",
+    "bench protocol": "Bench protocol",
 }
 WINDOW = 80
 
@@ -202,18 +208,22 @@ def references(files):
             found = set()
             for t in TOKEN.finditer(line):
                 after = joined[t.end():]
+                first = len(line) - t.end()              # how much of `after` is still this line
+                wrap = lambda end: "~wrapped" if end > first else ""
                 m = QUOTED.match(after)
                 # a quote straight after the name closes a string literal ("AGENTS.md": …), not a title
                 if m and re.search(r"[ \t]|→|->", after[:m.start("title")]):
-                    found.add((m.group("title"), "quoted"))
+                    found.add((m.group("title"), "quoted" + wrap(m.end("title"))))
                 else:
                     m = UNQUOTED.match(after)
                     if m and m.group("arrow"):
-                        found.add((m.group("title").strip(), "arrow"))
-                near = joined[max(0, t.start() - WINDOW):t.end() + WINDOW]
+                        found.add((m.group("title").strip(), "arrow" + wrap(m.end("title"))))
+                lo = max(0, t.start() - WINDOW)
+                near = joined[lo:t.end() + WINDOW]
                 for phrase, target in ALIASES.items():
-                    if re.search(r"(?<![\w-])" + re.escape(phrase) + r"(?![\w-])", near, re.I):
-                        found.add((target, "alias:" + phrase))
+                    a = re.search(r"(?<![\w-])" + re.escape(phrase) + r"(?![\w-])", near, re.I)
+                    if a:
+                        found.add((target, "alias:" + phrase + ("~wrapped" if lo + a.start() >= len(line) else "")))
             best = {}                                  # one entry per title: quoted/arrow over alias
             for title, how in sorted(found, key=lambda th: th[1].startswith("alias")):
                 best.setdefault(title, how)
@@ -256,7 +266,7 @@ def check(agents, refs, aliases=ALIASES, grandfathered=GRANDFATHERED):
         elif not resolves(title, agents):
             bad.append(f"{rel}:{n}: points at AGENTS.md section \"{title}\" ({how}), which no AGENTS.md "
                        f"heading or bold label matches any more")
-    used = {how.split(":", 1)[1] for _, _, _, how in refs if how.startswith("alias:")}
+    used = {how.split(":", 1)[1].split("~")[0] for _, _, _, how in refs if how.startswith("alias:")}
     for phrase, target in aliases.items():
         if phrase not in used:
             bad.append(f"ALIASES: \"{phrase}\" matches no reference any more — remove it from {SELF}")
@@ -372,23 +382,20 @@ if lit != [("x.py", 2, "Tests", "quoted")]:
     sys.exit(1)
 
 # ── positive control: each recognised shape was actually extracted ───────────
-have = {(rel, title, how.split(":")[0]) for rel, _, title, how in refs}
-for rel, title, how in [
-    ("docs/ADDING_ENGINES.md", "Engine image pinning", "quoted"),
-    ("scripts/engine-pin-bump.sh", "Engine image pinning", "quoted"),          # title wraps onto the next line
-    ("scripts/lib/profiles/compose_facts.py", "Compose layout", "quoted"),     # file name ends the line
-    ("scripts/lib/profiles/catalog_rules.py", "Profile schema header", "arrow"),
-    ("scripts/lib/profiles/compose_header.py", "Status enum", "quoted"),
-    ("scripts/lib/profiles/patches.yml", "Engine patch provenance — upstream first", "alias"),
-    ("scripts/launch.sh", "Precedence", "alias"),                              # alias on the next line
-]:
-    if (rel, title, how) not in have:
-        print(f"FAIL: test-agents-md-links positive control: no {how} reference to \"{title}\" extracted from {rel}",
-              file=sys.stderr)
-        sys.exit(1)
-if len(refs) < 20 or len({r[0] for r in refs}) < 12:
-    print(f"FAIL: test-agents-md-links positive control: only {len(refs)} references in "
-          f"{len({r[0] for r in refs})} files — the extraction is broken", file=sys.stderr)
+# Counted by shape, not by naming the files that carry them: a test that names a file
+# reads, to the test runner's selector, as that file's own test.
+shapes = {
+    "a quoted title": sum(1 for r in refs if r[3].startswith("quoted")),
+    "a quoted title that wraps onto the next comment line": sum(1 for r in refs if r[3] == "quoted~wrapped"),
+    "an unquoted title after an arrow": sum(1 for r in refs if r[3].startswith("arrow")),
+    "an alias": sum(1 for r in refs if r[3].startswith("alias:")),
+    "an alias on the next line": sum(1 for r in refs if r[3].startswith("alias:") and r[3].endswith("~wrapped")),
+    "the Status enum label": sum(1 for r in refs if r[2] == "Status enum"),
+}
+missing = [k for k, v in shapes.items() if v == 0]
+if missing or len(refs) < 20 or len({r[0] for r in refs}) < 12:
+    print(f"FAIL: test-agents-md-links positive control: no reference extracted for {missing}, or only "
+          f"{len(refs)} references in {len({r[0] for r in refs})} files — the extraction is broken", file=sys.stderr)
     sys.exit(1)
 
 n_links = sum(len(LINK.findall(l)) for _, l in prose_lines(agents))
