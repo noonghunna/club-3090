@@ -148,9 +148,13 @@ if [[ "${1:-}" == "--__run-one" ]]; then
   if (( rc == 0 )); then
     status=PASS
     # No test exits 77 yet: a whole-test skip ends on a "skipped" line and exits 0. It stays a
-    # PASS, with a note, so a reader sees the test checked nothing here.
+    # PASS, with a note, so a reader sees the test checked nothing here. A verdict line that
+    # counts a few skipped items ("ok (179 checked; 34 skipped)") is a pass, not a skip.
     last="$(command grep -v '^[[:space:]]*$' "$log" | tail -n 1)"
-    command grep -qiE '(^|[^a-z])skipped([^a-z]|$)' <<<"$last" && note="says skipped"
+    if command grep -qiE '(^|[^a-z])skipped([^a-z]|$)' <<<"$last" \
+       && ! command grep -qE '(^|[^A-Za-z])(ok|OK|PASS|passed)([^A-Za-z]|$)' <<<"$last"; then
+      note="says skipped"
+    fi
   elif (( rc == 77 )); then
     status=SKIP
   else

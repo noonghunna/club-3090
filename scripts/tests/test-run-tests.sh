@@ -53,6 +53,7 @@ mk test-a-pass.sh tree-wide - 'echo a-ok'
 mk test-b-pass.sh catalog - 'if [[ "${RT_KILL_WORKER:-}" == 1 ]]; then kill -9 "$(ps -o ppid= -p "$PPID" | tr -d " ")"; sleep 1; fi; echo b-ok'
 mk test-c-pass.sh catalog - 'echo "c: one leg skipped"; echo "c: skipped"'
 mk test-d-skip.sh unit - 'echo "nothing here"; exit 77'
+mk test-j-partial.sh unit - 'echo "test-j-partial: ok (179 checked; 34 not resolvable, skipped)"'
 mk test-e-exit124.sh unit - 'echo "I exit 124 myself"; exit 124'
 mk test-f-hang.sh unit - "echo \$\$ > \"$T/hang.pid\"; sleep $SLEEP_S; echo never"
 mk test-g-leftover.sh unit - "nohup sleep $SLEEP_S >/dev/null 2>&1 & echo left"
@@ -91,6 +92,8 @@ st() { command grep -E "^(PASS|FAIL|SKIP) .*$1" "$T/out" | head -n 1 | awk '{pri
 [[ "$(st test-d-skip)" == SKIP ]] && ok "exit 77 is SKIP" || bad "exit 77 -> $(st test-d-skip)"
 [[ "$(st test-c-pass)" == PASS ]] && command grep -qE '^PASS .*test-c-pass\.sh  \(says skipped\)$' "$T/out" \
   && ok "a passing test whose last line says 'skipped' is PASS, marked (says skipped)" || bad "c -> $(st test-c-pass)"
+command grep -qE '^PASS .*test-j-partial\.sh$' "$T/out" \
+  && ok "an ok verdict that counts a few skipped items gets no note" || bad "partial: $(command grep 'test-j-partial' "$T/out")"
 [[ "$(st test-e-exit124)" == FAIL ]] && ! command grep -A3 "FAIL scripts/tests/test-e-exit124" "$T/out" | command grep -q "TIMED OUT" \
   && ok "a test that exits 124 by itself is FAIL, not TIMED OUT" || bad "exit 124 mislabelled"
 [[ "$(st test-f-hang)" == FAIL ]] && command grep -A4 "FAIL scripts/tests/test-f-hang" "$T/out" | command grep -q "TIMED OUT after 3s" \
@@ -106,7 +109,7 @@ rd="$(command grep -oE 'logs kept in .*' "$T/out" | tail -n 1 | sed 's/^logs kep
   || ok "nothing the tests started is left running"
 [[ "$(st test-h-port)" == PASS ]] && ok "the fixed-port lane got TEST_PORT and its block's sentinel port was held" \
   || bad "port lane: $(command grep -A3 'test-h-port' "$T/out" | tr '\n' '|')"
-[[ "$(summary)" == *"PASS 6 (1 say skipped) · FAIL 2 · SKIP 1 · 9 selected"* && "$RC" == 1 ]] && ok "the summary counts what was selected (9) and fails the run" \
+[[ "$(summary)" == *"PASS 7 (1 say skipped) · FAIL 2 · SKIP 1 · 10 selected"* && "$RC" == 1 ]] && ok "the summary counts what was selected (10) and fails the run" \
   || bad "summary (rc=$RC): $(summary)"
 
 # --- 3. interrupts ----------------------------------------------------------------------
