@@ -48,21 +48,23 @@ $EXTRACT" "$TMP/c.yml" 2>&1)" || { echo "  FAIL CLI path could not derive: $cli"
 
 # B) the cockpit path -- through data.py. In the cockpit venv when this tree has
 # one; otherwise in the active python3 with THIS tree's cockpit and tui-core first
-# on PYTHONPATH (this import path needs nothing outside the stdlib). Without the
-# fallback, every checkout with no venv -- a worktree, CI -- skipped this leg.
+# on PYTHONPATH. This import path needs nothing outside the stdlib, so it runs on
+# every checkout (a worktree, CI): an import that fails is a FAILURE here, never
+# a skip -- the probe for "can the leg run?" would be the very import under test.
 # Every call runs from tools/serve-cockpit, so the package imports from this tree
 # even through a venv whose editable install points at another checkout.
 VENV="$ROOT/tools/serve-cockpit/.venv/bin/python"
 COCKPIT_PP="$ROOT/tools/serve-cockpit:$ROOT/tools/tui-core${PYTHONPATH:+:$PYTHONPATH}"
-CPY=()
 if [[ -x "$VENV" ]]; then
   CPY=("$VENV"); CPY_LABEL="the cockpit venv"
-elif (cd "$ROOT/tools/serve-cockpit" && PYTHONPATH="$COCKPIT_PP" PYTHONDONTWRITEBYTECODE=1 python3 -c "import club3090_cockpit.data") >/dev/null 2>&1; then
+else
   CPY=(env "PYTHONPATH=$COCKPIT_PP" PYTHONDONTWRITEBYTECODE=1 python3); CPY_LABEL="python3, this tree on PYTHONPATH"
 fi
 cpy() { (cd "$ROOT/tools/serve-cockpit" && "${CPY[@]}" "$@"); }
-if (( ${#CPY[@]} )); then
-  where="$(cpy -c "import club3090_cockpit, os; print(os.path.realpath(club3090_cockpit.__file__))" 2>&1)"
+{   # the cockpit leg
+  where="$(cpy -c "import club3090_cockpit.data, club3090_cockpit, os; print(os.path.realpath(club3090_cockpit.__file__))" 2>&1)" \
+    || { echo "  FAIL cockpit path cannot import club3090_cockpit.data ($CPY_LABEL): it is stdlib-only, so this is a real failure:"
+         printf '%s\n' "$where" | sed 's/^/       /'; exit 1; }
   case "$where" in
     "$(cd "$ROOT" && pwd -P)"/tools/serve-cockpit/*) echo "  ok   cockpit imports from this tree ($CPY_LABEL)" ;;
     *) echo "  FAIL cockpit imports from another tree: $where"; exit 1 ;;
@@ -105,9 +107,7 @@ raise SystemExit(0 if FromCockpit is FromShared else 1)
   else
     echo "  FAIL ComposeFacts no longer importable from club3090_cockpit.data"; rc=1
   fi
-else
-  echo "  skip cockpit path: no venv, and python3 cannot import club3090_cockpit.data from this tree — CLI path only"
-fi
+}
 
 # The shared module must stay stdlib-only: it is imported on the launcher's
 # no-PyYAML path, and a repo import would re-create the coupling this removed.
