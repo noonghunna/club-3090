@@ -44,24 +44,26 @@ parked_disk_only = disk_paths - registry_paths
 # Disk-only (non-registry) composes allowed: parked SGLang archives, plus the experimental
 # vLLM-Omni Qwen3-Omni compose (intentionally NOT registry-wired — custom-engine, direct
 # `docker compose`-only deploy; see models/qwen3-omni-30b-a3b/vllm-omni/README.md).
-def _allowed_disk_only(path):
-    return (
-        "/sglang/compose/" in f"/{path.as_posix()}"
-        or path == Path("models/qwen3-omni-30b-a3b/vllm-omni/compose/dual/autoround-int4/omni.yml")
-    )
-check(
-    all(_allowed_disk_only(path) for path in parked_disk_only),
-    "only parked SGLang archives + the non-registry vLLM-Omni compose are disk-only",
-)
+# Listed one by one, never by pattern: a `/sglang/compose/` wildcard let a new unregistered
+# SGLang compose, or a registered one whose entry was dropped, pass unseen. Parking or
+# retiring one of these is an edit to this set, which is the point.
+ALLOWED_DISK_ONLY = {
+    Path("models/qwen3-omni-30b-a3b/vllm-omni/compose/dual/autoround-int4/omni.yml"),
+    Path("models/qwen3.6-27b/sglang/compose/dual/autoround-int4/eagle3-experimental.yml"),
+    Path("models/qwen3.6-27b/sglang/compose/single/autoround-int4/eagle3-experimental.yml"),
+    Path("models/qwen3.8-27b/sglang/compose/dual/autoround-int4/dflash2-bf16.yml"),
+    Path("models/qwen3.8-27b/sglang/compose/dual/fp8/dflash2.yml"),
+}
+unexpected = sorted(parked_disk_only - ALLOWED_DISK_ONLY)
+check(not unexpected, "only the listed parked SGLang composes + the non-registry vLLM-Omni compose "
+      "are disk-only" + (f"; also disk-only: {', '.join(map(str, unexpected))}" if unexpected else ""))
 if parked_disk_only:
     print("INFO: disk-only parked composes: " + ", ".join(str(p) for p in sorted(parked_disk_only)))
-# Ratchet: each allowance above must still cover a real disk-only compose, so a stale
-# one fails here instead of quietly widening what may sit on disk unregistered.
-_omni = Path("models/qwen3-omni-30b-a3b/vllm-omni/compose/dual/autoround-int4/omni.yml")
-check(any("/sglang/compose/" in f"/{p.as_posix()}" for p in parked_disk_only),
-      "allowance for parked SGLang composes still matches a disk-only compose")
-check(_omni in parked_disk_only,
-      f"allowance for {_omni} still matches: on disk and not registered")
+# Ratchet: every listed compose must still be on disk and unregistered, so a stale entry
+# fails here instead of quietly allowing that path later.
+stale = sorted(ALLOWED_DISK_ONLY - parked_disk_only)
+check(not stale, "every listed disk-only compose is still on disk and unregistered"
+      + (f"; stale: {', '.join(map(str, stale))}" if stale else ""))
 
 for name, entry in sorted(COMPOSE_REGISTRY.items()):
     path = Path(entry["compose_path"])
