@@ -71,6 +71,8 @@ command grep -qF "booted none: no vllm-stable slug had complete weights on the r
   || fail "checklist step 4 should give the booted text for a skipped boot"
 step6="${checklist#*  6. }"; step6="${step6%%  7. *}"
 command grep -q "test-engine-lineage" <<<"$step6" || fail "checklist step 6 should name test-engine-lineage"
+command grep -qF "engine_flags.py record vllm-stable" <<<"$checklist" \
+  || fail "vllm-stable has a flag snapshot: the checklist should name engine_flags.py record"
 step8="${checklist#*  8. }"
 [[ "$step8" != "$checklist" ]] || fail "a null source_ref should get checklist step 8"
 command grep -q "⚠ Lineage" <<<"$step8" || fail "checklist step 8 should flag the null source_ref"
