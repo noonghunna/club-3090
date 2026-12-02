@@ -116,23 +116,27 @@ ok
 mapfile -t want < <(find "$ROOT_DIR/models" -path '*/compose/*' -name '*.yml' -not -path '*/_archive/*' -type f \
   -exec grep -lE '^[[:space:]]*image:[[:space:]]+' {} + | sed "s#^$ROOT_DIR/##" | LC_ALL=C sort)
 [[ ${#want[@]} -gt 0 ]] || fail "found no compose with an image: line under models/ (the expected set is empty)"
-listed() {  # listed <script> → the compose paths its default view prints, sorted
-  local raw
-  raw="$(REPO="$ROOT_DIR" bash "$1" 2>&1)" || fail "$1 exited non-zero: $raw"
+listed() {  # listed <script> <rc-file> → the compose paths its default view prints, sorted; its exit code in <rc-file>
+  local raw rc=0
+  raw="$(REPO="$ROOT_DIR" bash "$1" 2>&1)" || rc=$?
+  echo "$rc" > "$2"
   sed $'s/\x1b\\[[0-9;]*m//g' <<<"$raw" | sed -nE 's/^  (models\/[^ ]+\.yml) +patches=.*/\1/p' | LC_ALL=C sort
 }
-got="$(listed "$VIEW")"
+got="$(listed "$VIEW" "$TMP/rc")"
+[[ "$(cat "$TMP/rc")" == 0 ]] || fail "the default view exited $(cat "$TMP/rc")"
 [[ "$got" == "$(printf '%s\n' "${want[@]}")" ]] \
   || fail "the default view lists $(command grep -c . <<<"$got" || true) composes, expected the ${#want[@]} under models/ with an image: line:
 $(diff <(printf '%s\n' "${want[@]}") <(printf '%s\n' "$got") | head -20)"
 ok
-# negative control: the old fixed-depth glob, put back into a copy, lists none of them and must fail
+# negative control: the old fixed-depth glob, put back into a copy, lists none of them; the check must
+# fail it, and the view itself must now exit non-zero on an empty unfiltered walk instead of 0
 sed 's#"$REPO"/models/\*/\*/compose/\*\*/\*\.yml#"$REPO"/models/*/*/compose/*/*.yml "$REPO"/models/*/*/compose/*.yml#' "$VIEW" > "$TMP/old-view.sh"
 command grep -qF 'compose/*/*.yml "$REPO"/models/*/*/compose/*.yml' "$TMP/old-view.sh" \
   || fail "negative control: could not put the old glob back into a copy of the view (its for line changed?)"
-old_got="$(listed "$TMP/old-view.sh")"
+old_got="$(listed "$TMP/old-view.sh" "$TMP/rc")"
 [[ "$old_got" != "$(printf '%s\n' "${want[@]}")" ]] || fail "negative control: the old glob's view passed the check"
 [[ -z "$old_got" ]] || fail "negative control: the old glob was expected to list nothing, listed: $(head -3 <<<"$old_got")"
+[[ "$(cat "$TMP/rc")" == 1 ]] || fail "negative control: a view that matched no compose exited $(cat "$TMP/rc"), expected 1"
 ok
 
 echo "test-image-pins-view: ok ($pass checks; the default view lists all ${#want[@]} composes)"

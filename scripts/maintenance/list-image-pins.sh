@@ -148,8 +148,13 @@ for f in "$REPO"/models/*/*/compose/**/*.yml; do
 done
 
 if [ ! -s "$tmp" ]; then
-  echo "${YELLOW}(no compose files matched)${NC}"
-  exit 0
+  # With --filter, matching nothing is an answer. Without it, an empty walk means the layout moved again.
+  if [ -n "$FILTER" ]; then
+    echo "${YELLOW}(no compose matches --filter $FILTER)${NC}"
+    exit 0
+  fi
+  echo "${YELLOW}(no compose files matched)${NC} — no models/*/*/compose/**/*.yml with an image: line under $REPO" >&2
+  exit 1
 fi
 
 # Per-image summary, sorted by repo+tag
