@@ -1335,6 +1335,94 @@ def _build_generic_dense_spec(
     }
 
 
+def config_facts(config: dict) -> dict[str, Any]:
+    """The raw config.json keys every ModelSpec fact is built from, as the
+    ``config_<key>`` entries of ``DeriveResult.profile`` (ints only; layer_types
+    as a validated str-list). Pure: no network, no tier-1 lookup. ``derive()``
+    emits exactly these; ``spec_from_config()`` (the model-facts check) reuses
+    them so there is ONE reader of config.json geometry."""
+    config = config or {}
+    return {
+        "config_hidden_size": _int(config, "hidden_size"),
+        "config_num_hidden_layers": _int(config, "num_hidden_layers"),
+        "config_num_attention_heads": _int(config, "num_attention_heads"),
+        "config_num_key_value_heads": _int(config, "num_key_value_heads"),
+        # ModelSpec M2 (additive): the raw config.json values the spec's
+        # head_dim / max_ctx_supported derive from, so
+        # ModelSpec.from_derive_result can label a Fact's EXACT source — and
+        # label the 131072 max_ctx default "fallback" instead of card truth.
+        # Additive keys only; no existing field changes.
+        "config_head_dim": _int(config, "head_dim"),
+        "config_max_position_embeddings": _int(config, "max_position_embeddings"),
+        # ModelSpec M5 (additive): the raw MoE routing keys (proposal §2
+        # Table C), verbatim incl. the family alias pairs —
+        # ModelSpec.from_derive_result resolves each pair and labels the Fact
+        # with the key that was ACTUALLY present
+        # ("config.json:num_local_experts" vs "config.json:num_experts").
+        # All None on a dense config ⇒ spec.moe stays None; no field changes.
+        "config_num_experts": _int(config, "num_experts"),
+        "config_num_local_experts": _int(config, "num_local_experts"),
+        "config_num_experts_per_tok": _int(config, "num_experts_per_tok"),
+        "config_top_k_experts": _int(config, "top_k_experts"),
+        "config_moe_intermediate_size": _int(config, "moe_intermediate_size"),
+        "config_num_shared_experts": _int(config, "num_shared_experts"),
+        "config_n_shared_experts": _int(config, "n_shared_experts"),
+        # ModelSpec M5 slice-2 (additive): the raw FAMILY keys (proposal §2
+        # Table C) — GDN/DeltaNet (qwen3-next), SWA (gemma) and MLA
+        # (deepseek2) alias pairs verbatim; layer_types rides as a validated
+        # str-list (or None).  ModelSpec.from_derive_result resolves them
+        # into the typed family blocks; all None on other families ⇒ the
+        # slot stays None.  No existing field changes.
+        "config_linear_num_key_heads": _int(config, "linear_num_key_heads"),
+        "config_linear_num_value_heads": _int(config, "linear_num_value_heads"),
+        "config_linear_key_head_dim": _int(config, "linear_key_head_dim"),
+        "config_linear_value_head_dim": _int(config, "linear_value_head_dim"),
+        "config_linear_conv_kernel_dim": _int(config, "linear_conv_kernel_dim"),
+        "config_conv_kernel": _int(config, "conv_kernel"),
+        "config_layer_types": (
+            _lt if isinstance(
+                _lt := config.get("layer_types"), list
+            ) and all(isinstance(x, str) for x in _lt) else None
+        ),
+        "config_full_attention_interval": _int(config, "full_attention_interval"),
+        "config_sliding_window": _int(config, "sliding_window"),
+        "config_sliding_window_pattern": _int(config, "sliding_window_pattern"),
+        "config_global_head_dim": _int(config, "global_head_dim"),
+        "config_num_global_key_value_heads": _int(config, "num_global_key_value_heads"),
+        "config_kv_lora_rank": _int(config, "kv_lora_rank"),
+        "config_qk_nope_head_dim": _int(config, "qk_nope_head_dim"),
+        "config_qk_rope_head_dim": _int(config, "qk_rope_head_dim"),
+    }
+
+
+def spec_from_config(slug: str, config: dict) -> "ModelSpec":
+    """The ModelSpec a config.json ALONE yields: the same ``config_facts()``
+    reader and ``_build_generic_dense_spec()`` dims ``derive()`` uses, fed
+    through ``ModelSpec.from_derive_result`` with no tier-1 lookup (a curated
+    hit would hand back the curated profile's own values) and no network.
+
+    A VLM nests its language-model config under ``text_config``; those keys
+    win over the top level here, so a ``Qwen3_5ForConditionalGeneration``
+    config yields its LM dims instead of nothing. ``derive()`` itself is left
+    reading the top level only (its Bring/pull results don't change).
+    Consumer: scripts/check-model-facts.py (model_facts.py)."""
+    cfg = dict(config or {})
+    text = cfg.get("text_config")
+    if isinstance(text, dict):
+        cfg.update(text)
+    arch_list = (config or {}).get("architectures") or []
+    res = DeriveResult(slug=slug)
+    res.confidence = Confidence.ESTIMATED_LOWER_BOUND
+    res.profile = {
+        "model_id": slug,
+        "weights_variant": None,
+        "arch": str(arch_list[0]) if arch_list else None,
+        **config_facts(cfg),
+    }
+    res.spec = _build_generic_dense_spec(slug, cfg, 0.0)
+    return res.model_spec
+
+
 # ---------------------------------------------------------------------------
 # Public entry point
 # ---------------------------------------------------------------------------
@@ -1483,60 +1571,12 @@ def derive(
         # (curated footprint comes from the variant size_gb, not the API).
         "_hf_api": api or {},
         "download_set": download_set(api or {}),
-        "config_hidden_size": _int(config or {}, "hidden_size"),
-        "config_num_hidden_layers": _int(config or {}, "num_hidden_layers"),
-        "config_num_attention_heads": _int(config or {}, "num_attention_heads"),
-        "config_num_key_value_heads": _int(config or {}, "num_key_value_heads"),
         # Additive: does the brought checkpoint carry an MTP draft head? The
         # Route-C weight-swap (pull.sh _swap_path) reads this to keep vs drop
         # --speculative-config, instead of the old blanket "fine-tune → no MTP"
         # drop that silently served head-preserving fine-tunes MTP-off.
         "has_mtp_head": detect_mtp_head(config or {}, api or {}),
-        # ModelSpec M2 (additive): the raw config.json values the spec's
-        # head_dim / max_ctx_supported derive from, so
-        # ModelSpec.from_derive_result can label a Fact's EXACT source — and
-        # label the 131072 max_ctx default "fallback" instead of card truth.
-        # Additive keys only; no existing field changes.
-        "config_head_dim": _int(config or {}, "head_dim"),
-        "config_max_position_embeddings": _int(config or {}, "max_position_embeddings"),
-        # ModelSpec M5 (additive): the raw MoE routing keys (proposal §2
-        # Table C), verbatim incl. the family alias pairs —
-        # ModelSpec.from_derive_result resolves each pair and labels the Fact
-        # with the key that was ACTUALLY present
-        # ("config.json:num_local_experts" vs "config.json:num_experts").
-        # All None on a dense config ⇒ spec.moe stays None; no field changes.
-        "config_num_experts": _int(config or {}, "num_experts"),
-        "config_num_local_experts": _int(config or {}, "num_local_experts"),
-        "config_num_experts_per_tok": _int(config or {}, "num_experts_per_tok"),
-        "config_top_k_experts": _int(config or {}, "top_k_experts"),
-        "config_moe_intermediate_size": _int(config or {}, "moe_intermediate_size"),
-        "config_num_shared_experts": _int(config or {}, "num_shared_experts"),
-        "config_n_shared_experts": _int(config or {}, "n_shared_experts"),
-        # ModelSpec M5 slice-2 (additive): the raw FAMILY keys (proposal §2
-        # Table C) — GDN/DeltaNet (qwen3-next), SWA (gemma) and MLA
-        # (deepseek2) alias pairs verbatim; layer_types rides as a validated
-        # str-list (or None).  ModelSpec.from_derive_result resolves them
-        # into the typed family blocks; all None on other families ⇒ the
-        # slot stays None.  No existing field changes.
-        "config_linear_num_key_heads": _int(config or {}, "linear_num_key_heads"),
-        "config_linear_num_value_heads": _int(config or {}, "linear_num_value_heads"),
-        "config_linear_key_head_dim": _int(config or {}, "linear_key_head_dim"),
-        "config_linear_value_head_dim": _int(config or {}, "linear_value_head_dim"),
-        "config_linear_conv_kernel_dim": _int(config or {}, "linear_conv_kernel_dim"),
-        "config_conv_kernel": _int(config or {}, "conv_kernel"),
-        "config_layer_types": (
-            _lt if isinstance(
-                _lt := (config or {}).get("layer_types"), list
-            ) and all(isinstance(x, str) for x in _lt) else None
-        ),
-        "config_full_attention_interval": _int(config or {}, "full_attention_interval"),
-        "config_sliding_window": _int(config or {}, "sliding_window"),
-        "config_sliding_window_pattern": _int(config or {}, "sliding_window_pattern"),
-        "config_global_head_dim": _int(config or {}, "global_head_dim"),
-        "config_num_global_key_value_heads": _int(config or {}, "num_global_key_value_heads"),
-        "config_kv_lora_rank": _int(config or {}, "kv_lora_rank"),
-        "config_qk_nope_head_dim": _int(config or {}, "qk_nope_head_dim"),
-        "config_qk_rope_head_dim": _int(config or {}, "qk_rope_head_dim"),
+        **config_facts(config or {}),
         # ModelSpec M2 (additive): the vision heuristic MOVES INTO the deriver
         # proper (was: services._DERIVER_FACTS_SRC re-fetching config.json a
         # second time).  Same substring + vision_config logic, one fetch.

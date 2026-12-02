@@ -9,6 +9,8 @@
 #   - scripts/diagnose-profile.sh <slug>   (registry -> cross-ref -> fits() ->
 #                                           kv-calc projection -> calibration
 #                                           freshness -> overlay matching)
+#   - scripts/check-model-facts.py --strict   (the model profile's dims vs the
+#                                           config.json of its hf_repo; network)
 #   - the 9 catalog guard tests that catch the recurring ship-blockers:
 #       test-profiles-compat               (Step 4b: engine/hardware/scenario)
 #       test-compose-registry-disk         (registry <-> disk parity)
@@ -132,6 +134,34 @@ else
   rules_rc=$?
   sed 's/^/    /' "${RULES_LOG}"
   record "catalog rules ${SLUG}" "${rules_rc}" "${RULES_LOG}"
+fi
+echo ""
+
+# Model facts: the profile's architecture dims vs the config.json its weights repo
+# ships (scripts/check-model-facts.py; network). Same split as the catalog rules:
+# --strict and counted for a curated slug (a check that could not run fails too),
+# advisory for a local one.
+FACTS_MODEL="$(python3 - "${ROOT_DIR}" "${SLUG}" <<'PY' 2>/dev/null || true
+import sys
+sys.path.insert(0, sys.argv[1] + "/scripts/lib/profiles")
+from compose_registry import get_registry
+print((get_registry(sys.argv[1]).get(sys.argv[2]) or {}).get("model") or "")
+PY
+)"
+FACTS_LOG="${TMP_DIR}/model_facts.log"
+if [[ -z "${FACTS_MODEL}" ]]; then
+  RESULTS+=("${C_DIM}·${C_RESET} model facts ${C_DIM}(slug ${SLUG} is not in the registry yet — nothing to check)${C_RESET}")
+elif [[ "${RULES_ORIGIN}" == "local" ]]; then
+  echo "${C_HEAD}[preflight] model facts ${FACTS_MODEL} (advisory: local slug)${C_RESET}"
+  python3 "${ROOT_DIR}/scripts/check-model-facts.py" --model "${FACTS_MODEL}" >"${FACTS_LOG}" 2>&1 || true
+  sed 's/^/    /' "${FACTS_LOG}"
+  RESULTS+=("${C_DIM}·${C_RESET} model facts ${FACTS_MODEL} ${C_DIM}(advisory for a local slug)${C_RESET}")
+else
+  echo "${C_HEAD}[preflight] model facts ${FACTS_MODEL}${C_RESET}"
+  python3 "${ROOT_DIR}/scripts/check-model-facts.py" --model "${FACTS_MODEL}" --strict >"${FACTS_LOG}" 2>&1
+  facts_rc=$?
+  sed 's/^/    /' "${FACTS_LOG}"
+  record "model facts ${FACTS_MODEL}" "${facts_rc}" "${FACTS_LOG}"
 fi
 echo ""
 
