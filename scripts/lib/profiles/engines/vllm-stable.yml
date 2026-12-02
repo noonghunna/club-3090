@@ -9,9 +9,9 @@ stability: stable
 lineage:
   relation: "stock"
   base: "vllm"
-  base_version: "0.32.0"
+  base_version: "0.34.0"
   source: "https://github.com/vllm-project/vllm"
-  source_ref: "5df63a7203cdb9328d824a27b682e77c7b9928be"
+  source_ref: "62d4bc3c7e33b1b6c906e233e6af2d3506c482ca"
   chain: []
   delta: null
 install:
