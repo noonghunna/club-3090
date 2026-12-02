@@ -18,7 +18,7 @@ It is kept as its own engine, `type: vllm`, `lineage.relation: derivative`. Don'
 
 The author's official CI-built GHCR release image, with a build-provenance attestation, pinned by digest in `scripts/lib/profiles/engines/bucko-vllm.yml`. Today that's v0.5.0, `ghcr.io/dominikbucko/qwen38-flash-next-2x3090@sha256:75adfc64…`, whose OCI labels give source revision `e7279ab7` (tag v0.5.0). The launchers inject it as `BUCKO_IMAGE`. Export `BUCKO_IMAGE` in the shell to try another build for one launch; a saved value loses to the pin.
 
-**Bumping:** move the digest to a newer bucko release, then boot both slugs through `switch.sh` and check the `[thinking-budget-default]` boot line (below). Re-read the release notes for changes to the launcher's environment variables, which the composes set.
+**Bumping:** move the digest to a newer bucko release, then boot one slug through `switch.sh` by the [one-slug rule](../NIGHTLY_BUMP_RUNBOOK.md#3-boot-one-slug-on-the-new-pin) (both slugs are dual-card, so the latest one whose weights are on disk; none on disk, no boot). On that boot run `bench.sh`, then `verify-full`, and check the `[thinking-budget-default]` boot line (below). Re-read the release notes for changes to the launcher's environment variables, which the composes set.
 
 ## Slugs
 

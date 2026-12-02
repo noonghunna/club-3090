@@ -53,8 +53,9 @@ slugs pin `supported_sm: [8.6]` because nothing on that architecture has been te
 launch image's FlashAttention 2 library (used for vision) has sm_80 cubins only.
 
 **Bumping:** there's no upstream stream to follow. The image changes only when the recipe does (a fix to the diff,
-or a new launch image): bump `REV` in `build.sh`, merge, build from master, validate every slug, push, and pin the new
-digest ([NIGHTLY_BUMP_RUNBOOK.md](../NIGHTLY_BUMP_RUNBOOK.md), "vllm-inkling").
+or a new launch image): bump `REV` in `build.sh`, merge, build from master, boot one slug by the
+[one-slug rule](../NIGHTLY_BUMP_RUNBOOK.md#3-boot-one-slug-on-the-new-pin) and run `bench.sh`, then `verify-full`, on it,
+push, and pin the new digest ([NIGHTLY_BUMP_RUNBOOK.md](../NIGHTLY_BUMP_RUNBOOK.md), "vllm-inkling").
 
 ## Slugs
 
