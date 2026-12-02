@@ -18,6 +18,7 @@ import importlib.metadata
 import json
 import os
 from pathlib import Path
+_RealPath = type(Path())  # the concrete class: the harness patches pathlib.Path, and 3.10/3.11 can't build the patched one
 import platform
 import re
 import runpy
@@ -80,7 +81,7 @@ for scenario in ("valid", "identity", "checksum", "abi", "compiled-sm", "unsuppo
         torch.cuda.device_count = lambda: 1 if scenario == "too-few-gpus" else 2
 
         def local_path(value):
-            return {"/opt/club3090/fa2-artifacts": root, "/etc/club3090/fa2-runtime.env": runtime}.get(value, Path(value))
+            return {"/opt/club3090/fa2-artifacts": root, "/etc/club3090/fa2-runtime.env": runtime}.get(value, _RealPath(value))
 
         expected = {"identity": "identity mismatch", "checksum": "checksum mismatch", "abi": "ABI mismatch",
                     "compiled-sm": "no compiled kernel", "unsupported-sm": "No FP8 FlashAttention",
