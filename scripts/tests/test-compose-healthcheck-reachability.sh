@@ -172,7 +172,9 @@ fails=0
 # (a) anything loopback that is NOT registered debt
 while IFS= read -r p; do
   [[ -n "$p" ]] || continue
-  if ! printf '%s\n' "$known" | command grep -qxF "$p"; then
+  # A here-string, not `printf | grep -q`: under pipefail the printf could take the SIGPIPE
+  # once grep had matched and exited, and a registered entry read as unregistered (CI, 3.10 leg).
+  if ! command grep -qxF "$p" <<<"$known"; then
     echo "FAIL: $p healthcheck probes LOOPBACK from inside the container." >&2
     echo "      It cannot fail when the bind address is wrong (club-3090#1295)." >&2
     echo "      Probe the routable address instead:" >&2
@@ -185,7 +187,7 @@ done <<< "$found"
 #     register rot into a list nobody trusts.
 while IFS= read -r p; do
   [[ -n "$p" ]] || continue
-  if ! printf '%s\n' "$found" | command grep -qxF "$p"; then
+  if ! command grep -qxF "$p" <<<"$found"; then
     echo "FAIL: $p is in KNOWN_LOOPBACK but no longer probes loopback — remove it from the register." >&2
     fails=$((fails+1))
   fi

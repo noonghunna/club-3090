@@ -468,7 +468,7 @@ export PI_CODING_AGENT_DIR="$T/agent-remote"
 if out="$(bash "$ROOT/scripts/omp-setup.sh" --auto-switching --gateway http://192.0.2.1:4000/v1 2>&1)"; then
   bad "--auto-switching must refuse a gateway on another machine"
 fi
-printf '%s\n' "$out" | grep -q 'not on this machine' \
+command grep -q 'not on this machine' <<<"$out" \
   || bad "--auto-switching must say why it refused a gateway on another machine"
 [ ! -e "$PI_CODING_AGENT_DIR/models.yml" ] && [ ! -e "$PI_CODING_AGENT_DIR/extensions" ] \
   || bad "--auto-switching with a gateway on another machine must write nothing"
@@ -492,7 +492,7 @@ mkdir -p "$T/stub"
 printf '#!/usr/bin/env bash\nexit 1\n' > "$T/stub/docker"; chmod +x "$T/stub/docker"
 out="$(PATH="$T/stub:$PATH" bash "$ROOT/scripts/omp-setup.sh" --auto-switching 2>&1)" \
   || bad "--auto-switching must still install when no litellm container runs here"
-printf '%s\n' "$out" | grep -q 'no litellm container runs on this machine' \
+command grep -q 'no litellm container runs on this machine' <<<"$out" \
   || bad "--auto-switching must warn when no litellm container runs here"
 python3 - "$PI_CODING_AGENT_DIR/extensions/club-live.json" "$ROOT/services/litellm/config.runtime.yaml" <<'PY' \
   || bad "without a litellm container, renderedCfg must be this checkout's rendered view"
