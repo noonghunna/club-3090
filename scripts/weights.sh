@@ -1,9 +1,10 @@
 #!/usr/bin/env bash
 # weights.sh — the weights folders a slug mounts, and removing them safely (#1814).
 #
-#   bash scripts/weights.sh show   <slug> [--json] [--model-dir DIR]
-#   bash scripts/weights.sh remove <slug> --dry-run [--json]
-#   bash scripts/weights.sh remove <slug> --yes --digest D [--allow-shared]
+#   bash scripts/weights.sh show     <slug> [--json] [--model-dir DIR]
+#   bash scripts/weights.sh remove   <slug> --dry-run [--json]
+#   bash scripts/weights.sh remove   <slug> --yes --digest D [--allow-shared]
+#   bash scripts/weights.sh coverage [--json] [--model-dir DIR]
 #
 # show    every folder the slug's compose mounts (its own weights and its
 #         companions: a drafter, a vision projector), with symlinks resolved, its
@@ -16,7 +17,12 @@
 #         that leaves the model directories, and for a recipe with no `files:`
 #         list. On a terminal it asks after printing the plan; unattended it needs
 #         --yes AND the dry run's --digest, so nothing is deleted that wasn't read
-#         first. Rules and exit codes: scripts/lib/weights_folders.py.
+#         first. Rules and exit codes: scripts/lib/weights_folders.py. When the
+#         removal leaves an engine no slug with complete weights, a note says its
+#         next pin bump skips the boot test (it never refuses).
+# coverage  read-only: the slug each engine's next pin bump boots — the latest
+#         single-GPU slug whose weights are complete, else the latest dual or
+#         multi-GPU one, else none — whether it needs --force, and its size.
 #
 # MODEL_DIR comes from your settings (`bash scripts/settings.sh show`), like
 # switch.sh; export it to look at another model dir.
@@ -27,12 +33,12 @@ export PYTHONUTF8="${PYTHONUTF8:-1}"
 source "${ROOT_DIR}/scripts/lib/club-config.sh"
 
 case "${1:-}" in
-  show|remove) ;;
+  show|remove|coverage) ;;
   -h|--help|help|"")
-    sed -n '2,19p' "${BASH_SOURCE[0]}" | sed 's/^# \{0,1\}//'
+    sed -n '2,26p' "${BASH_SOURCE[0]}" | sed 's/^# \{0,1\}//'
     [[ -n "${1:-}" ]] && exit 0 || exit 1
     ;;
-  *) echo "[weights] unknown command: $1 (show | remove)" >&2; exit 1 ;;
+  *) echo "[weights] unknown command: $1 (show | remove | coverage)" >&2; exit 1 ;;
 esac
 
 # Only the keys this needs, not every setting: MODEL_DIR, and the file knobs a

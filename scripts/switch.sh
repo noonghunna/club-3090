@@ -1626,7 +1626,7 @@ _note_brief() {
 status_gate() {
   # Lifecycle gate (PR-A health flag). production → launch silently;
   # caveats → launch with a one-line notice; the (NA) set
-  # (experimental/preview/upstream-gated/deprecated) → warn + require --force.
+  # (experimental/incubating/preview/upstream-gated/deprecated) → warn + require --force.
   local v="$1" status note
   status="${VARIANT_STATUS[$v]:-production}"
   note="${VARIANT_STATUS_NOTE[$v]:-}"
