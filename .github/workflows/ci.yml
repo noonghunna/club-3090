@@ -16,10 +16,13 @@ permissions:
   contents: read
 
 concurrency:
-  group: ci-${{ github.event.pull_request.number || github.ref }}
-  # A newer push cancels an older run on the same PR; master runs always finish, so the
-  # burn-in's run of consecutive green master results is never broken by a cancellation.
-  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+  # One group per PR, so a newer push cancels the older run on it. A push to master gets a
+  # group of its own (the run id): GitHub keeps only ONE pending run per group, so a shared
+  # master group would still cancel a queued run when a third push lands. Every master run
+  # finishes, and the burn-in's count of consecutive green master runs is never broken by a
+  # cancellation.
+  group: ci-${{ github.event.pull_request.number || github.run_id }}
+  cancel-in-progress: true
 
 jobs:
   # Every offline test (tree-wide + catalog + unit tiers). The runner has no GPU, nvidia-smi,
@@ -37,13 +40,12 @@ jobs:
       - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         with:
           python-version: "3.12"
+      # `locales` (localedef + the ISO-8859-1 charmap) is on GitHub's ubuntu-24.04 image (the
+      # runner-images toolset), so nothing is apt-installed; leg B fails if it ever goes missing.
       - name: Install test dependencies
-        run: |
-          python -m pip install --disable-pip-version-check pyyaml==6.0.3 pytest==9.1.1
-          sudo apt-get update -qq
-          sudo apt-get install -y -qq --no-install-recommends locales
+        run: python -m pip install --disable-pip-version-check pyyaml==6.0.3 pytest==9.1.1
       - name: Offline suite against the expected-failures list
-        run: python3 scripts/ci/expected_failures.py run -- --offline -j 4
+        run: python3 scripts/ci/expected_failures.py run --list scripts/tests/ci-expected-failures.txt -- --offline -j 4
 
   # What community rigs run that this rig doesn't: a bare python3 without PyYAML, a real
   # single-byte locale, and Ubuntu 22.04's Python 3.10 (scripts/ only: tools/ needs 3.11).
@@ -91,8 +93,7 @@ jobs:
       - name: "B: test-locale-utf8 on a real en_US.ISO-8859-1 locale"
         if: startsWith(matrix.leg, 'B ')
         run: |
-          sudo apt-get update -qq
-          sudo apt-get install -y -qq --no-install-recommends locales
+          localedef --help >/dev/null   # from the image's `locales` package; no apt-get here
           python -m pip install --disable-pip-version-check pyyaml==6.0.3
           set +e
           out="$(bash scripts/tests/test-locale-utf8.sh 2>&1)"; rc=$?
@@ -110,9 +111,8 @@ jobs:
         run: |
           python3 -c 'import sys; assert sys.version_info[:2] == (3, 10), sys.version'
           python -m pip install --disable-pip-version-check pyyaml==6.0.3 pytest==9.1.1
-          sudo apt-get update -qq
-          sudo apt-get install -y -qq --no-install-recommends locales
-          python3 scripts/ci/expected_failures.py run -- --offline -j 4
+          python3 scripts/ci/expected_failures.py run --list scripts/tests/ci-expected-failures.txt \
+            --list scripts/tests/ci-expected-failures-py310.txt -- --offline -j 4
 
   # The three tools/ packages (requires-python >= 3.11) in a clean venv, at the versions the
   # reference rig's cockpit venv runs, and the cockpit identity check on both import paths.
@@ -167,8 +167,10 @@ jobs:
       - name: Install pinned linters
         run: |
           python -m pip install --disable-pip-version-check ruff==0.17.5 shellcheck-py==0.11.0.1
-          ruff --version
-          shellcheck --version | sed -n 2p
+          # The image has its own shellcheck in /usr/bin: assert the pinned ones are the ones on PATH.
+          r="$(ruff --version)"; s="$(shellcheck --version | sed -n 's/^version: //p')"
+          echo "ruff: $r · shellcheck: $s"
+          [[ "$r" == "ruff 0.17.5" && "$s" == "0.11.0" ]] || { echo "::error::linters are not the pinned versions"; exit 1; }
       - name: Lint what the change adds
         env:
           EVENT_NAME: ${{ github.event_name }}
