@@ -17,7 +17,9 @@ permissions:
 
 concurrency:
   group: ci-${{ github.event.pull_request.number || github.ref }}
-  cancel-in-progress: true
+  # A newer push cancels an older run on the same PR; master runs always finish, so the
+  # burn-in's run of consecutive green master results is never broken by a cancellation.
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
   # Every offline test (tree-wide + catalog + unit tiers). The runner has no GPU, nvidia-smi,
