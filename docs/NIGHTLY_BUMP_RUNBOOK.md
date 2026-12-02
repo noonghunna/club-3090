@@ -75,10 +75,6 @@ compose of that engine together, and reports the fixtures and prose that still n
 compose's `image:` line: the launchers inject the engine profile's image, so every slug of the engine runs the
 profile's pin whatever its compose says. Bump one engine per branch — keep blast radius small.
 
-⚠️ Until `engine-pin-bump.sh` is synced with this runbook, step 4 of the checklist it prints (3 warm-ups,
-`verify-full`, a high-ctx NIAH) is superseded by steps 3–4 here: one slug, `bench.sh` first, then `verify-full`,
-no NIAH.
-
 ### 2. Patch survival check
 
 For each patch the compose mounts:
