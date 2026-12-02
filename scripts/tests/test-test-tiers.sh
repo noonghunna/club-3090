@@ -36,7 +36,11 @@ import re, sys
 from pathlib import Path
 sys.path.insert(0, "scripts/lib")
 import test_selector as ts
-from test_selector import TIERS, parse_headers
+from test_selector import parse_headers
+
+# The closed set, pinned here rather than read from the selector: widening it is a
+# decision, and this is where it has to be made on purpose.
+TIERS = ("tree-wide", "catalog", "unit", "docker-image", "network")
 
 # Tree-grepping tests deliberately NOT in the tree-wide tier, because they are slow
 # and grep the tree only incidentally. Each entry must still exist, still match the
@@ -45,20 +49,29 @@ SLOW_TREE_GREPPERS = {
     "test-bench-capture.sh": "249 s of fake-server bench runs; one internal compose grep",
     "test-litellm-sync.sh": "80 s of gateway renders; one internal compose grep",
 }
-OLD_DISCOVERY = re.compile(r"grep -rn|grep -rE|grep -rl")
+# The old Tier-0 rule (`grep -rn|-rE|-rl`), widened to every recursive spelling:
+# -r / -R inside any flag cluster (-rqE, -nR ...), --recursive, and find | xargs grep
+# or find -exec grep.
+OLD_DISCOVERY = re.compile(
+    r"\bgrep\s+(?:-[A-Za-z]*[rR][A-Za-z]*|--recursive|--dereference-recursive)\b"
+    r"|\bfind\b[^\n]*(?:\|\s*xargs\b[^\n]*\bgrep\b|-exec\s+(?:command\s+)?grep\b)")
 OLD_NAMED = {f"test-{n}.sh" for n in ("script-permissions", "locale-utf8", "numeric-locale",
                                      "no-bare-grep", "config-single-parser", "tests-never-launch")}
 GLOSS = ("tree-wide = a whole-tree invariant, seconds; catalog = reads the shipped catalog "
          "(registry, composes, profiles); unit = one script against stubs/fixtures; "
          "docker-image = needs pulled images; network = needs the internet")
 
-tests = sorted(Path("scripts/tests").glob("test-*.sh"))
 bad = []
+if tuple(ts.TIERS) != TIERS:
+    bad.append(f"scripts/lib/test_selector.py's TIERS {ts.TIERS} differ from the closed set {TIERS}")
+# every test file, subdirectories included (scripts/tests/tier2/ ...): a test that
+# runs outside run-tests.sh still says what it needs
+tests = sorted(Path("scripts/tests").rglob("test-*.sh"))
 tiers = {}
 for t in tests:
     text = t.read_text(encoding="utf-8", errors="replace")
     tier, lane, problems = parse_headers(text)
-    tiers[t.name] = tier
+    tiers[str(t)] = tier
     if problems and tier is None:
         want = "tree-wide" if (OLD_DISCOVERY.search(text) or t.name in OLD_NAMED) else "unit"
         how = ("add as line 2" if "missing" in problems[0] else
@@ -72,8 +85,8 @@ for t in tests:
 discovered = [t for t in tests
               if OLD_DISCOVERY.search(t.read_text(encoding="utf-8", errors="replace")) or t.name in OLD_NAMED]
 for t in discovered:
-    if tiers.get(t.name) not in (None, "tree-wide") and t.name not in SLOW_TREE_GREPPERS:
-        bad.append(f"{t}: greps the tree (the old Tier-0 rule) but is tagged '{tiers[t.name]}'\n"
+    if tiers.get(str(t)) not in (None, "tree-wide") and t.name not in SLOW_TREE_GREPPERS:
+        bad.append(f"{t}: greps the tree (the old Tier-0 rule) but is tagged '{tiers[str(t)]}'\n"
                    f"     tag it '# c3-test-tier: tree-wide', or add it to SLOW_TREE_GREPPERS in "
                    f"test-test-tiers.sh with the reason")
 for name, why in sorted(SLOW_TREE_GREPPERS.items()):
@@ -82,7 +95,7 @@ for name, why in sorted(SLOW_TREE_GREPPERS.items()):
         bad.append(f"SLOW_TREE_GREPPERS: {name} no longer exists -- remove the stale entry")
     elif not OLD_DISCOVERY.search(p.read_text(encoding="utf-8", errors="replace")):
         bad.append(f"SLOW_TREE_GREPPERS: {name} no longer greps the tree -- remove the stale entry")
-    elif tiers.get(name) == "tree-wide":
+    elif tiers.get(str(p)) == "tree-wide":
         bad.append(f"SLOW_TREE_GREPPERS: {name} is tagged tree-wide now -- remove the stale entry")
 
 # The selector's own tables name tests and paths, and select() drops a name it
