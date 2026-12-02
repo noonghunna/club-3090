@@ -232,7 +232,9 @@ case "$MODE" in
   catalog) sel_args=(--tiers tree-wide,catalog) ;;
   offline) sel_args=(--tiers tree-wide,catalog,unit) ;;
   all)     sel_args=(--tiers all) ;;
-  changed) sel_args=(--changed "$BASE"); (( EXPLAIN )) && sel_args+=(--explain) ;;
+  changed) sel_args=(--changed "$BASE"); (( EXPLAIN )) && sel_args+=(--explain)
+           # Tests that lint "what this change adds" (test-benchmarks-new-rows.sh) read the base.
+           export C3_CHANGED_BASE="$BASE" ;;
   tools)   sel_args=(--tools-only "$ONLY_TOOLS") ;;
 esac
 (( INCLUDE_TOOLS )) && [[ "$MODE" != tools ]] && sel_args+=(--include-tools)

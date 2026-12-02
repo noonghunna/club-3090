@@ -9,7 +9,9 @@
 #       <remote sha>..<local sha>). Exit 1 on a finding.
 #
 #   bash scripts/tests/test-benchmarks-new-rows.sh
-#       the self-test, offline, in a throwaway git repo: the real BENCHMARKS.md
+#       the self-test (below), then — when run-tests.sh --changed <base> exported
+#       C3_CHANGED_BASE — this repo's rows added in <base>...HEAD (committed only).
+#       The self-test is offline, in a throwaway git repo: the real BENCHMARKS.md
 #       parses into as many tables as it has header+separator pairs (nothing
 #       silently skipped); a bad row in the FIRST of two commits fails the
 #       two-commit range; '—' / 'not given' in VRAM passes, an empty one fails;
@@ -143,6 +145,15 @@ lint 0 "a line inside a code fence is not a table row" "$BASE..HEAD"
 reset_to_base
 add_after '^# Benchmarks' '| orphan | row |' "orphan"
 lint 1 "a | line in no table fails" "$BASE..HEAD" "no header + separator"
+
+# 3. Under `run-tests.sh --changed <base>`: this branch's own added rows.
+if [[ -n "${C3_CHANGED_BASE:-}" ]]; then
+  if out="$(python3 "$LINT" --repo "$ROOT_DIR" --range "${C3_CHANGED_BASE}...HEAD" 2>&1)"; then
+    pass "this branch's rows (${C3_CHANGED_BASE}...HEAD): $(printf '%s\n' "$out" | head -n 1 | sed 's/^benchmarks-new-rows: //')"
+  else
+    fail "this branch's rows (${C3_CHANGED_BASE}...HEAD):"; printf '%s\n' "$out" | sed 's/^/      /'
+  fi
+fi
 
 if [[ "$FAIL" -ne 0 ]]; then
   echo "test-benchmarks-new-rows: FAIL"
