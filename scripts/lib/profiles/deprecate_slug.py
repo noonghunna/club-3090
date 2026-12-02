@@ -38,8 +38,8 @@ block or slug table that is already stale before the run is refused, so an
 unrelated change never rides along.
 
 What it cannot do, it lists: hand-written mentions of the slug (launcher hints,
-docs, tests), the docs/UPSTREAM.md row, the per-model CHANGELOG entry, and the
-guards to run. Local slugs are refused: `catalog.sh unregister` removes those.
+docs, tests), the docs/UPSTREAM.md row (and, on their own, rows that moved to
+docs/UPSTREAM_ARCHIVE.md), the per-model CHANGELOG entry, and the guards to run. Local slugs are refused: `catalog.sh unregister` removes those.
 
 Exit: 0 done / dry-run / already deprecated · 3 refused, nothing written ·
 2 a check failed after writing, everything restored.
@@ -64,6 +64,9 @@ REGISTRY_REL = "scripts/lib/profiles/registry.yaml"
 LITELLM_REL = "services/litellm/config.yaml"
 SLUG_TABLES_REL = "tools/docs/slug_tables.py"
 GATE_ENV = "C3_ALLOW_CORE_PROMOTE"
+UPSTREAM_REL = "docs/UPSTREAM.md"
+# Closed rows move here from UPSTREAM.md; a slug named only in an archived row is still found.
+UPSTREAM_ARCHIVE_REL = "docs/UPSTREAM_ARCHIVE.md"
 EXIT_REFUSED, EXIT_INTERNAL = 3, 2
 
 try:  # package context (the tests)
@@ -490,11 +493,17 @@ def _deprecate(args, root, emoji_map, functional, header_status, dump_yaml, get_
             _info(f"    {m}")
         if len(found["code"]) > 20:
             _info(f"    … and {len(found['code']) - 20} more")
-    upstream = [m for m in found["docs"] if m.startswith("docs/UPSTREAM.md:")]
-    other_docs = [m for m in found["docs"] if not m.startswith("docs/UPSTREAM.md:")]
+    upstream = [m for m in found["docs"] if m.startswith(f"{UPSTREAM_REL}:")]
+    archived = [m for m in found["docs"] if m.startswith(f"{UPSTREAM_ARCHIVE_REL}:")]
+    other_docs = [m for m in found["docs"] if m not in upstream and m not in archived]
     if upstream:
-        _info("  docs/UPSTREAM.md tracks it — update the row's status:")
+        _info(f"  {UPSTREAM_REL} tracks it — update the row's status:")
         for m in upstream:
+            _info(f"    {m}")
+    if archived:
+        _info(f"  {UPSTREAM_ARCHIVE_REL} names it in archived rows (closed; leave them, or move "
+              f"one back to {UPSTREAM_REL} if it applies again):")
+        for m in archived:
             _info(f"    {m}")
     if other_docs:
         _info(f"  docs that name it ({len(other_docs)}): check that none recommends it")

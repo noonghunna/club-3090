@@ -282,9 +282,8 @@ OTHER_TOOL_OK = {
     "--enable-strict-thinking",          # SGLang boot flag: enforces custom_params.thinking_budget (#1383)
     "--in-place",                        # benchlocal-cli rescore
     "--dry-run",                         # quality-baseline.sh / report.sh
-    "--clear-default", "--set-default", "--profile-like",       # switch.sh
+    "--profile-like",                    # pull.sh (AGENTS.md "Just serving")
     "--spec-file",                       # promote.py / export_pr.py (#1143)
-    "--drop-default", "--keep-gateway", "--drop-gateway", "--with-aliases",  # deprecate-slug.sh
     "--show-secrets",                    # settings.sh show (AGENTS.md "Working on a rig")
     "--env-file",                        # docker compose (settings.sh compose-env-file)
 }

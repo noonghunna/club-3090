@@ -13,7 +13,7 @@ Pairs with:
 > **Adding something engine-shaped? Pick the lightest path that fits:**
 >
 > 1. **A new slug on an engine we already ship**, for a model we already serve or a new one. Not this page; follow "Which case is this?" in [ADDING_MODELS.md](ADDING_MODELS.md). The slug names the engine's id.
-> 2. **The same engine on a newer image.** Bump it in place: `scripts/engine-pin-bump.sh <engine-id> <tag> --check` does the mechanical half, and the PR re-runs `verify-full.sh` and `bench.sh` on the new image (`AGENTS.md` → "Engine image pinning"). Add a *second* profile only when slugs must stay on different builds of the same engine, as the `llamacpp-club3090-v1.x` profiles do. Never repoint an existing profile at an image its slugs weren't validated on (gate **M9** in ADDING_MODELS.md).
+> 2. **The same engine on a newer image.** Bump it in place: `scripts/engine-pin-bump.sh <engine-id> <tag> --check` does the mechanical half, and the PR re-runs `verify-full.sh` and `bench.sh` on the new image ("CONTRACT — image pinning" below). Add a *second* profile only when slugs must stay on different builds of the same engine, as the `llamacpp-club3090-v1.x` profiles do. Never repoint an existing profile at an image its slugs weren't validated on (gate **M9** in ADDING_MODELS.md).
 > 3. **Your own engine build, on your rig only.** `bash scripts/catalog.sh register --compose … --engine <id> --engine-type <family>` writes a local engine profile under `scripts/lib/profiles-local/engines.d/` and touches nothing tracked. See [BRING_YOUR_OWN.md](BRING_YOUR_OWN.md).
 > 4. **A new engine in the curated catalog.** This page. Propose it before you build it (next section).
 
@@ -104,6 +104,39 @@ Several of our tools identify an engine's family by **prefix**. The engine-kind 
 - **Our patches are mounted, not baked.** Changes we carry on top of a stock image go through [PATCH_POLICY.md](PATCH_POLICY.md) (mounted onto the pinned image, tracked in `patches.yml`, guarded against drift). A community-authored engine patch is carried only under the "upstream first" rule in `AGENTS.md`.
 - **The profile is the source of truth for the image.** The launchers inject `install.spec` through the engine's `image_env`, overriding the compose's `image:` default. Write `install.spec` as one unquoted token on exactly one `spec:` line, because `engine-pin-bump.sh` and `resolved_config.py` parse it that way. The compose's first `image:` must read `${<IMAGE_ENV>:-<the same spec>}`; `test-engine-label-matches-compose` checks it.
 - **A new `image_env` variable must be allowlisted in both launchers.** That's the `case` arm in `export_variant_engine_pin()`, present in both `scripts/switch.sh` and `scripts/launch.sh`. Without it, the launch exits with `unexpected engine pin export`.
+
+## CONTRACT — image pinning
+
+When an engine image is pinned, to what, and how patches reach it. The summary stays in AGENTS.md → "Engine image pinning".
+
+Pin engine images when **either** trigger holds: (1) we vendor patches into the running container, or (2) the engine's rolling tag has burned us with a regression (a crash-loop or behavior break shipped under the same tag we'd validated — llama.cpp earned this pin via #187). Otherwise track upstream's rolling tag and accept that the compose YAML may need maintenance when upstream changes flags.
+
+**Why:** patches hook into specific upstream code paths — a silent upstream change drifts those hooks and breaks the patched container in production. Pinning ensures the bytes we tested against are the bytes users get. Unpatched engines have no such hook, so upstream changes are upstream's problem to fix (or the YAML's, which is cheap to maintain) — *unless* the tag itself has proven mutable-under-validation, which is trigger (2).
+
+**Pins are a maintenance liability — bump them on a cadence.** A stale stability-pin silently costs quality, not just features: the b9246→b9967 llama.cpp A/B (2026-07-11, #680) was think-OFF-neutral but **+4 think-ON** with 3 scenario-level flips. `scripts/engine-pin-bump.sh <engine-id> <tag> --check` does the mechanical half (spec + compose defaults + a bucketed report of fixtures/claims needing hands); the judgment half (re-validation, live boot) is the checklist it prints at the end of its report.
+
+| Engine (profile) | Patches we vendor | Pin |
+|---|---|---|
+| vLLM (`vllm-stable` and the other stock or patched `vllm-*` profiles) | Marlin pad, KV/loader overlays — `scripts/lib/profiles/patches.yml` is the source of truth | **release tag** of `vllm/vllm-openai` (read `engines/vllm-stable.yml`) — **never `nightly-*`/`latest`**: upstream purges nightly tags, orphaning the pin. The four `vllm-nightly-*` profiles predate this and no live slug uses them |
+| SGLang (`sglang-stable`) | two install scripts of ours, on every SGLang compose: the AutoRound W4A8 kernel and the effort thinking budget — `scripts/lib/profiles/patches.yml` | **release tag** of `lmsysorg/sglang` |
+| llama.cpp mainline (`llama-cpp-local`) | none | **digest** of ggml-org's official image — trigger (2): stability-pinned after the #187 rolling-tag crash-loop; zero patches, so bumps are cheap (`engine-pin-bump.sh llama-cpp-local ghcr.io/ggml-org/llama.cpp@sha256:<digest>`) |
+| moe-cache llama.cpp (`llamacpp-club3090-*`) | none (our fork *is* the delta; one profile per release) | **digest** of our own `ghcr.io/noonghunna/llamacpp-club3090` |
+| PrismML llama.cpp (`llama-cpp-prism`) | none | **digest** of `ghcr.io/noonghunna/llamacpp-prism`, a wrapper we build around PrismML's release (an image-provenance exception, `docs/ADDING_ENGINES.md`) |
+| ExLlamaV3 / TabbyAPI (`exllamav3`) | none | **digest** of theroyallab's official `ghcr.io/theroyallab/tabbyapi:cu13`, which their CI builds from `docker/Dockerfile.cu13` on every push to main (until 2026-10-30 we built `tabbyapi-club3090` ourselves from the same Dockerfile) |
+| bucko-vllm (`bucko-vllm`, a third-party vLLM derivative) | `bucko-default-thinking-budget` (`patches.yml`) | **digest** of DominikBucko's official `ghcr.io/dominikbucko/qwen38-flash-next-2x3090` release image |
+| HyperQwen (`vllm-hyperqwen`, a third-party vLLM derivative) | none | **digest** of syv-ai's official `ghcr.io/syv-ai/hyperqwen`, which their CI builds per commit (`:sha-<7>`; no versioned releases) |
+| Strata (`strata`, its own engine) | none (one launcher, not a patch: `models/qwen3.8-flash-next/strata/launcher/`) | **digest** of upstream's official `ghcr.io/niko1221/strata` image (`<release>-cuda13`, published from 0.2.1 on; until 2026-10-20 we built `strata-club3090` ourselves) |
+| QEngine (`qengine`, its own engines for Qwen3.8-27B and Qwen3.8-Flash-Next INT4 on RTX 3090s) | none | **digest** of the author's own `ghcr.io/bpx03/qengine` (its `org.opencontainers.image.revision` label is the source commit) |
+| Project Maya (`strata-maya`, a Strata fork: GLM-5.3-Flash on its `maya` engine, MiniMax-M3.1-Flash on `maya-mm3`, DeepSeek-V4.1-Flash-1017 on `maya-ds4`, Hy4-Flash on `maya-hy4`, Inkling-2-Mini on `maya-ik2`) | none (a launcher per model, not patches) | **digest** of `ghcr.io/noonghunna/strata-maya-club3090`, which we build from each upstream release with our own Dockerfile (an image-provenance exception, `docs/ADDING_ENGINES.md`; built and pushed from the maintainer's rig, recipe in `models/glm-5.3-flash/strata-maya/image/`) |
+| vLLM for Inkling-2-Mini (`vllm-inkling`, Inkling-2-Mini on RTX 3090s) | none mounted: our `inkling2-sm86.diff` and the two op libraries rebuilt for sm_86 are baked into the image | **digest** of `ghcr.io/noonghunna/vllm-inkling-club3090`, which we build on vLLM's own Inkling launch image (an exception to image provenance and to the delivery model below, maintainer decision 2026-11-21; recipe in `models/inkling-2-mini/vllm-inkling/image/`; the two-card slug leaves it when a vLLM release runs Inkling-2-Mini on sm_86, the one-card slugs stay on it for FP8 KV, maintainer decision 2026-11-22) |
+| vLLM + LMCache (`vllm-lmcache`, a third-party derivative) | none | **digest** of `lmcache/vllm-openai` (its tag was re-pushed) |
+| beellama.cpp (`beellama-local`) | none (the fork *is* the delta) | **digest** of Anbeeld's official image. Engine retired 2026-07-27; every slug is deprecated |
+
+A new engine follows [`docs/ADDING_ENGINES.md`](#contract--image-provenance) → "CONTRACT — image provenance": a derivative or fork is pinned by digest, to an image its own maintainer publishes.
+
+When adding the first vendored patch to a previously-rolling engine: pin in the same commit. When dropping the last patch: unpin in the same commit — unless the engine holds a trigger-(2) stability pin, which outlives its patches. Bump pins via PR with a `verify-full.sh` + `bench.sh` re-run, never silently.
+
+**Delivery model (vLLM):** patches reach the container by **volume-mounting into the pinned *stock* `vllm/vllm-openai` image** (python sidecars / site-package overlays / install scripts — see `delivery_mechanism` in `scripts/lib/profiles/patches.yml`), **not** by baking a custom image. The older baked-image path (`ghcr.io/noonghunna/vllm-club3090`, which shipped the release images through `club-v0.8.3`) is **retired** — no compose or engine-pin references it, and the `dockerfile_bake` `delivery:` block in `patches.yml` is legacy/test-only. The GHCR package is kept as historical release artifacts (users pinned to a `club-v0.8.x` tag can still pull); it is not deleted and not produced by anything in-repo. One exception, by maintainer decision (2026-11-21): `vllm-inkling`'s image bakes its diff, because the launch image's compiled ops have no sm_86 code and a mount can't supply them ([`docs/engines/VLLM_INKLING.md`](engines/VLLM_INKLING.md)).
 
 ## CONTRACT — the engine profile
 
@@ -313,7 +346,7 @@ The compose layout, header and registry contract are the same as in [ADDING_MODE
     - `docs/engines/<ENGINE>.md` (template: `EXLLAMAV3.md` / `LLAMACPP_CLUB3090.md`)
     - `docs/engines/README.md`
     - `docs/README.md`
-    - the `AGENTS.md` engine-pinning table
+    - the image-pinning table in [CONTRACT — image pinning](#contract--image-pinning)
     - `docs/UPSTREAM.md` (a pinned-images row: why it's pinned, which composes use it, when it can retire; plus an upstream section). The pin itself goes in the profile, as `install.spec` and a `# pin-current:` line beside it, not in that row
     - an engine-specific section in `docs/NIGHTLY_BUMP_RUNBOOK.md`
     - BENCHMARKS rows and the model CHANGELOG

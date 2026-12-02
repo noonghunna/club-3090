@@ -20,6 +20,8 @@
 #     fails or under --offline
 #                                                  docs/UPSTREAM.md mentions (dated bump rows:
 #                                                    history; the Pinned images table has no pin)
+#                                                  docs/UPSTREAM_ARCHIVE.md mentions (closed rows
+#                                                    moved out of UPSTREAM.md: history)
 #                                                  prose mentions (engine notes:, compose
 #                                                    headers, docs) — history, not config
 #
@@ -317,6 +319,7 @@ buckets = {
     "fixtures — update to the new tag IN THIS BUMP (they assert resolver output)": [],
     "arch_patches.yml — add an engine_pin loads:true row AFTER live boot; keep old row": [],
     "docs/UPSTREAM.md — dated bump rows are history: leave them; add this bump's own row": [],
+    "docs/UPSTREAM_ARCHIVE.md — closed rows moved out of UPSTREAM.md: history, leave them": [],
     "hand-written launcher/setup suggestion strings — repoint if stale": [],
     "engine profile `# pin-` lines — move pin-current to the front of pin-earlier (the rollback), write the new pin-current": [],
 }
@@ -340,10 +343,12 @@ for line in grep.stdout.splitlines():
         buckets[list(buckets)[1]].append(line)
     elif rel == "docs/UPSTREAM.md":
         buckets[list(buckets)[2]].append(line)
-    elif rel == os.path.relpath(eng_path, ROOT) and "# pin-" in content:
-        buckets[list(buckets)[4]].append(line)
-    elif rel.startswith("scripts/") and not rel.startswith("scripts/lib/profiles/"):
+    elif rel == "docs/UPSTREAM_ARCHIVE.md":
         buckets[list(buckets)[3]].append(line)
+    elif rel == os.path.relpath(eng_path, ROOT) and "# pin-" in content:
+        buckets[list(buckets)[5]].append(line)
+    elif rel.startswith("scripts/") and not rel.startswith("scripts/lib/profiles/"):
+        buckets[list(buckets)[4]].append(line)
     else:
         prose_files[rel] = prose_files.get(rel, 0) + 1
 for title, lines_ in buckets.items():
