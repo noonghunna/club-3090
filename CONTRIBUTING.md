@@ -126,13 +126,13 @@ How to pick the `scripts/tests` guards for a change. The rule stays in AGENTS.md
 
   | Job | What it runs |
   |---|---|
-  | `guards-offline` | `run-tests.sh --offline` on Python 3.12, through `scripts/ci/expected_failures.py`. A failure that isn't in [`scripts/tests/ci-expected-failures.txt`](scripts/tests/ci-expected-failures.txt) fails it, and so does a listed test that passes: delete its line in the PR that fixed it. |
-  | `community-env-matrix` | A: the launcher table path on a python3 without PyYAML · B: `test-locale-utf8` on a real `en_US.ISO-8859-1` locale · C: the offline suite on Python 3.10 (`scripts/` only; `tools/` needs 3.11) |
+  | `guards-offline` | `run-tests.sh --offline` on Python 3.12, through `scripts/ci/expected_failures.py`. A failure, or a test that checked nothing (it skipped), that isn't in [`scripts/tests/ci-expected-failures.txt`](scripts/tests/ci-expected-failures.txt) fails it, and so does a listed test that passes: delete its line in the PR that fixed it. |
+  | `community-env-matrix` | A: the launcher table path on a python3 without PyYAML · B: `test-locale-utf8` on a real `en_US.ISO-8859-1` locale · C: the offline suite on Python 3.10 (`scripts/` only; `tools/` needs 3.11), against the same list plus `ci-expected-failures-py310.txt` for failures seen only there |
   | `tools-tests` | the three `tools/` suites in a clean venv, and `test-compose-facts-shared` on both import paths |
   | `lint-changed` | pinned `ruff` and `shellcheck --severity=error` on the changed `.py` / `.sh` files; it fails only on findings the change adds |
   | `catalog-network-check` | pull requests only, never required: `catalog_rules.py --network` on the curated slugs and engines the change touches |
 
-  ⚠️ **What CI can't check — the rig-side lane.** GitHub's runners have no GPU, no `nvidia-smi` and no weights, and pull no engine images, so the `docker-image` tier and the tests in `ci-expected-failures.txt` get a real verdict only on a rig. Before merging a change that touches them, run `bash scripts/run-tests.sh --all` on a rig, or rely on a nightly rig run of it.
+  ⚠️ **What CI can't check — the rig-side lane.** GitHub's runners have no GPU, no `nvidia-smi` and no weights, and pull no engine images, so the `docker-image` tier and the tests in `ci-expected-failures.txt` get a real verdict only on a rig. They, and the `network` tier, run on the maintainer's rig: before merging a change that touches them, run `bash scripts/run-tests.sh --all` there.
 
 ---
 
