@@ -827,6 +827,18 @@ assert "engines/vllm-stable.yml" in str(e) and "`type: vllm-typo`" in str(e), e
 
 e = plant("stability", "vllm-stable.yml", lambda d: d.update(stability="preview"))
 assert type(e) is ProfileError and "`stability: preview`" in str(e), e
+
+# Wrong shapes: a clean ProfileError, never a raw ValueError / TypeError or a silent pass.
+e = plant("stability-list", "vllm-stable.yml", lambda d: d.update(stability=["stable"]))
+assert type(e) is ProfileError and "`stability: ['stable']`" in str(e), e     # unhashable: no TypeError
+e = plant("install-shape", "vllm-stable.yml", lambda d: d.update(install="docker_image"))
+assert type(e) is ProfileError and "`install` must be a mapping, got str" in str(e), e
+e = plant("provenance-shape", "vllm-stable.yml", lambda d: d.update(feature_provenance=["x"]))
+assert type(e) is ProfileError and "`feature_provenance` must be a mapping, got list" in str(e), e
+e = plant("overlays-shape", "vllm-stable.yml", lambda d: d.update(vendored_overlays={"id": "x"}))
+assert type(e) is ProfileError and "`vendored_overlays` must be a list, got dict" in str(e), e
+e = plant("overlay-entry-shape", overlay_engine, lambda d: d["vendored_overlays"].append("bare-id"))
+assert type(e) is ProfileError and "must be a mapping, got str" in str(e), e
 shutil.rmtree(base)
 PY
 
@@ -850,6 +862,10 @@ install:
 vendored_overlays:
   - id: my-patch
     purpse: typo
+feature_provenance:
+  my_feature:
+    author: someone
+    statsu: typo
 """, encoding="utf-8")
 code = (
     "import sys\n"
@@ -863,12 +879,35 @@ assert res.returncode == 0, res.stderr[-2000:]
 assert res.stdout.strip().splitlines()[-1] == "LOADED True llama-cpp", res.stdout
 warn = [ln for ln in res.stderr.splitlines() if "WARNING" in ln]
 expect = ["`type: llama-cpp`", "(use `llama.cpp`)", "`stability: preview`",
-          "install: unknown key `sepc`", "vendored_overlays[0]: unknown key `purpse`"]
+          "install: unknown key `sepc`", "vendored_overlays[0]: unknown key `purpse`",
+          "feature_provenance.my_feature: unknown key `statsu`"]
 for frag in expect:
     hits = [ln for ln in warn if frag in ln]
     assert len(hits) == 1, (frag, warn)           # warned, and once although loaded twice
     assert "my-local-engine.yml" in hits[0] and "next minor release" in hits[0], hits[0]
 assert all(ln.startswith("[compat] ") for ln in warn), warn   # one line each: grep -v '^\[compat\]' drops them
+
+# The launchers load at CLUB3090_LOG_LEVEL=ERROR, so the loader's warning never shows
+# there; switch.sh prints them through this subcommand instead, outside its capture.
+res = subprocess.run([sys.executable, "scripts/lib/profiles/launch_compat.py", "local-engine-warnings",
+                      "--profiles-root", str(tmp / "profiles")], capture_output=True, text=True,
+                     encoding="utf-8", env=dict(os.environ, CLUB3090_LOG_LEVEL="ERROR"))
+assert res.returncode == 0 and res.stdout == "", (res.returncode, res.stdout)
+launch_warn = res.stderr.splitlines()
+for frag in expect:
+    assert sum(frag in ln for ln in launch_warn) == 1, (frag, launch_warn)
+assert all(ln.startswith("[launch] WARNING ") for ln in launch_warn), launch_warn
+import re
+up = open("scripts/switch.sh", encoding="utf-8").read().split("\nup_variant() {", 1)[1]
+call = up.index('python3 "$LAUNCH_PROFILE" local-engine-warnings')
+assert call < up.index('export_variant_engine_pin "$v"'), "switch.sh: warnings after the pin export"
+assert not re.search(r'\$\([^)]*local-engine-warnings', up), "switch.sh: warnings inside a capture"
+
+# diagnose-profile prints the same as ⚠ lines for the engine it diagnoses.
+from scripts.lib.profiles.diagnose_profile_cli import local_engine_warning_lines
+lines = local_engine_warning_lines("my-local-engine", tmp / "profiles")
+assert len(lines) == len(expect) - 1 and all(ln.startswith("  ⚠ local engine profile my-local-engine.yml") for ln in lines), lines
+assert local_engine_warning_lines("vllm-stable", tmp / "profiles") == []
 shutil.rmtree(tmp)
 PY
 

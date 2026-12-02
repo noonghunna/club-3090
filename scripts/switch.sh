@@ -1763,6 +1763,13 @@ up_variant() {
   bash "$(dirname "$0")/lib/shm-cleanup.sh" || true
 
   echo "[switch] bringing up: ${v}  (${dir}/${file})"
+  # A local engine profile that breaks the engine schema loads with a warning until the
+  # next minor release makes it an error. The pin resolver runs the loader at log level
+  # ERROR inside a 2>&1 KEY=VALUE capture, so it can't say so: print them here, once, on
+  # stderr. Only when the local layer has engine profiles; never stops the launch.
+  if compgen -G "${ROOT_DIR}/scripts/lib/profiles-local/engines.d/*.yml" >/dev/null; then
+    python3 "$LAUNCH_PROFILE" local-engine-warnings || true
+  fi
   export_variant_engine_pin "$v"
   preflight_ik_llama_image "$v"   # #633 — cu12 fallback on <13.2 drivers (unless pinned)
   apply_launch_settings "$v"      # #1465 — per-slug / thinking-pin / global launch settings → the compose env

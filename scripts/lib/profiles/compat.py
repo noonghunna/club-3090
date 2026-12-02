@@ -1008,20 +1008,35 @@ def _engine_fixed_blocks(data: dict[str, Any]) -> dict[str, tuple[Any, set[str]]
     return blocks
 
 
+def _engine_unreadable(data: dict[str, Any]) -> list[str]:
+    """Blocks the engine factory cannot read at all: `install:` and
+    `feature_provenance:` are copied with dict(), so a non-mapping there already
+    failed the load with a raw ValueError before the schema existed. Reported as a
+    ProfileError in BOTH layers; no local profile that loaded before is affected."""
+    return [f"`{key}` must be a mapping, got {type(data[key]).__name__}"
+            for key in ("install", "feature_provenance")
+            if data.get(key) is not None and not isinstance(data[key], dict)]
+
+
 def _engine_value_problems(data: dict[str, Any]) -> list[str]:
-    """One line per engine field whose VALUE the schema refuses: `type`,
-    `stability`, and an overlay or provenance entry of the wrong shape."""
+    """One line per engine field whose VALUE or shape the schema refuses: `type`,
+    `stability`, `vendored_overlays` that isn't a list, and an overlay or
+    provenance entry of the wrong shape."""
     problems = []
     etype = data.get("type")
-    if etype not in ENGINE_TYPES:
-        canonical = _normalize_engine_type(str(etype)) if etype is not None else None
+    if not isinstance(etype, str) or etype not in ENGINE_TYPES:
+        canonical = _normalize_engine_type(etype) if isinstance(etype, str) else None
         hint = f" (use `{canonical}`)" if canonical else ""
         problems.append(f"`type: {etype}` is not one of {', '.join(ENGINE_TYPES)}{hint}")
     stability = data.get("stability")
-    if stability not in VALID_ENGINE_STABILITIES:
+    # isinstance first: a list or mapping here is unhashable, and `in` a frozenset
+    # would raise TypeError instead of reporting it.
+    if not isinstance(stability, str) or stability not in VALID_ENGINE_STABILITIES:
         problems.append(f"`stability: {stability}` is not one of "
                         f"{', '.join(sorted(VALID_ENGINE_STABILITIES))}")
     overlays = data.get("vendored_overlays")
+    if overlays is not None and not isinstance(overlays, list):
+        problems.append(f"`vendored_overlays` must be a list, got {type(overlays).__name__}")
     for i, entry in enumerate(overlays if isinstance(overlays, list) else []):
         if not isinstance(entry, dict):
             problems.append(f"vendored_overlays[{i}] must be a mapping, got {type(entry).__name__}")
@@ -1033,14 +1048,55 @@ def _engine_value_problems(data: dict[str, Any]) -> list[str]:
     return problems
 
 
+def _engine_local_problems(data: dict[str, Any]) -> list[str]:
+    """Everything a LOCAL engine profile is warned about (not refused, until the
+    next minor release): unknown keys in the fixed nested blocks, then the value
+    and shape problems. One line each."""
+    out = []
+    for label, (block, allowed) in _engine_fixed_blocks(data).items():
+        if isinstance(block, dict):
+            out += [f"{label}: unknown key `{key}`{_closest_key(key, allowed)}"
+                    for key in sorted(set(block) - allowed)]
+    return out + _engine_value_problems(data)
+
+
+def _is_local_engine_path(path: Path) -> bool:
+    return path.parent.name == "engines.d" and path.parent.parent.name == "profiles-local"
+
+
+def local_engine_warning_line(path: Path, problem: str) -> str:
+    return (f"WARNING {path}: {problem}. A local engine profile still loads with this "
+            "today; it will be a load error from the next minor release.")
+
+
+def local_engine_schema_warnings(root: Path = PROFILE_ROOT) -> list[tuple[Path, Any, str]]:
+    """(file, engine id, problem) for each local engine profile that breaks the
+    warn-first engine schema. Reads profiles-local/engines.d directly: no
+    load_profiles(), no logging, so a launcher that runs the loader at
+    CLUB3090_LOG_LEVEL=ERROR can still print these itself. A file the loader
+    would refuse outright is skipped here; the loader reports it."""
+    local_dir = Path(root).parent / "profiles-local" / "engines.d"
+    out: list[tuple[Path, Any, str]] = []
+    if not local_dir.is_dir():
+        return out
+    for path in sorted(local_dir.glob("*.yml")):
+        try:
+            data = yaml.safe_load(path.read_text(encoding="utf-8")) or {}
+        except (OSError, yaml.YAMLError):
+            continue
+        if not isinstance(data, dict) or _engine_unreadable(data):
+            continue
+        out += [(path, data.get("id"), problem) for problem in _engine_local_problems(data)]
+    return out
+
+
 # Local-layer engine warnings already printed in this process: load_profiles()
 # runs many times per launch, and one warning per (file, field) is enough.
 _LOCAL_ENGINE_WARNED: set[str] = set()
 
 
 def _warn_local_engine(path: Path, problem: str) -> None:
-    line = (f"WARNING {path}: {problem}. A local engine profile still loads with this "
-            "today; it will be a load error from the next minor release.")
+    line = local_engine_warning_line(path, problem)
     if line not in _LOCAL_ENGINE_WARNED:
         _LOCAL_ENGINE_WARNED.add(line)
         _logger().warning(line)
@@ -1050,29 +1106,31 @@ def _check_engine_schema(data: dict[str, Any], path: Path) -> None:
     """The engine schema below the top level, plus `type` and `stability`.
 
     A curated profile (engines/*.yml) that breaks it fails the load:
-    UnknownProfileKeyError for an unknown nested key, ProfileError for a bad value.
-    A local profile (profiles-local/engines.d/, hand-written on a user's rig) gets a
-    one-line warning per field instead, so a `git pull` that brings these checks
-    never stops a rig from launching; they become errors in the next minor release.
+    UnknownProfileKeyError for an unknown nested key, ProfileError for a bad value
+    or shape. A local profile (profiles-local/engines.d/, hand-written on a user's
+    rig) gets a one-line warning per field instead, so a `git pull` that brings
+    these checks never stops a rig from launching; they become errors in the next
+    minor release. The launchers print the same warnings themselves
+    (launch_compat.py local-engine-warnings), since they load at log level ERROR.
     Unknown top-level, `lineage:` and `effort:` keys were strict before these
-    checks and stay strict for both layers (_engine)."""
-    blocks = _engine_fixed_blocks(data)
-    if not (path.parent.name == "engines.d" and path.parent.parent.name == "profiles-local"):
-        _check_profile_keys(path, data, set(data), nested=blocks)   # top level: _engine
-        problems = _engine_value_problems(data)
-        if problems:
-            rel = path.relative_to(PROFILE_ROOT) if path.is_relative_to(PROFILE_ROOT) else path
-            msg = f"{rel}: invalid engine profile value(s):\n  " + "\n  ".join(problems)
-            _logger().error(msg)
-            raise ProfileError(msg)
+    checks and stay strict for both layers (_engine), and so does a block the
+    factory cannot read (_engine_unreadable)."""
+    rel = path.relative_to(PROFILE_ROOT) if path.is_relative_to(PROFILE_ROOT) else path
+    unreadable = _engine_unreadable(data)
+    if unreadable:
+        msg = f"{rel}: invalid engine profile shape:\n  " + "\n  ".join(unreadable)
+        _logger().error(msg)
+        raise ProfileError(msg)
+    if _is_local_engine_path(path):
+        for problem in _engine_local_problems(data):
+            _warn_local_engine(path, problem)
         return
-    for label, (block, allowed) in blocks.items():
-        if isinstance(block, dict):
-            for key in sorted(set(block) - allowed):
-                _warn_local_engine(path, f"{label}: unknown key `{key}`"
-                                         f"{_closest_key(key, allowed)}")
-    for problem in _engine_value_problems(data):
-        _warn_local_engine(path, problem)
+    _check_profile_keys(path, data, set(data), nested=_engine_fixed_blocks(data))   # top level: _engine
+    problems = _engine_value_problems(data)
+    if problems:
+        msg = f"{rel}: invalid engine profile value(s):\n  " + "\n  ".join(problems)
+        _logger().error(msg)
+        raise ProfileError(msg)
 
 
 def _engine(data: dict[str, Any], path: Path) -> EngineProfile:
@@ -1386,10 +1444,13 @@ def _load_local_engines(root: Path) -> dict[str, Any]:
     write. Engines were core-only while models beside them already merged a local
     layer; this closes that asymmetry.
 
-    Same schema/factory as core engines, so a broken local engine profile fails
-    as loudly as a broken core one. Absent layer → {} (pristine checkout
-    unchanged). Core wins a collision, matching the registry's precedence: a user
-    cannot silently redefine a shipped engine."""
+    Same schema/factory as core engines. What failed a local profile before the
+    nested engine schema still fails it (unknown top-level / lineage / effort keys,
+    a missing required field); the nested-key, `type` and `stability` checks only
+    WARN for a local profile until the next minor release (_check_engine_schema).
+    Absent layer → {} (pristine checkout unchanged). Core wins a collision,
+    matching the registry's precedence: a user cannot silently redefine a shipped
+    engine."""
     local_dir = Path(root).parent / "profiles-local" / "engines.d"
     if not local_dir.is_dir():
         return {}
