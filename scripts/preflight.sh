@@ -1169,21 +1169,25 @@ _preflight_weight_hf_command() {
   local rev=""
   [[ -n "${WEIGHT_REVISION:-}" ]] && rev=" --revision ${WEIGHT_REVISION}"
   local -a entries=()
-  local f includes="" globbed=0
+  local f quoted="" globbed=0
   read -r -a entries <<< "${WEIGHT_FILES:-}"
   for f in "${entries[@]}"; do
-    case "$f" in *[\*\?\[]*) globbed=1 ;; esac
+    case "$f" in *[\*\?\[]*|*/) globbed=1 ;; esac
+    quoted+=" '${f//\'/\'\\\'\'}'"
   done
   if [[ "$globbed" == "1" ]]; then
-    # A glob entry (*.safetensors, tiktoken/*) is a pattern for hf, so the line hands
-    # every entry to --include, quoted: unquoted, the user's shell expands it against
-    # their cwd first, and hf reads a lone positional name as one literal file (and
-    # ignores --include once any positional name is given, so never a mix).
-    for f in "${entries[@]}"; do
-      includes+=" --include '${f//\'/\'\\\'\'}'"
-    done
-    printf 'hf download %s%s%s --local-dir %s/%s' \
-      "$WEIGHT_REPO" "$includes" "$rev" "$model_dir_expr" "$WEIGHT_SUBDIR"
+    # A glob entry (*.safetensors, tiktoken/*) is a pattern for hf, and quoted, or the
+    # user's shell expands it against their cwd first. Two or more names, given as
+    # names, are patterns to every hf CLI (0.36 and 1.x alike); --include can't carry
+    # them, because huggingface_hub 0.x keeps only the LAST of a repeated --include. A
+    # lone name is fetched as that literal file, so one pattern goes to --include.
+    if (( ${#entries[@]} == 1 )); then
+      printf 'hf download %s --include%s%s --local-dir %s/%s' \
+        "$WEIGHT_REPO" "$quoted" "$rev" "$model_dir_expr" "$WEIGHT_SUBDIR"
+    else
+      printf 'hf download %s%s%s --local-dir %s/%s' \
+        "$WEIGHT_REPO" "$quoted" "$rev" "$model_dir_expr" "$WEIGHT_SUBDIR"
+    fi
   elif [[ -n "${WEIGHT_FILES:-}" ]]; then
     printf 'hf download %s %s%s --local-dir %s/%s' \
       "$WEIGHT_REPO" "$WEIGHT_FILES" "$rev" "$model_dir_expr" "$WEIGHT_SUBDIR"

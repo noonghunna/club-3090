@@ -1016,13 +1016,19 @@ _hf_download_repo() {
     echo "ERROR: HF_DOWNLOAD_RETRY_SLEEP='${backoff}' is not a non-negative integer (seconds)." >&2
     exit 1 ;;
   esac
+  # The files, one argument each (file_list, above): empty -> whole repo; two or more ->
+  # patterns hf matches (every hf CLI reads several names that way); one name -> that
+  # literal file, so a lone PATTERN goes to --include instead (once: huggingface_hub 0.x
+  # keeps only the last of a repeated --include).
+  local -a dl_files=("${file_list[@]}")
+  if (( ${#file_list[@]} == 1 )); then
+    case "${file_list[0]}" in *[\*\?\[]*|*/) dl_files=(--include "${file_list[0]}") ;; esac
+  fi
   local attempt=1 rc=0
   while :; do
     rc=0
-    # The files, one argument each (file_list, above): empty -> whole repo; non-empty ->
-    # selected files, or patterns hf matches when there are two or more.
     HF_HUB_ENABLE_HF_TRANSFER=1 HF_HUB_DISABLE_XET=1 \
-      "${cli}" download "$repo" "${file_list[@]}" "${rev_args[@]}" --local-dir "${dest}" || rc=$?
+      "${cli}" download "$repo" "${dl_files[@]}" "${rev_args[@]}" --local-dir "${dest}" || rc=$?
     if [[ "${rc}" -eq 0 ]]; then
       return 0
     fi
