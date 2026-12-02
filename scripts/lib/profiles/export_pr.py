@@ -629,7 +629,10 @@ def engine_gaps(root: Path, eng: dict, *, network: bool) -> tuple[list[str], lis
     sys.path.insert(0, str(root))
     try:
         from scripts.lib.profiles import compat  # noqa: E402
-        compat._engine(prof, eng["path"])
+        # Validated as the file it becomes (engines/<id>.yml), not where it sits now:
+        # the loader only warns about a local profile's nested keys, type and
+        # stability, but refuses them in a curated one.
+        compat._engine(prof, root / _CORE_ENGINES_REL / f"{eid}.yml")
     except Exception as exc:
         gaps.append(f"engines/{eid}.yml does not load: {exc}")
     finally:

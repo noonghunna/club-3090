@@ -1090,6 +1090,22 @@ class TestEngineExport:
         assert res.returncode == 3
         assert "image-pin" in res.stderr and "digest" in res.stderr
 
+    def test_schema_the_local_layer_only_warns_about_is_refused(self, core_root, tmp_path):
+        # The local loader only warns about nested keys / type / stability, but the
+        # bundle lands in curated engines/, which refuses them: an exit-3 gap here.
+        _seed_engine(core_root)
+        p = core_root / "scripts/lib/profiles-local/engines.d" / f"{ENG}.yml"
+        p.write_text(p.read_text(encoding="utf-8").replace(f"  spec: {DIGEST}\n",
+                                                           f"  spec: {DIGEST}\n  sepc: typo\n"),
+                     encoding="utf-8")
+        self._slug_on_fork(core_root)
+        out = tmp_path / "bundle"
+        res = _run_spec(core_root, out, {"engine_id": ENG})
+        assert res.returncode == 3, res.stderr + res.stdout
+        assert f"engines/{ENG}.yml does not load" in res.stderr
+        assert "install: unknown key `sepc`" in res.stderr
+        assert not (out / "scripts/lib/profiles/engines" / f"{ENG}.yml").exists()
+
     def test_method_docker_is_refused(self, core_root, tmp_path):
         _seed_engine(core_root, method="docker")
         res = _run_spec(core_root, tmp_path / "bundle", {"engine_id": ENG})
