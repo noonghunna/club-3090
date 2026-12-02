@@ -122,6 +122,18 @@ How to pick the `scripts/tests` guards for a change. The rule stays in AGENTS.md
   **For a runtime/config default, live validation beats any static gate.** Boot the actual compose and exercise the thing that changed; no guard asserts on what the engine admitted at runtime. #1338 (`MAX_MODEL_LEN` default 204800 → 262144) was settled by serving a 240,030-token prompt — past the old ceiling, so only the new default admits it — not by the suite.
   ⚠️ **The sweep is not free or neutral:** ~28 min wall, it pins a worktree for its whole run (never clean up underneath a running sweep — doing so turned 82 passes into 98 phantom `getcwd` failures), and it flakes under GPU load. Reflexively sweeping has its own failure modes; it is not the safe default.
 
+- **CI — [`.github/workflows/ci.yml`](.github/workflows/ci.yml) — runs on every pull request and every push to `master`.** It is informational while it burns in: no job is required to merge yet, and a direct doc commit to `master` gets its report after the push.
+
+  | Job | What it runs |
+  |---|---|
+  | `guards-offline` | `run-tests.sh --offline` on Python 3.12, through `scripts/ci/expected_failures.py`. A failure that isn't in [`scripts/tests/ci-expected-failures.txt`](scripts/tests/ci-expected-failures.txt) fails it, and so does a listed test that passes: delete its line in the PR that fixed it. |
+  | `community-env-matrix` | A: the launcher table path on a python3 without PyYAML · B: `test-locale-utf8` on a real `en_US.ISO-8859-1` locale · C: the offline suite on Python 3.10 (`scripts/` only; `tools/` needs 3.11) |
+  | `tools-tests` | the three `tools/` suites in a clean venv, and `test-compose-facts-shared` on both import paths |
+  | `lint-changed` | pinned `ruff` and `shellcheck --severity=error` on the changed `.py` / `.sh` files; it fails only on findings the change adds |
+  | `catalog-network-check` | pull requests only, never required: `catalog_rules.py --network` on the curated slugs and engines the change touches |
+
+  ⚠️ **What CI can't check — the rig-side lane.** GitHub's runners have no GPU, no `nvidia-smi` and no weights, and pull no engine images, so the `docker-image` tier and the tests in `ci-expected-failures.txt` get a real verdict only on a rig. Before merging a change that touches them, run `bash scripts/run-tests.sh --all` on a rig, or rely on a nightly rig run of it.
+
 ---
 
 ## Submitting a new compose variant — full gate list
