@@ -12,10 +12,11 @@ this does its mechanical part:
      docs/engines/STRATA.md. docs/UPSTREAM.md's Pinned images table carries no pin, so a bump never edits it;
   4. re-record the settings evidence (engine_config_reads.py verify <engine> --record);
   5. boot one slug through switch.sh — the one the one-slug rule picks (scripts/lib/boot_pick.py: the
-     latest single-GPU slug whose weights are on disk, else the latest dual or multi-GPU one), or the
-     one --slug names — check the container runs the pinned digest, run bench.sh first on that fresh
-     boot, then verify-full on the same boot, read the host's free RAM and swap, and stop it. With no
-     slug's weights on disk there is no boot, and the `booted` field of pin-current says why;
+     latest single-GPU slug whose weights are on disk, else the latest dual or multi-GPU one this rig
+     has the GPUs for), or the one --slug names — check the container runs the pinned digest, run
+     bench.sh first on that fresh boot, then verify-full on the same boot, read the host's free RAM and
+     swap, and stop it. With no such slug's weights on disk there is no boot, and the `booted` field of
+     pin-current says why;
   6. print a summary for the pin PR, with the upstream releases the bump skipped and the booted model.
 
 Every edit target must match exactly once, and all of them are checked before anything is written: a
@@ -453,12 +454,12 @@ def choose_boot(root: Path, engine: str, slug: str | None) -> tuple[dict | None,
                   "status": status, "model": str(e.get("model") or ""), "weights": str(e.get("weights_variant") or "")}
     else:
         try:
-            p, model_dir = boot_pick.pick_on_disk(root, engine)
+            p, model_dir, why = boot_pick.pick_on_disk(root, engine)
         except boot_pick.PickError as e:
             raise Refuse(f"cannot pick the slug to boot: {e}. Or name it: --slug <slug>")
         if p is None:
-            say(f"[pick] no {engine} slug has complete weights under MODEL_DIR={model_dir}: no boot")
-            return None, boot_pick.skip_reason(engine)
+            say(f"[pick] {boot_pick.none_found(engine, why, f'under MODEL_DIR={model_dir}')}: no boot")
+            return None, boot_pick.skip_reason(engine, why)
         say(f"[pick] {p.slug} ({p.topology}, compose added {p.added or '?'}, {p.status}"
             f"{', needs --force' if p.needs_force else ''}; MODEL_DIR={model_dir})")
         target = {"slug": p.slug, "how": "picked by the one-slug rule", "needs_force": p.needs_force,
@@ -556,8 +557,7 @@ def main(argv=None) -> int:
             say(f"- **Boot:** ready in {booted['ready']}, runs {booted['image']}; bench.sh first ({booted['bench']}), "
                 f"then verify-full on the same boot ({booted['verify']}); after it: {booted['memory']}")
         elif skip:
-            say(f"- **Boot:** none: no {engine} slug has complete weights on the rig's disk, and a pin bump "
-                f"downloads none (the one-slug rule); pin-current says `booted {skip}`")
+            say(f"- **Boot:** {skip}, by the one-slug rule; pin-current's `booted` field says the same")
         else:
             say("- **Boot:** not run (--no-boot): boot one slug under the bump rule before the PR; the pin-current "
                 "line says `booted pending` until then")

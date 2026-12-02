@@ -18,12 +18,12 @@
 #         list. On a terminal it asks after printing the plan; unattended it needs
 #         --yes AND the dry run's --digest, so nothing is deleted that wasn't read
 #         first. Rules and exit codes: scripts/lib/weights_folders.py. When the
-#         removal leaves an engine no slug with complete weights, a note says its
-#         next pin bump skips the boot test (it never refuses).
+#         removal leaves an engine no slug it can pick, a note says its next
+#         pin bump skips the boot test (it never refuses).
 # coverage  read-only: the slug each engine's next pin bump boots — the latest
-#         single-GPU slug whose weights are complete, else the latest dual or
-#         multi-GPU one, else none — whether it needs --force, and its size. A
-#         MODEL_DIR that isn't a directory is an error, not an engine with no weights.
+#         single-GPU slug with complete weights, else the latest such dual/multi
+#         one the rig has the GPUs for, else none and why — whether it needs
+#         --force, and its size. A MODEL_DIR that isn't a directory is an error.
 #
 # MODEL_DIR comes from your settings (`bash scripts/settings.sh show`), like
 # switch.sh; export it to look at another model dir.

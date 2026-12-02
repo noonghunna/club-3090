@@ -113,15 +113,23 @@ serves. The slug is picked by rule, not by what the release notes touch:
 2. **"Latest"** is the compose added most recently at its current path,
    `git log --diff-filter=A --format=%cs -- <compose_path>`, run **without** `--follow` (which would date a moved
    compose by its old path). A tie goes to the slug name that sorts first.
-3. **Weights on disk only for the engine's dual or multi-GPU slugs:** boot the latest of those instead.
-4. **No slug of the engine has its weights on disk:** skip the boot and say why in the `booted` field of the engine
-   profile's `# pin-current:` line.
+3. **Weights on disk only for the engine's dual or multi-GPU slugs:** boot the latest dual/multi slug the rig has
+   the GPUs for instead. A dual slug needs two GPUs and a `multi<N>` slug needs N, the count its compose's topology
+   directory names; the rig's count is the cards `launch.sh` enumerates (`compose_hw_detect_gpus` in
+   `scripts/lib/compose-meta.sh`), and only those `CUDA_VISIBLE_DEVICES` selects (your shell's, else a saved one,
+   parsed with preflight's selector functions). `NVIDIA_VISIBLE_DEVICES` doesn't narrow it. When that count can't
+   be read, or the selection matches no card, no dual/multi slug is picked. Preflight's own hardware check (vLLM
+   slugs whose compose declares its hardware) reads `CLUB3090_GPU`, then `NVIDIA_VISIBLE_DEVICES`, then
+   `CUDA_VISIBLE_DEVICES`, so a selection in one of the first two can still make it refuse a vLLM dual/multi pick.
+4. **No slug of the engine has its weights on disk, or only dual/multi slugs that rule 3 leaves out:** skip the
+   boot and say why in the `booted` field of the engine profile's `# pin-current:` line. The picker words the
+   reason, the GPU count included.
 
 The candidates are the engine's curated slugs that are neither 🗑️ deprecated nor ⏸️ upstream-gated, and "on disk"
 means every folder the slug mounts reads `complete` in `bash scripts/weights.sh show <slug>`. You don't have to work
 it out: `bash scripts/weights.sh coverage` prints every engine's pick on this rig, and `engine-pin-bump.sh` puts the
-engine's pick, with `--force` when it needs it, in its checklist. A `weights.sh remove` that takes an engine's last
-complete weights says so in a note, since that engine's next bump then has nothing to boot.
+engine's pick, with `--force` when it needs it, in its checklist. A `weights.sh remove` that leaves an engine no slug
+it can pick says so in a note, since that engine's next bump then has nothing to boot.
 
 Name the booted slug and its model in the PR body, so a reader sees which model family the boot covered: a release
 that touches only another model's path is still boot-tested on this one.
@@ -264,7 +272,7 @@ Both engines release often, so a bump of either one has the same short shape. Th
 what is specific to each. `scripts/strata-pin-bump.sh <engine> <release>` runs steps 2–5 and prints the PR summary,
 with the releases the bump skipped and the booted model; the steps say what it does, and what to do by hand when it
 refuses. It boots the slug step 3 picks (`--slug <slug>` boots another), runs `bench.sh` and then `verify-full` on that
-boot, and writes the `booted` field, or, with no slug's weights on disk, skips the boot and writes why.
+boot, and writes the `booted` field, or, with no slug it can pick, skips the boot and writes why.
 
 1. **Take a release only when it touches us.** Read the release notes and, for Maya, the commits since our pin (it
    releases several times a day). Take the release when they touch Linux CUDA serving (Strata) or a model we serve on
@@ -280,10 +288,10 @@ boot, and writes the `booted` field, or, with no slug's weights on disk, skips t
    help still says setup writes `SETUP_SPEC` (both in `launcher/strata_config.py`) and the entrypoint still reads the
    settings the launcher sets; for Maya, that `maya.py`'s `MODELS` still has the quants `maya_prepare.py` names.
 3. **Boot one slug** through `switch.sh`, picked by the rule in [step 3 of the procedure](#3-boot-one-slug-on-the-new-pin):
-   the latest single-GPU slug whose weights are on disk, else the latest dual or multi-GPU one, else no boot. Every
-   slug of an engine runs the same image, so one boot shows the image serves. The pick doesn't follow the release
-   notes: when they touch only another model (GLM for Maya, Flash-Next for Strata), the boot still covers the picked
-   slug's model, so name that model in the PR.
+   the latest single-GPU slug whose weights are on disk, else the latest dual or multi-GPU one the rig has the GPUs
+   for, else no boot. Every slug of an engine runs the same image, so one boot shows the image serves. The pick
+   doesn't follow the release notes: when they touch only another model (GLM for Maya, Flash-Next for Strata), the
+   boot still covers the picked slug's model, so name that model in the PR.
 4. **Run `bench.sh`, then `verify-full`, on that boot** ([step 4 of the procedure](#4-bench-then-verify-full-on-that-boot);
    `bench.sh`'s warm-ups come first).
 5. **Never skip these:**

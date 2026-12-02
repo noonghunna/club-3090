@@ -58,10 +58,11 @@ The model directories are MODEL_DIR plus the target of each symlink that sits
 directly in MODEL_DIR (one hop: "this folder lives on another disk"). A target
 that is "/" or contains MODEL_DIR is not a model directory.
 
-A pin bump boots one slug per engine, picked by the weights on disk
-(scripts/lib/boot_pick.py). `coverage` prints each engine's pick, and a removal
-that would leave an engine with no slug whose weights are complete says so in a
-note: that engine's next pin bump skips its boot test. The note never refuses.
+A pin bump boots one slug per engine, picked by the weights on disk and, for a
+dual/multi slug, the rig's GPU count (scripts/lib/boot_pick.py). `coverage` prints
+each engine's pick, and a removal that would leave an engine with no slug it can
+pick (complete weights, and the GPUs for a dual/multi one) says so in a note: that
+engine's next pin bump skips its boot test. The note never refuses.
 
 Exit codes: 0 ok · 1 error · 3 refused, another slug needs it (--allow-shared)
 · 4 refused, not overridable · 5 not confirmed (--yes, or answer the prompt).
@@ -824,20 +825,37 @@ def lost_boot_picks(idx: Index, plan: "Plan", source: str = "") -> list[str]:
     whole folder: a slug keeps complete weights unless it needs one of them (the
     test the plan's shared-file refusal makes), and its folders read as they do now
     otherwise, since a removal only takes files away. Whether a pick exists doesn't
-    depend on which slug is latest, so this asks git nothing."""
+    depend on which slug is latest, so this asks git nothing; it asks the GPU count
+    (once) only when an engine is left with dual/multi slugs alone (boot_pick.tier).
+
+    A shell that sees less than the rig's whole count (unreadable, or narrowed by
+    CUDA_VISIBLE_DEVICES) may find no pick even before the removal; there the note asks
+    the weights alone, as it did before the GPU rule, and quotes that shell's reason."""
     import boot_pick  # noqa: PLC0415 — boot_pick imports this module for its own callers
     going = {t["resolved"] for t in plan.targets if not t["bookkeeping"]}
     if not going:
         return []
     hit = {m.slug for m in idx.mounts if any(_covers(c, t) for c in _claims(idx, m) for t in going)}
     engines = sorted({str(idx.registry[s].get("engine") or "") for s in hit if s in idx.registry})
+    gpus = boot_pick.gpu_counter(idx.root)
     out = []
     for engine in engines:
-        before = boot_pick.bootable(idx.registry, engine, lambda s: weights_complete(idx, s))
-        after = [s for s in before if s not in hit]
-        if before and not after:
-            out.append(f"no {engine} slug keeps complete weights once these files go, so "
-                       f"{no_pick_outcome(source)} (bash scripts/weights.sh coverage shows each engine's pick)")
+        complete = lambda s: weights_complete(idx, s)  # noqa: E731
+        before, bwhy = boot_pick.tier(idx.registry, engine, complete, gpus)
+        if before:
+            after, why = boot_pick.tier(idx.registry, engine, lambda s: s not in hit and complete(s), gpus)
+            if not after:
+                lost = (f"no {engine} slug keeps complete weights once these files go" if not why else
+                        f"no single-GPU {engine} slug keeps complete weights once these files go, and {why}")
+                out.append(f"{lost}, so {no_pick_outcome(source)} "
+                           "(bash scripts/weights.sh coverage shows each engine's pick)")
+        elif bwhy and boot_pick.partial_count(gpus):
+            # this shell can't see the rig's whole count: ask the weights alone (bootable() is
+            # non-empty here: tier() gives a reason only when some slug's weights are complete)
+            if not [s for s in boot_pick.bootable(idx.registry, engine, complete) if s not in hit]:
+                out.append(f"no {engine} slug keeps complete weights once these files go, so {no_pick_outcome(source)} "
+                           f"(from this shell it has no pick even now: {bwhy}; bash scripts/weights.sh coverage "
+                           "shows each engine's pick)")
     return out
 
 
@@ -849,6 +867,7 @@ def coverage(idx: Index, source: str = "") -> dict:
         raise WeightsError(f"MODEL_DIR {idx.model_dir} ({source or 'given'}) is not a directory: is the models "
                            "disk mounted, and is MODEL_DIR set (bash scripts/settings.sh show)?")
     dater = boot_pick.Dater(idx.root)
+    gpus = boot_pick.gpu_counter(idx.root)   # read once, and only for an engine that falls back
     complete = lambda s: weights_complete(idx, s)  # noqa: E731
     rows = []
     for engine in boot_pick.engines(idx.registry):
@@ -856,10 +875,10 @@ def coverage(idx: Index, source: str = "") -> dict:
             "engine": engine,
             "candidates": len(boot_pick.candidates(idx.registry, engine)),
             "bootable": len(boot_pick.bootable(idx.registry, engine, complete)),
-            "pick": None, "error": None,
+            "pick": None, "why": "", "error": None,
         }
         try:
-            p = boot_pick.pick(idx.root, idx.registry, engine, complete, dater=dater)
+            p, row["why"] = boot_pick.pick(idx.root, idx.registry, engine, complete, dater=dater, gpus=gpus)
         except boot_pick.PickError as exc:
             row["error"] = str(exc)
         else:
@@ -1346,7 +1365,7 @@ def print_coverage(d: dict) -> None:
            "environment": " (from the environment)"}.get(d.get("model_dir_source") or "", "")
     print(f"pin-bump boot picks — MODEL_DIR={d['model_dir']}{src}")
     print("one slug per engine: the latest single-GPU slug whose weights are complete, else the latest\n"
-          "dual or multi-GPU one, else none (docs/NIGHTLY_BUMP_RUNBOOK.md, step 3)\n")
+          "dual or multi-GPU one this rig has the GPUs for, else none (docs/NIGHTLY_BUMP_RUNBOOK.md, step 3)\n")
     rows = []
     for r in d["engines"]:
         p = r["pick"]
@@ -1354,8 +1373,8 @@ def print_coverage(d: dict) -> None:
         if r["error"]:
             rows.append((r["engine"], "?", "", "", "", "", have, r["error"]))
         elif p is None:
-            rows.append((r["engine"], "none", "", "", "", "", have,
-                         no_pick_outcome(d.get("model_dir_source") or "").replace("the engine's ", "its ")))
+            note = no_pick_outcome(d.get("model_dir_source") or "").replace("the engine's ", "its ")
+            rows.append((r["engine"], "none", "", "", "", "", have, f"{r['why']}: {note}" if r.get("why") else note))
         else:
             rows.append((r["engine"], p["slug"], "--force" if p["needs_force"] else "", p["topology"],
                          p["added"] or "?", _gib(p["size_bytes"]), have, p["status"]))

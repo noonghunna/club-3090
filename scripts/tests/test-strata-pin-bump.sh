@@ -18,13 +18,17 @@
 #     and the `booted` field; a failed bench, or one that measured nothing, fails the bump; the
 #     shell's bench/verify knobs never reach them. The slug is --slug's, else the one-slug rule's
 #     pick (scripts/lib/boot_pick.py) from the fixture MODEL_DIR; with no weights there, no boot and
-#     the `booted` field says why; a MODEL_DIR that isn't there, or isn't set, refuses. --family is
-#     retired (refused). bench.sh's and preflight.sh's output formats the boot reads are pinned.
+#     the `booted` field says why; with weights only for a dual/multi slug, no boot on fewer GPUs
+#     than it needs, or when CUDA_VISIBLE_DEVICES selects fewer (the `booted` field gives the
+#     count; CLUB3090_FAKE_GPUS fakes it, and `nvidia-smi` on PATH is a stub that logs and
+#     fails), the boot on enough; a MODEL_DIR that isn't there, or isn't set, refuses.
+#     --family is retired (refused). bench.sh's and preflight.sh's output formats the boot
+#     reads are pinned.
 set -euo pipefail
 export CLUB3090_CONFIG_DIR=/nonexistent/club-3090-test-config   # tests never read your real settings (#1466)
 export PYTHONUTF8="${PYTHONUTF8:-1}"
 ROOT_DIR="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")/../.." && pwd)"
-unset GGUF_FILE DRAFT_FILE MMPROJ_FILE PIN_BUMP_PICK
+unset GGUF_FILE DRAFT_FILE MMPROJ_FILE PIN_BUMP_PICK CUDA_VISIBLE_DEVICES NVIDIA_VISIBLE_DEVICES
 
 fail() { echo "ASSERTION FAILED: $1" >&2; exit 1; }
 pass=0
@@ -73,7 +77,11 @@ case "$*" in
   *) echo "stub gh: unexpected $*" >&2; exit 97 ;;
 esac
 SH
-chmod +x "$TMP/bin/docker" "$TMP/bin/gh"
+# stub nvidia-smi: no case reads the real one; the GPU cases fake the count with CLUB3090_FAKE_GPUS
+printf '#!/usr/bin/env bash\necho "nvidia-smi $*" >> "%s/nvidia-smi.log"\nexit 9\n' "$TMP" > "$TMP/bin/nvidia-smi"
+: > "$TMP/nvidia-smi.log"
+chmod +x "$TMP/bin/docker" "$TMP/bin/gh" "$TMP/bin/nvidia-smi"
+fake_gpus() { local i s=""; for ((i = 0; i < $1; i++)); do s+="${s:+,}$i:RTX_3090:24576:8.6"; done; printf '%s' "$s"; }
 
 COMMIT=1234567890abcdef1234567890abcdef12345678
 DIGEST=sha256:$(printf 'a%.0s' {1..64})
@@ -425,7 +433,8 @@ d="$(fresh_stub)"; bump "$d" strata 9.9.9
 [[ $RC -eq 0 && ! -e "$STUB_DIR/calls" ]] || fail "no weights on disk: no boot, exit 0 (got $RC): $OUT"
 [[ "$(booted_field "$d" strata)" == "none: no strata slug had complete weights on the rig's disk (a pin bump downloads none)" ]] \
   || fail "no boot: the booted field should say why: $(booted_field "$d" strata)"
-command grep -qF -- "- **Boot:** none: no strata slug has complete weights" <<<"$OUT" || fail "summary should say the boot was skipped: $OUT"
+command grep -qF -- "- **Boot:** none: no strata slug had complete weights on the rig's disk (a pin bump downloads none), by the one-slug rule" <<<"$OUT" \
+  || fail "summary should say the boot was skipped: $OUT"
 ok
 # A MODEL_DIR that isn't there is not a disk with no weights: refused, nothing written, no boot.
 stubs strata 9.9.9
@@ -481,6 +490,69 @@ want_force="$(reg_field "$PICKED" '"--force " if e["status"] not in cr.FUNCTIONA
 [[ "$(cut -d' ' -f1 "$STUB_DIR/calls" | tr '\n' ' ')" == "switch bench verify-full stop rm " ]] || fail "pick boot order: $(cat "$STUB_DIR/calls")"
 command grep -qF -- "- **Booted model:** \`$PICKED\` (picked by the one-slug rule)" <<<"$OUT" || fail "summary should say the slug was picked: $OUT"
 [[ "$(booted_field "$d" strata)" == "$PICKED (bench.sh, then verify-full)" ]] || fail "booted field: $(booted_field "$d" strata)"
+ok
+# A dual/multi candidate whose weights alone are on disk (they complete no single, and no other
+# slug): on fewer GPUs than it needs, no boot, and the `booted` field and the summary give the GPU
+# count; on exactly as many, it is the pick and it boots.
+mkdir -p "$TMP/multi"
+read -r MSLUG MCARDS <<<"$(python3 - "$PRISTINE" "$TMP/multi" <<'PY'
+import shutil, sys
+from pathlib import Path
+root, md = Path(sys.argv[1]), Path(sys.argv[2])
+sys.path.insert(0, str(root / "scripts" / "lib"))
+import boot_pick, weights_folders as wf
+reg = boot_pick.compose_registry.get_registry()
+cands = boot_pick.candidates(reg, "strata")
+idx = wf.build_index(root, md, slugs=set(cands))
+literal = lambda m: m.recipe and m.files and not any(c in f for f in m.files for c in "*?[") \
+    and not any(f.endswith("/") for f in m.files)
+for s in cands:
+    if boot_pick.compose_registry.slug_topology(s) == "single" or not idx.of(s) \
+            or not all(literal(m) for m in idx.of(s)):
+        continue
+    for m in idx.of(s):
+        for f in m.files:
+            (md / m.subdir / f).parent.mkdir(parents=True, exist_ok=True)
+            (md / m.subdir / f).write_bytes(b"weights")
+    after = wf.build_index(root, md, slugs=set(cands))
+    if boot_pick.bootable(reg, "strata", lambda x: wf.weights_complete(after, x)) == [s]:
+        print(s, boot_pick.cards_needed(reg[s]))
+        break
+    for child in md.iterdir():
+        shutil.rmtree(child)
+PY
+)"
+[[ -n "${MSLUG:-}" && "${MCARDS:-0}" -ge 2 ]] || fail "no strata dual/multi candidate whose weights complete it alone"
+stubs strata 9.9.9
+d="$(fresh_stub)"
+CLUB3090_FAKE_GPUS="$(fake_gpus $((MCARDS - 1)))" MODEL_DIR="$TMP/multi" bump "$d" strata 9.9.9
+[[ $RC -eq 0 && ! -e "$STUB_DIR/calls" ]] || fail "$MSLUG on $((MCARDS - 1)) GPU(s): no boot, exit 0 (got $RC): $OUT"
+want_why="the dual/multi slugs with complete weights need more GPUs than this rig has ($((MCARDS - 1)))"
+[[ "$(booted_field "$d" strata)" == "none: no single-GPU strata slug had complete weights, and $want_why" ]] \
+  || fail "too few GPUs: the booted field should give the GPU reason: $(booted_field "$d" strata)"
+command grep -qF -- "- **Boot:** none: no single-GPU strata slug had complete weights, and $want_why, by the one-slug rule" <<<"$OUT" \
+  || fail "too few GPUs: the summary should give the GPU reason: $OUT"
+ok
+# enough fake GPUs, but CUDA_VISIBLE_DEVICES selects one fewer: no boot, the reason naming it, on
+# one line however the value was written (a leading space and a trailing newline here)
+sel="$(seq -s, 0 $((MCARDS - 2)))"
+stubs strata 9.9.9
+d="$(fresh_stub)"
+CUDA_VISIBLE_DEVICES=" $sel"$'\n' CLUB3090_FAKE_GPUS="$(fake_gpus "$MCARDS")" MODEL_DIR="$TMP/multi" bump "$d" strata 9.9.9
+[[ "$(command grep -A1 '^  # pin-current: ' "$d/scripts/lib/profiles/engines/strata.yml" | tail -1)" == "  # pin-earlier: "* ]] \
+  || fail "CUDA_VISIBLE_DEVICES with a newline: pin-current should stay one line, pin-earlier right under it: $(command grep -A1 'pin-current' "$d/scripts/lib/profiles/engines/strata.yml")"
+[[ $RC -eq 0 && ! -e "$STUB_DIR/calls" ]] || fail "$MSLUG, CUDA_VISIBLE_DEVICES=$sel: no boot, exit 0 (got $RC): $OUT"
+[[ "$(booted_field "$d" strata)" == "none: no single-GPU strata slug had complete weights, and the dual/multi slugs with complete weights need more GPUs than this rig has ($((MCARDS - 1)), the cards CUDA_VISIBLE_DEVICES=$sel selects)" ]] \
+  || fail "CUDA_VISIBLE_DEVICES=$sel: the booted field should name the selection: $(booted_field "$d" strata)"
+ok
+stubs strata 9.9.9
+d="$(fresh_stub)"
+CLUB3090_FAKE_GPUS="$(fake_gpus "$MCARDS")" MODEL_DIR="$TMP/multi" bump "$d" strata 9.9.9
+want_force="$(reg_field "$MSLUG" '"--force " if e["status"] not in cr.FUNCTIONAL_STATUSES else ""')"
+[[ $RC -eq 0 && "$(head -1 "$STUB_DIR/calls")" == "switch ${want_force}$MSLUG" ]] \
+  || fail "$MSLUG on $MCARDS GPUs should be the pick and boot (got $RC): $(cat "$STUB_DIR/calls" 2>/dev/null) $OUT"
+ok
+[[ ! -s "$TMP/nvidia-smi.log" ]] || fail "a case read nvidia-smi (the stub): $(cat "$TMP/nvidia-smi.log")"
 ok
 
 echo "test-strata-pin-bump: ok ($pass checks)"

@@ -33,9 +33,9 @@
 # image pinning" points here); it cannot run it for you. Its boot step names the slug
 # the one-slug rule picks on this rig (scripts/lib/boot_pick.py, from MODEL_DIR in your
 # settings), with --force when switch.sh needs it, or says to skip the boot when no slug
-# of the engine has its weights on disk. The pick is advice: it never changes the exit
-# code, and when it can't be made the step says why. PIN_BUMP_PICK=0 leaves it out
-# (strata-pin-bump.sh makes its own pick and boots it).
+# of the engine that this rig has the GPUs for has its weights on disk. The pick is
+# advice: it never changes the exit code, and when it can't be made the step says why.
+# PIN_BUMP_PICK=0 leaves it out (strata-pin-bump.sh makes its own pick and boots it).
 #
 # Usage:
 #   scripts/engine-pin-bump.sh <engine-id> <new-tag-or-full-ref> [--check] [--offline]
@@ -365,10 +365,16 @@ def boot_pick_line():
     try:
         sys.path.insert(0, os.path.join(ROOT, "scripts/lib"))
         import boot_pick
-        p, model_dir = boot_pick.pick_on_disk(ROOT, ENGINE)
+        p, model_dir, why = boot_pick.pick_on_disk(ROOT, ENGINE)
     except (Exception, SystemExit) as e:   # a fixture root, no PyYAML, no git history …
         return (f"     This rig's pick: none could be made ({type(e).__name__}: {e}).\n"
                 f"     Pick it by hand by the rule above.")
+    if p is None and why:
+        return (f"     This rig's pick: none. No single-GPU {ENGINE} slug has complete weights under\n"
+                f"     MODEL_DIR={model_dir};\n"
+                f"     {why[:1].upper()}{why[1:]},\n"
+                f"     so skip the boot and write this in pin-current:\n"
+                f"     booted {boot_pick.skip_reason(ENGINE, why)}")
     if p is None:
         return (f"     This rig's pick: none. No {ENGINE} slug has complete weights under\n"
                 f"     MODEL_DIR={model_dir}, so skip the boot and write this in pin-current:\n"
@@ -387,10 +393,11 @@ print(f"""
      if the profile is overlay-free this step is a no-op — say so in the PR.)
   3. Fixtures asserting the literal old pin (see report above) → update to {new_tag}.
   4. Boot ONE {ENGINE} slug via switch.sh: the latest single-GPU slug whose weights are
-     already on disk (none: the latest dual/multi slug with weights; no weights at all: no
-     boot, and say why in pin-current's `booted` field). On that fresh boot run bench.sh
-     FIRST (its warm-ups come before any judging), then verify-full (MODEL=<served-name>)
-     on the same boot. No verify-stress, no quality-test. Name the booted model in the PR.
+     already on disk (none: the latest dual/multi slug with weights that this rig has the
+     GPUs for; none of those either: no boot, and say why in pin-current's `booted` field).
+     On that fresh boot run bench.sh FIRST (its warm-ups come before any judging), then
+     verify-full (MODEL=<served-name>) on the same boot. No verify-stress, no quality-test.
+     Name the booted model in the PR.
 {boot_pick_line()}
   5. The engine profile's `# pin-current:` / `# pin-earlier:` lines (the old pin goes to the
      front of pin-earlier: it is the rollback); a dated engine-pin row in docs/UPSTREAM.md's
