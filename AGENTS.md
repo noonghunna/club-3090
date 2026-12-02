@@ -68,7 +68,7 @@ Most agent sessions on a rig are "make it serve / find out why it doesn't", not 
 
 ## Upstream issues — single source of truth
 
-`docs/UPSTREAM.md` tracks every upstream issue / PR we depend on, have filed, or use as context. **Before filing a new upstream issue or referencing an existing one in code/docs, check this file.** When status changes (issue closed, PR merged, pin bumped), update the row.
+`docs/UPSTREAM.md` tracks every upstream issue / PR we depend on, have filed, or use as context. **Before filing a new upstream issue or referencing an existing one in code/docs, check this file** (and [`docs/UPSTREAM_ARCHIVE.md`](docs/UPSTREAM_ARCHIVE.md), where closed rows move once nothing points at them). When status changes (issue closed, PR merged, pin bumped), update the row.
 
 This rule exists because we previously had upstream links scattered across CHANGELOG, INTERNALS, FAQ, and per-compose comment headers — and they drifted. The tracker file is the canonical place; cross-link to it from anywhere else.
 
