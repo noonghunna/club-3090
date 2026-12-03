@@ -208,7 +208,9 @@ echo ""
 awk -F'\t' '$3 != "none" {
   n = split($3, a, ",")
   print n "\t" $2 "\t" $3
-}' "$tmp" | sort -rn | head -10 | awk -F'\t' '{
+}' "$tmp" | sort -rn | awk -F'\t' 'NR <= 10 {
+  # NR, not `head -10`: head exits early, sort can take the SIGPIPE, and under
+  # pipefail + set -e that aborts the script with 141 (seen under a loaded test run).
   printf "  %d patches  %s\n             (%s)\n", $1, $2, $3
 }'
 
