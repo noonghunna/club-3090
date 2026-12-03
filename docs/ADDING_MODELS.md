@@ -407,6 +407,70 @@ finding nothing is **not** evidence of a broken download.
 `n_copies`/TurboPrefill are unavailable. Do not plan prefill-overlap work on the assumption they
 exist; it was closed NO-GO. This is an engine property, not a per-model defect.
 
+## CONTRACT — per-engine onboarding gates
+
+The moe-cache gates above cover llama.cpp CPU-offload slugs. The four tables below do the same
+for the engines that have traps of their own. Every slug, on any engine, also clears the
+[GATES](#gates--which-guard-proves-what) table, gets an entry in `scripts/lib/profiles/baselines.yml`
+(a measured row, a `submissions:` row or a `boot_verified:` entry:
+[`test-new-slug-baseline`](../scripts/tests/test-new-slug-baseline.sh)), and adds BENCHMARKS rows that
+pass the structural lint ([`test-benchmarks-new-rows`](../scripts/tests/test-benchmarks-new-rows.sh)).
+
+In the **Kind** column, *guard* is a test in `scripts/tests/` that fails when the gate isn't met,
+*script* is a command you run that fails the same way, and *manual* is a check a person makes, as
+the row says.
+
+### G-vLLM — vLLM and its derivatives
+
+Slugs on a vLLM-type engine: `vllm-stable`, the other `vllm-*` profiles and `bucko-vllm`.
+
+| # | Gate | Checked by | Kind |
+|---|---|---|---|
+| GV1 | The model YAML's architecture facts match the checkpoint | [`scripts/check-model-facts.py`](../scripts/check-model-facts.py) `--strict` compares them with the `config.json` on Hugging Face; `preflight-add-model.sh` runs it ([`test-check-model-facts`](../scripts/tests/test-check-model-facts.sh)) | script |
+| GV2 | kv-calc's split of the architecture is right, and its anchors are measured | `kvcalc_key` `"<model>:<profile>"` on each entry, anchors in [`scripts/lib/profiles/calibration/`](../scripts/lib/profiles/calibration/), and `python3 tools/kv-calc.py --calibration` ≥80% within ±1.5 GB. The growing-layer split, K=V tying and head dims are judgment calls ([MANUAL](#manual-judgment-calls--no-test-decides-these)), and the anchors need ≥4 measured boots | script + manual |
+| GV3 | Every flag the compose passes to `vllm serve` exists in the pinned image | `python3 scripts/lib/profiles/engine_flags.py check` ([`test-engine-flags-snapshot`](../scripts/tests/test-engine-flags-snapshot.sh)) against `scripts/lib/profiles/engine-flags/<engine-id>.json`. A new vLLM-type engine needs that file: `engine_flags.py record <engine-id>` with the image local ([ENGINE_FLAGS.md](ENGINE_FLAGS.md)) | guard |
+| GV4 | The chat template and every patch the compose mounts are attributed, and the patches still apply | the registry `chat_template`; a `patches.yml` entry for each vendored template or patch, whose `load_bearing_when` names the slug ([`test-patch-attribution`](../scripts/tests/test-patch-attribution.sh): no patch file without an entry, each listed slug really mounts it, a template carries its `.jinja` and a behavioural drift guard). With the pinned image local, `python3 scripts/check-patches-on-image.py <engine-id>` runs each code patch against it; `SKIPPED (needs GPU)` is not a pass | guard + script |
+| GV5 | The effort ladder is probed on this engine, not copied | the model's [`effort:` block](#contract--the-effort-block-thinking-models--1951) ([`test-effort-profiles`](../scripts/tests/test-effort-profiles.sh); the `effort-block` catalog rule). The probe itself (each rung plus `none`, the M10 shape) is run by hand | guard + manual |
+| GV6 | The sampler defaults come from the model card's per-mode rows | registry `sampler_profiles`, which the composes derive from ([`test-compose-sampler-profiles`](../scripts/tests/test-compose-sampler-profiles.sh)) | guard |
+
+### G-StrataMaya — Strata and Project Maya
+
+Slugs on `strata` or `strata-maya`. Both run a launcher of ours that writes the engine's own
+config, and both keep model weights in host RAM.
+
+| # | Gate | Checked by | Kind |
+|---|---|---|---|
+| GS1 | Every file the compose mounts besides the main weights (a drafter, an n-gram table, a vision file) downloads with the slug | `weights_companions` on the registry entry: `setup.sh <slug>` queues each one ([`test-setup-slug-companions`](../scripts/tests/test-setup-slug-companions.sh)), and `catalog_rules.py --slug <slug> --network` checks that each resolves on Hugging Face | guard + script |
+| GS2 | Every key a setting writes into the engine's config is one the pinned engine reads | an entry in [`engine-config-reads.json`](../scripts/lib/profiles/engine-config-reads.json) for the launcher (a second launcher on the same engine gets its own, such as `strata-maya:ds4`). `engine_config_reads.py check` ([`test-engine-config-reads-check`](../scripts/tests/test-engine-config-reads-check.sh)) fails a key with no evidence, and a launcher listed in `launch_knobs.MOUNTED_READERS` with no entry; `engine_config_reads.py verify <engine> --record` reads the evidence out of the image | guard |
+| GS3 | The host has the RAM the slug needs | the compose header `CPU-Offload-Host-RAM-GB` (the worst case: `preflight_cpu_offload_ram` in `scripts/preflight.sh` refuses a host with less) and the registry `host_ram_gb` (the figure shown, never above the header). [`test-preflight-cpu-offload`](../scripts/tests/test-preflight-cpu-offload.sh) fails a slug with `host_ram_gb` and no compose mapping in the test. Strata only: the `Strata-PLE-Table-GB` and `Strata-PLE-Setup-Pins-From-GiB` headers (the n-gram table's share, and the RAM at which setup locks it in RAM), checked on every Strata compose by the same test; `STRATA_PLE_AUTO_RAM` is in [STRATA.md](engines/STRATA.md). Writing the figures is manual: a compose with no header gets no RAM check at all | guard + manual |
+| GS4 | Host transparent hugepages (`ShmemHugePages ÷ Shmem`) | Not a gate on these engines yet. Preflight's THP hint looks for llama.cpp's offload flags (`-ot …=CPU`, `--cpu-moe`), which no Strata or Maya compose passes, so it never fires for them, and M11's first-token figure was measured on the moe-cache engine. Whether these engines' host weights count as Shmem at all hasn't been measured; `bash scripts/hugepages.sh` reads the coverage with the model serving | manual |
+| GS5 | The effort contract is probed on this engine, for this model | an `effort.by_model.<model_id>` entry in `engines/strata.yml` or `engines/strata-maya.yml`, with its own `evidence:` (the loader refuses one without; [`test-effort-profiles`](../scripts/tests/test-effort-profiles.sh)). Each launcher sets its own default and folds, so probe each rung plus `none` on this engine; a model with no entry gets no fold facts | guard + manual |
+
+### G-QEngine
+
+Slugs on `qengine`.
+
+| # | Gate | Checked by | Kind |
+|---|---|---|---|
+| GQ1 | The API is on container port 8080 and the dashboard on 9393 | the compose publishes 8080 under a `qengine-` container name. 8080 counts as an engine port only with that evidence: the `discoverable` and `container-family` catalog rules, [`test-engine-port-set-drift`](../scripts/tests/test-engine-port-set-drift.sh), [`test-catalog-detectability`](../scripts/tests/test-catalog-detectability.sh). 9393 stays unpublished unless `QE_METRICS_PORT` is set, and then only on 127.0.0.1 ([`test-qengine-metrics-port`](../scripts/tests/test-qengine-metrics-port.sh)) | guard |
+| GQ2 | The weights are a layout QEngine reads | the weights entry's `format` is in `supported_weight_formats` of `engines/qengine.yml` (compat check C14: [`test-profiles-compat`](../scripts/tests/test-profiles-compat.sh), `diagnose-profile.sh <slug>`). The tag is coarse: `compressed-tensors` covers several schemes, and the 27B engine reads only `pack-quantized` W4A16 (`weight_packed` / `weight_scale`), while Flash-Next reads only the author's own layout. Check the checkpoint's tensor names, then boot | guard + manual |
+| GQ3 | QEngine runs this model on this many cards | `valid_tp_by_family.<family>` in `engines/qengine.yml`, which replaces the model's `valid_tp` (compat check C2: [`test-profiles-compat`](../scripts/tests/test-profiles-compat.sh)) | guard |
+| GQ4 | The slot count and the host-RAM archive fit the cards and the host | `QE_MAX_SEQS` (16 by default, up to 32; one card starts only at 1–4) and `QE_KV_ARCHIVE_GB` / `FLASH_KV_ARCHIVE_GB` in the compose, from [QENGINE.md → Settings](engines/QENGINE.md#settings). No guard sizes them (`scripts/lib/served-slots.sh` only reads the slot count back for the benches); read the slot count and KV pool in the start-up log | manual |
+
+### G-CustomImage — an image we build
+
+Only for an [image-provenance exception](ADDING_ENGINES.md#contract--image-provenance): an engine
+whose image we build and push ourselves. A new engine pins the image its own maintainer publishes,
+and none of this applies to it.
+
+| # | Gate | Checked by | Kind |
+|---|---|---|---|
+| GI1 | The exception is recorded, with its reason | a bullet under "Images we build ourselves are exceptions" in [ADDING_ENGINES.md](ADDING_ENGINES.md#contract--image-provenance) and the engine's row in its image-pinning table. It is the maintainer's decision | manual |
+| GI2 | A pushed image's labels name the code that built it | the recipe (`models/<model>/<engine>/image/build.sh`) sources `scripts/lib/image-push-guard.sh` and has the `IMAGE_PUSH_GUARD_ONLY` test seam. [`test-image-push-guard`](../scripts/tests/test-image-push-guard.sh) runs every recipe and fails one without the seam; an image folder with no `build.sh` must be a listed exemption | guard |
+| GI3 | The image carries sm_86 code | the recipe's own checks on the built image, before the push: vllm-inkling's `build.sh` runs `cuobjdump --list-elf` on each op library it rebuilds, and Maya's checks the arch list the engine was configured with. No guard requires a recipe to have such a check | manual |
+| GI4 | The engine's lineage names its source and commit | `lineage:` in the engine profile ([`test-engine-lineage`](../scripts/tests/test-engine-lineage.sh)) | guard |
+| GI5 | A retirement trigger is written down, and retirement leaves nothing live on the engine | the engine's row in [UPSTREAM.md → Pinned images](UPSTREAM.md#pinned-images) says when the pin can retire. When it does, the profile moves to `scripts/lib/profiles/engines/_archived/` and every slug on it is deprecated: [`test-archived-engines`](../scripts/tests/test-archived-engines.sh) fails a live slug on an archived engine, and `engine-pin-bump.sh` refuses to bump one | manual + guard |
+
 ## GATES — which guard proves what
 
 | Guard | Proves |
@@ -446,8 +510,10 @@ Run the scoped triage via `bash scripts/preflight-add-model.sh <slug>` (it inclu
 3. ☐ First compose under `models/<id>/<engine>/compose/...` with ESTATE hooks + honest Status header
 4. ☐ Registry `_entry(...)` (+ `DEFAULTS` row per engine×topology ONLY when promoting a default)
 5. ☐ `bash scripts/preflight-add-model.sh <slug>` → GREEN
-5b. ☐ **moe-cache models only:** gates M1-M10 above cleared, and the pool census captured at
+5b. ☐ **moe-cache models only:** gates M1-M11 above cleared, and the pool census captured at
     `LLAMA_ARG_LOG_VERBOSITY=4` with slots summed per device (record it in the `status_note`)
+5c. ☐ **vLLM, Strata, Project Maya or QEngine slugs, or an image we build:** the engine's table in
+    [per-engine onboarding gates](#contract--per-engine-onboarding-gates) cleared
 6. ☐ Run `bash scripts/setup.sh <id>` FOR REAL (hand-placed weights don't count)
 7. ☐ Boot via `launch.sh --variant` → `verify-full.sh` → capture boot log → compare vs prediction
 7b. ☐ **Gateway and agent clients.** The live gateway needs nothing: `litellm-sync.sh` renders a route for
