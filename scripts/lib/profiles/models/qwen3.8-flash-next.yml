@@ -97,7 +97,10 @@ effort:
     llamacpp-club3090 moecache compose the GGUF twin
     (models/qwen3.8-flash-next/llamacpp-club3090/compose/dual/unsloth-ud-q4kxl/moecache.yml:110)
     — both fold high->xhigh, minimal->low and max->xhigh, then raise_exception
-    on anything still outside low|medium|xhigh (`none`, unrecognized strings).
+    on anything still outside low|medium|xhigh (`none` inside chat_template_kwargs,
+    unrecognized strings). A top-level reasoning_effort "none" never reaches the
+    template on llama.cpp and runs at xhigh (PROVENANCE.md, "`none` does not turn
+    thinking off on this engine").
     Wire-probed 2026-10-20 (qwen3.8-27b/llama-cpp/patches/
     qwen38-gguf-reasoning-effort-template/PROVENANCE.md, the byte-identical template).
 

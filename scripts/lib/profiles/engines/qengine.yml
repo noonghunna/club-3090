@@ -13,7 +13,7 @@ lineage:
   source: "https://github.com/bpx03/QEngine"
   source_ref: "380e3c7afd2daf1f64b29f6cb60c46be6d7af55b"
   chain: []
-  delta: "Independent C++/CUDA engine (libqengine.so, about 26k lines) for one model, Qwen3.8-27B INT4 (RedHatAI's compressed-tensors W4A16 checkpoint and its MTP head), tuned for RTX 3090s with tensor parallel over PCIe, with its own Python server (OpenAI- and Anthropic-compatible APIs). Pinned to the image its author publishes (ghcr.io/bpx03/qengine)"
+  delta: "Independent C++/CUDA engines (libqengine.so for Qwen3.8-27B INT4 — RedHatAI's compressed-tensors W4A16 checkpoint and its MTP head — plus one library per model family: six in the 1.6.2 image, of which club-3090 serves three, the 27B, Flash-Next and Inkling-2-Mini; ~44k lines in src/), tuned for RTX 3090s with tensor parallel over PCIe, with its own Python server (OpenAI- and Anthropic-compatible APIs). Pinned to the image its author publishes (ghcr.io/bpx03/qengine)"
 image_env: QENGINE_IMAGE
 install:
   method: docker_image
@@ -50,7 +50,7 @@ supported_weight_formats:
   - modelopt              # thinkingmachines/Inkling-2-Mini as shipped (NVFP4 / MXFP8 experts), read by libqinkling.so,
                           # with the author's INT8 dense weights and trained drafter beside it (bpx03/Inkling-2-Mini-QEngine)
 supported_kv_formats:
-  - fp8_e4m3              # the Qwen engines' K / V format: FP8 e4m3 in a shared pool per GPU
+  - fp8_e4m3              # the Qwen engines' default K / V: FP8 e4m3 in a shared pool per GPU (bf16 without KV scales and an opt-in 4-bit cache also exist; our composes use neither)
   - bf16                  # the Inkling engine's K / V (AppState's bf16 K / V, src/inkling/ink.cu at 380e3c7a)
 supported_drafters:
   - mtp                   # the checkpoint's MTP head, or the author's head fine-tuned on the engine's own answers
@@ -134,8 +134,8 @@ notes: >
   (the pin-earlier images) were released under the PolyForm Noncommercial License 1.0.0, free for
   non-commercial use only. The weights keep their own licences. An independent C++/CUDA engine
   for one model on one kind of machine: Qwen3.8-27B INT4 (RedHatAI's compressed-tensors W4A16, plus its
-  MTP head) on three RTX 3090s with tensor parallel 3 over PCIe, built for sm_86 only. The author has
-  measured two cards (72-85% of the three-card throughput); one card is experimental (QE_MAX_SEQS 1-4).
+  MTP head) on three RTX 3090s with tensor parallel 3 over PCIe; the image builds the 27B, Flash-Next and GLM libraries for sm_86/89/120 and the Inkling, gpt-oss and DSV4 ones for sm_86 only. The author has
+  measured two cards (72-85% of the three-card throughput); one card is experimental (QE_MAX_SEQS 1-32, lowered at start to what fits; 1-4 keeps long context).
   GPU-to-GPU P2P is used when the driver grants it, else a slower path through host memory. FP8 KV up
   to 262,144 tokens a conversation, MTP and lookup drafts, continuous batching up to 32 sequences,
   prefix and KV reuse with a host-RAM archive, structured output, tool calls, thinking on/off with

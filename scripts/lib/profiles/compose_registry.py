@@ -99,7 +99,7 @@ def _entry(
     # llama.cpp
     # CPU-computed expert offload (weights stay in RAM, only activations cross
     # PCIe); "prefetch" = vLLM bulk layer prefetch. Surfaced as the c3 catalog
-    # "offload" column. First used by the Laguna 118B-MoE offload slugs.
+    # "offload" column.
     offload=None,
     # True when the compose runs an adaptive expert cache (llama.cpp `--moe-cache`):
     # hot CPU-resident experts are held in spare VRAM and served from there instead

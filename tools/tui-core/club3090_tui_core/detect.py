@@ -19,7 +19,7 @@ from .engine_auth import get_with_engine_key
 # (exllamav3, #1360). Every use applies a name filter first (ENGINE_PREFIXES, a
 # registry claim, or the cockpit's container kind), so 5000 — also a common port
 # for unrelated apps — never admits a container on the port alone.
-# ⚠️ Mirrored in scripts/lib/club-containers.sh and scripts/catalog.sh;
+# ⚠️ Mirrored in scripts/lib/club-containers.sh (catalog.sh reads it from there);
 # scripts/tests/test-engine-port-set-drift.sh asserts every copy matches.
 ENGINE_INTERNAL_PORTS = {"8000", "8080", "30000", "5000"}
 

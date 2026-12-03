@@ -147,7 +147,7 @@ weights:
 # `RadixArk/Inkling-Small-DSpark` (DSparkDraftModel, 6 layers, hidden_size 4096
 # matching, vocab 201,024 CONFIRMED equal to the target). Do NOT add it here
 # until it is converted AND its acceptance rate is measured — a `qwen3`-shaped
-# drafter against a conv-hybrid target is exactly the shape that collapsed to
-# 0.3% acceptance on Laguna. When it lands, `-devd none` is MANDATORY: a
+# drafter against a conv-hybrid target is the shape that first measured
+# 0.3% acceptance on Laguna (26.8% on a later run, same files). When it lands, `-devd none` is MANDATORY: a
 # GPU-resident drafter takes the expert cache to zero hits (measured on DeepSeek).
 # ---------------------------------------------------------------------------
