@@ -5,7 +5,8 @@
 # synthetic PIN_BUMP_ROOT fixture (spec + display_name + functional compose
 # edited; deprecated compose untouched); the printed checklist's boot step and its
 # pick line (with no weights on disk: skip the boot; on a fixture root: no pick, exit
-# still 0 — the pick itself is test-boot-pick.sh's);
+# still 0 — the pick itself is test-boot-pick.sh's); step 5's CHANGELOG item, with and
+# without a models/<model>/CHANGELOG.md;
 # and lineage: a stock/patched engine moving to a release tag gets base_version
 # and source_ref (git ls-remote on a local fixture repo: annotated, lightweight,
 # missing tag → source_ref: null, --offline, a flavoured tag, trailing comments,
@@ -135,6 +136,19 @@ command grep -q "fake/dead" <<<"$out" || fail "deprecated skip should be listed"
 command grep -q "This rig's pick: none could be made" <<<"$out" \
   || fail "a fixture root has no boot picker: step 4 should say so, and the run still exit 0"
 command grep -qE "^lineage \(|^  8\. " <<<"$out" && fail "a profile with no lineage: block should get no lineage edit or checklist step"
+# checklist step 5's CHANGELOG item: a model with no models/<model>/CHANGELOG.md (every new model) needs
+# none, and the step says so; one that has it is named for the dated entry.
+step5="${out#*  5. }"; step5="${step5%%  6. *}"
+command grep -qF "no models/<model>/CHANGELOG.md entry: no model on fake-engine has one" <<<"$step5" \
+  || fail "no per-model CHANGELOG: step 5 should say none is needed: $step5"
+command grep -qF "a dated entry in the CHANGELOG" <<<"$step5" && fail "no per-model CHANGELOG: step 5 still asks for an entry: $step5"
+printf '# Fake changelog\n' > "$TMP/models/fake/CHANGELOG.md"
+out="$(PIN_BUMP_ROOT="$TMP" bash "$S" fake-engine v3.0.0 --check --offline 2>&1)" || fail "fixture --check with a CHANGELOG should exit 0: $out"
+step5="${out#*  5. }"; step5="${step5%%  6. *}"
+command grep -qF "a dated entry in the CHANGELOG of each affected model that has one:" <<<"$step5" \
+  && command grep -qF "models/fake/CHANGELOG.md" <<<"$step5" \
+  || fail "a model with a CHANGELOG: step 5 should name it for the dated entry: $step5"
+rm -f "$TMP/models/fake/CHANGELOG.md"
 
 # 5. lineage (scripts/lib/profiles/lineage_pin.py): a stock/patched engine moving to a
 #    release tag gets base_version from the tag and source_ref from `git ls-remote` on

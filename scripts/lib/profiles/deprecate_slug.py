@@ -39,7 +39,9 @@ unrelated change never rides along.
 
 What it cannot do, it lists: hand-written mentions of the slug (launcher hints,
 docs, tests), the docs/UPSTREAM.md row (and, on their own, rows that moved to
-docs/UPSTREAM_ARCHIVE.md), the per-model CHANGELOG entry, and the guards to run. Local slugs are refused: `catalog.sh unregister` removes those.
+docs/UPSTREAM_ARCHIVE.md), a dated entry in models/<model>/CHANGELOG.md when the model has one (a
+model without one needs none, and the report says so: the commit message is the record), and the
+guards to run. Local slugs are refused: `catalog.sh unregister` removes those.
 
 Exit: 0 done / dry-run / already deprecated · 3 refused, nothing written ·
 2 a check failed after writing, everything restored.
@@ -523,6 +525,9 @@ def _deprecate(args, root, emoji_map, functional, header_status, dump_yaml, get_
               f"still hold")
     if (root / "models" / entry["model"] / "CHANGELOG.md").is_file():
         _info(f"  a dated entry in models/{entry['model']}/CHANGELOG.md (append-only)")
+    else:   # new models get none: the commit message is the record, and git-cliff builds the root CHANGELOG.md
+        _info(f"  models/{entry['model']} has no CHANGELOG.md, and needs none: say why in the commit "
+              f"message (git-cliff builds the root CHANGELOG.md from it)")
     _info("  run: test-compose-status-drift, test-default-resolver, test-model-default-resolver, "
           "test-litellm-generate, test-docs-slug-tables, then the full suite (a status change "
           "is catalog-shaped)")
