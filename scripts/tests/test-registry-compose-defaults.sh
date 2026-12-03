@@ -50,20 +50,55 @@ def flag_default(txt, flag):
     vals = sorted(set(vals))
     return vals[0] if len(vals) == 1 else (None if not vals else "AMBIGUOUS:" + ",".join(vals))
 
+# QEngine takes its seat count from an env default, not a flag: QE_MAX_SEQS (27B), FLASH_MAX_SEQS (Flash-Next),
+# INK_SLOTS (Inkling). Until 2026-12-03 this test skipped QEngine, and qengine/qwen38-flash-next-dual said
+# max_num_seqs 16 while its compose booted 8.
+QENGINE_SEAT_ENVS = ("QE_MAX_SEQS", "FLASH_MAX_SEQS", "INK_SLOTS")
+
+def env_default(txt, keys):
+    """The default a compose's environment sets for any of `keys` (`- KEY=${KEY:-N}` or `KEY: "${KEY:-N}"`),
+    from non-comment lines. None if absent or passed through bare; AMBIGUOUS if several values."""
+    body = "\n".join(l for l in txt.splitlines() if not l.lstrip().startswith("#"))
+    vals = set()
+    for k in keys:
+        vals.update(re.findall(rf'^\s+-\s+"?{k}=\$\{{{k}:-([0-9]+)\}}', body, re.M))
+        vals.update(re.findall(rf'^\s+{k}:\s*"?\$\{{{k}:-([0-9]+)\}}"?\s*$', body, re.M))
+    vals = sorted(vals)
+    return vals[0] if len(vals) == 1 else (None if not vals else "AMBIGUOUS:" + ",".join(vals))
+
+# Controls for env_default: it reads the list and map forms, ignores comments and bare pass-throughs.
+assert env_default("    environment:\n      - FLASH_MAX_SEQS=${FLASH_MAX_SEQS:-8}\n", QENGINE_SEAT_ENVS) == "8"
+assert env_default('    environment:\n      QE_MAX_SEQS: "${QE_MAX_SEQS:-16}"\n', QENGINE_SEAT_ENVS) == "16"
+assert env_default("#   - FLASH_MAX_SEQS=${FLASH_MAX_SEQS:-4}\n      - INK_SLOTS\n", QENGINE_SEAT_ENVS) is None
+assert env_default("      - QE_MAX_SEQS=${QE_MAX_SEQS:-4}\n      - INK_SLOTS=${INK_SLOTS:-2}\n",
+                   QENGINE_SEAT_ENVS).startswith("AMBIGUOUS")
+
 reg = cr.COMPOSE_REGISTRY  # the curated catalog: a rig's gitignored local layer must not decide this test
 # By engine kind, not by the compose's directory: vllm-inkling, vllm-lmcache, ... pass the same flags.
 kinds = engine_kinds(Path("."), ((e if isinstance(e, dict) else vars(e)).get("engine") or "" for e in reg.values()))
-bad, checked, unparsed = [], 0, []
+bad, checked, unparsed, qengine_checked = [], 0, [], 0
 for slug, e in sorted(reg.items()):
     e = e if isinstance(e, dict) else vars(e)
     cp = e.get("compose_path") or ""
     parts = cp.split("/")
     eng = kinds.get(e.get("engine") or "")
-    if eng not in FLAGS or "_archive" in parts:
+    if (eng not in FLAGS and eng != "qengine") or "_archive" in parts:
         continue
     try:
         txt = open(cp, encoding="utf-8").read()
     except OSError:
+        continue
+    if eng == "qengine":
+        want, got = e.get("max_num_seqs"), env_default(txt, QENGINE_SEAT_ENVS)
+        if want is None:
+            continue
+        if got is None or got.startswith("AMBIGUOUS"):
+            unparsed.append(f"{slug}:max_num_seqs={got}")
+            continue
+        checked += 1
+        qengine_checked += 1
+        if int(got) != int(want):
+            bad.append(f"{slug}: registry max_num_seqs={want} but {cp} boots {'/'.join(QENGINE_SEAT_ENVS)} {got}")
         continue
     cflag, mflag = FLAGS[eng]
     for field, flag, cast in (("max_num_seqs", cflag, int), ("mem_util", mflag, float)):
@@ -124,6 +159,10 @@ if bad:
     sys.exit(1)
 if checked < 100:
     print(f"✗ only {checked} fields compared — the parser has stopped recognising the compose flags", file=sys.stderr)
+    sys.exit(1)
+if qengine_checked < 6:
+    print(f"✗ only {qengine_checked} QEngine seat counts compared (6 expected) — the parser has stopped recognising "
+          f"{'/'.join(QENGINE_SEAT_ENVS)}", file=sys.stderr)
     sys.exit(1)
 if ctx_checked < 120:
     print(f"✗ only {ctx_checked} max_ctx values compared — the parser has stopped recognising the compose context "
