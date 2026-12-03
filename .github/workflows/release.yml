@@ -12,11 +12,27 @@ jobs:
   release:
     runs-on: ubuntu-latest
     steps:
+      # master carries a Ruleset that requires CI. On a personal repository the
+      # Actions token can't be on its bypass list, so the CHANGELOG push in step (3)
+      # goes over SSH with a deploy key, which is. RELEASE_DEPLOY_KEY holds that
+      # key's private half (write access). While the secret is unset, checkout falls
+      # back to the token, and the push works only while master has no Ruleset.
       - name: Checkout
         uses: actions/checkout@v4
         with:
           fetch-depth: 0  # full history needed for git-cliff
           token: ${{ secrets.GITHUB_TOKEN }}
+          ssh-key: ${{ secrets.RELEASE_DEPLOY_KEY }}
+
+      - name: Say which credential pushes the CHANGELOG
+        env:
+          HAS_DEPLOY_KEY: ${{ secrets.RELEASE_DEPLOY_KEY != '' }}
+        run: |
+          if [ "$HAS_DEPLOY_KEY" = "true" ]; then
+            echo "CHANGELOG push: deploy key (on master's Ruleset bypass list)."
+          else
+            echo "::warning::RELEASE_DEPLOY_KEY is not set; the CHANGELOG push uses the Actions token, which master's Ruleset rejects."
+          fi
 
       # ---- (1) Generate the GitHub Release body (latest only, no header) ----
       # `--strip header` drops the static SemVer preamble so the release page
