@@ -175,7 +175,8 @@ def cli_pattern_args(patterns: Iterable[str]) -> list[str]:
     self.filenames`; 1.x: `allow_patterns = regular_filenames`). A lone positional name is
     fetched as that literal file, so one pattern goes to a single `--include`. Same rule as
     setup.sh's download and preflight.sh's printed command. Keep them right after the repo id:
-    0.x's argparse matches `filenames` empty when a flag comes first, then rejects the names."""
+    with a flag in between, older Pythons' argparse (3.12.3 here) matches 0.x's `filenames`
+    empty and then rejects the names; newer ones accept either order."""
     pats = list(patterns)
     if not pats:
         return []

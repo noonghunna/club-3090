@@ -693,13 +693,6 @@ check(hf036_selection(["Org/R", *HFF.cli_pattern_args(["*.gguf"]), "--local-dir"
       "cli_pattern_args: one pattern goes to a single --include (a lone name would be a literal file)")
 check(HFF.cli_pattern_args([]) == [] and hf036_selection(["Org/R", "--local-dir", "/x"]) == ("patterns", None),
       "cli_pattern_args: no patterns -> no selection args (whole repo)")
-pos_after_flag = ["Org/R", "--local-dir", "/x", *PATS]
-try:
-    hf036_selection(pos_after_flag)
-    after_ok = True
-except SystemExit:
-    after_ok = False
-check(not after_ok, "names AFTER a flag are rejected by 0.36's argparse, so they must follow the repo id")
 
 with tempfile.TemporaryDirectory() as td:
     _orig_which_h, _orig_run_h = HFF.shutil.which, HFF.subprocess.run
@@ -714,6 +707,10 @@ with tempfile.TemporaryDirectory() as td:
     a = seen.get("argv", [])
     check(rc == 0 and a[:3] == ["/usr/bin/hf", "download", "Org/R"],
           f"rung 2 argv starts `hf download <repo>` (got {a[:3]})")
+    # Right after the repo id, before any flag: with a flag in between, older
+    # Pythons' argparse (3.12.3) rejects the names; newer ones accept them.
+    check(a[3:3 + len(PATS)] == PATS,
+          f"rung 2: the names sit right after the repo id, before any flag (got {a[3:3 + len(PATS)]})")
     check(hf036_selection(a[2:]) == ("patterns", PATS),
           f"rung 2 (_hf_download): every pattern reaches 0.36's allow_patterns (got {hf036_selection(a[2:])})")
 
