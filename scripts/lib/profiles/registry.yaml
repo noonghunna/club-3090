@@ -4858,7 +4858,7 @@ entries:
     chat_template: native
     tp: 2
     max_ctx: 262144
-    max_num_seqs: 16
+    max_num_seqs: 8
     mem_util: null
     compose_path: models/qwen3.8-flash-next/qengine/compose/dual/qengine-int4/mtp.yml
     requires_nvlink: false
