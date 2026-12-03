@@ -398,7 +398,7 @@ cap_argv_flag() {
 # cap_argv_has "<argv>" <flag> — presence test (for valueless / prefix flags).
 cap_argv_has() {
   local argv="$1" flag="$2"
-  printf '%s ' "$argv" | command grep -qE -- "(^| )${flag}([ =]|$)"
+  command grep -qE -- "(^| )${flag}([ =]|$)" <<<"$argv "
 }
 
 # cap_argv_fingerprint "<argv>" — the serving flags that change what is measured.
@@ -620,7 +620,7 @@ cap_offload_detected() {
     # avoids depending on jq (the launcher path is stdlib-only).
     inspect_argv="$(docker inspect "$CONTAINER" 2>/dev/null || true)"
     for f in --cpu-moe-split-experts --cpu-moe-threads; do
-      if printf '%s\n' "$inspect_argv" | command grep -qF -- "\"$f\""; then
+      if command grep -qF -- "\"$f\"" <<<"$inspect_argv"; then
         echo "container argv ${f}"; return 0
       fi
     done

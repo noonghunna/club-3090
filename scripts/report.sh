@@ -997,7 +997,7 @@ if have python3 && [[ -f tools/kv-calc.py ]]; then
     # this model's verdict then -- that is a clean-looking result for a model
     # nothing was checked against. Reported by foureight84.
     calib_no_section=0
-    if echo "$calib_output" | command grep -q "__CALIB_NO_SECTION__"; then
+    if command grep -q "__CALIB_NO_SECTION__" <<<"$calib_output"; then
       calib_no_section=1
       calib_output=$(echo "$calib_output" | command grep -v "__CALIB_NO_SECTION__")
     fi
