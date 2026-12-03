@@ -10,8 +10,9 @@
 # The hooks (sources in scripts/lib/git-hooks/, each documented at its top):
 #   commit-msg  rejects a claude.ai/ link or a Claude-Session: trailer in the message.
 #   pre-push    checks the pushed range's messages, lints BENCHMARKS.md rows it adds, runs
-#               `bash scripts/run-tests.sh --changed origin/master`, and on the canonical
-#               repo's master blocks force pushes and non-doc direct pushes
+#               the tree-wide guards (`bash scripts/run-tests.sh --tier0`; CI runs the full
+#               offline suite on every pull request), and on the canonical repo's master
+#               blocks force pushes and non-doc direct pushes
 #               (CLUB3090_ALLOW_DIRECT_MASTER=1 lets a non-doc fast-forward through).
 #
 # Where: `git rev-parse --git-path hooks`, resolved from this checkout's top level, so a

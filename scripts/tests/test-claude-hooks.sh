@@ -330,8 +330,9 @@ has "$(cat "$TMP/pp.out")" "exit 128" && pass "  ...and the reason names exit 12
 pp 1 "creating master (remote sha all zeros) blocked" $M "$ZERO" "$c_docs"
 has "$(cat "$TMP/pp.out")" "creating master" && pass "  ...as a create, not as a failed ancestry check" || fail "zero-sha reason: $(cat "$TMP/pp.out")"
 pp 0 "master fast-forward: docs/*.md + models/*/CHANGELOG.md allowed" $M "$B" "$c_docs"
-command grep -qx "run-tests --changed origin/master --offline" "$STUB_LOG" && pass "  ...and the runner ran as run-tests.sh --changed origin/master --offline" \
-  || fail "runner not called on an allowed push: $(cat "$STUB_LOG")"
+[[ "$(command grep -c '^run-tests ' "$STUB_LOG")" -eq 1 ]] && command grep -qx "run-tests --tier0" "$STUB_LOG" \
+  && pass "  ...and the runner ran once, as run-tests.sh --tier0" \
+  || fail "runner not called (once, as --tier0) on an allowed push: $(cat "$STUB_LOG")"
 pp 0 "master fast-forward: comment-only lines in a compose and a script allowed" $M "$B" "$c_comment"
 pp 1 "master fast-forward: root CHANGELOG.md blocked" $M "$B" "$c_changelog"
 pp 0 "master fast-forward: BENCHMARKS.md allowed" $M "$B" "$c_bench"
@@ -360,6 +361,15 @@ pp 0 "no scripts/run-tests.sh: the runner is skipped with a warning" refs/heads/
 has "$(cat "$TMP/pp.out")" "no scripts/run-tests.sh" && pass "  ...and the warning says so" || fail "no warning: $(cat "$TMP/pp.out")"
 mv "$TMP/run-tests.sh.aside" "$W/scripts/run-tests.sh"
 STUB_RUNNER_RC=1 pp 1 "a failing runner blocks the push" refs/heads/feat/x "$ZERO" "$c_docs"
+has "$(cat "$TMP/pp.out")" "run-tests.sh --tier0\` failed (exit 1)" && pass "  ...and the message names run-tests.sh --tier0" \
+  || fail "failing-runner message: $(cat "$TMP/pp.out")"
+# --tier0 needs no base, so a clone without origin/master still runs it.
+om="$(g rev-parse origin/master)"
+g update-ref -d refs/remotes/origin/master
+pp 0 "no origin/master: the push still goes through" refs/heads/feat/x "$ZERO" "$c_docs"
+command grep -qx "run-tests --tier0" "$STUB_LOG" && pass "  ...and the runner still ran as run-tests.sh --tier0" \
+  || fail "runner without origin/master: $(cat "$STUB_LOG"; cat "$TMP/pp.out")"
+g update-ref refs/remotes/origin/master "$om"
 
 # Session trailers: commit-msg at commit time, pre-push on a new branch.
 SESSION_MSG="$(printf 'fix: thing\n\nClaude-Session: https://claude.ai/code/session_x')"
