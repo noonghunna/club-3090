@@ -122,6 +122,11 @@ for name in sorted(os.listdir(eng_dir)):
                 eng_path = p
             break
 if eng_path is None:
+    # engines/_archived/: a retired engine no live slug runs. Its pin is history, not a bump target.
+    arch = os.path.join(eng_dir, "_archived", f"{ENGINE}.yml")
+    if os.path.isfile(arch):
+        die(f"'{ENGINE}' is archived ({os.path.relpath(arch, ROOT)}): no live slug runs it, so there is "
+            f"no pin to bump. Move the profile back to engines/ first if a slug needs it again")
     die(f"no engine profile with id '{ENGINE}' (known: {', '.join(sorted(ids))})")
 
 eng_text = read(eng_path)

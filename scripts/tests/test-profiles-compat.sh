@@ -41,17 +41,19 @@ def census(profiles_root, local_root):
     declare, plus the local layer's models.d / engines.d. Derived from the tree, not hand-kept. A
     `len(p.<group>) == N` per group made every PR that adds a profile edit the same adjacent lines, so
     two such PRs always conflicted. Two files declaring one id fail here (the loader keeps only one)."""
-    def ids(d, key="id"):
-        files = sorted(pathlib.Path(d).glob("*.yml")) if pathlib.Path(d).is_dir() else []
+    def ids(*dirs, key="id"):
+        # several dirs are one namespace: engines/ and engines/_archived/ (the loader refuses an id in both)
+        files = [f for d in dirs if pathlib.Path(d).is_dir() for f in sorted(pathlib.Path(d).glob("*.yml"))]
         got = [yaml.safe_load(f.read_text(encoding="utf-8"))[key] for f in files]
         dup = sorted({x for x in got if got.count(x) > 1})
-        assert not dup, f"{d}: two files declare the same {key}: {dup}"
+        assert not dup, f"{', '.join(map(str, dirs))}: two files declare the same {key}: {dup}"
         return set(got)
     want = {
         "hardware": ids(f"{profiles_root}/hardware"),
         "models": ids(f"{profiles_root}/models") | ids(f"{local_root}/models.d"),
         "workloads": ids(f"{profiles_root}/workloads"),
-        "engines": ids(f"{profiles_root}/engines") | ids(f"{local_root}/engines.d"),
+        "engines": ids(f"{profiles_root}/engines", f"{profiles_root}/engines/_archived")
+                   | ids(f"{local_root}/engines.d"),
         "drafters": ids(f"{profiles_root}/drafters"),
         "calibration": ids(f"{profiles_root}/calibration", key="model"),
     }

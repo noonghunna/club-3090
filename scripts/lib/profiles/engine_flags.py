@@ -347,6 +347,8 @@ def _load_yaml(path: Path):
 
 def vllm_engines() -> dict[str, dict]:
     out = {}
+    # Top level only, on purpose: engines/_archived/ holds retired engines no live slug runs, so they need
+    # no file (test-archived-engines.sh keeps live slugs off them).
     for f in sorted(ENGINES_DIR.glob("*.yml")):
         d = _load_yaml(f) or {}
         if d.get("type") == "vllm" and d.get("id"):

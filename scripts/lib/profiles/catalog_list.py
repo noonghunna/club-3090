@@ -59,7 +59,9 @@ def _core(root: Path) -> tuple[dict, set, dict]:
         sys.path.pop(0)
     import yaml
     engines: set = set()
-    for p in sorted((root / "scripts/lib/profiles/engines").glob("*.yml")):
+    core_dir = root / "scripts/lib/profiles/engines"
+    # the archived ones are curated too: the loader still prefers them over a local id
+    for p in sorted(core_dir.glob("*.yml")) + sorted((core_dir / "_archived").glob("*.yml")):
         try:
             engines.add(str((yaml.safe_load(p.read_text(encoding="utf-8")) or {}).get("id")))
         except Exception:

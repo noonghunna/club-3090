@@ -96,6 +96,8 @@ def load_arches(root: Path) -> list[dict]:
 
 def load_engine(root: Path, engine_id: str) -> dict:
     path = root / f"scripts/lib/profiles/engines/{engine_id}.yml"
+    if not path.exists():   # a retired engine (a deprecated slug may still run it)
+        path = root / f"scripts/lib/profiles/engines/_archived/{engine_id}.yml"
     if not path.exists():
         raise Refuse(f"engine profile not found: {engine_id}")
     return pa.load(path)
