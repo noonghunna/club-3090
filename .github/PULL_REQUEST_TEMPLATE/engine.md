@@ -54,7 +54,7 @@ Otherwise paste `catalog_rules.py --engine <id> --network`, plus `--slug <slug> 
 
 - [ ] `docs/engines/<ENGINE>.md`, plus a row in `docs/engines/README.md` and a link in `docs/README.md`
 - [ ] `docs/ADDING_ENGINES.md` image-pinning table; `docs/UPSTREAM.md` pinned-images row and upstream section; `docs/NIGHTLY_BUMP_RUNBOOK.md` engine section
-- [ ] BENCHMARKS rows; `models/<model>/CHANGELOG.md` entry
+- [ ] BENCHMARKS rows; a dated `models/<model>/CHANGELOG.md` entry if the model has one (otherwise the commit message is the record)
 
 ## N/A justifications
 

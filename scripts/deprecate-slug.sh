@@ -17,8 +17,9 @@
 #   --dry-run       print the plan and the diff, write nothing (no gate needed)
 #
 # It lists what it can't change for you: hand-written mentions of the slug
-# (launcher hints, docs, tests), the docs/UPSTREAM.md row, the per-model
-# CHANGELOG entry, and the guards to run.
+# (launcher hints, docs, tests), the docs/UPSTREAM.md row, a dated entry in the
+# model's CHANGELOG when it has one (a model without one needs none), and the
+# guards to run.
 #
 # Exit: 0 done / dry-run / already deprecated; 3 refused, nothing written;
 #       2 a check failed after writing, every file restored.

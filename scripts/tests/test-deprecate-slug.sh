@@ -19,6 +19,9 @@
 #      listed; a second run is a no-op
 #   4. --drop-default + --drop-gateway: the row and the route go, and the
 #      resolver and recommended-model warning say so
+#   CHANGELOG: a model with a models/<id>/CHANGELOG.md gets the dated entry
+#      listed (3); one without (gemma-4-31b's removed from the throwaway copy)
+#      deprecates fine and is told it needs none (4)
 #   5. a check failing after the write puts every file back byte for byte;
 #      a gateway config that is already stale is refused before any write
 set -uo pipefail
@@ -166,8 +169,8 @@ command grep -q "# status: deprecated" "$R/services/litellm/config.yaml" && ok "
   && ! dual_table | command grep -qF '`vllm/dual`' && ! dual_table | command grep -qF '`vllm/qwen-27b-dual-fast`' \
   && ok "card pages: slug tables regenerated, both deprecated rows gone, --check green" || fail "slug tables: $out"
 [[ "$out" == *"qwen3.6-27b dual default now: vllm/qwen-27b-dual-max"* && "$out" == *"hand-written mentions in scripts/ and tools/"* \
-   && "$out" == *"under models/"* && "$out" == *"models/qwen3.6-27b/CHANGELOG.md"* ]] \
-  && ok "reports the resolver result, mentions (models/ too) and CHANGELOG" || fail "report: $out"
+   && "$out" == *"under models/"* && "$out" == *"a dated entry in models/qwen3.6-27b/CHANGELOG.md"* ]] \
+  && ok "reports the resolver result, mentions (models/ too) and the dated CHANGELOG entry" || fail "report: $out"
 [[ "$out" != *"/CHANGELOG.md:"* && "$out" != *"fp8-mtp.yml:"* ]] \
   && ok "the mention scan skips CHANGELOGs and the deprecated compose itself" || fail "scan noise: $out"
 arc_n="$(command grep -c '' "$R/docs/UPSTREAM_ARCHIVE.md")"
@@ -180,7 +183,13 @@ out="$(dep vllm/dual --reason "$WHY")"; code=$?
 
 # 4. drop the default and the route
 G=vllm/gemma-31b-dual
+[[ "$(entry "$G" model)" == "gemma-4-31b" && -f "$R/models/gemma-4-31b/CHANGELOG.md" ]] \
+  || fail "fixture: $G should be a gemma-4-31b slug with a CHANGELOG to remove"
+rm -f "$R/models/gemma-4-31b/CHANGELOG.md"   # a model with no per-model CHANGELOG (every new model)
 out="$(dep "$G" --reason "Test: no functional sibling." --drop-default --drop-gateway)"; code=$?
+[[ $code -eq 0 && "$out" == *"models/gemma-4-31b has no CHANGELOG.md, and needs none"* \
+   && "$out" != *"a dated entry in models/"* ]] \
+  && ok "a model with no CHANGELOG: deprecates, and the report says none is needed" || fail "no CHANGELOG (rc=$code): $out"
 [[ $code -eq 0 && "$(dflt gemma-4-31b vllm dual)" == "None" && "$(entry "$G" gateway)" == "False" ]] \
   && ok "--drop-default removes the row, --drop-gateway the flag" || fail "drop (rc=$code): $out"
 [[ "$out" == *"gemma-4-31b dual default now: none functional"* && "$out" == *"recommended_default_models"* ]] \

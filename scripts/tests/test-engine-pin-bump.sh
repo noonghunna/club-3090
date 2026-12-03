@@ -5,7 +5,8 @@
 # synthetic PIN_BUMP_ROOT fixture (spec + display_name + functional compose
 # edited; deprecated compose untouched); the printed checklist's boot step and its
 # pick line (with no weights on disk: skip the boot; on a fixture root: no pick, exit
-# still 0 — the pick itself is test-boot-pick.sh's);
+# still 0 — the pick itself is test-boot-pick.sh's); step 5's CHANGELOG item, with and
+# without a models/<model>/CHANGELOG.md;
 # and lineage: a stock/patched engine moving to a release tag gets base_version
 # and source_ref (git ls-remote on a local fixture repo: annotated, lightweight,
 # missing tag → source_ref: null, --offline, a flavoured tag, trailing comments,
@@ -87,7 +88,8 @@ command grep -qF "git ls-remote -- https://github.com/vllm-project/vllm 'refs/ta
   || fail "the hand-update hint should name the tag without its flavour, both ^{} and plain"
 
 # 4. write mode against a synthetic fixture root
-mkdir -p "$TMP/scripts/lib/profiles/engines" "$TMP/models/fake/compose" "$TMP/docs" "$TMP/services" "$TMP/c3" "$TMP/scripts/tests"
+mkdir -p "$TMP/scripts/lib/profiles/engines" "$TMP/models/fake/compose" "$TMP/models/fake2/compose" \
+  "$TMP/models/fakeold/compose" "$TMP/docs" "$TMP/services" "$TMP/c3" "$TMP/scripts/tests"
 cat > "$TMP/scripts/lib/profiles/engines/fake.yml" <<'YML'
 schema_version: 1
 id: fake-engine
@@ -106,12 +108,21 @@ services:
   fake:
     image: ${FAKE_IMAGE:-example/fake:v1.0.0}
 YML
+# step 5's CHANGELOG item: fake2 is a second live model with no CHANGELOG; fakeold has a CHANGELOG
+# but its only slug is deprecated, so it is no model the bump affects.
+cp "$TMP/models/fake/compose/live.yml" "$TMP/models/fake2/compose/live.yml"
+cp "$TMP/models/fake/compose/dead.yml" "$TMP/models/fakeold/compose/dead.yml"
+printf '# Fakeold changelog\n' > "$TMP/models/fakeold/CHANGELOG.md"
 cat > "$TMP/scripts/lib/profiles/compose_registry.py" <<'PYF'
 COMPOSE_REGISTRY = {
     "fake/live": {"engine": "fake-engine", "compose_path": "models/fake/compose/live.yml",
                   "status": "experimental"},
     "fake/dead": {"engine": "fake-engine", "compose_path": "models/fake/compose/dead.yml",
                   "status": "deprecated"},
+    "fake2/live": {"engine": "fake-engine", "compose_path": "models/fake2/compose/live.yml",
+                   "status": "experimental"},
+    "fakeold/dead": {"engine": "fake-engine", "compose_path": "models/fakeold/compose/dead.yml",
+                     "status": "deprecated"},
 }
 PYF
 # Closed upstream rows move from docs/UPSTREAM.md to docs/UPSTREAM_ARCHIVE.md. A mention of the
@@ -135,6 +146,24 @@ command grep -q "fake/dead" <<<"$out" || fail "deprecated skip should be listed"
 command grep -q "This rig's pick: none could be made" <<<"$out" \
   || fail "a fixture root has no boot picker: step 4 should say so, and the run still exit 0"
 command grep -qE "^lineage \(|^  8\. " <<<"$out" && fail "a profile with no lineage: block should get no lineage edit or checklist step"
+# checklist step 5's CHANGELOG item: a model with no models/<model>/CHANGELOG.md (every new model) needs
+# none, and the step says so; one that has it is named for the dated entry. fakeold's CHANGELOG
+# doesn't count: its only slug is deprecated.
+step5="${out#*  5. }"; step5="${step5%%  6. *}"
+command grep -qF "no models/<model>/CHANGELOG.md entry: no model on fake-engine has one" <<<"$step5" \
+  || fail "no live model with a CHANGELOG: step 5 should say none is needed: $step5"
+command grep -qF "a dated entry for each" <<<"$step5" && fail "no live model with a CHANGELOG: step 5 still asks for an entry: $step5"
+command grep -qF "fakeold" <<<"$step5" && fail "a model whose only slug is deprecated must not be named in step 5: $step5"
+printf '# Fake changelog\n' > "$TMP/models/fake/CHANGELOG.md"
+out="$(PIN_BUMP_ROOT="$TMP" bash "$S" fake-engine v3.0.0 --check --offline 2>&1)" || fail "fixture --check with a CHANGELOG should exit 0: $out"
+step5="${out#*  5. }"; step5="${step5%%  6. *}"
+command grep -qF "a dated entry for each of the engine's live models that have a CHANGELOG:" <<<"$step5" \
+  && command grep -qF "models/fake/CHANGELOG.md" <<<"$step5" \
+  || fail "a model with a CHANGELOG: step 5 should name it for the dated entry: $step5"
+command grep -qF "(1 other model(s) on fake-engine have no CHANGELOG and need none" <<<"$step5" \
+  || fail "fake2 has no CHANGELOG: step 5 should count it among the models that need none: $step5"
+command grep -qF "fakeold" <<<"$step5" && fail "a model whose only slug is deprecated must not be named in step 5: $step5"
+rm -f "$TMP/models/fake/CHANGELOG.md"
 
 # 5. lineage (scripts/lib/profiles/lineage_pin.py): a stock/patched engine moving to a
 #    release tag gets base_version from the tag and source_ref from `git ls-remote` on

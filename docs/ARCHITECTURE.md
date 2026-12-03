@@ -57,7 +57,8 @@ docs/                         engine + hardware docs (general, model-agnostic)
 models/<model-name>/          everything specific to a model
   README.md                     model overview + quants + Genesis surface
   INTERNALS.md                  this model's quirks (architecture, bugs, fixes)
-  CHANGELOG.md                  this model's dated history
+  CHANGELOG.md                  this model's dated history (optional: only models that already have one;
+                                  a new model's history is its commit messages)
   vllm/                         vLLM-specific configs for this model
     compose/                      docker-compose files
     patches/                      model+engine patches

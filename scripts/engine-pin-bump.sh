@@ -397,6 +397,24 @@ def boot_pick_line():
             f"     ({p.topology}, compose added {p.added or '?'}, {p.status}{why};\n"
             f"     model {p.model}, weights {p.weights_variant}; MODEL_DIR={model_dir})")
 
+# models/<model>/CHANGELOG.md: only the models that already have one take a dated entry. A model
+# without one needs none: its history is the commit message, which git-cliff turns into the root
+# CHANGELOG.md. The models are the live composes' directories (models/<model>/...).
+bump_models = sorted({rel.split("/")[1] for _, rel, _ in targets
+                      if isinstance(rel, str) and rel.startswith("models/") and rel.count("/") >= 2})
+logged = [m for m in bump_models if os.path.isfile(os.path.join(ROOT, "models", m, "CHANGELOG.md"))]
+if logged:
+    changelog_step = ("a dated entry for each of the engine's live models that have a CHANGELOG:\n     "
+                      + ",\n     ".join(f"models/{m}/CHANGELOG.md" for m in logged))
+    if len(logged) < len(bump_models):
+        changelog_step += (f"\n     ({len(bump_models) - len(logged)} other model(s) on {ENGINE} have no CHANGELOG and need "
+                           f"none: the commit message is the record).")
+    else:
+        changelog_step += "."
+else:
+    changelog_step = (f"no models/<model>/CHANGELOG.md entry: no model on {ENGINE} has one, and none is\n"
+                      f"     needed (the commit message is the record; git-cliff builds the root CHANGELOG.md from it).")
+
 print(f"""
 ── remaining checklist (the judgment half — this script can't do it for you) ──
   1. arch_patches.yml: add an engine_pin row for {ENGINE}@{new_tag} with loads: true
@@ -419,7 +437,7 @@ print(f"""
   5. The engine profile's `# pin-current:` / `# pin-earlier:` lines (the old pin goes to the
      front of pin-earlier: it is the rollback); a dated engine-pin row in docs/UPSTREAM.md's
      Active follow-ups saying what the bump inherits (the Pinned images table carries no pin,
-     so leave it); a dated models/<model>/CHANGELOG.md entry.
+     so leave it); {changelog_step}
   6. Targeted guards: test-engine-lineage, test-launch-compat, test-diagnose-profile,
      test-patch-attribution, registry emit/JSON.
   7. If {ENGINE} has an entry in engine-config-reads.json (its launcher writes the engine's
