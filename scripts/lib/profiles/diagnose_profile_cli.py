@@ -39,11 +39,10 @@ COMPOSE_ALIASES = {
     "gemma-dual": "vllm/gemma-bf16-mtp",
 }
 
+# Every path here must exist: scripts/tests/test-patch-dead-entries.sh imports this dict and
+# fails on a missing one (an overlay whose folder was deleted takes its hint with it).
 OVERLAY_PATH_HINTS = {
     "vllm-pr40361-marlin-pad": ["models/qwen3.6-27b/vllm/patches/vllm-marlin-pad"],
-    "vllm-pr35936-qwen3coder-tool-parser": [
-        "models/qwen3.6-27b/vllm/patches/vllm-pr35936-required-fallback"
-    ],
     "vllm-pr40391-rebased": [
         "models/gemma-4-31b/vllm/patches/vllm-pr40391-v0.22.0"
     ],

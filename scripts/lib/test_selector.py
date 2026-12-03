@@ -76,6 +76,7 @@ PIN_GUARDS = (
     "scripts/tests/test-engine-config-reads-check.sh",
     "scripts/tests/test-engine-config-reads.sh",
     "scripts/tests/test-patch-attribution.sh",
+    "scripts/tests/test-patches-on-image.sh",   # docker-image tier: --offline (CI) leaves it out
     "scripts/tests/test-switch-registry-parity.sh",
     "scripts/tests/test-launch-registry-parity.sh",
 )
