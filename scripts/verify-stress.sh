@@ -479,8 +479,8 @@ CONTAINER="${CONTAINER:-vllm-qwen36-27b}"
 # easel #102). When detected, scale the long-ctx + tool-prefill timeouts up.
 EAGER_MODE_DETECTED=0
 if command -v docker >/dev/null 2>&1; then
-  if docker inspect "${CONTAINER}" --format '{{range .Config.Env}}{{println .}}{{end}}' 2>/dev/null \
-       | command grep -qE '^VLLM_ENFORCE_EAGER=1$'; then
+  if { _eager_env="$(docker inspect "${CONTAINER}" --format '{{range .Config.Env}}{{println .}}{{end}}' 2>/dev/null)" \
+       && command grep -qE '^VLLM_ENFORCE_EAGER=1$' <<<"$_eager_env"; }; then
     EAGER_MODE_DETECTED=1
   fi
 fi

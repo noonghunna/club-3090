@@ -140,7 +140,9 @@ preflight_gpu() {
     echo "[preflight] note:    5090 detected → docs/FAQ.md#can-i-use-a-5090 (32 GB envelope unlocks single-card configs)"
   fi
   # nvidia-container-toolkit check — needed for docker GPU access.
-  if ! docker info 2>/dev/null | command grep -qi 'Runtimes:.*nvidia'; then
+  local docker_info
+  if ! { docker_info="$(docker info 2>/dev/null)" \
+         && command grep -qi 'Runtimes:.*nvidia' <<<"$docker_info"; }; then
     echo "[preflight] WARN:  Docker doesn't list the 'nvidia' runtime. If 'docker compose up' fails" >&2
     echo "                   with 'unknown runtime' or 'could not select device driver', install:" >&2
     echo "                   https://docs.nvidia.com/datacenter/cloud-native/container-toolkit/" >&2

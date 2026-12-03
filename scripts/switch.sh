@@ -1943,9 +1943,11 @@ schedule_post_ready_sync() {
 wait_ready() {
   # Find the container we just brought up so we can detect crashes mid-boot
   # AND surface stage progress markers from its logs while we wait.
-  local container
+  local container running_names
   container="${VARIANT_CONTAINER[$VARIANT]:-}"
-  if [[ -z "$container" ]] || ! docker ps --format '{{.Names}}' 2>/dev/null | command grep -Fxq -- "$container"; then
+  if [[ -z "$container" ]] \
+     || ! { running_names="$(docker ps --format '{{.Names}}' 2>/dev/null)" \
+            && command grep -Fxq -- "$container" <<<"$running_names"; }; then
     # Compose started but no container is up — almost always a syntax error
     # or env-var issue caught before vLLM even started.
     echo "[switch] ERROR: no container running after 'compose up' — boot failed before vLLM started." >&2
