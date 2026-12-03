@@ -406,7 +406,8 @@ wait "$SGL_PID" 2>/dev/null || true
 
 # The script must USE the two helpers (the library being right is no help if the card never asks it).
 command grep -qF -- 'club_container_for_url' "$PROBE" || fail "concurrency-probe.sh no longer resolves CONTAINER from URL"
-if command grep -vE '^[[:space:]]*#' "$PROBE" | command grep -qE -- "vllm-\(qwen\|gemma\)"; then fail "concurrency-probe.sh still falls back to the vllm-(qwen|gemma) name heuristic"; fi
+if { _probe_code="$(command grep -vE '^[[:space:]]*#' "$PROBE")" \
+     && command grep -qE -- "vllm-\(qwen\|gemma\)" <<<"$_probe_code"; }; then fail "concurrency-probe.sh still falls back to the vllm-(qwen|gemma) name heuristic"; fi
 command grep -qF -- '--spec-label' "$PROBE" || fail "concurrency-probe.sh's _spec_fp no longer asks the engine"
 rm -rf "$SPEC_STUB"
 echo "  ✓ container found by URL (any engine, this host only); spec label from the engine (vLLM log head, SGLang server info, QEngine log); QEngine gauges from its metrics port"

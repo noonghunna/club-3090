@@ -96,9 +96,9 @@ st() { command grep -E "^(PASS|FAIL|SKIP) .*$1" "$T/out" | head -n 1 | awk '{pri
   && ok "a passing test whose last line says 'skipped' is PASS, marked (says skipped)" || bad "c -> $(st test-c-pass)"
 command grep -qE '^PASS .*test-j-partial\.sh$' "$T/out" \
   && ok "an ok verdict that counts a few skipped items gets no note" || bad "partial: $(command grep 'test-j-partial' "$T/out")"
-[[ "$(st test-e-exit124)" == FAIL ]] && ! command grep -A3 "FAIL scripts/tests/test-e-exit124" "$T/out" | command grep -q "TIMED OUT" \
+[[ "$(st test-e-exit124)" == FAIL ]] && ! { _e124="$(command grep -A3 "FAIL scripts/tests/test-e-exit124" "$T/out")" && command grep -q "TIMED OUT" <<<"$_e124"; } \
   && ok "a test that exits 124 by itself is FAIL, not TIMED OUT" || bad "exit 124 mislabelled"
-[[ "$(st test-f-hang)" == FAIL ]] && command grep -A4 "FAIL scripts/tests/test-f-hang" "$T/out" | command grep -q "TIMED OUT after 3s" \
+[[ "$(st test-f-hang)" == FAIL ]] && { _hang="$(command grep -A4 "FAIL scripts/tests/test-f-hang" "$T/out")" && command grep -q "TIMED OUT after 3s" <<<"$_hang"; } \
   && ok "a test the limit stopped is TIMED OUT" || bad "hang: $(command grep -A4 'FAIL scripts/tests/test-f-hang' "$T/out" | tr '\n' '|')"
 rd="$(command grep -oE 'logs kept in .*' "$T/out" | tail -n 1 | sed 's/^logs kept in //')"
 [[ "$(st test-g-leftover)" == PASS ]] && command grep -q "killed 1 process(es) the test left running" "$rd/test-g-leftover.log" 2>/dev/null \
@@ -178,5 +178,5 @@ C3_TOOLS_PYTHON=python3 run --tier0 --include-tools
 cmp -s "$ROOT/scripts/run-tests.sh" "$F/scripts/run-tests.sh" || bad "the fixture is not running this tree's run-tests.sh"
 
 if (( FAILS )); then echo "test-run-tests: $FAILS failure(s)" >&2; exit 1; fi
-ls "$TMPDIR" | command grep -q . && echo "  (nested runs' temp dirs, removed with \$T: $(ls "$TMPDIR" | wc -l))"
+{ _nested="$(ls "$TMPDIR")" && command grep -q . <<<"$_nested"; } && echo "  (nested runs' temp dirs, removed with \$T: $(ls "$TMPDIR" | wc -l))"
 echo "test-run-tests: ok (reused --log-dir both ways, statuses, stubborn leftovers, interrupts, port lane, tools fallback)"

@@ -57,7 +57,8 @@ fail() { echo "FAIL: $*" >&2; exit 1; }
 # `curl -I` follows redirects only with -L, but the historic call chain resolved
 # through the bridge regardless; either way the fix is to stop parsing headers
 # in bash and use the one implementation that knows which hop carries the hash.
-if command grep -nE "curl -[a-zA-Z]*I[a-zA-Z]* .*resolve/" "$SETUP" | command grep -q 'x-linked-etag' \
+if { _head_calls="$(command grep -nE "curl -[a-zA-Z]*I[a-zA-Z]* .*resolve/" "$SETUP")" \
+     && command grep -q 'x-linked-etag' <<<"$_head_calls"; } \
    || command grep -q "grep -i '\^x-linked-etag:'" "$SETUP"; then
   command grep -n 'x-linked-etag' "$SETUP" >&2
   fail "setup.sh still parses x-linked-etag out of a bash curl HEAD — that is the lookup #857 replaced"

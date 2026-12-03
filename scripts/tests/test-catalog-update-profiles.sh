@@ -80,7 +80,7 @@ import yaml
 d = yaml.safe_load(open('scripts/lib/profiles-local/extends.d/$CM.yml'))['weights']['own']
 print(d.get('files'), d.get('hf_repo'))")"
 if [[ $code -eq 0 && "$out" == *"UPDATE_OK"* && "$res" == "['*.safetensors', '*.json'] org/own" ]] \
-   && head -1 "$L/extends.d/$CM.yml" | command grep -q '^# Attaches local slugs' && loads; then
+   && { _hdr="$(head -1 "$L/extends.d/$CM.yml")" && command grep -q '^# Attaches local slugs' <<<"$_hdr"; } && loads; then
   ok "update-weights sets files: and hf_repo on an attached variant; header kept; profiles load"
 else fail "attached variant (rc=$code): $out / $res"; fi
 out="$(cat_ update-weights --model byo-model --variant local --set hf_repo=org/byo --set size_gb=4.5)"; code=$?

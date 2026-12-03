@@ -35,7 +35,7 @@ run() {  # run <locale> <REDACT> -> the function's output for $input
 }
 
 locales=(C C.UTF-8)
-if locale -a 2>/dev/null | command grep -qiE '^en_US\.utf-?8$'; then locales+=(en_US.UTF-8)
+if { _installed="$(locale -a 2>/dev/null)" && command grep -qiE '^en_US\.utf-?8$' <<<"$_installed"; }; then locales+=(en_US.UTF-8)
 else echo "  ⊘ en_US.UTF-8 not installed here — the collation case is not exercised on this machine"; fi
 
 for loc in "${locales[@]}"; do

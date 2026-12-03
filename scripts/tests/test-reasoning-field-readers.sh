@@ -35,7 +35,7 @@ while IFS=: read -r file line _; do
   if command grep -qE "get\(['\"]reasoning['\"]\)" <<<"$window"; then
     continue
   fi
-  if sed -n "${line}p" "$file" | command grep -q 'reasoning-field: one-name-ok'; then
+  if { _src_line="$(sed -n "${line}p" "$file")" && command grep -q 'reasoning-field: one-name-ok' <<<"$_src_line"; }; then
     continue
   fi
   echo "  ✗ ${file}:${line} reads reasoning_content but not reasoning:"

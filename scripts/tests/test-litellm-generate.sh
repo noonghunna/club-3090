@@ -229,7 +229,8 @@ fi
 [ "$(grep -cF 'api_base: http://host.docker.internal:8123/v1' "$FIX/config.yaml")" -eq 3 ] \
   || fail "alias mechanism: aliases must ride the SAME upstream route (:8123)"
 # 8: only the exllamav3 route carries the bridge (#1520)
-grep -A6 -F 'model_name: synthetic-3' "$FIX/config.yaml" | grep -qF 'use_chat_completions_api: true' \
+{ _syn3="$(command grep -A6 -F 'model_name: synthetic-3' "$FIX/config.yaml")" \
+  && command grep -qF 'use_chat_completions_api: true' <<<"$_syn3"; } \
   || fail "responses bridge: the exllamav3 route (synthetic-3) lacks use_chat_completions_api"
 [ "$(grep -cF 'use_chat_completions_api' "$FIX/config.yaml")" -eq 1 ] \
   || fail "responses bridge: emitted on a vLLM/llama.cpp route too (want exactly the exllamav3 one)"

@@ -51,7 +51,7 @@ reg_engine() { bash scripts/catalog.sh register-engine --root "$R" -y "$@" 2>&1;
 none_written() { [[ ! -e "$ENG/$1.yml" ]]; }
 
 # 0. usage lists it
-bash scripts/catalog.sh --help 2>&1 | command grep -q "register-engine --id" \
+{ _cat_help="$(bash scripts/catalog.sh --help 2>&1)" && command grep -q "register-engine --id" <<<"$_cat_help"; } \
   && ok "catalog.sh --help lists register-engine" || fail "--help does not list register-engine"
 
 # 1. a full registration

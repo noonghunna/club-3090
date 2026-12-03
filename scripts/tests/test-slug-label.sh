@@ -85,7 +85,8 @@ env -u HF_TOKEN -u LITELLM_MASTER_KEY PATH="$T/bin:$PATH" HOME="$T/home" CLUB309
 up="$(command grep -E 'compose .*-f fp8-mtp\.yml .* up -d' "$MOCK_LOG" | head -1)"
 [[ "$up" == *"-f fp8-mtp.yml -f $T/data/compose-labels/vllm-dual.yml"* ]] \
   && ok "compose up gets -f …/compose-labels/vllm-dual.yml" || bad "27b up: '${up:-none}' ($(tail -3 "$T/gpu-mode.out"))"
-command grep -E 'compose .* up -d' "$MOCK_LOG" | command grep -v fp8-mtp.yml | command grep -q compose-labels \
+{ _svc_ups="$(command grep -E 'compose .* up -d' "$MOCK_LOG" | command grep -v fp8-mtp.yml)" \
+  && command grep -q compose-labels <<<"$_svc_ups"; } \
   && bad "a service compose got a slug label" || ok "services (litellm, qdrant, …) get none"
 
 echo "4. the resolver tells twin slugs apart by the label"
