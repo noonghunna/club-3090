@@ -16,11 +16,9 @@ This is what the repo's [Quick start](../../README.md#quick-start) ships. Everyt
 
 ## What's in the box
 
-- vLLM nightly (pinned to `vllm/vllm-openai:nightly-7a1eb8ac2ec4ea69338c51dc7afd4b15010abfa8` = `0.20.1rc1.dev16+g7a1eb8ac2`)
-- Sandermage's [Genesis v7.69 dev tip patches](https://github.com/Sandermage/genesis-vllm-patches) (commit `2db18df`, mounted into vLLM's site-packages at boot)
-- `patch_inputs_embeds_optional.py` sidecar — backport of [vllm#35975](https://github.com/vllm-project/vllm/pull/35975), skips the text-only `inputs_embeds` GPU buffer (~444 MiB freed at boot on our 180K + MTP K=3 path). Required for the Cliff 2 60K closure recipe.
-- Our [`patch_tolist_cudagraph.py`](../../patches/patch_tolist_cudagraph.py) (CUDA graph capture fix for TurboQuant continuation prefill)
-- 6 compose variants with different KV/ctx/feature trade-offs (see [README Status](../../README.md#status-at-a-glance))
+- Stock `vllm/vllm-openai` at the release tag in `scripts/lib/profiles/engines/vllm-stable.yml` (`install.spec`); the engine profile is overlay-free and uses no Genesis (`required_genesis: false`)
+- Model-specific patches are volume-mounted by the composes that need them and listed in `scripts/lib/profiles/patches.yml` (e.g. the Qwen3.8 effort budget, the FlashInfer decode-pin fix, humming W4A8)
+- Composes per model under `models/<model>/vllm/compose/<topology>/<quant>/`; the catalog is `scripts/lib/profiles/registry.yaml`
 
 ---
 

@@ -11,11 +11,11 @@ lineage:
   source: "https://github.com/mw00/project-maya"
   source_ref: "3ab51d48c84df7fd8c9ffbc1416508d8c1f81abd"
   chain: []
-  delta: "Strata's C++/CUDA engine and Python server rewritten for GLM-5.3-Flash only (the GLM5-Next runner, a per-layer VRAM expert pool, a pinned RAM tier and a CPU lane priced against PCIe, MTP drafting across a two-card split), with its own quants (peasantsmith/GLM-5.3-Flash-Maya-GGUF); a second engine, maya-ds4, for DeepSeek-V4.1-Flash-1017 (src/ds4: tensor parallel or a layer split, every CPU-side expert copied into RAM when it fits, a DSpark drafter, Engram tables); and a third, maya-mm3, for MiniMax-M3.1-Flash (src/mm3: a layer split for its GGUF quants, the experts VRAM doesn't hold computed on the CPU from RAM, streamed K / V, a DSpark drafter); maya-hy4 for Hy4-Flash (v1.1.68 on) and maya-ik2 for Inkling-2-Mini (v1.1.72 on, a supported model upstream from v1.1.79: unsloth's GGUF read in place, its DSpark drafter). Upstream publishes no image or Linux engine (from v1.1.53 a recipe for building one yourself, docker/, adapted from ours); our image compiles each release with our own Dockerfile (upstream's MAYA_PORTABLE option, STRATA_PORTABLE before v1.1.75, for an AVX2 baseline, text only), an image-provenance exception (docs/ADDING_ENGINES.md)"
+  delta: "Strata's C++/CUDA engine and Python server rewritten for GLM-5.3-Flash only (the GLM5-Next runner, a per-layer VRAM expert pool, a pinned RAM tier and a CPU lane priced against PCIe, MTP drafting across a two-card split), with its own quants (peasantsmith/GLM-5.3-Flash-Maya-GGUF); a second engine, maya-ds4, for DeepSeek-V4.1-Flash-1017 (src/ds4: tensor parallel or a layer split, every CPU-side expert copied into RAM when it fits, a DSpark drafter, Engram tables); and a third, maya-mm3, for MiniMax-M3.1-Flash (src/mm3: a layer split for its GGUF quants, the experts VRAM doesn't hold computed on the CPU from RAM, streamed K / V, a DSpark drafter); maya-hy4 for Hy4-Flash (v1.1.68 on) and maya-ik2 for Inkling-2-Mini (v1.1.72 on, a supported model upstream from v1.1.79: unsloth's GGUF read in place, its DSpark drafter). Upstream publishes no image or Linux engine (from v1.1.53 a recipe for building one yourself, docker/, adapted from ours); our image compiles each release with our own Dockerfile (upstream's MAYA_PORTABLE option, STRATA_PORTABLE before v1.1.75, for an AVX2 baseline, no separate vision encoder), an image-provenance exception (docs/ADDING_ENGINES.md)"
 image_env: STRATA_MAYA_IMAGE
 install:
   method: docker_image
-  # Built and pushed from the rig with models/glm-5.3-flash/strata-maya/image/ (text only); upstream, recipe and
+  # Built and pushed from the rig with models/glm-5.3-flash/strata-maya/image/ (no separate vision encoder); upstream, recipe and
   # archs are the image's own labels. scripts/strata-pin-bump.sh writes the two pin- lines (the first earlier pin
   # is the rollback).
   # pin-current: v1.1.88 · upstream 3ab51d48 · recipe 148fb9d7 · archs 75;80;86;89;120 · pinned 2026-12-01 · booted strata-maya/glm53-flash-dual-maya-l (GLM's VRAM expert-pool refill fix and the DeepSeek prompt-reuse fix from v1.1.88): ready 48 s, 3 warm-ups, verify-full 8/0, MemAvailable 111.1 GiB and swap 0 after it, VRAM expert pools 1654 + 1633 slots (v1.1.87 1654 + 1634). Settings evidence re-recorded for all five engines
@@ -38,8 +38,9 @@ supported_kv_formats:
   - fp8_e4m3              # maya-ik2's cache (IK2_KV=fp8, E4M3: Maya's default; IK2_KV=f16 keeps 16 bits)
 supported_drafters:
   - dspark                # DeepSeek-V4.1-Flash's DSpark drafter (maya-ds4 --dspark on) and MiniMax-M3.1-Flash's
-                          # (maya-mm3 --dspark on; Maya's own setup leaves it off). GLM's MTP is the model's own
-                          # NextN block (two or more GPUs), not a club drafter
+                          # (maya-mm3 --dspark on; Maya's own setup leaves it off); Inkling-2-Mini's on maya-ik2
+                          # (v1.1.80 bench, 2026-11-25). GLM's MTP is the model's own NextN block (two or more
+                          # GPUs), not a club drafter
   - mtp_gguf              # Hy4-Flash's MTP block, a GGUF of its own (maya-hy4 --mtp; drafter maya-hy4-mtp)
 # #1951 — what this engine changes about effort. The Maya slugs' composes
 # leave REASONING_EFFORT unset (empty) on purpose, so default_when_unset is
@@ -116,12 +117,12 @@ effort:
 
 notes: >
   Project Maya (github.com/mw00/project-maya, MIT): a fork of Strata (Niko1221/Strata) for
-  GLM-5.3-Flash, with its own quants, and DeepSeek-V4.1-Flash-1017 on a second engine (maya-ds4). Upstream publishes no Linux image, Dockerfile or
+  GLM-5.3-Flash, with its own quants, plus DeepSeek-V4.1-Flash-1017, MiniMax-M3.1-Flash, Hy4-Flash and Inkling-2-Mini on engines of their own (maya-ds4, maya-mm3, maya-hy4, maya-ik2). Upstream publishes no Linux image, Dockerfile or
   engine (maya.sh compiles on the user's PC), so club-3090 builds one per release
   (models/glm-5.3-flash/strata-maya/image/, an image-provenance exception in
-  docs/ADDING_ENGINES.md): both engines (maya, maya-ds4) compiled as maya.py compiles them, ggml's
-  CPU code on an AVX2 baseline, archs 75;80;86;89;120, text only (no vision encoder or DeepSeek
-  vision tower, no DFlash2 drafter). Host
+  docs/ADDING_ENGINES.md): all five engines (maya, maya-ds4, maya-mm3, maya-hy4, maya-ik2) compiled as maya.py compiles them, ggml's
+  CPU code on an AVX2 baseline, archs 75;80;86;89;120, no separate vision encoder or DeepSeek
+  vision tower and no DFlash2 drafter (Hy4-Flash's engine still reads pictures: vision 4/4, 2026-11-20). Host
   needs NVIDIA driver >= 580 (CUDA 13) and an AVX2 CPU; x86-64 only. Experts are spread over a
   per-layer VRAM pool, a pinned RAM tier sized from free memory, and the GGUF files; the CPU
   computes part of each token's RAM-tier experts. GLM's MTP drafting runs only on two or more
