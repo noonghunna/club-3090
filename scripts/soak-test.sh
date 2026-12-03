@@ -330,7 +330,8 @@ endpoint_from_container() {
   local mapped port internal
   # vllm maps internal 8000, llama.cpp / ik_llama map 8080, sglang maps 30000,
   # TabbyAPI (exllamav3) maps 5000 (#1360). The container is already chosen here.
-  for internal in 8000 8080 30000 5000; do
+  # The set is the shared CLUB_ENGINE_PORTS_ANY (club-containers.sh), in its order.
+  for internal in ${CLUB_ENGINE_PORTS_ANY//|/ }; do
     mapped="$(docker port "$container" "${internal}/tcp" 2>/dev/null | head -1 || true)"
     if [[ -n "$mapped" ]]; then
       port="${mapped##*:}"

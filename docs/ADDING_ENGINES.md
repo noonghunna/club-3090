@@ -215,8 +215,8 @@ What `unknown` costs, by consumer:
 A container on any other internal port is invisible to `verify*.sh`, `bench.sh`, `health.sh` and `soak-test.sh` unless the user passes both `URL=` and `CONTAINER=`.
 
 - **Prefer the family's standard internal port.** Most wrapper launchers take a `PORT` env var.
-- **If you genuinely need another port,** add it to every mirrored copy of the port set: `club-containers.sh`, `tools/tui-core/.../detect.py`, `scripts/catalog.sh`, and the port loops in `report.sh` and `soak-test.sh`. `test-engine-port-set-drift` checks they agree.
-- **A new family's container prefix** goes into every mirrored copy of the prefix set too: the fallback regex in `club-containers.sh`, `ENGINE_PREFIXES` in `tools/tui-core/.../detect.py` and `_DETECT_PREFIXES` in `scripts/catalog.sh` (plus the `engine_kind_from_container` arm, [Engine kind](#1-engine-kind--scriptslibengine-kindsh)). `test-catalog-detectability` checks that `catalog.sh` matches `detect.py`. QEngine's registration missed the `catalog.sh` copy, and that test was red on master until it was added.
+- **If you genuinely need another port,** add it to both copies of the port set: `CLUB_ENGINE_PORTS_ANY` in `club-containers.sh` and `tools/tui-core/.../detect.py`. `scripts/catalog.sh`, `report.sh` and `soak-test.sh` read `CLUB_ENGINE_PORTS_ANY`. `test-engine-port-set-drift` checks the two copies agree and fails if one of those scripts keeps a port list of its own.
+- **A new family's container prefix** goes into both copies of the prefix set too: the fallback regex in `club-containers.sh` and `ENGINE_PREFIXES` in `tools/tui-core/.../detect.py` (plus the `engine_kind_from_container` arm, [Engine kind](#1-engine-kind--scriptslibengine-kindsh)). `scripts/catalog.sh` reads the fallback, minus the estate `club3090-`. `test-catalog-detectability` checks that set matches `detect.py`. QEngine's registration once missed `catalog.sh`'s own copy, which it no longer has, and that test was red on master until it was added.
 
 ### 3. Throughput and spec-decode parsing
 

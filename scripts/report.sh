@@ -1810,14 +1810,15 @@ stage_label() {
 # Resolve the engine endpoint the same way preflight.sh / soak-test.sh do: by
 # the container's ENGINE-INTERNAL port mapping (vLLM 8000 / llama.cpp 8080 /
 # sglang 30000 / TabbyAPI 5000), never a model-name allowlist. Mirrors, rather than sources,
-# preflight.sh — that file executes checks at source time.
+# preflight.sh — that file executes checks at source time. The port set is the shared
+# CLUB_ENGINE_PORTS_ANY (club-containers.sh), probed in its order.
 resolve_stage_endpoint() {
   if [[ -n "${URL:-}" ]]; then printf '%s\n' "${URL%/}"; return 0; fi
   if [[ -n "${ENDPOINT:-}" ]]; then printf '%s\n' "${ENDPOINT%/}"; return 0; fi
   have docker || return 0
   [[ -n "$CONTAINER" ]] || return 0
   local internal mapped port
-  for internal in 8000 8080 30000 5000; do   # 5000 = TabbyAPI (exllamav3), #1360
+  for internal in ${CLUB_ENGINE_PORTS_ANY//|/ }; do
     mapped="$(docker port "$CONTAINER" "${internal}/tcp" 2>/dev/null | head -1 || true)"
     if [[ -n "$mapped" ]]; then
       port="${mapped##*:}"

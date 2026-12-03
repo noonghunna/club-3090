@@ -122,8 +122,10 @@ club_container_re_loose() {
 
 # Engine-INTERNAL ports, used to find a serving container by its `docker ps`
 # port mapping: vLLM 8000 / llama.cpp 8080 / SGLang 30000 / TabbyAPI (exllamav3)
-# 5000. ⚠️ Mirrored in tools/tui-core/club3090_tui_core/detect.py and
-# scripts/catalog.sh; test-engine-port-set-drift.sh asserts every copy matches.
+# 5000. ⚠️ Mirrored in tools/tui-core/club3090_tui_core/detect.py (c3 cannot read
+# shell); test-engine-port-set-drift.sh asserts the two match. report.sh,
+# soak-test.sh and catalog.sh read this variable (and catalog.sh the prefix fallback
+# above) instead of keeping a copy, and the same test fails if one grows a copy back.
 CLUB_ENGINE_PORTS_ANY='8000|8080|30000|5000'
 # Ports that identify an engine on their own. 5000 and 8080 are not enough by
 # themselves — they are also the default ports of unrelated apps (Flask; SearXNG,
