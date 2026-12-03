@@ -167,6 +167,23 @@ def is_xet_refusal(blob: str) -> bool:
     return all(m in low for m in _XET_REFUSAL_MARKERS)
 
 
+def cli_pattern_args(patterns: Iterable[str]) -> list[str]:
+    """The file-selection arguments for `hf download` / `huggingface-cli download`, placed
+    right after the repo id. huggingface_hub 0.x declares `--include` with `nargs="*"`, so a
+    REPEATED `--include` keeps only the last pattern there; two or more names given as
+    positional arguments are read as allow-patterns by every hf CLI (0.36: `allow_patterns =
+    self.filenames`; 1.x: `allow_patterns = regular_filenames`). A lone positional name is
+    fetched as that literal file, so one pattern goes to a single `--include`. Same rule as
+    setup.sh's download and preflight.sh's printed command. Keep them right after the repo id:
+    0.x's argparse matches `filenames` empty when a flag comes first, then rejects the names."""
+    pats = list(patterns)
+    if not pats:
+        return []
+    if len(pats) == 1:
+        return ["--include", pats[0]]
+    return pats
+
+
 def _is_tool_unavailable(rc: int, blob: str) -> bool:
     """True iff rung 1 failed because the `hf` CLI is not installed at all
     (rc=127, or the which() probe's message) — a fallback-ELIGIBLE cause:
@@ -1039,9 +1056,7 @@ def _hf_download(repo_id: str, local_dir: Path, includes: list[str], *,
     hf = shutil.which("hf") or shutil.which("huggingface-cli")
     if hf is None:
         return 127, "neither `hf` nor `huggingface-cli` is on PATH"
-    argv = [hf, "download", repo_id, "--local-dir", str(local_dir)]
-    for pat in includes:
-        argv += ["--include", pat]
+    argv = [hf, "download", repo_id, *cli_pattern_args(includes), "--local-dir", str(local_dir)]
     env = dict(os.environ)
     env["HF_HUB_DISABLE_XET"] = "0" if xet else "1"
     env.setdefault("HF_HUB_DOWNLOAD_TIMEOUT", "30")
