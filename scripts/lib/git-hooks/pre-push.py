@@ -28,10 +28,12 @@ git runs it as `pre-push <remote name> <remote url>`, with one line per ref on s
         added, changed, deleted or renamed (both sides in the set), text or binary; plus a
         changed .sh / .yml / .yaml / .py file whose change touches comment lines only.
         registry.yaml is never a doc; symlinks, submodules and mode changes never are.
-Then, once per push, `bash scripts/run-tests.sh --changed origin/master --offline` (no
-docker-image or network tests; skipped with a warning when this checkout has no
-scripts/run-tests.sh or no origin/master, and in a bare repo). Like the linter it runs from
-the checkout's top level without the repo-local variables git hands the hook
+Then, once per push, `bash scripts/run-tests.sh --tier0`: the tree-wide guards, which
+cost seconds (skipped with a warning when this checkout has no scripts/run-tests.sh, and
+in a bare repo). Not `--changed origin/master --offline`: that took about 10 minutes per
+push (199 tests for a one-line profile edit), and CI's guards-offline job runs the full
+offline suite on every pull request anyway. Like the linter it runs from the checkout's
+top level without the repo-local variables git hands the hook
 (`git rev-parse --local-env-vars`, GIT_CONFIG_PARAMETERS & co.), and it tests the working
 tree, which is not necessarily the ref being pushed.
 
@@ -504,18 +506,15 @@ def main(argv: list[str]) -> int:
     if not os.path.isfile(runner):
         say("warning: this checkout has no scripts/run-tests.sh (a branch older than the "
             "runner); test run skipped")
-    elif not origin_master:
-        say("warning: no origin/master in this clone; `run-tests.sh --changed origin/master` skipped")
     else:
         head = out("rev-parse", "--verify", "-q", "HEAD")
         if head not in {local for _b, local, _s in ranges}:
             say(f"note: no pushed ref is HEAD; run-tests.sh tests this working tree ({head[:12]}), "
                 "not the pushed commits")
-        r = subprocess.run(["bash", runner, "--changed", "origin/master", "--offline"], cwd=top,
+        r = subprocess.run(["bash", runner, "--tier0"], cwd=top,
                            stdin=subprocess.DEVNULL, env=env)
         if r.returncode != 0:
-            say("`bash scripts/run-tests.sh --changed origin/master --offline` failed "
-                f"(exit {r.returncode})")
+            say(f"`bash scripts/run-tests.sh --tier0` failed (exit {r.returncode})")
             failed = True
     if failed:
         say("push blocked (git push --no-verify skips every check, master rules included)")
