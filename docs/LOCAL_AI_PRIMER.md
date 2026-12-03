@@ -60,7 +60,7 @@ Models don't read words; they read **Tokens** (roughly 3/4 of a word).
 The **Context Window** is the AI's short-term memory during your conversation. If a model has an 8,000-token context window and you paste a 10,000-token PDF into it, it will literally "forget" the beginning by the time it reaches the end.
 *   **The VRAM Cost:** Your conversation history is stored in VRAM as the **KV Cache**. A 32,000-token context window can consume over 10GB of VRAM *on top* of the model weights. The KV Cache can also be quantized (e.g., `fp8_e5m2`) to squeeze massive conversations onto consumer GPUs.
 
-*(For the deep-dive on exact byte-widths, capacity costs, and kernel constraints for all dtypes on this stack, see **[DTYPE_MATRIX.md](./DTYPE_MATRIX.md)** and **[KERNEL_MATRIX.md](./KERNEL_MATRIX.md)**).*
+*(For the deep-dive on exact byte-widths, capacity costs, and kernel constraints for all dtypes on this stack, see **[DTYPE_MATRIX.md](./DTYPE_MATRIX.md)**. When a config is slow or fails, **[TUNING_PLAYBOOK.md](./TUNING_PLAYBOOK.md)** goes from the symptom to the fix.)*
 
 ---
 
