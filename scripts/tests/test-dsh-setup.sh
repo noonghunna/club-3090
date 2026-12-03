@@ -254,7 +254,7 @@ else
   export DSH_HOME="$T/real"; rm -rf "$DSH_HOME"
   PATH="$REAL_PATH" bash "$ROOT/scripts/dsh-setup.sh" --gateway "$STUB" --profile headless >/dev/null 2>&1 || bad "a run with the real dsh failed"
   dump="$(cd "$T" && timeout 120 dsh --profile headless --dump-config 2>&1 </dev/null)"
-  echo "$dump" | command grep -q "club" && echo "$dump" | command grep -q "qwen3.8-27b" \
+  command grep -q "club" <<<"$dump" && command grep -q "qwen3.8-27b" <<<"$dump" \
     || bad "dsh must compose the club provider from the generated file: $(echo "$dump" | tail -3)"
 fi
 

@@ -167,7 +167,7 @@ run_bench 0 ar
 assert_absent  "$out" "FAIL"                       # ramp did NOT abort
 assert_contains "$out" "tool-call misses: 3/3"     # all 3 turns missed, counted
 # turn 3 reached (the summary table prints the turn-3 row)
-echo "$out" | grep -qE "^\s*3\s" || { echo "ASSERT FAIL: turn 3 not reached"; echo "$out"; exit 1; }
+command grep -qE "^\s*3\s" <<<"$out" || { echo "ASSERT FAIL: turn 3 not reached"; echo "$out"; exit 1; }
 echo "  ✓ ramp reached configured depth despite 100% tool-call misses"
 
 echo "── success path: proper tool call → normal flow, zero misses ──"
@@ -175,7 +175,7 @@ run_bench 1 ar
 ar_out="$out"
 assert_absent  "$out" "FAIL"
 assert_absent  "$out" "tool-call misses"           # no misses line when all succeed
-echo "$out" | grep -qE "^\s*3\s" || { echo "ASSERT FAIL: turn 3 not reached (success path)"; echo "$out"; exit 1; }
+command grep -qE "^\s*3\s" <<<"$out" || { echo "ASSERT FAIL: turn 3 not reached (success path)"; echo "$out"; exit 1; }
 echo "  ✓ success path intact, no false misses"
 
 # ===========================================================================
@@ -220,7 +220,7 @@ assert_contains "$out" "⚠ CANVAS GRANULARITY"
 assert_contains "$out" "HEADLINE number is wall TPS"
 # The ramp itself must be unaffected — TTFT is measured, not derived, and the
 # curve is what this producer exists for.
-echo "$out" | grep -qE "^\s*3\s" || { echo "ASSERT FAIL: canvas ramp did not reach turn 3"; echo "$out"; exit 1; }
+command grep -qE "^\s*3\s" <<<"$out" || { echo "ASSERT FAIL: canvas ramp did not reach turn 3"; echo "$out"; exit 1; }
 assert_contains "$out" "TTFT growth by accumulated context"
 echo "  ✓ canvas: n/a per turn with a reason, exclusion stated, ramp + TTFT curve intact"
 
@@ -283,7 +283,7 @@ assert_contains "$out" "arrived whole: their TTFT includes the reply's decode"
 # client-side coalescing either.
 assert_absent "$out" "CANVAS GRANULARITY"
 assert_absent "$out" "frontend-bound"
-echo "$out" | grep -qE "^\s*3\s" || { echo "ASSERT FAIL: whole-tool-call ramp did not reach turn 3"; echo "$out"; exit 1; }
+command grep -qE "^\s*3\s" <<<"$out" || { echo "ASSERT FAIL: whole-tool-call ramp did not reach turn 3"; echo "$out"; exit 1; }
 for unwanted in "whole reply in one output chunk" "whole replies"; do
   assert_absent "$ar_out" "$unwanted"
 done

@@ -308,7 +308,7 @@ case "$*" in
   *-i\ 0*memory.free*|*memory.free*-i\ 0*) printf "381\n" ;;
   *memory.free*)
     # When -i is passed, only return that GPU's value
-    if echo "$*" | grep -q '\-i'; then
+    if command grep -q '\-i' <<<"$*"; then
       gpu="$(echo "$*" | sed 's/.*-i *\([^ ]*\).*/\1/')"
       case "$gpu" in
         0) printf "381\n" ;;

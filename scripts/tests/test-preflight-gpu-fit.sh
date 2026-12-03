@@ -47,8 +47,8 @@ if preflight_compose_gpu_fit "$tp2" 0 >/dev/null 2>&1; then pass "fits when both
 MOCK_SMI=$'0, 24576, 22350\n1, 24576, 22060'
 err=$(preflight_compose_gpu_fit "$tp2" 0 2>&1); rc=$?
 [ "$rc" -ne 0 ] && pass "fails when a TP card is short (#535 repro)" || fail "should fail on the #535 numbers (rc=$rc)"
-echo "$err" | grep -q "GPU_MEMORY_UTILIZATION=0.90" && pass "emits the actionable lower-util hint" || fail "missing actionable hint"
-echo "$err" | grep -q "GPU 1 has" && pass "names the short card (GPU 1)" || fail "should name the worst card"
+command grep -q "GPU_MEMORY_UTILIZATION=0.90" <<<"$err" && pass "emits the actionable lower-util hint" || fail "missing actionable hint"
+command grep -q "GPU 1 has" <<<"$err" && pass "names the short card (GPU 1)" || fail "should name the worst card"
 
 # 3) --force bypasses the gate (rc 0, with a WARN).
 if preflight_compose_gpu_fit "$tp2" 1 >/dev/null 2>&1; then pass "--force bypasses"; else fail "--force should bypass"; fi
