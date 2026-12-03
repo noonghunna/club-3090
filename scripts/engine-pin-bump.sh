@@ -47,8 +47,8 @@
 #
 #   <engine-id> is the profile `id:`, which is also its filename
 #   (engines/<id>.yml). A digest-pinned engine (llama-cpp-local, the llamacpp-club3090,
-#   prism and exllamav3 builds, vllm-lmcache, beellama) takes a full `repo@sha256:...`
-#   ref; for beellama, scripts/beellama-pin-bump.sh also discovers the newest tag.
+#   prism and exllamav3 builds, vllm-lmcache) takes a full `repo@sha256:...` ref.
+#   An archived engine (engines/_archived/<id>.yml: no live slug runs it) is refused.
 #
 #   --check  dry-run: print the would-be diff and the hand-attention report, write nothing.
 #   --offline  don't resolve lineage.source_ref with `git ls-remote`: it is written as null and
@@ -139,8 +139,7 @@ old_ref = spec_lines[0].split("spec:", 1)[1].strip()
 digest_pin = "@" in old_ref
 if digest_pin:
     if "@" not in NEW_ARG:
-        die(f"'{ENGINE}' is digest-pinned ({old_ref}); pass a full repo@sha256:... ref "
-            f"(or use scripts/beellama-pin-bump.sh which discovers it)")
+        die(f"'{ENGINE}' is digest-pinned ({old_ref}); pass a full repo@sha256:... ref")
     new_ref = NEW_ARG
     old_tag = old_ref.split("@", 1)[1]
     new_tag = new_ref.split("@", 1)[1]
