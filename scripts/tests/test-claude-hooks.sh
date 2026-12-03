@@ -245,11 +245,13 @@ mkdir -p "$W/docs" "$W/scripts/tests" "$W/scripts/lib/profiles" "$W/models/m/com
 cat > "$W/scripts/run-tests.sh" <<'SH'
 #!/usr/bin/env bash
 echo "run-tests $*" >> "$STUB_LOG"
+echo "env GIT_DIR=${GIT_DIR-unset} GIT_INDEX_FILE=${GIT_INDEX_FILE-unset} GIT_WORK_TREE=${GIT_WORK_TREE-unset}" >> "$STUB_LOG"
 exit "${STUB_RUNNER_RC:-0}"
 SH
 cat > "$W/scripts/tests/test-benchmarks-new-rows.sh" <<'SH'
 #!/usr/bin/env bash
 echo "lint $*" >> "$STUB_LOG"
+echo "env GIT_DIR=${GIT_DIR-unset} GIT_INDEX_FILE=${GIT_INDEX_FILE-unset} GIT_WORK_TREE=${GIT_WORK_TREE-unset}" >> "$STUB_LOG"
 exit 0
 SH
 printf '# Guide\n\ntext\n' > "$W/docs/guide.md"
@@ -378,6 +380,18 @@ rc=0; g push -q --force-with-lease origin feat/my-pr >"$TMP/e2e.out" 2>&1 || rc=
   && pass "e2e: git push --force-with-lease origin feat/my-pr goes through" \
   || fail "e2e: force-with-lease on a feature branch: rc $rc: $(tail -3 "$TMP/e2e.out")"
 unset CLUB3090_PREPUSH_EXTRA_CANONICAL
+# A push from a worktree: git exports GIT_DIR & co. to the hook, and a suite that runs git
+# in throwaway repos would commit into the pushed branch if the hook passed them on.
+g worktree add -q "$TMP/w-wt" -b wt-push "$B"
+printf '| 5 | 6 |\n' >> "$TMP/w-wt/BENCHMARKS.md"
+git -C "$TMP/w-wt" commit -qam "bench: row from a worktree"
+: > "$STUB_LOG"
+rc=0; git -C "$TMP/w-wt" push -q fork wt-push >"$TMP/e2e.out" 2>&1 || rc=$?
+n_env="$(command grep -c '^env ' "$STUB_LOG")"
+n_clean="$(command grep -cx 'env GIT_DIR=unset GIT_INDEX_FILE=unset GIT_WORK_TREE=unset' "$STUB_LOG")"
+[[ $rc -eq 0 && $n_env -eq 2 && $n_clean -eq 2 ]] \
+  && pass "e2e from a worktree: the runner and the linter get no GIT_DIR / GIT_INDEX_FILE / GIT_WORK_TREE" \
+  || fail "e2e from a worktree: rc $rc, env seen by the stubs: $(command grep '^env ' "$STUB_LOG" | tr '\n' ';')"
 
 # ── 5. the classifiers, table-driven ───────────────────────────────────────
 echo "-- comment-only classifier + canonical URL"

@@ -27,7 +27,9 @@ git runs it as `pre-push <remote name> <remote url>`, with one line per ref on s
         registry.yaml is never a doc. Deletes, renames, mode changes, new non-doc files,
         binary files and symlinks are never docs either.
 Then, once per push, `bash scripts/run-tests.sh --changed origin/master` (skipped with a
-warning when this checkout has no scripts/run-tests.sh or no origin/master).
+warning when this checkout has no scripts/run-tests.sh or no origin/master). Like the
+linter it runs from the checkout's top level, without the GIT_DIR & co. git hands the
+hook, and it tests the working tree, which is not necessarily the ref being pushed.
 
 The rules come from what git hands the hook, never from the command line that ran the push.
 Skip every check once with `git push --no-verify`.
@@ -53,6 +55,12 @@ EXTRA_CANONICAL_ENV = "CLUB3090_PREPUSH_EXTRA_CANONICAL"
 LINK_RE = re.compile(r"claude\.ai/", re.I)
 TRAILER_RE = re.compile(r"^[ \t]*Claude-Session[ \t]*:", re.I | re.M)
 DOC_MODES = ("100644", "100755")
+# What git exports to a hook about THIS repo. The hook's own git calls want them; the
+# suite and the linter must not inherit them: their throwaway-repo `git -C "$TMP/r" ...`
+# calls would otherwise act on the repo being pushed (githooks(5)).
+HOOK_GIT_ENV = ("GIT_DIR", "GIT_WORK_TREE", "GIT_INDEX_FILE", "GIT_PREFIX", "GIT_COMMON_DIR",
+                "GIT_OBJECT_DIRECTORY", "GIT_ALTERNATE_OBJECT_DIRECTORIES",
+                "GIT_QUARANTINE_PATH", "GIT_NAMESPACE")
 CODING_RE = re.compile(r"^[ \t\f]*#.*?coding[:=]")
 SH_HEREDOC_RE = re.compile(r"<<(-?)[ \t]*(?:'([^'\n]*)'|\"([^\"\n]*)\"|\\?([A-Za-z_][A-Za-z0-9_.-]*))")
 YAML_BLOCK_RE = re.compile(r"(?:^|\s)[|>][1-9+-]{0,2}$")
@@ -72,6 +80,10 @@ def git(*args: str, check: bool = False) -> subprocess.CompletedProcess:
 def out(*args: str) -> str:
     r = git(*args)
     return r.stdout.decode("utf-8", "replace").strip() if r.returncode == 0 else ""
+
+
+def child_env() -> dict[str, str]:
+    return {k: v for k, v in os.environ.items() if k not in HOOK_GIT_ENV}
 
 
 def is_canonical(url: str) -> bool:
@@ -394,7 +406,7 @@ def main(argv: list[str]) -> int:
                 "scripts/tests/test-benchmarks-new-rows.sh; new-row lint skipped")
             continue
         r = subprocess.run(["bash", linter, "--range", f"{base}..{local}"], cwd=top,
-                           stdin=subprocess.DEVNULL)
+                           stdin=subprocess.DEVNULL, env=child_env())
         if r.returncode != 0:
             say(f"BENCHMARKS.md new-row lint failed for {base[:12]}..{local[:12]}")
             failed = True
@@ -409,7 +421,7 @@ def main(argv: list[str]) -> int:
         say("warning: no origin/master in this clone; `run-tests.sh --changed origin/master` skipped")
     else:
         r = subprocess.run(["bash", runner, "--changed", "origin/master"], cwd=top,
-                           stdin=subprocess.DEVNULL)
+                           stdin=subprocess.DEVNULL, env=child_env())
         if r.returncode != 0:
             say(f"`bash scripts/run-tests.sh --changed origin/master` failed (exit {r.returncode})")
             failed = True
