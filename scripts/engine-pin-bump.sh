@@ -40,7 +40,7 @@
 # PIN_BUMP_PICK=0 leaves it out (strata-pin-bump.sh makes its own pick and boots it).
 #
 # Usage:
-#   scripts/engine-pin-bump.sh <engine-id> <new-tag-or-full-ref> [--check] [--offline]
+#   scripts/engine-pin-bump.sh <engine-id> <new-tag-or-full-ref> [--check] [--offline] [--record-flags]
 #   scripts/engine-pin-bump.sh vllm-stable v0.25.0
 #   scripts/engine-pin-bump.sh vllm-stable vllm/vllm-openai:v0.25.0 --check
 #   scripts/engine-pin-bump.sh llama-cpp-local ghcr.io/ggml-org/llama.cpp@sha256:<digest> --check
@@ -55,6 +55,9 @@
 #            checklist step 8 asks for it (test-engine-lineage fails until it is set). Without
 #            it, a stock/patched release bump makes that one network call (60 s timeout), even
 #            under --check. base_version is written either way.
+#   --record-flags  after the edits, re-record the engine's vLLM flag snapshot from the new image
+#            (scripts/lib/profiles/engine_flags.py record <engine-id>; the image must be local, it
+#            never pulls). Ignored under --check. Its failure is this script's exit code.
 #
 # Exit: 0 on success/clean check; 2 on refusal (unknown engine, no-op, malformed ref).
 set -euo pipefail
@@ -70,17 +73,18 @@ export PYTHONUTF8="${PYTHONUTF8:-1}"
 
 ROOT="${PIN_BUMP_ROOT:-$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)}"
 
-ENGINE_ID="" NEW_REF_ARG="" CHECK=0 OFFLINE=0
+ENGINE_ID="" NEW_REF_ARG="" CHECK=0 OFFLINE=0 RECORD_FLAGS=0
 for a in "$@"; do
   case "$a" in
     --check) CHECK=1 ;;
     --offline) OFFLINE=1 ;;
+    --record-flags) RECORD_FLAGS=1 ;;
     --help|-h) command grep -E '^#( |$)' "${BASH_SOURCE[0]}" | cut -c3-; exit 0 ;;
     -*) echo "unknown flag: $a" >&2; exit 2 ;;
     *) if [[ -z "$ENGINE_ID" ]]; then ENGINE_ID="$a"; elif [[ -z "$NEW_REF_ARG" ]]; then NEW_REF_ARG="$a"; else echo "too many args" >&2; exit 2; fi ;;
   esac
 done
-[[ -n "$ENGINE_ID" && -n "$NEW_REF_ARG" ]] || { echo "usage: engine-pin-bump.sh <engine-id> <new-tag-or-ref> [--check] [--offline]" >&2; exit 2; }
+[[ -n "$ENGINE_ID" && -n "$NEW_REF_ARG" ]] || { echo "usage: engine-pin-bump.sh <engine-id> <new-tag-or-ref> [--check] [--offline] [--record-flags]" >&2; exit 2; }
 # This script's own tree: shared helpers load from here, not from PIN_BUMP_ROOT (a fixture
 # root carries only the files its test needs).
 SELF_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
@@ -418,7 +422,32 @@ print(f"""
      own config): docker pull the new image, then
      python3 scripts/lib/profiles/engine_config_reads.py verify {ENGINE} --record
      (test-engine-config-reads-check stays red until the evidence is re-checked on it).""")
+flags_snap = os.path.join(ROOT, "scripts/lib/profiles/engine-flags", f"{ENGINE}.json")
+try:
+    import json
+    with open(flags_snap, encoding="utf-8") as f:
+        flags_mode = json.load(f).get("mode", "snapshot")
+except (OSError, ValueError):
+    flags_mode = None
+if flags_mode == "snapshot":
+    print(f"""  7b. {ENGINE} has a vLLM flag snapshot (scripts/lib/profiles/engine-flags/{ENGINE}.json): with the
+     new image local, python3 scripts/lib/profiles/engine_flags.py record {ENGINE}
+     (or pass --record-flags here); test-engine-flags-snapshot stays red until the pin matches.""")
+elif flags_mode == "pending-image":
+    print(f"""  7b. {ENGINE} has NO vLLM flag snapshot yet: scripts/lib/profiles/engine-flags/{ENGINE}.json is
+     pending-image and records the pin it waits for, so test-engine-flags-snapshot goes red on the pin
+     now. Best: with the new image local, python3 scripts/lib/profiles/engine_flags.py record {ENGINE}
+     (or --record-flags here) takes the first snapshot. Else set that file's `pin` to the new ref.""")
 if lineage_step:
     print(f"  8. {lineage_step}")
 print()
 PY
+
+# --record-flags: the snapshot is read from the image the profile now pins, so it runs after the edits.
+if [[ "$RECORD_FLAGS" == 1 ]]; then
+  if [[ "$CHECK" == 1 ]]; then
+    echo "--record-flags: skipped under --check (it writes engine-flags/${ENGINE_ID}.json)"
+  else
+    python3 "$ROOT/scripts/lib/profiles/engine_flags.py" record "$ENGINE_ID"
+  fi
+fi
