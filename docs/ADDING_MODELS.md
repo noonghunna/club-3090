@@ -532,6 +532,12 @@ Run the scoped triage via `bash scripts/preflight-add-model.sh <slug>` (it inclu
 10. ☐ `rebench-full --with-8pack-thinking=both` → BENCHMARKS row + `learnings/<id>.md`
 11. ☐ CLAUDE.md / ARCHITECTURE.md cross-references
 
+**No `models/<id>/CHANGELOG.md` for a new model.** A model's history is its commit messages: say
+what changed and why, with the numbers, in the commit body. git-cliff builds the root
+`CHANGELOG.md` from the commits on every tag, so don't edit that file by hand. The models that
+already have a `models/<id>/CHANGELOG.md` keep it as append-only history, and a change to one of
+them adds a dated entry there.
+
 **Or do steps 2–5 from the c3 app:** Bring & Validate lane → ⑤ Promote writes the scaffold for real and chains diagnose + preflight automatically.
 
 ### Catalog steps the compose alone doesn't cover
@@ -556,7 +562,7 @@ For **entirely new models** under validation (e.g. "let's try MiniMax-M2.7"): st
 
 ## Deprecating a curated slug
 
-**Deprecating a curated slug:** `bash scripts/deprecate-slug.sh <slug> --reason "<why>"` (maintainer-gated, `C3_ALLOW_CORE_PROMOTE=1`; `--dry-run` shows the diff without it). It changes the compose header (Status + Caveats), the registry entry (status + a dated note; the entry and its hardware fields stay) and, when they apply, the `defaults:` row (`--repoint <functional sibling>` or `--drop-default`) and the gateway route (`--keep-gateway` / `--drop-gateway`), all together, regenerates the card pages' slug tables, and puts every file back if the catalog no longer checks out. Slugs that run the same compose share its one Status line, so they go together (`--with-aliases`). What it can't change it lists: hand-written mentions of the slug in launcher hints, docs and tests, the `docs/UPSTREAM.md` row, the per-model CHANGELOG entry.
+**Deprecating a curated slug:** `bash scripts/deprecate-slug.sh <slug> --reason "<why>"` (maintainer-gated, `C3_ALLOW_CORE_PROMOTE=1`; `--dry-run` shows the diff without it). It changes the compose header (Status + Caveats), the registry entry (status + a dated note; the entry and its hardware fields stay) and, when they apply, the `defaults:` row (`--repoint <functional sibling>` or `--drop-default`) and the gateway route (`--keep-gateway` / `--drop-gateway`), all together, regenerates the card pages' slug tables, and puts every file back if the catalog no longer checks out. Slugs that run the same compose share its one Status line, so they go together (`--with-aliases`). What it can't change it lists: hand-written mentions of the slug in launcher hints, docs and tests, the `docs/UPSTREAM.md` row, and a dated entry in the model's own CHANGELOG when it has one (a model without one needs none: the commit message is the record).
 
 Then check what `<engine>/default` and `<model>/default` resolve to: [Default-resolver knobs](#default-resolver-knobs).
 

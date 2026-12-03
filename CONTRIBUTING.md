@@ -165,7 +165,7 @@ Or run the steps individually if you'd rather:
    ```
 5. **`bench.sh` run** — 3 warmups + 5 measured runs of narrative + code prompts. Report `wall_TPS`, `decode_TPS`, `PP tok/s`, `TTFT`, peak VRAM/card per run, MTP/DFlash AL where applicable. For llama.cpp or other engines without vLLM prompt-throughput logs, include `PP=1 bash scripts/bench.sh` so the long-prompt fallback captures prompt-processing throughput.
 6. **BENCHMARKS row** — under the appropriate model section, mirroring existing column shape (incl. `Rig` column). Attribution is automatic.
-7. **CHANGELOG entry** — in `models/<model>/CHANGELOG.md`.
+7. **History in the commit message** — what changed and why, with the numbers, in the commit body. git-cliff builds the root `CHANGELOG.md` from the commits on every tag, so don't edit it by hand. A model that already has a `models/<model>/CHANGELOG.md` gets a dated entry there too; a new model doesn't get one.
 
 If any of (1)–(5) don't apply to your variant, say so explicitly in the PR ("N/A — short-prompt-only path; soak-continuous would not exercise the multi-turn regime"). "Forgot to run" gets the PR put on hold; "explained why N/A" gets it merged.
 

@@ -138,7 +138,8 @@ Other corollaries:
 - **Don't blind-`2>/dev/null` launcher derive paths** — swallowing the traceback hid this exact class for months; capture stderr and surface it on failure instead.
 
 ### CHANGELOG
-- `CHANGELOG.md` (cross-cutting) and `models/<name>/CHANGELOG.md` (per-model) are **append-only history**. Don't rewrite past entries even when a finding is superseded — add a new entry. The historical trail is load-bearing for "why did we do X."
+- **A model's history lives in its commit messages**, and git-cliff builds the root `CHANGELOG.md` from them on every tag: don't edit that file by hand. A new model gets no `models/<name>/CHANGELOG.md`.
+- The models that already have a `models/<name>/CHANGELOG.md` keep it as **append-only history**: a change to one of them adds a dated entry. Don't rewrite past entries even when a finding is superseded — add a new entry. The historical trail is load-bearing for "why did we do X."
 - Old entries can reference files / patches that no longer exist. That's fine — leave them.
 
 ### Compose variants
@@ -268,5 +269,5 @@ What each script answers, timings, budgets and flags, how the model is resolved,
 - Don't recommend EAGLE / DFlash spec-decode on Qwen3-Next single-card. It's blocked by DeltaNet rollback (see [`docs/UPSTREAM.md`](docs/UPSTREAM.md) → vllm#39931). MTP works.
 - Don't enable Genesis behavioral patches (P68/P69 class) by default. They override user intent. If a user wants them, they can flip the env var.
 - Don't claim a TPS number you didn't measure. "Should be ~80" labeled as estimate is fine; "is 80" needs a bench.
-- Don't compress historical CHANGELOG entries. Append-only.
+- Don't compress historical entries in a per-model CHANGELOG (append-only), and don't hand-edit the root `CHANGELOG.md` (git-cliff generates it).
 - Don't scatter upstream issue links across multiple docs. Link to the row in `docs/UPSTREAM.md` instead.
