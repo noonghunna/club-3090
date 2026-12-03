@@ -674,6 +674,12 @@ class TestCuratedModelSlugs:
         assert f"- **Slug(s):** `{slug}`" in body
         assert "registered in `scripts/lib/profiles/engines/`" in body
         _assert_clean_body(body, core_root, out)
+        # every new slug gets a boot_verified: entry to fill in (test-new-slug-baseline)
+        import yaml
+        bl = yaml.safe_load((out / "baselines-snippet.yaml").read_text(encoding="utf-8"))
+        bv = bl["baselines"][slug]["boot_verified"]
+        assert bv["tier"] == "submitted" and "FILL-ME" in bv["verify_full"]
+        assert "baselines-snippet.yaml" in body              # on the Still-to-do list
 
     def test_mounts_written_for_the_local_depth_are_rebased_and_reported(self, core_root, tmp_path):
         slug = "vllm/qwen36-test-ext-dual"

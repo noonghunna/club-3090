@@ -67,7 +67,15 @@ DOC_GUARDS = (
 ROOT_DOC_READERS = {
     "AGENTS.md": ("scripts/tests/test-quality-passthrough.sh",),
     "BENCHMARKS.md": ("scripts/tests/test-switch-explain.sh",
-                      "scripts/tests/test-submit-bench.sh"),
+                      "scripts/tests/test-submit-bench.sh",
+                      "scripts/tests/test-benchmarks-new-rows.sh"),
+}
+# Code a test reaches only through another module, so no name or stem leads to it:
+# the model-facts check imports deriver.py and compat.py via model_facts.py.
+CODE_READERS = {
+    "scripts/lib/profiles/deriver.py": ("scripts/tests/test-check-model-facts.sh",),
+    "scripts/lib/profiles/compat.py": ("scripts/tests/test-check-model-facts.sh",),
+    "scripts/lib/profiles/model_facts.py": ("scripts/tests/test-check-model-facts.sh",),
 }
 # An engine pin moved.
 PIN_GUARDS = (
@@ -509,6 +517,7 @@ def select(changes: list[Change], c: Corpus) -> Selection:
     for ch in changes:
         base_rule = classify(ch)
         rule, picked, tools, py = _select_one(ch, base_rule, c)
+        picked = list(picked) + list(CODE_READERS.get(ch.path, ()))
         if py:
             picked.append(PYTEST_RUNNER)
         if base_rule != "docs":

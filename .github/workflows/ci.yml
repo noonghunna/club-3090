@@ -194,6 +194,39 @@ jobs:
           fi
           python3 scripts/ci/lint_changed.py --base "$base"
 
+  # The BENCHMARKS.md rows the change adds, checked for shape only: as many cells as the
+  # table's header, a YYYY-MM-DD date under a Date header, and a value (or '—' / 'not given')
+  # under a Power or VRAM header. Rows already in the file are never read for findings. The
+  # range is the whole change: the PR's commits, or every commit a push brings.
+  benchmarks-new-rows:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.12"
+      - name: Lint the BENCHMARKS.md rows this change adds
+        env:
+          EVENT_NAME: ${{ github.event_name }}
+          BASE_REF: ${{ github.base_ref }}
+          BEFORE: ${{ github.event.before }}
+          SHA: ${{ github.sha }}
+        run: |
+          if [[ "$EVENT_NAME" == pull_request ]]; then
+            range="origin/${BASE_REF:-master}...HEAD"
+          elif [[ -z "$BEFORE" || "$BEFORE" =~ ^0+$ ]] || ! git cat-file -e "$BEFORE^{commit}" 2>/dev/null; then
+            # a new branch, or a force push whose old tip this clone doesn't have
+            range="origin/master..$SHA"
+          else
+            range="$BEFORE..$SHA"
+          fi
+          echo "range: $range"
+          bash scripts/tests/test-benchmarks-new-rows.sh --range "$range"
+
   # The network rules (anonymous HF download, anonymous image pull) on the curated slugs and
   # engines a pull request touches. Never required: HF 403/429/5xx and registry timeouts are
   # warnings; a missing or private hf_repo (HTTP 401), a bad revision, a files: glob that

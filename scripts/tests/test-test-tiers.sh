@@ -117,7 +117,8 @@ for name, why in sorted(SLOW_TREE_GREPPERS.items()):
 # this tier runs on every change, including the one that deletes the test.
 table_files = (list(ts.DOC_GUARDS) + list(ts.PIN_GUARDS) + [ts.COCKPIT_FACTS_GUARD, ts.PYTEST_RUNNER]
                + [t for v in ts.ROOT_DOC_READERS.values() for t in v] + list(ts.NOT_A_REFERENCE)
-               + list(ts.ROOT_DOC_READERS) + list(ts.CATALOG_CORE))
+               + list(ts.ROOT_DOC_READERS) + list(ts.CATALOG_CORE)
+               + list(ts.CODE_READERS) + [t for v in ts.CODE_READERS.values() for t in v])
 table_dirs = [f"tools/{p}/tests" for p in ts.TOOL_PKGS]
 for f in table_files:
     if not Path(f).is_file():

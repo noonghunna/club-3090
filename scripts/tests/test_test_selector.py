@@ -73,8 +73,10 @@ def test_index_is_the_real_suite():
 def test_static_lists_name_real_files():
     """Ratchet (also enforced, tree-wide, by test-test-tiers.sh)."""
     named = (list(ts.DOC_GUARDS) + list(ts.PIN_GUARDS) + [ts.COCKPIT_FACTS_GUARD, ts.PYTEST_RUNNER]
-             + [t for ts_ in ts.ROOT_DOC_READERS.values() for t in ts_])
+             + [t for ts_ in ts.ROOT_DOC_READERS.values() for t in ts_]
+             + [t for ts_ in ts.CODE_READERS.values() for t in ts_])
     assert [n for n in named if n not in INDEX] == []
+    assert [p for p in ts.CODE_READERS if not (REPO / p).is_file()] == []
     assert [d for d in ts.ROOT_DOC_READERS if not (REPO / d).is_file()] == []
     assert [p for p in ts.CATALOG_CORE if not (REPO / p).is_file()] == []
     assert [p for p in ts.TOOL_PKGS if not (REPO / "tools" / p / "tests").is_dir()] == []
@@ -213,7 +215,14 @@ def test_known_copy_sites_are_still_seen(test, inside):
 def test_benchmarks_md_skips_the_slow_test_that_only_prints_its_name():
     sel = pick(ts.Change("BENCHMARKS.md"))
     assert T + "test-switch-explain.sh" in sel.tests
+    assert T + "test-benchmarks-new-rows.sh" in sel.tests        # parses the real file's tables
     assert T + "test-bench-capture.sh" not in sel.tests          # 249 s, mentions it in a string
+
+
+@pytest.mark.parametrize("path", ["scripts/lib/profiles/deriver.py", "scripts/lib/profiles/compat.py",
+                                  "scripts/lib/profiles/model_facts.py"])
+def test_model_facts_readers_select_its_test(path):
+    assert T + "test-check-model-facts.sh" in pick(ts.Change(path)).tests
 
 
 def test_pin_bump_selects_every_test_holding_the_live_pin():

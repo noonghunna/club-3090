@@ -13,6 +13,8 @@ docs/ADDING_MODELS.md → "Which case is this?"):
     <out>/models/<id>.yml                       the ModelProfile (models.d/<id>.yml)
     <out>/models/<id>/<engine-dir>/compose/<topology>/<quant>/<serving>.yml
     <out>/registry-entry.yaml                   the registry ENTRY FILE
+    <out>/baselines-snippet.yaml                a boot_verified: entry per new slug, to fill
+                                                in and paste into baselines.yml
     <out>/PR_BODY.md                            .github/PULL_REQUEST_TEMPLATE/slug.md, filled in
 
 ``{"model_id": "<id>"}`` for a CURATED model the local layer attaches slugs to
@@ -57,7 +59,8 @@ the fast catalog guards there. --dry-run prints what it would change.
 
 Refusals (exit 3, nothing written): what a maintainer would bounce the PR for,
 the required catalog rules (catalog_rules.py; --network adds the Hugging Face
-download and the anonymous image pull), and anything that would overwrite
+download and the anonymous image pull, and for a new model the profile's dims vs
+its config.json: check-model-facts.py --strict), and anything that would overwrite
 curated content. ``--check`` validates and writes nothing; ``--dry-run`` prints
 the plan and writes nothing.
 """
@@ -143,6 +146,15 @@ def _catalog_rules():
     finally:
         sys.path.pop(0)
     return catalog_rules
+
+
+def _model_facts():
+    sys.path.insert(0, str(_DEFAULT_ROOT))
+    try:
+        from scripts.lib.profiles import model_facts
+    finally:
+        sys.path.pop(0)
+    return model_facts
 
 
 def _yaml():
@@ -699,6 +711,32 @@ def catalog_rule_gaps(root: Path, state: dict, *, network: bool = False,
     return gaps
 
 
+def model_facts_gaps(state: dict) -> list[str]:
+    """--network, NEW model: the profile's architecture dims vs the config.json of
+    its hf_repo (check-model-facts.py --strict). A mismatch, a stale override, or a
+    check that could not run refuses the export."""
+    mf = _model_facts()
+    mid = state["model_id"]
+    try:
+        rep = mf.check(Path(state["profile_path"]))
+    except Exception as exc:  # a check that cannot run refuses; it never passes
+        return [f"{mid}: model facts could not be checked: {exc}"]
+    for line in rep.lines(strict=True):
+        _info(line)
+    if rep.outcome(strict=True) == "pass":
+        return []
+    for why in (rep.source_error, rep.unreachable and f"facts unverified: HF unreachable "
+                f"({rep.unreachable}) — export again when it answers", rep.unchecked):
+        if why:
+            return [f"{mid}: model facts: {why}"]
+    if not rep.failures:
+        return [f"{mid}: model facts: nothing was compared (config.json from {rep.source})"]
+    return [f"{mid}: model facts: {f.field}: profile {f.profile}, config.json {f.config}"
+            + (" (stale override: they agree now)" if f.verdict == "STALE" else
+               " (fix it, or declare architecture_overrides." + f.field + ".reason)")
+            for f in rep.failures]
+
+
 # ── mounts: the local layer sits three directories deeper than core ─────────
 
 _INNER_DEFAULT = re.compile(r"\$\{[A-Za-z_][A-Za-z0-9_]*:-([^${}]*)\}")
@@ -908,6 +946,42 @@ def render_weights_snippet(state: dict) -> str:
     return "\n".join(lines) + "\n" + body
 
 
+_IMAGE_DEFAULT = re.compile(r"^\s*image:\s*[\"']?(?:\$\{[A-Z_0-9]+:-)?([^\s}\"']+)\}?", re.M)
+BASELINES_SNIPPET = "baselines-snippet.yaml"
+FILL_ME = "FILL-ME"
+
+
+def render_baselines_snippet(translated: list[dict], files: dict[str, Any]) -> str:
+    """A boot_verified: entry per new slug (scripts/lib/profiles/baselines.yml), so
+    the PR passes test-new-slug-baseline once the FILL-ME fields are filled from the
+    contributor's own verify-full run (test-baselines.sh refuses one left in)."""
+    lines = [
+        "# baselines.yml entries for the new slug(s) in this bundle. Every new curated slug",
+        "# needs one (scripts/tests/test-new-slug-baseline.sh): a measured row, a",
+        "# submissions: row, or this boot_verified: entry. Paste the entries under",
+        "# `baselines:` in scripts/lib/profiles/baselines.yml and replace every FILL-ME",
+        "# with what your verify-full run on your rig showed. engine_pin is the compose's",
+        "# image default: change it if you booted another image.",
+        "baselines:",
+    ]
+    today = datetime.date.today().isoformat()
+    for t in translated:
+        text = files.get(t["kwargs"]["compose_path"]) or ""
+        m = _IMAGE_DEFAULT.search(text)
+        pin = m.group(1) if m else f"{FILL_ME}: the image you booted"
+        lines += [
+            f"  {t['slug']}:",
+            "    boot_verified:",
+            f"      date: {today}",
+            f'      engine_pin: "{pin}"',
+            f'      rig: "{FILL_ME}: your rig class, e.g. 2x3090-pcie"',
+            f'      verify_full: "{FILL_ME}: the verify-full result, e.g. 9/9 PASS"',
+            f'      source: "{FILL_ME}: the PR or discussion link with the verify-full output"',
+            "      tier: submitted",
+        ]
+    return "\n".join(lines) + "\n"
+
+
 # ── the PR body, filled from the repo's own template ────────────────────────
 
 def _template(root: Path, name: str) -> str:
@@ -1103,6 +1177,8 @@ def build(root: Path, *, model_states: list[dict], engine: Optional[dict], netwo
     ports_md = [f"- {n}" for n in port_notes]
     for st in model_states:
         gaps += catalog_rule_gaps(root, st, network=network, findings_out=findings)
+        if network and st["kind"] == NEW_MODEL:
+            gaps += model_facts_gaps(st)
         mid = st["model_id"]
         if st["kind"] == NEW_MODEL:
             files[f"models/{mid}.yml"] = st["profile_text"]
@@ -1144,6 +1220,12 @@ def build(root: Path, *, model_states: list[dict], engine: Optional[dict], netwo
         what = (f"engine {engine['engine_id']}" if engine is not None
                 else ", ".join(st["model_id"] for st in model_states))
         files["registry-entry.yaml"] = render_registry_entry_yaml(reg_mod, translated, what, kinds)
+        files[BASELINES_SNIPPET] = render_baselines_snippet(translated, files)
+        item = (f"paste `{BASELINES_SNIPPET}` into `scripts/lib/profiles/baselines.yml` and "
+                f"replace every {FILL_ME} from your verify-full run (every new slug needs a "
+                "baselines entry: test-new-slug-baseline)")
+        notes.append(f"still to do: {item}")
+        todo.append(item)
     if gaps:
         return files, notes, gaps
     extra: list[str] = []
@@ -1397,7 +1479,8 @@ def apply_bundle(root: Path, target: Path, files: dict[str, Any], states: list[d
     # every change, worked out before anything is written
     new_files: dict[Path, Any] = {}
     for rel, content in files.items():
-        if rel == "PR_BODY.md" or rel == "registry-entry.yaml" or rel.startswith("weights-snippet-"):
+        if rel in ("PR_BODY.md", "registry-entry.yaml", BASELINES_SNIPPET) \
+                or rel.startswith("weights-snippet-"):
             continue
         dest = target / _target_rel(rel)
         if dest.exists():

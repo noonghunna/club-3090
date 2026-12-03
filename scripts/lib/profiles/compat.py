@@ -422,10 +422,17 @@ def _dataclass_keys(cls) -> set[str]:
 #                      num_full_attn_layers / num_sliding_attn_layers /
 #                      sliding_window kept for inkling-small history
 #   description, manual_note — free-text annotations accepted on any model
+#   architecture_overrides, facts_source — the model-facts check's metadata
+#                      (scripts/check-model-facts.py): which dims deliberately
+#                      differ from config.json and why, and which repo's
+#                      config.json the dims were read from. Shapes checked by
+#                      _model_facts_meta() below.
 _MODEL_EXTRA_KEYS = {
     "setup",
     "description",
     "manual_note",
+    "architecture_overrides",
+    "facts_source",
     "num_shared_experts",
     "moe_layers",
     "offload_residency",
@@ -460,6 +467,20 @@ WEIGHTS_VARIANT_KEYS = {
     "act8_capable",
     "quant_label",
 }
+
+# The model-facts check (scripts/check-model-facts.py → model_facts.py) compares
+# these profile keys with the config.json the profile's hf_repo ships. A dim that
+# deliberately differs (an extended context, a layer count that includes the MTP
+# block) is declared under `architecture_overrides: {<field>: {reason: ...}}`;
+# `facts_source: {hf_repo: org/Model}` names the repo to read config.json from
+# when no weights variant has one (a GGUF-only model points at its base repo).
+MODEL_FACT_FIELDS = (
+    "hidden_size", "num_hidden_layers", "num_attn_heads", "num_kv_heads",
+    "head_dim_attn", "max_ctx_supported", "num_experts", "num_experts_per_tok",
+    "sliding_window",
+)
+ARCH_OVERRIDE_ENTRY_KEYS = {"reason"}
+FACTS_SOURCE_KEYS = {"hf_repo", "note"}
 
 # Keys allowed inside a model profile's `effort:` block (#1951). Exactly one of
 # `levels:` (probed ladder) or `status:` must be present — checked by _effort().
@@ -687,7 +708,13 @@ def _model(data: dict[str, Any], path: Path) -> ModelProfile:
     # Same shape as the engine side: pass unconditionally — _check_profile_keys
     # skips non-dict values itself, so both nested wirings stay symmetric.
     nested["effort"] = (data.get("effort"), MODEL_EFFORT_KEYS)
+    nested["facts_source"] = (data.get("facts_source"), FACTS_SOURCE_KEYS)
+    overrides = data.get("architecture_overrides")
+    if isinstance(overrides, dict):
+        for field, entry in overrides.items():
+            nested[f"architecture_overrides.{field}"] = (entry, ARCH_OVERRIDE_ENTRY_KEYS)
     _check_profile_keys(path, data, MODEL_PROFILE_KEYS, nested)
+    _model_facts_meta(data, path)
     return ModelProfile(
         schema_version=data["schema_version"],
         id=data["id"],
@@ -734,6 +761,42 @@ def _model(data: dict[str, Any], path: Path) -> ModelProfile:
                        if data.get("canvas_tokens") is not None else None),
         effort=_effort(data.get("effort"), path),
     )
+
+
+def _model_facts_meta(data: dict[str, Any], path: Path) -> None:
+    """Shape of `architecture_overrides:` and `facts_source:` (the model-facts
+    check's metadata). Whether an override is still NEEDED is a config.json
+    question, answered by scripts/check-model-facts.py, not at load time."""
+    overrides = data.get("architecture_overrides")
+    if overrides is not None:
+        if not isinstance(overrides, dict) or not overrides:
+            raise ProfileError(
+                f"{path}: architecture_overrides must be a non-empty mapping "
+                f"{{<field>: {{reason: ...}}}}, got {overrides!r}")
+        for field, entry in overrides.items():
+            if field not in MODEL_FACT_FIELDS:
+                raise ProfileError(
+                    f"{path}: architecture_overrides.{field}: not a checked field "
+                    f"(one of: {', '.join(MODEL_FACT_FIELDS)})")
+            if field not in data:
+                raise ProfileError(
+                    f"{path}: architecture_overrides.{field}: the profile does not "
+                    f"declare `{field}`, so there is nothing to override")
+            reason = entry.get("reason") if isinstance(entry, dict) else None
+            if not (isinstance(reason, str) and reason.strip()):
+                raise ProfileError(
+                    f"{path}: architecture_overrides.{field}.reason is REQUIRED — say "
+                    f"why the profile's value differs from config.json")
+    source = data.get("facts_source")
+    if source is not None:
+        repo = source.get("hf_repo") if isinstance(source, dict) else None
+        if not (isinstance(repo, str) and repo.count("/") == 1 and all(repo.split("/"))):
+            raise ProfileError(
+                f"{path}: facts_source must be a mapping with hf_repo: <org>/<name> "
+                f"(the repo whose config.json the dims come from), got {source!r}")
+        note = source.get("note")
+        if note is not None and not isinstance(note, str):
+            raise ProfileError(f"{path}: facts_source.note must be a string, got {note!r}")
 
 
 def _decode_granularity(data: dict[str, Any]) -> str:

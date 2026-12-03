@@ -9,6 +9,8 @@
 #   - scripts/diagnose-profile.sh <slug>   (registry -> cross-ref -> fits() ->
 #                                           kv-calc projection -> calibration
 #                                           freshness -> overlay matching)
+#   - scripts/check-model-facts.py --strict   (the model profile's dims vs the
+#                                           config.json of its hf_repo; network)
 #   - the 9 catalog guard tests that catch the recurring ship-blockers:
 #       test-profiles-compat               (Step 4b: engine/hardware/scenario)
 #       test-compose-registry-disk         (registry <-> disk parity)
@@ -69,9 +71,9 @@ if [[ -z "${SLUG}" || $# -gt 1 ]]; then
 fi
 
 if [[ ! -t 1 || -n "${NO_COLOR:-}" ]]; then
-  C_GOOD="" C_BAD="" C_HEAD="" C_DIM="" C_RESET=""
+  C_GOOD="" C_BAD="" C_WARN="" C_HEAD="" C_DIM="" C_RESET=""
 else
-  C_GOOD=$'\033[32m' C_BAD=$'\033[31m' C_HEAD=$'\033[1m' C_DIM=$'\033[2m' C_RESET=$'\033[0m'
+  C_GOOD=$'\033[32m' C_BAD=$'\033[31m' C_WARN=$'\033[33m' C_HEAD=$'\033[1m' C_DIM=$'\033[2m' C_RESET=$'\033[0m'
 fi
 
 TMP_DIR="$(mktemp -d)"
@@ -79,6 +81,7 @@ trap 'rm -rf "$TMP_DIR"' EXIT
 
 RESULTS=()
 FAILURES=0
+WARNINGS=0   # checks that could not decide (never a pass, never a failure)
 
 record() { # <name> <rc> <logfile>
   local name="$1" rc="$2" log="$3"
@@ -132,6 +135,48 @@ else
   rules_rc=$?
   sed 's/^/    /' "${RULES_LOG}"
   record "catalog rules ${SLUG}" "${rules_rc}" "${RULES_LOG}"
+fi
+echo ""
+
+# Model facts: the profile's architecture dims vs the config.json its weights repo
+# ships (scripts/check-model-facts.py; network). Same split as the catalog rules:
+# --strict and counted for a curated slug, advisory for a local one. Exit 3 is
+# "facts unverified" (HF unreachable, or a GGUF-only profile on the allowlist):
+# a WARN line, never counted as a pass or a failure.
+FACTS_ERR="${TMP_DIR}/model_facts_probe.err"
+FACTS_MODEL="$(python3 - "${ROOT_DIR}" "${SLUG}" <<'PY' 2>"${FACTS_ERR}"
+import sys
+sys.path.insert(0, sys.argv[1] + "/scripts/lib/profiles")
+from compose_registry import get_registry
+print((get_registry(sys.argv[1]).get(sys.argv[2]) or {}).get("model") or "")
+PY
+)"
+FACTS_PROBE_RC=$?
+FACTS_LOG="${TMP_DIR}/model_facts.log"
+if [[ ${FACTS_PROBE_RC} -ne 0 ]]; then
+  # A probe that crashed is not "slug not registered": it fails, with its last line.
+  echo "${C_HEAD}[preflight] model facts${C_RESET}"
+  echo "    the registry probe failed (rc=${FACTS_PROBE_RC}): $(tail -n 1 "${FACTS_ERR}" 2>/dev/null)"
+  RESULTS+=("${C_BAD}✗${C_RESET} model facts ${C_DIM}(the registry probe failed, rc=${FACTS_PROBE_RC} — see above)${C_RESET}")
+  FAILURES=$((FAILURES + 1))
+elif [[ -z "${FACTS_MODEL}" ]]; then
+  RESULTS+=("${C_DIM}·${C_RESET} model facts ${C_DIM}(slug ${SLUG} is not in the registry yet — nothing to check)${C_RESET}")
+elif [[ "${RULES_ORIGIN}" == "local" ]]; then
+  echo "${C_HEAD}[preflight] model facts ${FACTS_MODEL} (advisory: local slug)${C_RESET}"
+  python3 "${ROOT_DIR}/scripts/check-model-facts.py" --model "${FACTS_MODEL}" >"${FACTS_LOG}" 2>&1 || true
+  sed 's/^/    /' "${FACTS_LOG}"
+  RESULTS+=("${C_DIM}·${C_RESET} model facts ${FACTS_MODEL} ${C_DIM}(advisory for a local slug)${C_RESET}")
+else
+  echo "${C_HEAD}[preflight] model facts ${FACTS_MODEL}${C_RESET}"
+  python3 "${ROOT_DIR}/scripts/check-model-facts.py" --model "${FACTS_MODEL}" --strict >"${FACTS_LOG}" 2>&1
+  facts_rc=$?
+  sed 's/^/    /' "${FACTS_LOG}"
+  if [[ ${facts_rc} -eq 3 ]]; then
+    RESULTS+=("${C_WARN}!${C_RESET} model facts ${FACTS_MODEL} ${C_DIM}(facts unverified — not a pass; see above)${C_RESET}")
+    WARNINGS=$((WARNINGS + 1))
+  else
+    record "model facts ${FACTS_MODEL}" "${facts_rc}" "${FACTS_LOG}"
+  fi
 fi
 echo ""
 
@@ -201,7 +246,11 @@ echo ""
 if (( FAILURES > 0 )); then
   echo "${C_BAD}${FAILURES} gate(s) FAILED.${C_RESET} The last 20 lines of each failure were printed above — re-run the failing gate directly for the full log."
 else
-  echo "${C_GOOD}All preflight gates green for ${SLUG}.${C_RESET}"
+  if (( WARNINGS > 0 )); then
+    echo "${C_WARN}No gate failed for ${SLUG}, but ${WARNINGS} check(s) could not decide (the ! lines above).${C_RESET}"
+  else
+    echo "${C_GOOD}All preflight gates green for ${SLUG}.${C_RESET}"
+  fi
 fi
 echo ""
 echo "Note: this scoped pass is triage only. The FULL scripts/tests/*.sh suite"
