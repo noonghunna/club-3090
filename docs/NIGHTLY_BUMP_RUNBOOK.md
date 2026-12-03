@@ -189,6 +189,13 @@ of `# pin-earlier:` (it is the rollback), and a new `# pin-current:` says what i
 commit, the date and what was booted, or why nothing was). `docs/UPSTREAM.md`'s Pinned images table says why an
 image is pinned and carries no pin, so leave it; `bash scripts/maintenance/list-image-pins.sh --pins` shows the result.
 
+Write the release's notes (what it changes for our slugs, what the composes newly forward or leave out, the boot) at
+the end of `docs/engines/changelogs/<ENGINE>.md`, not on the engine page; for an engine without one, start the file
+with a link back to its page and `git add` it. The engine page, `docs/engines/<ENGINE>.md`, keeps the current state:
+the pin and its rollback, the settings, the caveats. Document a setting the composes newly forward on the page as well.
+When the bump replaces a pin whose own notes are still on the page (QENGINE.md keeps 1.6.2's), move that block to the
+end of the changelog verbatim.
+
 ```bash
 git add -u                                  # the engine profile, the compose defaults, the BENCHMARKS.md row
 git commit -m "<engine>: pin <new-tag>"
@@ -345,6 +352,8 @@ boot, and writes the `booted` field, or, with no slug it can pick, skips the boo
   releases several times a day, so read the commits between the two pins for any of those.
 - The data volume keeps one pack per quant between versions. A release that changes the pack format needs
   `REPACK=1` once (the launcher rebuilds a pack only when a shard changed).
+- The release's notes go at the end of [engines/changelogs/STRATA_MAYA.md](engines/changelogs/STRATA_MAYA.md)
+  ([step 6](#6-land-the-bump)).
 
 ### vllm-hyperqwen
 
@@ -400,6 +409,8 @@ boot, and writes the `booted` field, or, with no slug it can pick, skips the boo
   `server/app.py` doesn't read it: a new image that drops or renames it stops the boot there, on purpose. Read its
   `--reasoning-effort` help before adapting the compose; the template's own default is `xhigh`.
   MIT license from 1.3.5.8 (PolyForm Noncommercial up to 1.3.5.7).
+- The release's notes go at the end of [engines/changelogs/QENGINE.md](engines/changelogs/QENGINE.md), and the
+  outgoing pin's block (1.6.2's, at the next bump) moves there from QENGINE.md ([step 6](#6-land-the-bump)).
 
 ### Luce DFlash / xtransformers / future engines
 
