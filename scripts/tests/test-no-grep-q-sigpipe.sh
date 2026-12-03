@@ -33,7 +33,8 @@
 #
 # Exemption: a line that is not bash under pipefail (e.g. a `sh -c '…'` body run
 # in a busybox container, where `<<<` is a syntax error) may keep its pipe with
-# a same-line `# sigpipe-ok: <reason>`. A marker without a reason still fires.
+# a same-line `# sigpipe-ok: <reason>`. A marker without a reason still fires,
+# and a marker on a line that no longer pipes into grep -q fails as stale.
 set -uo pipefail
 export CLUB3090_CONFIG_DIR=/nonexistent/club-3090-test-config   # tests never read your real settings (#1466)
 ROOT="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")/../.." && pwd)"
@@ -45,6 +46,15 @@ scan() {  # scan <root> → offending lines as path:line:text
   command grep -rnE "$PATTERN" "$1/scripts" --include='*.sh' 2>/dev/null \
     | command grep -vF "$1/$SELF:" \
     | command grep -vE '#[[:space:]]*sigpipe-ok:[[:space:]]*[^[:space:]]' || true
+}
+stale_markers() {  # stale_markers <root> → sigpipe-ok lines whose line no longer pipes into grep -q
+  local hit text
+  while IFS= read -r hit; do
+    [[ -n "$hit" ]] || continue
+    text="${hit#*:}"; text="${text#*:}"           # drop path:line:
+    command grep -qE "$PATTERN" <<<"$text" || printf '%s\n' "$hit"
+  done < <(command grep -rnE '#[[:space:]]*sigpipe-ok:' "$1/scripts" --include='*.sh' 2>/dev/null \
+             | command grep -vF "$1/$SELF:" || true)
 }
 
 # --- positive control FIRST: a scan that finds nothing is indistinguishable from
@@ -95,7 +105,25 @@ if [[ "$false_hits" -ne 0 ]]; then
 fi
 echo "  ✓ here-strings, grep -c, grep -m1, grep without -q, comments and a reasoned sigpipe-ok line do not register"
 
+# --- an exemption must still mark a live pipe: a marker left on a line that was
+# since converted is stale and fails, like every other exception list here.
+cat > "$probe/scripts/lib/stale.sh" <<'EOS'
+command grep -qxF "/dev/shm/$b" <<<"$inuse" && continue  # sigpipe-ok: POSIX sh, no pipefail
+EOS
+stale_probe="$(stale_markers "$probe")"
+if [[ "$stale_probe" != *"stale.sh"* || "$stale_probe" == *"fixed.sh"* ]]; then
+  echo "FAIL: stale-marker control — expected only stale.sh, got: ${stale_probe:-nothing}" >&2
+  exit 1
+fi
+echo "  ✓ a sigpipe-ok marker on a line with no pipe left is reported stale; a live one is not"
+
 # --- the real tree --------------------------------------------------------------
+stale="$(stale_markers "$ROOT")"
+if [[ -n "$stale" ]]; then
+  echo "FAIL: sigpipe-ok marker on a line that no longer pipes into grep -q — drop the marker:" >&2
+  sed "s|$ROOT/||" <<<"$stale" >&2
+  exit 1
+fi
 hits="$(scan "$ROOT")"
 if [[ -n "$hits" ]]; then
   echo "FAIL: nvidia-smi / docker logs / echo / printf piped into grep -q — under pipefail a found match reads as a miss (#1574):" >&2
