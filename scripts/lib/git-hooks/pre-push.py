@@ -12,24 +12,28 @@ git runs it as `pre-push <remote name> <remote url>`, with one line per ref on s
   * the pushed range is <remote sha>..<local sha>, or origin/master..<local sha> for a
     new branch (never @{u}..HEAD: what is pushed is what stdin says, not what HEAD is);
   * commit messages in that range must carry no claude.ai/ links and no Claude-Session:
-    trailer (a commit already on a remote-tracking ref only warns: blocking can't unpublish it);
+    trailer. Elsewhere a commit some remote-tracking ref already has only warns (blocking
+    can't unpublish it); on the canonical master every commit in the range is checked;
   * BENCHMARKS.md rows the range adds go through the new-row linter
     (scripts/tests/test-benchmarks-new-rows.sh --range <base>..<local sha>);
-  * when the remote URL is the canonical noonghunna/club-3090 repo (any spelling) and the
-    remote ref is refs/heads/master:
+  * when the remote URL is the canonical noonghunna/club-3090 repo on github.com (https,
+    scp-style, ssh:// including ssh.github.com:443; an ssh Host alias is not recognised:
+    list it in CLUB3090_PREPUSH_EXTRA_CANONICAL) and the remote ref is refs/heads/master:
       - a non-fast-forward is always blocked. `git merge-base --is-ancestor` failing in ANY
         way blocks, including exit 128 for a remote sha this clone has never fetched;
         creating master (remote sha all zeros) is blocked too;
       - a fast-forward that changes a file outside the doc set is blocked unless
-        CLUB3090_ALLOW_DIRECT_MASTER=1. Docs: *.md, docs/**, BENCHMARKS.md,
-        models/*/CHANGELOG.md, but not the root CHANGELOG.md (release.yml regenerates it);
-        plus a .sh / .yml / .yaml / .py file whose change touches comment lines only.
-        registry.yaml is never a doc. Deletes, renames, mode changes, new non-doc files,
-        binary files and symlinks are never docs either.
-Then, once per push, `bash scripts/run-tests.sh --changed origin/master` (skipped with a
-warning when this checkout has no scripts/run-tests.sh or no origin/master). Like the
-linter it runs from the checkout's top level, without the GIT_DIR & co. git hands the
-hook, and it tests the working tree, which is not necessarily the ref being pushed.
+        CLUB3090_ALLOW_DIRECT_MASTER=1. The doc set: *.md, docs/**, BENCHMARKS.md,
+        models/*/CHANGELOG.md, but not the root CHANGELOG.md (release.yml regenerates it),
+        added, changed, deleted or renamed (both sides in the set), text or binary; plus a
+        changed .sh / .yml / .yaml / .py file whose change touches comment lines only.
+        registry.yaml is never a doc; symlinks, submodules and mode changes never are.
+Then, once per push, `bash scripts/run-tests.sh --changed origin/master --offline` (no
+docker-image or network tests; skipped with a warning when this checkout has no
+scripts/run-tests.sh or no origin/master, and in a bare repo). Like the linter it runs from
+the checkout's top level without the repo-local variables git hands the hook
+(`git rev-parse --local-env-vars`, GIT_CONFIG_PARAMETERS & co.), and it tests the working
+tree, which is not necessarily the ref being pushed.
 
 The rules come from what git hands the hook, never from the command line that ran the push.
 Skip every check once with `git push --no-verify`.
@@ -46,7 +50,7 @@ import tokenize
 
 ZERO_RE = re.compile(r"^0+$")
 CANONICAL_RE = re.compile(
-    r"^(?:(?:https?|ssh|git|git\+ssh|ssh\+git)://)?(?:[^@/]+@)?(?:www\.)?github\.com(?::\d+)?[:/]+"
+    r"^(?:(?:https?|ssh|git|git\+ssh|ssh\+git)://)?(?:[^@/]+@)?(?:www\.|ssh\.)?github\.com(?::\d+)?[:/]+"
     r"(?P<path>.+?)(?:\.git)?/*$", re.I)
 CANONICAL_PATH = "noonghunna/club-3090"
 # Test seam, additive only: more URLs treated as canonical. It can make a push stricter,
@@ -57,12 +61,20 @@ TRAILER_RE = re.compile(r"^[ \t]*Claude-Session[ \t]*:", re.I | re.M)
 DOC_MODES = ("100644", "100755")
 # What git exports to a hook about THIS repo. The hook's own git calls want them; the
 # suite and the linter must not inherit them: their throwaway-repo `git -C "$TMP/r" ...`
-# calls would otherwise act on the repo being pushed (githooks(5)).
+# calls would otherwise act on the repo being pushed (githooks(5)), and `git -c k=v push`
+# hands its config to everything below through GIT_CONFIG_PARAMETERS. The live list comes
+# from `git rev-parse --local-env-vars`; this tuple is its fallback.
 HOOK_GIT_ENV = ("GIT_DIR", "GIT_WORK_TREE", "GIT_INDEX_FILE", "GIT_PREFIX", "GIT_COMMON_DIR",
                 "GIT_OBJECT_DIRECTORY", "GIT_ALTERNATE_OBJECT_DIRECTORIES",
-                "GIT_QUARANTINE_PATH", "GIT_NAMESPACE")
+                "GIT_QUARANTINE_PATH", "GIT_NAMESPACE", "GIT_IMPLICIT_WORK_TREE", "GIT_CONFIG",
+                "GIT_CONFIG_PARAMETERS", "GIT_CONFIG_COUNT", "GIT_GRAFT_FILE",
+                "GIT_NO_REPLACE_OBJECTS", "GIT_REPLACE_REF_BASE", "GIT_SHALLOW_FILE",
+                "GIT_INTERNAL_SUPER_PREFIX")
 CODING_RE = re.compile(r"^[ \t\f]*#.*?coding[:=]")
-SH_HEREDOC_RE = re.compile(r"<<(-?)[ \t]*(?:'([^'\n]*)'|\"([^\"\n]*)\"|\\?([A-Za-z_][A-Za-z0-9_.-]*))")
+SH_WORD_END = frozenset(" \t;&|()<>")
+# Line breaks to YAML / Python that `split("\n")` doesn't see: a bare CR, NEL, LS, PS.
+ODD_BREAK_RE = re.compile("\r(?!\n)|[\x85\u2028\u2029]")
+WARN_LINES = 5
 YAML_BLOCK_RE = re.compile(r"(?:^|\s)[|>][1-9+-]{0,2}$")
 
 
@@ -83,7 +95,9 @@ def out(*args: str) -> str:
 
 
 def child_env() -> dict[str, str]:
-    return {k: v for k, v in os.environ.items() if k not in HOOK_GIT_ENV}
+    names = set(HOOK_GIT_ENV) | set(out("rev-parse", "--local-env-vars").split())
+    return {k: v for k, v in os.environ.items()
+            if k not in names and not k.startswith(("GIT_CONFIG_KEY_", "GIT_CONFIG_VALUE_"))}
 
 
 def is_canonical(url: str) -> bool:
@@ -101,12 +115,14 @@ def commit_exists(sha: str) -> bool:
 # ── comment-only classification ─────────────────────────────────────────────
 def sh_view(text: str) -> list[str] | None:
     """The lines of a shell script that are not comments or blank, in order. A line that
-    only LOOKS like a comment stays: a heredoc body, a line inside an open quote, a line
-    after a backslash continuation (a comment there ends the command early). Line 1 `#!`
-    is the shebang, not a comment. None when the text can't be read safely."""
+    only LOOKS like a comment stays: a heredoc body, a line that starts inside an open
+    quote / $( ) / backtick / ${ } (nested to any depth, quotes inside "$( )" included), a
+    line after a backslash continuation (a comment there ends the command early). Line 1
+    `#!` is the shebang, not a comment. None when the text can't be read safely: a quote or
+    heredoc left open, or a heredoc delimiter it can't parse."""
     lines = text.split("\n")
     view: list[str] = []
-    quote: str | None = None
+    stack: list[str] = []
     cont = False
     pending: list[tuple[str, bool]] = []
     body: list[tuple[str, bool]] = []
@@ -117,66 +133,121 @@ def sh_view(text: str) -> list[str] | None:
             if (line.lstrip("\t") if strip_tabs else line) == delim:
                 body.pop(0)
             continue
-        if quote is None and not cont:
+        if not stack and not cont:
             s = line.strip()
             if not s or (s.startswith("#") and not (idx == 0 and line.startswith("#!"))):
                 continue
         view.append(line)
-        quote, cont, docs = _sh_scan(line, quote)
+        scanned = _sh_scan(line, stack)
+        if scanned is None:
+            return None
+        cont, docs = scanned
         pending += docs
-        if not cont and quote is None and pending:
+        if not cont and pending:
             body, pending = pending, []
-    if quote is not None or cont or body or pending:
+    if stack or cont or body or pending:
         return None
     return view
 
 
-def _sh_scan(line: str, quote: str | None) -> tuple[str | None, bool, list[tuple[str, bool]]]:
+def _heredoc_word(line: str, j: int) -> tuple[str, bool, int] | None:
+    """The heredoc operator at line[j:] (`<<` / `<<-`) -> (delimiter, strip tabs, end), or
+    None when the delimiter word can't be read (empty, or carrying $ / ` expansions)."""
+    k, n = j + 2, len(line)
+    strip = line[k:k + 1] == "-"
+    k += 1 if strip else 0
+    while k < n and line[k] in " \t":
+        k += 1
+    word = []
+    while k < n and line[k] not in SH_WORD_END:
+        c = line[k]
+        if c in "'\"":
+            e = line.find(c, k + 1)
+            if e < 0:
+                return None
+            word.append(line[k + 1:e])
+            k = e + 1
+        elif c == "\\":
+            if k + 1 >= n:
+                return None
+            word.append(line[k + 1])
+            k += 2
+        elif c in "$`":
+            return None
+        else:
+            word.append(c)
+            k += 1
+    return ("".join(word), strip, k) if word and "".join(word) else None
+
+
+def _sh_scan(line: str, stack: list[str]) -> tuple[bool, list[tuple[str, bool]]] | None:
+    """Scan one line, updating the context stack in place. Contexts: ' " $' (quotes),
+    $( and ( (command substitution and the parens inside it), ` and ${. -> (line ends in a
+    backslash continuation, heredocs opened on it), or None when unreadable."""
     j, n, docs = 0, len(line), []
     while j < n:
+        top = stack[-1] if stack else None
         c = line[j]
-        if quote == "'":
+        if top == "'":
             k = line.find("'", j)
             if k < 0:
-                return quote, False, docs
-            quote, j = None, k + 1
-            continue
-        if quote in ('"', "$'"):
-            if c == "\\":
-                if j == n - 1:
-                    return quote, True, docs
-                j += 2
-                continue
-            if c == quote[-1]:
-                quote = None
-            j += 1
+                return False, docs
+            stack.pop()
+            j = k + 1
             continue
         if c == "\\":
             if j == n - 1:
-                return None, True, docs
+                return top in (None, '"', "$(", "(", "`", "${"), docs
             j += 2
             continue
-        if c == "#" and (j == 0 or line[j - 1] in " \t;&|()<>"):
+        if top == "$'":
+            if c == "'":
+                stack.pop()
+            j += 1
+            continue
+        if top == '"':
+            if c == '"':
+                stack.pop()
+            elif line.startswith("$(", j) or line.startswith("${", j):
+                stack.append(line[j:j + 2])
+                j += 1
+            elif c == "`":
+                stack.append("`")
+            j += 1
+            continue
+        # code contexts: top level, $( ... ), ( ... ) inside it, ` ... `, ${ ... }
+        if (c == ")" and top in ("$(", "(")) or (c == "`" and top == "`") or (c == "}" and top == "${"):
+            stack.pop()
+            j += 1
+            continue
+        if c == "#" and top in (None, "$(", "(") and (j == 0 or line[j - 1] in " \t;&|()<>"):
             break
         if c == "'":
-            quote = "'"
-        elif c == "$" and line[j + 1:j + 2] == "'":
-            quote, j = "$'", j + 1
+            stack.append("'")
         elif c == '"':
-            quote = '"'
+            stack.append('"')
+        elif c == "$" and line[j + 1:j + 2] == "'":
+            stack.append("$'")
+            j += 1
+        elif line.startswith("$(", j) or line.startswith("${", j):
+            stack.append(line[j:j + 2])
+            j += 1
+        elif c == "`":
+            stack.append("`")
+        elif c == "(" and top in ("$(", "("):
+            stack.append("(")
         elif line.startswith("<<<", j):
             j += 3
             continue
         elif line.startswith("<<", j):
-            m = SH_HEREDOC_RE.match(line, j)
-            if m:
-                docs.append((next(g for g in m.groups()[1:] if g is not None), m.group(1) == "-"))
-                j = m.end()
-                continue
-            j += 2
+            word = _heredoc_word(line, j)
+            if word is None:
+                return None
+            docs.append(word[:2])
+            j = word[2]
             continue
         j += 1
-    return quote, False, docs
+    return False, docs
 
 
 def yaml_view(text: str) -> list[str] | None:
@@ -260,6 +331,9 @@ def comment_only(path: str, old: bytes, new: bytes) -> str | None:
         a, b = old.decode("utf-8"), new.decode("utf-8")
     except UnicodeDecodeError:
         return "not UTF-8 text"
+    changed = set(a.split("\n")) ^ set(b.split("\n"))
+    if any(ODD_BREAK_RE.search(l[:-1] if l.endswith("\r") else l) for l in changed):
+        return "a changed line holds a bare CR / NEL / LS / PS (a line break to YAML and Python)"
     va, vb = view(a), view(b)
     if va is None or vb is None:
         return "can't tell comments from code here (unclosed quote, heredoc or syntax error)"
@@ -270,25 +344,27 @@ def comment_only(path: str, old: bytes, new: bytes) -> str | None:
 
 def why_not_doc(status: str, old_mode: str, new_mode: str, old_sha: str, new_sha: str,
                 path: str, binary: bool) -> str | None:
+    """None when this one side of the diff is a doc change. Diffs are read with
+    --no-renames, so a rename is a delete plus an add and both paths must pass."""
     name = path.rsplit("/", 1)[-1]
     if name == "registry.yaml":
         return "registry.yaml is never a doc edit (status_note: included): open a PR"
     if path == "CHANGELOG.md":
         return "the root CHANGELOG.md is regenerated by release.yml"
-    if status == "D":
-        return "deleted"
-    if status not in ("A", "M"):
+    if status not in ("A", "M", "D"):
         return f"git status {status}"
+    modes = ([old_mode] if status != "A" else []) + ([new_mode] if status != "D" else [])
+    bad = [m for m in modes if m not in DOC_MODES]
+    if bad:
+        return f"mode {bad[0]} (symlink or submodule)"
     if status == "M" and old_mode != new_mode:
         return f"mode change {old_mode} -> {new_mode}"
-    if new_mode not in DOC_MODES:
-        return f"mode {new_mode} (symlink or submodule)"
+    if path.endswith(".md") or path.startswith("docs/"):
+        return None                                 # added, changed or deleted; text or binary
+    if status != "M":
+        return "added or deleted outside the doc set"
     if binary:
         return "binary"
-    if path.endswith(".md") or path.startswith("docs/"):
-        return None
-    if status == "A":
-        return "new file outside the doc set"
     old = git("cat-file", "blob", old_sha, check=True).stdout
     new = git("cat-file", "blob", new_sha, check=True).stdout
     return comment_only(path, old, new)
@@ -317,8 +393,10 @@ def non_doc_files(base: str, head: str) -> list[tuple[str, str]]:
 
 
 # ── the hook ────────────────────────────────────────────────────────────────
-def scan_messages(base: str | None, local: str) -> tuple[list[str], list[str]]:
-    """-> (blocking findings, warnings) for commit messages in base..local."""
+def scan_messages(base: str | None, local: str, strict: bool) -> tuple[list[str], list[str]]:
+    """-> (blocking findings, warnings) for commit messages in base..local. `strict` (the
+    canonical master) blocks every finding; otherwise one a remote-tracking ref already
+    has is a warning."""
     rng = [local, f"^{base}"] if base else [local, "--not", "--remotes"]
     log = git("log", "-z", "--format=%H%n%B", *rng)
     if log.returncode != 0:
@@ -334,22 +412,19 @@ def scan_messages(base: str | None, local: str) -> tuple[list[str], list[str]]:
         if not what:
             continue
         line = f"commit {sha[:12]} carries {' and '.join(what)}"
-        (errors if sha in fresh else warnings).append(line)
+        (errors if (strict or sha in fresh) else warnings).append(line)
     return errors, warnings
 
 
 def main(argv: list[str]) -> int:
     url = argv[2] if len(argv) > 2 else (argv[1] if len(argv) > 1 else "")
     lines = sys.stdin.read().splitlines()          # all of it, before anything else runs
-    top = out("rev-parse", "--show-toplevel")
-    if not top:
-        say("not inside a work tree; nothing checked")
-        return 0
+    top = out("rev-parse", "--show-toplevel")       # empty in a bare repo: rules still apply
     canonical = is_canonical(url)
     allow_direct = os.environ.get("CLUB3090_ALLOW_DIRECT_MASTER") == "1"
     origin_master = out("rev-parse", "--verify", "-q", "origin/master^{commit}")
     errors: list[str] = []
-    ranges: list[tuple[str | None, str]] = []
+    ranges: list[tuple[str | None, str, bool]] = []
     for raw in lines:
         parts = raw.split()
         if len(parts) != 4:
@@ -359,7 +434,8 @@ def main(argv: list[str]) -> int:
         if ZERO_RE.match(local_sha):
             continue                                # a delete pushes no commits
         new_ref = bool(ZERO_RE.match(remote_sha))
-        if canonical and remote_ref == "refs/heads/master":
+        strict = canonical and remote_ref == "refs/heads/master"
+        if strict:
             if new_ref:
                 errors.append("refs/heads/master: creating master on the canonical repo is blocked")
                 continue
@@ -379,23 +455,36 @@ def main(argv: list[str]) -> int:
         base = remote_sha if (not new_ref and commit_exists(remote_sha)) else (origin_master or None)
         if base is None:
             say(f"{remote_ref}: no origin/master here; checking the commits no remote-tracking ref has")
-        ranges.append((base, local_sha))
+        ranges.append((base, local_sha, strict))
 
-    for base, local in ranges:
-        errs, warns = scan_messages(base, local)
-        errors += errs
-        for w in warns:
-            say(f"warning: {w} (already on a remote-tracking ref, so not blocked)")
-    if errors:
+    msg_errors: list[str] = []
+    warnings: list[str] = []
+    for base, local, strict in ranges:
+        errs, warns = scan_messages(base, local, strict)
+        msg_errors += errs
+        warnings += warns
+    for w in warnings[:WARN_LINES]:
+        say(f"warning: {w} (already on a remote-tracking ref, so not blocked)")
+    if len(warnings) > WARN_LINES:
+        say(f"warning: ...and {len(warnings) - WARN_LINES} more such commits")
+    if errors or msg_errors:
         say("push blocked:")
-        for e in errors:
+        for e in errors + msg_errors:
             print(f"  {e}", file=sys.stderr)
-        say("fix a commit message with `git commit --amend` / `git rebase -i`, then push again.")
+        if msg_errors:
+            say("fix a commit message with `git commit --amend` / `git rebase -i`, then push again.")
         return 1
 
+    if not ranges:
+        return 0
+    if not top:
+        say("a bare repo: the master and message rules ran; the BENCHMARKS.md lint and "
+            "run-tests.sh need a work tree and were skipped")
+        return 0
     failed = False
+    env = child_env()
     linter = os.path.join(top, "scripts", "tests", "test-benchmarks-new-rows.sh")
-    for base, local in ranges:
+    for base, local, _strict in ranges:
         if not base:
             continue
         touched = out("log", "--format=%H", f"{base}..{local}", "--", "BENCHMARKS.md")
@@ -406,24 +495,27 @@ def main(argv: list[str]) -> int:
                 "scripts/tests/test-benchmarks-new-rows.sh; new-row lint skipped")
             continue
         r = subprocess.run(["bash", linter, "--range", f"{base}..{local}"], cwd=top,
-                           stdin=subprocess.DEVNULL, env=child_env())
+                           stdin=subprocess.DEVNULL, env=env)
         if r.returncode != 0:
             say(f"BENCHMARKS.md new-row lint failed for {base[:12]}..{local[:12]}")
             failed = True
 
     runner = os.path.join(top, "scripts", "run-tests.sh")
-    if not ranges:
-        pass
-    elif not os.path.isfile(runner):
+    if not os.path.isfile(runner):
         say("warning: this checkout has no scripts/run-tests.sh (a branch older than the "
             "runner); test run skipped")
     elif not origin_master:
         say("warning: no origin/master in this clone; `run-tests.sh --changed origin/master` skipped")
     else:
-        r = subprocess.run(["bash", runner, "--changed", "origin/master"], cwd=top,
-                           stdin=subprocess.DEVNULL, env=child_env())
+        head = out("rev-parse", "--verify", "-q", "HEAD")
+        if head not in {local for _b, local, _s in ranges}:
+            say(f"note: no pushed ref is HEAD; run-tests.sh tests this working tree ({head[:12]}), "
+                "not the pushed commits")
+        r = subprocess.run(["bash", runner, "--changed", "origin/master", "--offline"], cwd=top,
+                           stdin=subprocess.DEVNULL, env=env)
         if r.returncode != 0:
-            say(f"`bash scripts/run-tests.sh --changed origin/master` failed (exit {r.returncode})")
+            say("`bash scripts/run-tests.sh --changed origin/master --offline` failed "
+                f"(exit {r.returncode})")
             failed = True
     if failed:
         say("push blocked (git push --no-verify skips every check, master rules included)")

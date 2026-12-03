@@ -219,6 +219,17 @@ if under_tmp "$WT_INSTALL"; then
     || fail "--force: rc $rc"
   rc=0; bash "$WT_INSTALL" >/dev/null 2>&1 || rc=$?
   [[ $rc -eq 0 ]] && pass "re-running updates its own hooks without --force" || fail "re-install of its own hooks: rc $rc"
+  printf '#!/bin/sh\necho second foreign\n' > "$TMP/hp-hooks/pre-push.tmp"
+  mv "$TMP/hp-hooks/pre-push.tmp" "$TMP/hp-hooks/commit-msg"
+  bash "$WT_INSTALL" --force >/dev/null 2>&1
+  first_sum="$(cksum < "$TMP/hp-hooks/commit-msg.pre-club3090")"
+  [[ "$first_sum" == "$(printf '#!/bin/sh\necho foreign commit-msg\n' | cksum)" && -e "$TMP/hp-hooks/commit-msg.pre-club3090.1" ]] \
+    && pass "a second --force keeps the first backup and writes commit-msg.pre-club3090.1" \
+    || fail "second --force: $(ls "$TMP/hp-hooks" | tr '\n' ' ')"
+  rm -f "$TMP/hp-hooks/commit-msg.pre-club3090.1"
+  where="$(GIT_DIR="$TMP/stop/.git" GIT_CONFIG_PARAMETERS="'core.hookspath'='$TMP/elsewhere'" bash "$WT_INSTALL" --where)"
+  [[ "$where" == "$TMP/hp-hooks" ]] && pass "--where ignores an inherited GIT_DIR and a git -c core.hooksPath" \
+    || fail "--where under GIT_DIR / GIT_CONFIG_PARAMETERS: $where"
   bash "$WT_INSTALL" --uninstall >/dev/null 2>&1
   after_sum="$(cat "$TMP/hp-hooks/commit-msg.pre-club3090" "$TMP/hp-hooks/pre-commit" 2>/dev/null | cksum)"
   [[ ! -e "$TMP/hp-hooks/pre-push" && ! -e "$TMP/hp-hooks/commit-msg" && "$after_sum" == "$foreign_sum" ]] \
@@ -245,13 +256,13 @@ mkdir -p "$W/docs" "$W/scripts/tests" "$W/scripts/lib/profiles" "$W/models/m/com
 cat > "$W/scripts/run-tests.sh" <<'SH'
 #!/usr/bin/env bash
 echo "run-tests $*" >> "$STUB_LOG"
-echo "env GIT_DIR=${GIT_DIR-unset} GIT_INDEX_FILE=${GIT_INDEX_FILE-unset} GIT_WORK_TREE=${GIT_WORK_TREE-unset}" >> "$STUB_LOG"
+echo "env GIT_DIR=${GIT_DIR-unset} GIT_INDEX_FILE=${GIT_INDEX_FILE-unset} GIT_WORK_TREE=${GIT_WORK_TREE-unset} GIT_CONFIG_PARAMETERS=${GIT_CONFIG_PARAMETERS-unset}" >> "$STUB_LOG"
 exit "${STUB_RUNNER_RC:-0}"
 SH
 cat > "$W/scripts/tests/test-benchmarks-new-rows.sh" <<'SH'
 #!/usr/bin/env bash
 echo "lint $*" >> "$STUB_LOG"
-echo "env GIT_DIR=${GIT_DIR-unset} GIT_INDEX_FILE=${GIT_INDEX_FILE-unset} GIT_WORK_TREE=${GIT_WORK_TREE-unset}" >> "$STUB_LOG"
+echo "env GIT_DIR=${GIT_DIR-unset} GIT_INDEX_FILE=${GIT_INDEX_FILE-unset} GIT_WORK_TREE=${GIT_WORK_TREE-unset} GIT_CONFIG_PARAMETERS=${GIT_CONFIG_PARAMETERS-unset}" >> "$STUB_LOG"
 exit 0
 SH
 printf '# Guide\n\ntext\n' > "$W/docs/guide.md"
@@ -297,6 +308,9 @@ c_registry="$(mk 'registry: note' 'sed -i "s/# registry/# registry, reworded/" s
 c_mode="$(mk 'scripts: exec bit' 'chmod +x scripts/y.sh')"
 c_delete="$(mk 'docs: drop old' 'git rm -q docs/old.md')"
 c_binary="$(mk 'docs: image' 'printf "\x89PNG\r\n\x1a\n\x00\x00" > docs/img.png')"
+c_rename_doc="$(mk 'docs: rename' 'git mv docs/old.md docs/older.md')"
+c_rename_in="$(mk 'docs: move a script into docs' 'git mv scripts/y.sh docs/y.md')"
+c_symlink="$(mk 'docs: link' 'ln -s ../README.md docs/link.md')"
 M=refs/heads/master
 
 pp 1 "master non-fast-forward (+master / --force / --force-with-lease all hand git this) blocked, doc-only" \
@@ -307,7 +321,7 @@ has "$(cat "$TMP/pp.out")" "exit 128" && pass "  ...and the reason names exit 12
 pp 1 "creating master (remote sha all zeros) blocked" $M "$ZERO" "$c_docs"
 has "$(cat "$TMP/pp.out")" "creating master" && pass "  ...as a create, not as a failed ancestry check" || fail "zero-sha reason: $(cat "$TMP/pp.out")"
 pp 0 "master fast-forward: docs/*.md + models/*/CHANGELOG.md allowed" $M "$B" "$c_docs"
-has "$(cat "$STUB_LOG")" "run-tests --changed origin/master" && pass "  ...and the runner ran as run-tests.sh --changed origin/master" \
+command grep -qx "run-tests --changed origin/master --offline" "$STUB_LOG" && pass "  ...and the runner ran as run-tests.sh --changed origin/master --offline" \
   || fail "runner not called on an allowed push: $(cat "$STUB_LOG")"
 pp 0 "master fast-forward: comment-only lines in a compose and a script allowed" $M "$B" "$c_comment"
 pp 1 "master fast-forward: root CHANGELOG.md blocked" $M "$B" "$c_changelog"
@@ -317,10 +331,20 @@ command grep -qx "lint --range $B..$c_bench" "$STUB_LOG" && pass "  ...and the n
 pp 1 "master fast-forward: a non-comment line in scripts/x.sh blocked" $M "$B" "$c_code"
 CLUB3090_ALLOW_DIRECT_MASTER=1 pp 0 "  ...allowed with CLUB3090_ALLOW_DIRECT_MASTER=1" $M "$B" "$c_code"
 pp 1 "master fast-forward: comment-only registry.yaml blocked" $M "$B" "$c_registry"
-pp 1 "master fast-forward: a mode change, a delete, a binary under docs/ each blocked" $M "$B" "$c_mode"
-for c in "$c_delete" "$c_binary"; do pp 1 "  ...($(g log -1 --format=%s "$c"))" $M "$B" "$c"; done
+pp 1 "master fast-forward: a mode change blocked" $M "$B" "$c_mode"
+! has "$(cat "$TMP/pp.out")" "--amend" && pass "  ...without the commit-message hint (it isn't a message problem)" \
+  || fail "master-rule block printed the --amend hint"
+for c in "$c_delete" "$c_binary" "$c_rename_doc"; do
+  pp 0 "master fast-forward in the doc set allowed: $(g log -1 --format=%s "$c")" $M "$B" "$c"
+done
+for c in "$c_rename_in" "$c_symlink"; do
+  pp 1 "master fast-forward blocked: $(g log -1 --format=%s "$c")" $M "$B" "$c"
+done
+has "$(cat "$TMP/pp.out")" "120000" && pass "  ...the symlink by its mode" || fail "symlink reason: $(cat "$TMP/pp.out")"
 pp 0 "master to a non-canonical fork URL is unaffected" $M "$B" "$c_code" "https://github.com/someone/club-3090-fork.git"
 pp 0 "feat/x non-fast-forward on the canonical repo allowed" refs/heads/feat/x "$c_docs" "$c_code"
+has "$(cat "$TMP/pp.out")" "no pushed ref is HEAD" && pass "  ...and it notes the runner tested the working tree, not the pushed commit" \
+  || fail "no HEAD note: $(cat "$TMP/pp.out")"
 pp 0 "a deleted ref is skipped" refs/heads/feat/x "$c_docs" "$ZERO"
 mv "$W/scripts/run-tests.sh" "$TMP/run-tests.sh.aside"
 pp 0 "no scripts/run-tests.sh: the runner is skipped with a warning" refs/heads/feat/x "$ZERO" "$c_docs"
@@ -347,6 +371,13 @@ pp 1 "pre-push rejects a Claude-Session: trailer on a new branch (remote sha all
 g push -q --no-verify fork feat/y
 pp 0 "a trailer already on a remote-tracking ref only warns" refs/heads/feat/y "$ZERO" "$c_session"
 has "$(cat "$TMP/pp.out")" "warning" && pass "  ...and the warning names it" || fail "no warning: $(cat "$TMP/pp.out")"
+pp 1 "on the canonical master the same published trailer blocks" $M "$B" "$c_session"
+has "$(cat "$TMP/pp.out")" "--amend" && pass "  ...with the commit-message hint" || fail "no --amend hint: $(cat "$TMP/pp.out")"
+for i in 1 2 3 4 5 6 7; do g commit -q --no-verify --allow-empty -m "$SESSION_MSG $i"; done
+g push -q --no-verify fork feat/y
+pp 0 "eight published trailers on a feature branch: warnings only" refs/heads/feat/y "$ZERO" "$(g rev-parse HEAD)"
+[[ "$(command grep -c 'warning: commit' "$TMP/pp.out")" -eq 5 ]] && has "$(cat "$TMP/pp.out")" "and 3 more" \
+  && pass "  ...five lines, then '...and 3 more'" || fail "warning summary: $(cat "$TMP/pp.out")"
 
 # End to end: real pushes to a local bare repo marked canonical (the additive seam).
 export CLUB3090_PREPUSH_EXTRA_CANONICAL="$TMP/canon.git"
@@ -386,16 +417,29 @@ g worktree add -q "$TMP/w-wt" -b wt-push "$B"
 printf '| 5 | 6 |\n' >> "$TMP/w-wt/BENCHMARKS.md"
 git -C "$TMP/w-wt" commit -qam "bench: row from a worktree"
 : > "$STUB_LOG"
-rc=0; git -C "$TMP/w-wt" push -q fork wt-push >"$TMP/e2e.out" 2>&1 || rc=$?
+rc=0; git -C "$TMP/w-wt" -c c3test.key=1 push -q fork wt-push >"$TMP/e2e.out" 2>&1 || rc=$?
 n_env="$(command grep -c '^env ' "$STUB_LOG")"
-n_clean="$(command grep -cx 'env GIT_DIR=unset GIT_INDEX_FILE=unset GIT_WORK_TREE=unset' "$STUB_LOG")"
+n_clean="$(command grep -cx 'env GIT_DIR=unset GIT_INDEX_FILE=unset GIT_WORK_TREE=unset GIT_CONFIG_PARAMETERS=unset' "$STUB_LOG")"
 [[ $rc -eq 0 && $n_env -eq 2 && $n_clean -eq 2 ]] \
-  && pass "e2e from a worktree: the runner and the linter get no GIT_DIR / GIT_INDEX_FILE / GIT_WORK_TREE" \
+  && pass "e2e from a worktree under git -c: the runner and linter get no GIT_DIR / GIT_INDEX_FILE / GIT_WORK_TREE / GIT_CONFIG_PARAMETERS" \
   || fail "e2e from a worktree: rc $rc, env seen by the stubs: $(command grep '^env ' "$STUB_LOG" | tr '\n' ';')"
+
+# A bare repo: the master rules still apply; only the linter and the runner need a tree.
+git init -q --bare -b master "$TMP/bare.git"
+g push -q --no-verify "$TMP/bare.git" "$B:refs/heads/b" "$c_docs:refs/heads/d" "$c_code:refs/heads/c"
+bare_pp() {  # <want rc> <label> <local sha>
+  local rc=0
+  (cd "$TMP/bare.git" && printf 'refs/heads/x %s refs/heads/master %s\n' "$3" "$B" | "$HOOKS_DIR/pre-push" origin "$CANON_URL") \
+    >"$TMP/pp.out" 2>&1 || rc=$?
+  [[ $rc -eq $1 ]] && pass "$2" || fail "$2 (rc $rc, want $1): $(tail -3 "$TMP/pp.out")"
+}
+bare_pp 1 "a bare repo: a non-doc master push is still blocked" "$c_code"
+bare_pp 0 "a bare repo: a doc-only master push goes through, lint and runner skipped" "$c_docs"
+has "$(cat "$TMP/pp.out")" "a bare repo" && pass "  ...and it says what it skipped" || fail "bare note: $(cat "$TMP/pp.out")"
 
 # ── 5. the classifiers, table-driven ───────────────────────────────────────
 echo "-- comment-only classifier + canonical URL"
-python3 - "$HOOK_SRC/pre-push.py" <<'PY' || FAIL=1
+python3 - "$HOOK_SRC/pre-push.py" "$ROOT_DIR" <<'PY' || FAIL=1
 import importlib.util, sys
 spec = importlib.util.spec_from_file_location("prepush", sys.argv[1])
 pp = importlib.util.module_from_spec(spec)
@@ -419,13 +463,29 @@ CASES = [  # (path, old, new, comment-only?)
     ("a.py", PY_, PY_.replace('"""Doc."""', '"""Doc, edited."""'), False),
     ("a.py", PY_, PY_.replace("#!/usr/bin/env python3", "#!/usr/bin/env python3\n# -*- coding: latin-1 -*-"), False),
     ("a.json", "{}\n", "{} \n", False),
+    # delimiters that aren't identifiers: the body is still heredoc data
+    ("a.sh", "cat <<!\nbody\n!\n", "cat <<!\nbody\n# NEW\n!\n", False),
+    ("a.sh", "cat <<1\nbody\n1\n", "cat <<1\nbody\n# NEW\n1\n", False),
+    ("a.sh", "cat <<%%\nbody\n%%\n", "cat <<%%\nbody\n# NEW\n%%\n", False),
+    ("a.sh", "cat <<$X\nbody\n", "cat <<$X\nbody\n# NEW\n", False),   # unreadable delimiter
+    # quotes nested in "$( )": the # line is string data
+    ("a.sh", 'x="$(printf "%s" "a\nb")"\n', 'x="$(printf "%s" "a\n# NEW\nb")"\n', False),
+    # a line break YAML / Python see and split("\n") doesn't
+    ("c.yml", YML, "# c\revil: 1\n" + YML, False),
+    ("c.yml", YML, "# c\x85evil: 1\n" + YML, False),
+    ("c.yml", YML, "# c\u2028evil: 1\n" + YML, False),
+    ("a.py", PY_, PY_.replace("# note", "# note\rimport sys"), False),
 ]
+# A real script that used to fail closed on a pure header-comment add.
+real = open(f"{sys.argv[2]}/scripts/lib/capture.sh", encoding="utf-8").read()
+first, _, rest = real.partition("\n")
+CASES.append(("capture.sh", real, f"{first}\n# an added header comment\n{rest}", True))
 bad = 0
 for path, old, new, want in CASES:
     got = pp.comment_only(path, old.encode(), new.encode()) is None
     if got != want:
         bad += 1
-        print(f"  ✗ {path}: comment-only={got}, want {want}: {new!r}")
+        print(f"  ✗ {path}: comment-only={got}, want {want}: {new[:200]!r}")
 URLS = {
     "https://github.com/noonghunna/club-3090": True,
     "https://github.com/noonghunna/club-3090.git": True,
@@ -434,6 +494,8 @@ URLS = {
     "git@github.com:noonghunna/club-3090": True,
     "ssh://git@github.com/noonghunna/club-3090.git": True,
     "ssh://git@github.com:22/noonghunna/club-3090": True,
+    "ssh://git@ssh.github.com:443/noonghunna/club-3090.git": True,
+    "ssh://git@ssh.github.com:443/noonghunna/club-3090": True,
     "https://token@github.com/noonghunna/club-3090.git": True,
     "https://github.com/someone/club-3090.git": False,
     "git@github.com:noonghunna/club-3090-fork.git": False,
@@ -446,7 +508,8 @@ for url, want in URLS.items():
         print(f"  ✗ is_canonical({url!r}) != {want}")
 if not bad:
     print(f"  ✓ {len(CASES)} comment-only cases (heredoc / block-scalar / string / continuation / "
-          f"shebang / coding / docstring) and {len(URLS)} remote URL spellings classified")
+          f"shebang / coding / docstring / odd line breaks / a real script) and {len(URLS)} remote "
+          "URL spellings classified")
 sys.exit(1 if bad else 0)
 PY
 

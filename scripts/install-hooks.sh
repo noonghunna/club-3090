@@ -3,7 +3,7 @@
 #
 #   bash scripts/install-hooks.sh              # install, or update the hooks this script installed
 #   bash scripts/install-hooks.sh --force      # also replace a hook installed by something else
-#                                              # (the old file is kept as <hook>.pre-club3090)
+#                                              # (kept as <hook>.pre-club3090, or .pre-club3090.N)
 #   bash scripts/install-hooks.sh --uninstall  # remove only the hooks this script installed
 #   bash scripts/install-hooks.sh --where      # print the hooks directory and change nothing
 #
@@ -42,6 +42,13 @@ for arg in "$@"; do
   esac
 done
 
+# Run from inside a hook (or under `git -c ...`), git's repo-local variables would point
+# these commands at another repo or inject a core.hooksPath: drop them first.
+# shellcheck disable=SC2046
+unset $(git rev-parse --local-env-vars 2>/dev/null) GIT_DIR GIT_WORK_TREE GIT_INDEX_FILE \
+  GIT_COMMON_DIR GIT_CONFIG_PARAMETERS GIT_CONFIG_COUNT
+while IFS= read -r v; do unset "$v"; done < <(compgen -v | command grep -E '^GIT_CONFIG_(KEY|VALUE)_' || true)
+
 top="$(git -C "$ROOT_DIR" rev-parse --show-toplevel 2>/dev/null)" || {
   echo "install-hooks: $ROOT_DIR is not a git checkout" >&2; exit 1; }
 hooks_dir="$(cd "$top" && git rev-parse --path-format=absolute --git-path hooks 2>/dev/null)" ||
@@ -56,7 +63,16 @@ fi
 # Ours = a regular file whose first lines carry the marker.
 is_ours() {
   [[ -f "$1" && ! -L "$1" ]] || return 1
-  [[ -n "$(sed -n "1,5{/^# ${MARKER}/p}" "$1")" ]]
+  local n
+  n="$(command grep -c "^# ${MARKER}" <<<"$(head -n 5 -- "$1")" || true)"
+  [[ "${n:-0}" -gt 0 ]]
+}
+
+# The first free backup name: <hook>.pre-club3090, then .pre-club3090.1, .2, ...
+backup_name() {
+  local b="$1$BACKUP_SUFFIX" i=1
+  while [[ -e "$b" || -L "$b" ]]; do b="$1$BACKUP_SUFFIX.$i"; i=$((i + 1)); done
+  printf '%s' "$b"
 }
 
 if [[ "$MODE" == uninstall ]]; then
@@ -68,9 +84,9 @@ if [[ "$MODE" == uninstall ]]; then
     elif [[ -e "$dst" || -L "$dst" ]]; then
       echo "install-hooks: left $dst alone (not installed by this script)"
     fi
-    if [[ -e "$dst$BACKUP_SUFFIX" ]]; then
-      echo "install-hooks: the hook it replaced is still at $dst$BACKUP_SUFFIX (mv it back to restore it)"
-    fi
+    for b in "$dst$BACKUP_SUFFIX" "$dst$BACKUP_SUFFIX".*; do
+      if [[ -e "$b" ]]; then echo "install-hooks: a hook it replaced is still at $b (mv it back to restore it)"; fi
+    done
   done
   exit 0
 fi
@@ -87,7 +103,7 @@ done
 if (( ${#foreign[@]} > 0 && FORCE == 0 )); then
   echo "install-hooks: refusing to replace hook(s) that this script did not install:" >&2
   printf '  %s\n' "${foreign[@]}" >&2
-  echo "  Merge them by hand, or re-run with --force (the old file is kept as <hook>$BACKUP_SUFFIX)." >&2
+  echo "  Merge them by hand, or re-run with --force (the old file is kept as <hook>$BACKUP_SUFFIX[.N])." >&2
   exit 1
 fi
 
@@ -95,8 +111,9 @@ mkdir -p -- "$hooks_dir"
 for h in "${HOOKS[@]}"; do
   dst="$hooks_dir/$h"
   if [[ -e "$dst" || -L "$dst" ]] && ! is_ours "$dst"; then
-    mv -f -- "$dst" "$dst$BACKUP_SUFFIX"
-    echo "install-hooks: kept the previous $h as $dst$BACKUP_SUFFIX"
+    b="$(backup_name "$dst")"
+    mv -- "$dst" "$b"
+    echo "install-hooks: kept the previous $h as $b"
   fi
   tmp="$(mktemp "$hooks_dir/.$h.XXXXXX")"
   cp -- "$SRC_DIR/$h.py" "$tmp"
