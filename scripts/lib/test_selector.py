@@ -71,11 +71,19 @@ ROOT_DOC_READERS = {
                       "scripts/tests/test-benchmarks-new-rows.sh"),
 }
 # Code a test reaches only through another module, so no name or stem leads to it:
-# the model-facts check imports deriver.py and compat.py via model_facts.py.
+# the model-facts check imports deriver.py and compat.py via model_facts.py. Also the
+# repo's hooks: the git hooks install-hooks.sh copies, the Claude Code guard and the
+# settings and .gitignore lines that wire it, all held by test-claude-hooks.sh.
 CODE_READERS = {
     "scripts/lib/profiles/deriver.py": ("scripts/tests/test-check-model-facts.sh",),
     "scripts/lib/profiles/compat.py": ("scripts/tests/test-check-model-facts.sh",),
     "scripts/lib/profiles/model_facts.py": ("scripts/tests/test-check-model-facts.sh",),
+    "scripts/install-hooks.sh": ("scripts/tests/test-claude-hooks.sh",),
+    "scripts/lib/git-hooks/pre-push.py": ("scripts/tests/test-claude-hooks.sh",),
+    "scripts/lib/git-hooks/commit-msg.py": ("scripts/tests/test-claude-hooks.sh",),
+    "scripts/lib/claude-hook-repo-guard.py": ("scripts/tests/test-claude-hooks.sh",),
+    ".claude/settings.json": ("scripts/tests/test-claude-hooks.sh",),
+    ".gitignore": ("scripts/tests/test-claude-hooks.sh",),
 }
 # An engine pin moved.
 PIN_GUARDS = (
