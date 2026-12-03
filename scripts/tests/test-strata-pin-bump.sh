@@ -413,7 +413,8 @@ mkdir -p "$TMP/curlbin"
 printf '#!/usr/bin/env bash\necho "curl $*" >> "%s/curl.log"\nexit 7\n' "$TMP" > "$TMP/curlbin/curl"; chmod +x "$TMP/curlbin/curl"
 mock="$(cd "$d" && PATH="$TMP/curlbin:$PATH" MODEL=mock URL=http://127.0.0.1:9 PREFLIGHT_NO_AUTODETECT=1 PREFLIGHT_MODEL_WAIT_S=0 \
           CONTAINER=none BENCH_MOCK=1 BENCH_RECORD=0 bash scripts/bench.sh 2>&1)"
-if command grep -v 'http://127.0.0.1:9/' "$TMP/curl.log" 2>/dev/null | command grep -q .; then
+if { _stray="$(command grep -v 'http://127.0.0.1:9/' "$TMP/curl.log" 2>/dev/null)" \
+     && command grep -q . <<<"$_stray"; }; then
   fail "the mocked bench.sh sent a request elsewhere than the closed port: $(cat "$TMP/curl.log")"
 fi
 got="$(python3 -c 'import sys; sys.path.insert(0, sys.argv[1]); import strata_pin_bump as s; print(s.bench_headline(s.bench_decode(sys.stdin.read())))' \

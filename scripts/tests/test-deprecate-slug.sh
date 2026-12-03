@@ -166,7 +166,8 @@ bash "$R/scripts/tests/test-compose-status-drift.sh" >/dev/null 2>&1 && ok "test
 (cd "$R" && bash scripts/lib/litellm-emit.sh --check "$R" >/dev/null 2>&1) && ok "litellm-emit --check green" || fail "litellm-emit --check red"
 command grep -q "# status: deprecated" "$R/services/litellm/config.yaml" && ok "gateway route kept, annotated deprecated" || fail "no deprecated annotation in the gateway config"
 [[ "$out" == *"docs/DUAL_CARD.md (regenerated slug table)"* ]] && (cd "$R" && python3 tools/docs/slug_tables.py --check >/dev/null 2>&1) \
-  && ! dual_table | command grep -qF '`vllm/dual`' && ! dual_table | command grep -qF '`vllm/qwen-27b-dual-fast`' \
+  && ! { _dt="$(dual_table)" && command grep -qF '`vllm/dual`' <<<"$_dt"; } \
+  && ! { _dt="$(dual_table)" && command grep -qF '`vllm/qwen-27b-dual-fast`' <<<"$_dt"; } \
   && ok "card pages: slug tables regenerated, both deprecated rows gone, --check green" || fail "slug tables: $out"
 [[ "$out" == *"qwen3.6-27b dual default now: vllm/qwen-27b-dual-max"* && "$out" == *"hand-written mentions in scripts/ and tools/"* \
    && "$out" == *"under models/"* && "$out" == *"a dated entry in models/qwen3.6-27b/CHANGELOG.md"* ]] \

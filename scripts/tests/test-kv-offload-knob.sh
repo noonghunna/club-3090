@@ -100,7 +100,7 @@ assert c["engine_id"].startswith("club3090-")' 2>/dev/null \
   # #1503: refuse a tier larger than the FREE host /dev/shm, with the numbers; pass one that fits. The check
   # sits after the offload block, guarded by KV_OFFLOAD_GB, so an unset knob never reaches it.
   [[ "$(command grep -cF 'needs %g GiB in /dev/shm' "$f")" == 1 ]] || fail "$f: the #1503 /dev/shm check is missing (or doubled)"
-  command grep -B1 -F 'needs %g GiB in /dev/shm' "$f" | head -1 | command grep -qF 'if [ -n "$${KV_OFFLOAD_GB:-}" ]; then' \
+  command grep -qF 'if [ -n "$${KV_OFFLOAD_GB:-}" ]; then' <<<"$(command grep -B1 -F 'needs %g GiB in /dev/shm' "$f" | head -1)" \
     || fail "$f: the /dev/shm check is not guarded by KV_OFFLOAD_GB"
   out="$(shm_check "$f" 64 63:62.8)"
   [[ "$out" == *"rc=1"* && "$out" == *"KV_OFFLOAD_GB=64 needs 64 GiB in /dev/shm"* && "$out" == *"62.8 of 63.0 GiB free"* ]] \

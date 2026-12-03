@@ -102,7 +102,8 @@ if command grep -qE 'hf_secret|legacy-leak' <<<"$hid"; then bad "resolve printed
 elif command grep -qxF $'HF_TOKEN\tsecrets.env\t<set, hidden>' <<<"$hid" && command grep -qxF $'MY_API_KEY\trepo .env\t<set, hidden>' <<<"$hid"; then
   ok "resolve hides secret values by default (secrets.env source and credential-looking names)"
 else bad "resolve redaction output unexpected: $(command grep -E 'HF_TOKEN|MY_API_KEY' <<<"$hid")"; fi
-run_env python3 "$PY" resolve --json --root "$REPO" | command grep -qE 'hf_secret|legacy-leak' && bad "resolve --json printed a secret" \
+{ _rj="$(run_env python3 "$PY" resolve --json --root "$REPO")" && command grep -qE 'hf_secret|legacy-leak' <<<"$_rj"; } \
+  && bad "resolve --json printed a secret" \
   || ok "resolve --json hides them too"
 sed -i '/^MY_API_KEY=/d' "$REPO/.env"
 
@@ -131,7 +132,8 @@ pw="$(xenv python3 -c 'import sys; sys.path.insert(0, sys.argv[1]); import club_
 want=$'WARN: W_BRACE\nWARN: W_HOME\nWARN: W_TILDE'
 [[ "$bw" == "$want" && "$pw" == "$want" ]] && ok "expansion warnings: \$VAR, \${VAR} and ~/ flagged; secrets, \$5 and ~user left alone; bash = Python" \
   || bad "expansion warnings: bash [$bw] python [$pw] want [$want]"
-xenv bash -c '. "$1"; club_config_load "$2"' _ "$SH" "$XR" 2>&1 >/dev/null | command grep -q 'models' \
+{ _warn="$(xenv bash -c '. "$1"; club_config_load "$2"' _ "$SH" "$XR" 2>&1 >/dev/null)" \
+  && command grep -q 'models' <<<"$_warn"; } \
   && bad "a warning printed the value" || ok "warnings name the key and file, never the value"
 
 # ── get: one setting's effective value, bash = Python ──────────────────────
@@ -216,7 +218,7 @@ want=$'# header comment\nA=1\n\nB=new\n# tail comment\nD=4'
 [[ "$(cat "$W/club3090.env")" == "$want" ]] && ok "set/unset keep comments and order, collapse duplicates, append new keys" \
   || { bad "rewrite result:"; cat "$W/club3090.env" | sed 's/^/      /' >&2; }
 [[ "$(stat -c %a "$W/club3090.env")" == 640 ]] && ok "rewrite keeps an existing file's mode" || bad "mode changed to $(stat -c %a "$W/club3090.env")"
-ls -A "$W" | command grep -qE '^\.(club3090|secrets)\.env\.' && bad "a temporary file was left behind" || ok "no temporary files left behind"
+{ _left="$(ls -A "$W")" && command grep -qE '^\.(club3090|secrets)\.env\.' <<<"$_left"; } && bad "a temporary file was left behind" || ok "no temporary files left behind"
 
 before="$(cat "$W/club3090.env")"; refused=0
 for v in 'has"quote' "has'quote" 'has$dollar' 'has\backslash' 'has`tick' ' lead' 'trail ' 'a #comment' '#start' $'a\tb #x'; do

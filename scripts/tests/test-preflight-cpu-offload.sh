@@ -727,7 +727,7 @@ fi
 # ⚠️ Strip comments first: the fix's own comment QUOTES the old expression to
 # explain what changed, and a naive grep scores that as the bug still being
 # present — a gate failing on its own documentation.
-if command grep -vE '^\s*#' <<<"$_fn" | command grep -q 'kb / 1024 / 1024'; then
+if { _fn_code="$(command grep -vE '^\s*#' <<<"$_fn")" && command grep -q 'kb / 1024 / 1024' <<<"$_fn_code"; }; then
   bad "preflight_cpu_offload_ram still has a GiB expression in CODE" "none" "kb / 1024 / 1024"
 else
   ok "no GiB expression remains in the -GB comparison path (comments excluded)"

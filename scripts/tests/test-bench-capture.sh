@@ -821,11 +821,11 @@ gq() {   # $1=BENCH_GPUS  $2=command — runs one capture call against 3 fake ca
   || fail "per-device VRAM must carry the real index, got: $(gq 2 cap_vram_per_device)"
 [[ "$(gq '' cap_vram_per_device | paste -sd' ' -)" == "GPU0 22000 GPU1 22000 GPU2 1000" ]] \
   || fail "per-device VRAM, unfiltered, must list every card by index"
-gq 2 cap_pcie_link | command grep -qx 'GPU2 gen=0/0 width=0/0' \
+{ _link="$(gq 2 cap_pcie_link)" && command grep -qx 'GPU2 gen=0/0 width=0/0' <<<"$_link"; } \
   || fail "PCIe link state must carry the real index under BENCH_GPUS"
 _dm="$(gq 2 'f=$(mktemp); p=$(cap_dmon_start "$f"); sleep 1.5; kill $p; cat "$f"; rm -f "$f"')"
-awk '$2 !~ /^#/ && NF >= 10' <<<"$_dm" | awk '{print $2}' | sort -u | paste -sd, - \
-  | command grep -qx 2 || fail "dmon must stream the selected card only, got: $_dm"
+{ _dm_cards="$(awk '$2 !~ /^#/ && NF >= 10' <<<"$_dm" | awk '{print $2}' | sort -u | paste -sd, -)" \
+  && command grep -qx 2 <<<"$_dm_cards"; } || fail "dmon must stream the selected card only, got: $_dm"
 # A card that is not there, or a malformed list, must read as UNAVAILABLE. The
 # real nvidia-smi prints "No devices were found" on stdout, which a plain sum
 # turns into a fabricated 0.
@@ -1319,7 +1319,7 @@ command grep -q 'PREFILL-' "$Q"              && fail "--quick did not set PREFIL
 command grep -qE '^  (run|warm)-[0-9]+ ' "$Q" && fail "--quick did not set QUIET=1 (per-run lines printed)"
 # The banner must survive a tail: a reader who scrolls to the summary and copies
 # it never sees the opening one.
-tail -8 "$Q" | command grep -q 'QUICK MODE' \
+{ _q_tail="$(tail -8 "$Q")" && command grep -q 'QUICK MODE' <<<"$_q_tail"; } \
   || fail "the non-canonical warning must be repeated at the END of the run"
 echo "  ✓ --quick expands to exactly the documented set, and every knob took effect"
 

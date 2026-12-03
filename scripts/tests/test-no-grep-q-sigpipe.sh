@@ -1,8 +1,8 @@
 #!/usr/bin/env bash
 # c3-test-tier: tree-wide
 #
-# Guard: never pipe `nvidia-smi`, `docker logs`, `echo` or `printf` into an
-# early-exiting `grep -q` anywhere in scripts/, scripts/tests/ included.
+# Guard: never pipe ANY command into an early-exiting `grep -q` (or `--quiet` /
+# `--silent`) anywhere in scripts/, scripts/tests/ included.
 #
 # Why (club-3090#1574): grep -q exits on its first match. The writer then takes
 # a SIGPIPE on its next write, and under `pipefail` the pipeline returns 141, so
@@ -14,22 +14,41 @@
 # grep -q GPU0` returned 141 on 300 of 300 runs on the reference rig, but on a
 # small output it sometimes wins.
 #
-# Fix shape: capture, then match — `out="$(nvidia-smi …)" || true;
-# command grep -q PAT <<<"$out"` — or count, which reads to the end:
-# `[[ "$(docker logs c | command grep -c PAT)" -gt 0 ]]`. For an array:
-# `command grep -qx PAT <<<"$(printf '%s\n' "${arr[@]}")"`.
+# Fix shape: capture, then match. `{ out="$(producer)" && command grep -q PAT
+# <<<"$out"; }` keeps the pipeline's meaning (a failing producer still reads as
+# a miss, as pipefail made it) without the race, and an errexit caller does not
+# abort on it; inside a function, `local out` goes on a line of its own. Where
+# the producer's status never mattered, `command grep -q PAT <<<"$(producer)"`.
+# Or count, which reads to the end: `[[ "$(docker logs c | command grep -c PAT)"
+# -gt 0 ]]`. For an array: `command grep -qx PAT <<<"$(printf '%s\n' "${arr[@]}")"`.
 #
-# Scope: these four producers, in every scripts/**/*.sh. echo/printf pipes and
-# scripts/tests/ used to be exempt ("one write, smaller than the pipe buffer,
-# came back 0 on every run"). GitHub CI disproved that three times on a loaded
-# runner: test-locale-utf8 (`printf '%s' "$ref" | grep -qP`, ~9 KB) and
-# test-bench-agentic-ramp (`echo "$out" | grep -qE "^\s*3\s"`, on output that
-# visibly held the match) both read 141 as "no match", and
-# maintenance/list-image-pins.sh hit the same race with `sort | head`.
-# `docker ps`, `docker info` and `benchlocal-cli --help` came back 0 on every
-# run and stay out. `grep -m1` on the same producers loses only the exit
-# status, not the value it prints, so it is not flagged. This file is the one
-# path the real-tree scan skips: its fixtures below are the violations it plants.
+# Scope: every producer, in every scripts/**/*.sh. It grew by evidence, and the
+# evidence ran out on the side of "all of them":
+# - #1574 named nvidia-smi and docker logs, where the race had been seen.
+# - echo/printf pipes and scripts/tests/ used to be exempt ("one write, smaller
+#   than the pipe buffer, came back 0 on every run"). GitHub CI disproved that
+#   three times on a loaded runner: test-locale-utf8 (`printf '%s' "$ref" | grep
+#   -qP`, ~9 KB) and test-bench-agentic-ramp (`echo "$out" | grep -qE "^\s*3\s"`,
+#   on output that visibly held the match) both read 141 as "no match", and
+#   maintenance/list-image-pins.sh hit the same race with `sort | head`. #2200
+#   converted those and widened the list to echo and printf.
+# - `docker ps`, `docker info` and `benchlocal-cli --help` stayed out then,
+#   because they came back 0 on every run. Then test-engine-auth.sh's
+#   `bash -c '…; declare -f curl' | command grep -q -F '@<(printf'` failed the
+#   GitHub CI Python 3.10 job twice in a row: the same race, on a producer no
+#   list named. A producer list records which races have been seen, not which
+#   can happen, so the guard no longer keeps one.
+# `grep -m1` loses only the exit status, not the value it prints, so it is not
+# flagged. This file is the one path the real-tree scan skips: its fixtures below
+# are the violations it plants.
+#
+# How a line is read: a pipe (`|` or `|&`, never `||`) into `grep` whose flags
+# include q, --quiet or --silent, short flags before it allowed. A `#` at the
+# start of a line or after whitespace starts a comment; a `#` inside a word does
+# not (`'^\s*#'`, `${#a[@]}`), so a regex naming `#` before the pipe cannot hide
+# it, as it hid two pipes from the earlier `^[^#]*` prefix. Blind spots: a pipe
+# at the END of one line with the grep on the next, and a ` #` inside a quoted
+# string before the pipe.
 #
 # Exemption: a line that is not bash under pipefail (e.g. a `sh -c '…'` body run
 # in a busybox container, where `<<<` is a syntax error) may keep its pipe with
@@ -39,8 +58,10 @@ set -uo pipefail
 export CLUB3090_CONFIG_DIR=/nonexistent/club-3090-test-config   # tests never read your real settings (#1466)
 ROOT="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")/../.." && pwd)"
 
-# Lines that are not comments and pipe one of the producers into grep -q.
-PATTERN='^[^#]*(nvidia-smi|docker[[:space:]]+logs|(^|[^[:alnum:]_.-])(echo|printf)[[:space:]])[^#]*\|[[:space:]]*(command[[:space:]]+)?grep[[:space:]]+(-[a-zA-Z]*q|--quiet|--silent)'
+# Lines that are not comments and pipe anything into grep -q. The prefix takes
+# any character but a `#` that starts a comment (line start or after
+# whitespace); `(^|[^|])\|&?` is a pipe and never the second half of `||`.
+PATTERN='^([^#]|[^[:space:]]#)*(^|[^|])\|&?[[:space:]]*(command[[:space:]]+)?grep[[:space:]]+(-[a-zA-Z0-9]+[[:space:]]+)*(-[a-zA-Z]*q|--quiet|--silent)'
 SELF="scripts/tests/$(basename -- "${BASH_SOURCE[0]}")"
 scan() {  # scan <root> → offending lines as path:line:text
   command grep -rnE "$PATTERN" "$1/scripts" --include='*.sh' 2>/dev/null \
@@ -58,8 +79,8 @@ stale_markers() {  # stale_markers <root> → sigpipe-ok lines whose line no lon
 }
 
 # --- positive control FIRST: a scan that finds nothing is indistinguishable from
-# a clean tree, so prove it still sees every producer, both grep spellings, and
-# scripts/tests/.
+# a clean tree, so prove it still sees any producer, every grep spelling, a
+# continuation line, a `#` inside a regex before the pipe, and scripts/tests/.
 probe="$(mktemp -d)"; trap 'rm -rf "$probe"' EXIT
 mkdir -p "$probe/scripts/lib" "$probe/scripts/tests"
 cat > "$probe/scripts/planted.sh" <<'EOS'
@@ -67,19 +88,30 @@ if nvidia-smi topo -m 2>/dev/null | command grep -qP '\bNV[0-9]+\b'; then :; fi
 docker logs "$c" 2>&1 | grep -qiE "mmproj" && x=1
 if printf '%s\n' "$log" | command grep -qE 'no peer access'; then :; fi
 printf '%s\n' "${arr[@]}" | command grep -qxF "$f" && continue
+bash -c 'x' | grep -q y
+if ! docker ps --format '{{.Names}}' 2>/dev/null | command grep -qx "$N"; then :; fi
+docker inspect "$c" 2>/dev/null \
+  | command grep -Eq -- '--reasoning-parser' && return 0
+benchlocal-cli run --help 2>/dev/null | command grep -q -- "--run-meta"
 EOS
 cat > "$probe/scripts/tests/planted.sh" <<'EOS'
 echo "$out" | grep -qE "^\s*3\s" || { echo "turn 3 not reached"; exit 1; }
 nvidia-smi topo -m | grep -q NV
 echo "$x" | grep -q y  # sigpipe-ok:
+if command grep -vE '^\s*#' "$f" | command grep -q 'kb / 1024'; then :; fi
+grep -A6 -F a "$f" | grep -qF b || fail "no b"
+x="$(myecho "$out" | grep -q PAT)"
+ls "$d" | command grep -E -q '^x' && bad=1
+run_it |& command grep --quiet error
+head -1 "$f" | grep --silent '^#'
 EOS
 planted="$(scan "$probe" | command grep -c 'planted.sh' || true)"
-if [[ "$planted" != "7" ]]; then
-  echo "FAIL: positive control — expected 7 planted violations, found $planted" >&2
+if [[ "$planted" != "17" ]]; then
+  echo "FAIL: positive control — expected 17 planted violations, found $planted" >&2
   scan "$probe" >&2
   exit 1
 fi
-echo "  ✓ scanner detects planted nvidia-smi, docker-logs, echo and printf pipes into grep -q, in scripts/ and scripts/tests/, and a sigpipe-ok marker with no reason"
+echo "  ✓ scanner detects planted pipes into grep -q from any producer (bash -c, docker ps/inspect, a --help, grep, ls, head, echo, printf, nvidia-smi, docker logs), -q/--quiet/--silent after other flags, |&, a continuation line, a # inside a regex before the pipe, in scripts/ and scripts/tests/, and a sigpipe-ok marker with no reason"
 
 # --- negative control: the fixed shapes, the full-read greps and comments must
 # not register.
@@ -94,8 +126,13 @@ command grep -qxF "$f" <<<"$(printf '%s\n' "${arr[@]}")" && continue
 n="$(echo "$out" | command grep -c PAT)"
 first="$(printf '%s\n' "$out" | command grep -m1 PAT)"
 echo "$out" | command grep PAT >/dev/null && ok=1
-x="$(myecho "$out" | grep -q PAT)"
 printf "%s\n" "$inuse" | command grep -qxF "/dev/shm/$b" && continue  # sigpipe-ok: POSIX sh, no pipefail
+[[ -n "$x" ]] || command grep -q x "$f"
+a || command grep -qE 'y' "$f" && b=1
+if ! { names="$(docker ps --format '{{.Names}}' 2>/dev/null)" && command grep -qx "$N" <<<"$names"; }; then :; fi
+[[ "$(docker ps --format '{{.Names}}' | command grep -cx "$N")" -gt 0 ]]
+command grep -q 'kb / 1024' <<<"$(command grep -vE '^\s*#' "$f")"
+x=1  # never write foo | grep -q bar here
 EOS
 false_hits="$(scan "$probe" | command grep -cv 'planted.sh' || true)"
 if [[ "$false_hits" -ne 0 ]]; then
@@ -103,7 +140,7 @@ if [[ "$false_hits" -ne 0 ]]; then
   scan "$probe" | command grep -v 'planted.sh' >&2
   exit 1
 fi
-echo "  ✓ here-strings, grep -c, grep -m1, grep without -q, comments and a reasoned sigpipe-ok line do not register"
+echo "  ✓ here-strings, the capture group, grep -c/-cx, grep -m1, grep without -q, ||, comments (whole-line and trailing) and a reasoned sigpipe-ok line do not register"
 
 # --- an exemption must still mark a live pipe: a marker left on a line that was
 # since converted is stale and fails, like every other exception list here.
@@ -126,9 +163,9 @@ if [[ -n "$stale" ]]; then
 fi
 hits="$(scan "$ROOT")"
 if [[ -n "$hits" ]]; then
-  echo "FAIL: nvidia-smi / docker logs / echo / printf piped into grep -q — under pipefail a found match reads as a miss (#1574):" >&2
+  echo "FAIL: a command piped into grep -q — the writer can take SIGPIPE after the match, and under pipefail a found match reads as a miss (#1574):" >&2
   printf '%s\n' "${hits#"$ROOT/"}" | sed "s|$ROOT/||" >&2
-  echo "Fix: capture first, then match with a here-string — command grep -q PAT <<<\"\$out\" — or count with grep -c." >&2
+  echo "Fix: capture first, then match with a here-string — { out=\"\$(producer)\" && command grep -q PAT <<<\"\$out\"; } — or count with grep -c." >&2
   exit 1
 fi
 echo "test-no-grep-q-sigpipe: ok"
