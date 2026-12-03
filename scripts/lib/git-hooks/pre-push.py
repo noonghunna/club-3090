@@ -315,7 +315,7 @@ def py_view(text: str):
     except (SyntaxError, tokenize.TokenError, ValueError):
         return None
     lines = text.split("\n")[:2]
-    head = [l for i, l in enumerate(lines) if (i == 0 and l.startswith("#!")) or CODING_RE.match(l)]
+    head = [ln for i, ln in enumerate(lines) if (i == 0 and ln.startswith("#!")) or CODING_RE.match(ln)]
     return head, toks
 
 
@@ -332,7 +332,7 @@ def comment_only(path: str, old: bytes, new: bytes) -> str | None:
     except UnicodeDecodeError:
         return "not UTF-8 text"
     changed = set(a.split("\n")) ^ set(b.split("\n"))
-    if any(ODD_BREAK_RE.search(l[:-1] if l.endswith("\r") else l) for l in changed):
+    if any(ODD_BREAK_RE.search(ln[:-1] if ln.endswith("\r") else ln) for ln in changed):
         return "a changed line holds a bare CR / NEL / LS / PS (a line break to YAML and Python)"
     va, vb = view(a), view(b)
     if va is None or vb is None:

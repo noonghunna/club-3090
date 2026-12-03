@@ -103,7 +103,7 @@ done
 if (( ${#foreign[@]} > 0 && FORCE == 0 )); then
   echo "install-hooks: refusing to replace hook(s) that this script did not install:" >&2
   printf '  %s\n' "${foreign[@]}" >&2
-  echo "  Merge them by hand, or re-run with --force (the old file is kept as <hook>$BACKUP_SUFFIX[.N])." >&2
+  echo "  Merge them by hand, or re-run with --force (the old file is kept as <hook>${BACKUP_SUFFIX}[.N])." >&2
   exit 1
 fi
 
