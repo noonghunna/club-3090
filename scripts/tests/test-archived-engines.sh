@@ -66,10 +66,10 @@ pinned = sorted({e["engine"] for e in on_archived.values()
                  if profiles.engines[e["engine"]].image_env})
 check(pinned, f"an archived engine with an image pin has a deprecated slug: {pinned}")
 for eid in pinned:
-    env = resolve_engine_pin(profiles, eid)
-    want = profiles.engines[eid].image_env
-    check(env.get(want) == profiles.engines[eid].install.get("spec"),
-          f"{eid}: the launchers still inject {want} from its archived profile")
+    env = resolve_engine_pin(profiles, eid)   # a vLLM nightly comes back as VLLM_NIGHTLY_SHA, not the image
+    spec = str(profiles.engines[eid].install.get("spec") or "")
+    check(env and all(v and v in spec for v in env.values()),
+          f"{eid}: the launchers still resolve its pin from the archived profile: {env}")
 
 # ── 4. negative controls on a temp copy ──────────────────────────────────────
 def violations_after(edit):
