@@ -13,7 +13,7 @@ Pairs with:
 > **Adding something engine-shaped? Pick the lightest path that fits:**
 >
 > 1. **A new slug on an engine we already ship**, for a model we already serve or a new one. Not this page; follow "Which case is this?" in [ADDING_MODELS.md](ADDING_MODELS.md). The slug names the engine's id.
-> 2. **The same engine on a newer image.** Bump it in place: `scripts/engine-pin-bump.sh <engine-id> <tag> --check` does the mechanical half, and the PR re-runs `verify-full.sh` and `bench.sh` on the new image ("CONTRACT — image pinning" below). Add a *second* profile only when slugs must stay on different builds of the same engine, as the `llamacpp-club3090-v1.x` profiles do. Never repoint an existing profile at an image its slugs weren't validated on (gate **M9** in ADDING_MODELS.md).
+> 2. **The same engine on a newer image.** Bump it in place: `scripts/engine-pin-bump.sh <engine-id> <tag> --check` does the mechanical half, and the PR re-runs `verify-full.sh` and `bench.sh` on the new image ("CONTRACT — image pinning" below). The release's notes go in `docs/engines/changelogs/<ENGINE>.md`, not on the engine page ([NIGHTLY_BUMP_RUNBOOK.md step 6](NIGHTLY_BUMP_RUNBOOK.md#6-land-the-bump)). Add a *second* profile only when slugs must stay on different builds of the same engine, as the `llamacpp-club3090-v1.x` profiles do. Never repoint an existing profile at an image its slugs weren't validated on (gate **M9** in ADDING_MODELS.md).
 > 3. **Your own engine build, on your rig only.** `bash scripts/catalog.sh register --compose … --engine <id> --engine-type <family>` writes a local engine profile under `scripts/lib/profiles-local/engines.d/` and touches nothing tracked. See [BRING_YOUR_OWN.md](BRING_YOUR_OWN.md).
 > 4. **A new engine in the curated catalog.** This page. Propose it before you build it (next section).
 
@@ -345,7 +345,7 @@ The compose layout, header and registry contract are the same as in [ADDING_MODE
 12. ☐ Boot each slug with `switch.sh <slug>` from the branch; record `docker inspect --format '{{.Image}}'`; `verify-full`, then `rebench-full`
 13. ☐ Full guard suite and the c3 suite green
 14. ☐ Docs:
-    - `docs/engines/<ENGINE>.md` (template: `EXLLAMAV3.md` / `LLAMACPP_CLUB3090.md`)
+    - `docs/engines/<ENGINE>.md` (template: `EXLLAMAV3.md` / `LLAMACPP_CLUB3090.md`): current state only. Each later bump's release notes go in `docs/engines/changelogs/<ENGINE>.md`, which the first bump starts
     - `docs/engines/README.md`
     - `docs/README.md`
     - the image-pinning table in [CONTRACT — image pinning](#contract--image-pinning)
