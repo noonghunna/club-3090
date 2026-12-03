@@ -404,7 +404,7 @@ bump_models = sorted({rel.split("/")[1] for _, rel, _ in targets
                       if isinstance(rel, str) and rel.startswith("models/") and rel.count("/") >= 2})
 logged = [m for m in bump_models if os.path.isfile(os.path.join(ROOT, "models", m, "CHANGELOG.md"))]
 if logged:
-    changelog_step = ("a dated entry in the CHANGELOG of each affected model that has one:\n     "
+    changelog_step = ("a dated entry for each of the engine's live models that have a CHANGELOG:\n     "
                       + ",\n     ".join(f"models/{m}/CHANGELOG.md" for m in logged))
     if len(logged) < len(bump_models):
         changelog_step += (f"\n     ({len(bump_models) - len(logged)} other model(s) on {ENGINE} have no CHANGELOG and need "
