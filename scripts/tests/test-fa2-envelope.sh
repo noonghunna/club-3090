@@ -129,7 +129,7 @@ if command -v docker >/dev/null 2>&1 && docker compose version >/dev/null 2>&1; 
     for ((i=0; i<${#long[@]}; i++)); do [[ "${long[i]}" == --max-model-len && "${long[i+1]}" == 300000 ]] && long_reached=$((long_reached+1)); done
     if [[ "$kv" == fp8* ]]; then
       fp8_composes=$((fp8_composes+1))
-      if printf '%s\n' "${long[@]}" | command grep -qx 300000 && fa2_envelope "${long[@]}" 2>/dev/null; then
+      if command grep -qx 300000 <<<"$(printf '%s\n' "${long[@]}")" && fa2_envelope "${long[@]}" 2>/dev/null; then
         fail "$f: fp8 KV with --max-model-len 300000 starts (kernel max_k 262144)"
       fi
     fi

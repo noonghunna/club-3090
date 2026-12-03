@@ -133,10 +133,10 @@ preflight_gpu() {
   # detected. Composes run cross-rig but per-class gotchas (ctx derate,
   # VRAM envelope, SM-gated kernels) live in the FAQ — easier to catch
   # the hint here than for a user to discover it after a confusing run.
-  if echo "$gpu_lines" | command grep -qE "RTX 4090"; then
+  if command grep -qE "RTX 4090" <<<"$gpu_lines"; then
     echo "[preflight] note:    4090 detected → docs/FAQ.md#can-i-use-a-4090-instead-of-a-3090 (ctx ceiling ~15–20% lower than headless 3090)"
   fi
-  if echo "$gpu_lines" | command grep -qE "RTX 5090"; then
+  if command grep -qE "RTX 5090" <<<"$gpu_lines"; then
     echo "[preflight] note:    5090 detected → docs/FAQ.md#can-i-use-a-5090 (32 GB envelope unlocks single-card configs)"
   fi
   # nvidia-container-toolkit check — needed for docker GPU access.

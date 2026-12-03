@@ -173,7 +173,7 @@ PY
 # Calibration matrix must stay fully green — proves the vLLM math is untouched.
 CAL_OUT="$(python3 tools/kv-calc.py --calibration 2>/dev/null)"
 echo "$CAL_OUT" | tail -4
-echo "$CAL_OUT" | grep -Eq "Overall: [0-9]+/[0-9]+ \(100%\)" || {
+command grep -Eq "Overall: [0-9]+/[0-9]+ \(100%\)" <<<"$CAL_OUT" || {
   echo "test-kv-calc-llama.sh FAILED: calibration matrix no longer 100%"
   exit 1
 }

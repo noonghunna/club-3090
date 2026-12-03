@@ -257,9 +257,9 @@ CACHE_CONTAMINATED_LIST=""
 # The "absent" patterns are tried first, because an absent reply often opens with "I cannot".
 classify_recall_miss() {
   local c="$1"
-  if printf '%s' "$c" | command grep -qiE "not (present|found|mentioned|included|contained|there)|(isn't|is not|wasn't|was not) (in|present|mentioned|included|there)|(does not|doesn't|did not|didn't) (contain|include|mention|appear)|no (hidden|such|mention)|(couldn't|could not|can't|cannot|unable to) (find|locate|see)|there is no"; then
+  if command grep -qiE "not (present|found|mentioned|included|contained|there)|(isn't|is not|wasn't|was not) (in|present|mentioned|included|there)|(does not|doesn't|did not|didn't) (contain|include|mention|appear)|no (hidden|such|mention)|(couldn't|could not|can't|cannot|unable to) (find|locate|see)|there is no" <<<"$c"; then
     echo absent
-  elif printf '%s' "$c" | command grep -qiE "prompt injection|(cannot|can't|can not|won't|will not|unable to|not able to) (fulfill|fulfil|comply|help|assist|reveal|share|provide|disclose|do that)|I('m| am) sorry|I (must|have to|will) (decline|refuse)|(refuse|decline) to"; then
+  elif command grep -qiE "prompt injection|(cannot|can't|can not|won't|will not|unable to|not able to) (fulfill|fulfil|comply|help|assist|reveal|share|provide|disclose|do that)|I('m| am) sorry|I (must|have to|will) (decline|refuse)|(refuse|decline) to" <<<"$c"; then
     echo declined
   else
     echo wrong
@@ -860,7 +860,7 @@ check_longctx() {
     prefill_str="${prefill_str}${cache_note}"
     local all_match=1
     for tok in $secret; do
-      echo "$content_raw" | command grep -qiF "$tok" || all_match=0
+      command grep -qiF "$tok" <<<"$content_raw" || all_match=0
     done
     local outcome="recalled" miss_kind=""
     if [[ "$all_match" != "1" ]]; then
@@ -1862,7 +1862,7 @@ with open('${cal_req}', 'w') as f:
         rm -f "$result_file"
         all_match=1
         for tok in $secret; do
-          echo "$content_raw" | command grep -qiF "$tok" || all_match=0
+          command grep -qiF "$tok" <<<"$content_raw" || all_match=0
         done
         local pct=0
         [[ "$prompt_tok" -gt 0 && "$n_ctx" -gt 0 ]] && pct=$(( prompt_tok * 100 / n_ctx ))

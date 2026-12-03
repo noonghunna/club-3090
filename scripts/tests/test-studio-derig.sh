@@ -60,7 +60,7 @@ fi
 for f in "$ROOT/services/studio/build_studio_pipe.py" "$ROOT/services/studio/studio_pipe.py"; do
   [ -f "$f" ] || continue
   vline="$(grep -n 'production_video_lane: str' "$f" | head -1 | cut -d: -f2-)"
-  if printf '%s' "$vline" | grep -Eq 'not yet wired|are roadmap'; then
+  if command grep -Eq 'not yet wired|are roadmap' <<<"$vline"; then
     chk fail "$(basename "$f"): production_video_lane valve still calls a wired lane 'not yet wired'"
   else
     chk ok "$(basename "$f"): production video-lane valve text matches wired reality"

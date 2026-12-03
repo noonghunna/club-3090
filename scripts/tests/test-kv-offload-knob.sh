@@ -194,7 +194,7 @@ for f in models/qwen3.8-27b/sglang/compose/dual/autoround-int4/mtp.yml models/th
   command grep -qF '"$${KCAP[@]}"' "$f" || fail "$f: launch line does not pass KCAP"
 done
 while IFS= read -r f; do
-  printf '%s\n' "${SFILES[@]}" | command grep -qxF "$f" && continue
+  command grep -qxF "$f" <<<"$(printf '%s\n' "${SFILES[@]}")" && continue
   fail "$f: carries OFFLOAD_ARGS — on SGLang only the 4 probed dual MTP composes may (DFlash2 / multi-N not probed)"
 done < <(command grep -rlF 'OFFLOAD_ARGS' models/*/sglang/compose --include=*.yml | command grep -v _archive | sort)
 

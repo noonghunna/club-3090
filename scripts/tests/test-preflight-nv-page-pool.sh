@@ -106,16 +106,16 @@ mkarc   arc10    $(( 10 * 1024 * 1024 * 1024 ))
 
 # --- POSITIVE: the condition this exists for ----------------------------------
 out="$(run pool58 on)"
-printf '%s' "$out" | command grep -q 'echo 2 | sudo tee /proc/sys/vm/drop_caches' \
+command grep -q 'echo 2 | sudo tee /proc/sys/vm/drop_caches' <<<"$out" \
   && ok "58 GiB pool: prints the drop_caches line" || bad "silent on a 58 GiB pool"
-printf '%s' "$out" | command grep -q '~62 GB of host RAM' \
+command grep -q '~62 GB of host RAM' <<<"$out" \
   && ok "reports the gap in decimal GB like the RAM gates (58 GiB -> ~62 GB)" \
   || bad "wrong size in the hint: $(printf '%s' "$out" | head -1)"
-printf '%s' "$out" | command grep -q 'echo 3' \
+command grep -q 'echo 3' <<<"$out" \
   && bad "hint must drop slab only (2), never the page cache (3)" \
   || ok "hint drops slab only, keeps the page cache"
 out="$(run pool58 on arc10)"
-printf '%s' "$out" | command grep -q '~51 GB of host RAM' \
+command grep -q '~51 GB of host RAM' <<<"$out" \
   && ok "subtracts a 10 GiB ZFS ARC and still fires (~51 GB)" \
   || bad "ARC subtraction wrong: $(printf '%s' "$out" | head -1)"
 
@@ -157,7 +157,7 @@ if [[ -n "$hint" && -n "$lm" && -n "$cpu" ]] && (( hint < lm && hint < cpu )); t
 else
   bad "up_variant wiring wrong (hint=${hint:-missing} lmcache=${lm:-?} cpu-offload=${cpu:-?})"
 fi
-printf '%s\n' "$body" | command grep -q 'preflight_nvidia_page_pool || true' \
+command grep -q 'preflight_nvidia_page_pool || true' <<<"$body" \
   && ok "switch.sh cannot fail the launch on the hint" || bad "switch.sh call is not '|| true'"
 
 [[ $fail -eq 0 ]] && echo "test-preflight-nv-page-pool: ok" || echo "test-preflight-nv-page-pool: FAILED" >&2
