@@ -71,7 +71,7 @@ supported_drafters:            # ⚠️ keys on spec_method, NOT drafter id.
   - mtp                       # ⭐ native in-checkpoint MTP head — RIG-VALIDATED
                               # 2026-09-10, accept len 2.86 (sgl/…-dual-fast).
   - dflash                    # ⭐ DFlash2 external block drafter — RIG-VALIDATED
-                              # 2026-09-10, accept len 3.71 (sgl/…-dual-superfast); 4.20 on the v0.5.23 boot (2026-11-03, :66-67).
+                              # 2026-09-10, accept len 3.71 (sgl/…-dual-superfast); 4.20 on the v0.5.23 boot (2026-11-03, pin note above).
                               # ⚠️ REQUIRES an UNQUANTIZED drafter: the
                               # compressed-tensors variant silently collapses to
                               # ~0% acceptance. See drafters/zlab-qwen38-dflash2.yml.
