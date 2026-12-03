@@ -41,7 +41,8 @@ The three images we build ourselves (`llamacpp-prism`, `strata-maya-club3090` an
 
 - **ik_llama.cpp** is out of the catalog. Every `ik-llama/` slug is 🗑️ Deprecated; they ran under the `llama-cpp-local` profile, and there is no ik-llama engine profile. [IK_LLAMA.md](IK_LLAMA.md) stays as a reference.
 - **beellama.cpp** (`beellama-local`) was retired on 2026-07-27 (Anbeeld #98, won't fix). Its slugs are 🗑️ Deprecated and launch only by name with `--force`.
-- **Engine profiles with no live slug**, still in `scripts/lib/profiles/engines/`:
+- **Engine profiles with no live slug** are archived in `scripts/lib/profiles/engines/_archived/`. They still load, so a deprecated slug on one launches by name with `--force`; `list-image-pins.sh --pins` shows them only with `--all`, and the pin-bump scripts refuse them:
+  - `beellama-local` (above);
   - the four `vllm-nightly-*` profiles;
   - `vllm-pip-baseline` and `vllm-stable-next`;
   - `vllm-diffusion-gemma`;

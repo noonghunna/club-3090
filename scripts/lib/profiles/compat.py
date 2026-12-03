@@ -312,6 +312,12 @@ class EngineProfile:
     # only (PROVENANCE / compose headers / source); absent means unknown, and
     # the render must then render nothing for that fact, never a guess.
     effort: Optional[dict[str, Any]] = None
+    # True for a profile under engines/_archived/: a retired engine that no live
+    # slug runs. It still loads, so a deprecated slug on it resolves by name
+    # (--force); active listings and pin sweeps leave it out, and
+    # test-archived-engines.sh fails if a non-deprecated slug points at it. Set
+    # from the file's location, never from a YAML key (not in ENGINE_PROFILE_KEYS).
+    archived: bool = False
 
 
 @dataclass(frozen=True)
@@ -531,7 +537,9 @@ SETUP_KEYS = {
 
 HARDWARE_PROFILE_KEYS = _dataclass_keys(HardwareProfile)
 WORKLOAD_PROFILE_KEYS = _dataclass_keys(WorkloadProfile)
-ENGINE_PROFILE_KEYS = _dataclass_keys(EngineProfile)
+ENGINE_PROFILE_KEYS = _dataclass_keys(EngineProfile) - {"archived"}   # archived: from the path
+# Retired engine profiles, one level below engines/ (EngineProfile.archived).
+ARCHIVED_ENGINES_SUBDIR = "engines/_archived"
 # The nested engine blocks whose keys are fixed, audited across every shipped
 # engines/*.yml. `features:` is deliberately NOT here: its keys are feature names,
 # open by design (C15 tests them against a slug's required_engine_features).
@@ -1229,7 +1237,29 @@ def _engine(data: dict[str, Any], path: Path) -> EngineProfile:
         lineage=_lineage(data.get("lineage"), path),
         valid_tp_by_family=_valid_tp_by_family(data.get("valid_tp_by_family"), families, path),
         effort=_engine_effort(data.get("effort"), path),
+        archived=_is_archived_engine_path(path),
     )
+
+
+def _is_archived_engine_path(path: Path) -> bool:
+    return path.parent.name == "_archived" and path.parent.parent.name == "engines"
+
+
+def _load_engines(root: Path) -> dict[str, Any]:
+    """Curated engines: engines/*.yml, then engines/_archived/*.yml (archived=True).
+
+    An archived profile loads like any other, so a deprecated slug on a retired
+    engine still resolves by name; an id declared in both places is refused rather
+    than letting one copy shadow the other."""
+    active = _load_dir(root, "engines", _engine)
+    archived = _load_dir(root, ARCHIVED_ENGINES_SUBDIR, _engine)
+    both = sorted(set(active) & set(archived))
+    if both:
+        msg = (f"engine id(s) {', '.join(both)} declared in both engines/ and "
+               f"{ARCHIVED_ENGINES_SUBDIR}/: keep one file")
+        _logger().error(msg)
+        raise ProfileError(msg)
+    return {**archived, **active}
 
 
 def _drafter(data: dict[str, Any], path: Path) -> DrafterProfile:
@@ -1413,7 +1443,8 @@ def load_profiles(root: Path = PROFILE_ROOT) -> Profiles:
         workloads=_load_dir(root, "workloads", _workload),
         # Local first, core second: core wins a collision (same precedence as
         # the registry — a user cannot redefine a shipped engine out from under us).
-        engines={**_load_local_engines(root), **_load_dir(root, "engines", _engine)},
+        # engines/_archived/ loads with them (EngineProfile.archived).
+        engines={**_load_local_engines(root), **_load_engines(root)},
         drafters=_load_dir(root, "drafters", _drafter),
         calibration=_load_dir(root, "calibration", _calibration),
     )
@@ -1437,6 +1468,23 @@ def load_profiles(root: Path = PROFILE_ROOT) -> Profiles:
     log.info("  calibration rows: %s", cal_counts)
     log.info("  compose_registry entries: %d", len(COMPOSE_REGISTRY))
     return profiles
+
+
+def archived_engine_violations(profiles: Profiles, registry: Optional[dict] = None) -> list[str]:
+    """One line per non-deprecated slug whose engine is archived (engines/_archived/).
+
+    Archiving is for engines no live slug runs: a deprecated slug may keep one (it
+    launches by name with --force), anything else must move to a live engine or the
+    profile must come back to engines/. Not checked at load time, so a local slug on
+    a rig keeps launching; test-archived-engines.sh holds the curated catalog to it."""
+    registry = registry if registry is not None else get_registry()
+    out = []
+    for slug, entry in sorted(registry.items()):
+        engine = profiles.engines.get(entry.get("engine"))
+        if engine is not None and engine.archived and entry.get("status") != "deprecated":
+            out.append(f"{slug}: status {entry.get('status')!r} on archived engine "
+                       f"{engine.id} ({ARCHIVED_ENGINES_SUBDIR}/{engine.id}.yml)")
+    return out
 
 
 def _merge_models(root: Path) -> dict[str, Any]:
@@ -1597,10 +1645,13 @@ def compatible_engines(
     hardware: list[HardwareProfile],
     model: ModelProfile,
     profiles: Optional[Profiles] = None,
+    include_archived: bool = False,
 ) -> list[EngineProfile]:
     profiles = profiles or load_profiles()
     out = []
     for engine in profiles.engines.values():
+        if engine.archived and not include_archived:
+            continue
         if any(hw.sm < engine.min_sm for hw in hardware):
             continue
         if engine.type == "vllm" and model.requires_genesis and not engine.required_genesis:

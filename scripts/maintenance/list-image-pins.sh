@@ -15,10 +15,12 @@
 #   bash scripts/maintenance/list-image-pins.sh --filter vllm  # only show vllm/* repos
 #   bash scripts/maintenance/list-image-pins.sh --pins         # each engine's pin + rollback, from its profile
 #   bash scripts/maintenance/list-image-pins.sh --pins --history   # ... and every earlier pin
+#   bash scripts/maintenance/list-image-pins.sh --pins --all   # ... and the archived engines too
 #
 # --pins prints a markdown table from scripts/lib/profiles/engines/*.yml: install.spec (what the launchers
 # inject), the `# pin-current:` line beside it and the first `# pin-earlier:` entry (the rollback). That is
 # where a pin lives; docs/UPSTREAM.md's Pinned images table says why, and a bump never edits it.
+# Retired engines (engines/_archived/, no live slug) are left out unless --all is given.
 #
 # When to run:
 #   - Before bumping an engine pin (see docs/NIGHTLY_BUMP_RUNBOOK.md)
@@ -31,6 +33,7 @@ REPO="${REPO:-$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)}"
 FILTER=""
 PINS=0
 HISTORY=0
+ALL=0
 
 while [ $# -gt 0 ]; do
   case "$1" in
@@ -38,7 +41,8 @@ while [ $# -gt 0 ]; do
     --filter=*) FILTER="${1#--filter=}"; shift ;;
     --pins) PINS=1; shift ;;
     --history) HISTORY=1; shift ;;
-    -h|--help) sed -n '2,26p' "$0"; exit 0 ;;
+    --all) ALL=1; shift ;;
+    -h|--help) sed -n '2,28p' "$0"; exit 0 ;;
     *) echo "unknown arg: $1" >&2; exit 2 ;;
   esac
 done
@@ -59,8 +63,12 @@ if [ "$PINS" = 1 ]; then
   echo "| Engine | Image (\`install.spec\`) | Current pin (\`# pin-current:\`) | Rollback (first \`# pin-earlier:\`) |"
   echo "|---|---|---|---|"
   hist=""
-  for f in "$REPO"/scripts/lib/profiles/engines/*.yml; do
-    id="$(basename "$f" .yml)"
+  shopt -s nullglob
+  profiles=( "$REPO"/scripts/lib/profiles/engines/*.yml )
+  [ "$ALL" = 1 ] && profiles+=( "$REPO"/scripts/lib/profiles/engines/_archived/*.yml )
+  for f in "${profiles[@]}"; do
+    id="$(basename "$f" .yml)"; tag=""
+    [[ "$f" == */_archived/* ]] && tag=" (archived)"
     command grep -qE '^[[:space:]]+method:[[:space:]]+docker_image' "$f" || continue   # pip installs carry no image
     spec="$(command grep -m1 -E '^[[:space:]]+spec:[[:space:]]+' "$f" | sed -E 's/^[[:space:]]+spec:[[:space:]]+//; s/[[:space:]]+#.*$//' | tr -d '"' || true)"
     [ -n "$spec" ] || continue
@@ -69,7 +77,7 @@ if [ "$PINS" = 1 ]; then
     [[ "$spec" == *@sha256:* ]] && shown="${spec%%@sha256:*}@sha256:$(printf '%s' "${spec#*@sha256:}" | cut -c1-12)…"
     cur="$(pin_line current "$f")"; earlier="$(pin_line earlier "$f")"
     back="$(printf '%s\n' "$earlier" | first_entry)"
-    printf '| `%s` | `%s` | %s | %s |\n' "$id" "$shown" "${cur:-—}" "${back:-—}"
+    printf '| `%s`%s | `%s` | %s | %s |\n' "$id" "$tag" "$shown" "${cur:-—}" "${back:-—}"
     [ -n "$earlier" ] && hist+="$(printf '\n%s\n%s' "$id" "$(printf '%s\n' "$earlier" | awk '{ d = 0; s = ""
       for (i = 1; i <= length($0); i++) { c = substr($0, i, 1)
         if (c == "(") d++; else if (c == ")") d--
@@ -126,6 +134,7 @@ for f in "$REPO"/models/*/*/compose/**/*.yml; do
       | sed -E 's/^[[:space:]]*#[[:space:]]*Engine-profile:[[:space:]]*//' \
       | awk '{print $1}' || true)
     engine_file="$REPO/scripts/lib/profiles/engines/${engine_profile}.yml"
+    [ -f "$engine_file" ] || engine_file="$REPO/scripts/lib/profiles/engines/_archived/${engine_profile}.yml"
     if [ -n "$engine_profile" ] && [ -f "$engine_file" ]; then
       resolved_spec=$(command grep -E "^[[:space:]]*spec:[[:space:]]+" "$engine_file" 2>/dev/null \
         | head -1 \
@@ -199,7 +208,9 @@ echo ""
 awk -F'\t' '$3 != "none" {
   n = split($3, a, ",")
   print n "\t" $2 "\t" $3
-}' "$tmp" | sort -rn | head -10 | awk -F'\t' '{
+}' "$tmp" | sort -rn | awk -F'\t' 'NR <= 10 {
+  # NR, not `head -10`: head exits early, sort can take the SIGPIPE, and under
+  # pipefail + set -e that aborts the script with 141 (seen under a loaded test run).
   printf "  %d patches  %s\n             (%s)\n", $1, $2, $3
 }'
 

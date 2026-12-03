@@ -130,7 +130,7 @@ Pin engine images when **either** trigger holds: (1) we vendor patches into the 
 | Project Maya (`strata-maya`, a Strata fork: GLM-5.3-Flash on its `maya` engine, MiniMax-M3.1-Flash on `maya-mm3`, DeepSeek-V4.1-Flash-1017 on `maya-ds4`, Hy4-Flash on `maya-hy4`, Inkling-2-Mini on `maya-ik2`) | none (a launcher per model, not patches) | **digest** of `ghcr.io/noonghunna/strata-maya-club3090`, which we build from each upstream release with our own Dockerfile (an image-provenance exception, `docs/ADDING_ENGINES.md`; built and pushed from the maintainer's rig, recipe in `models/glm-5.3-flash/strata-maya/image/`) |
 | vLLM for Inkling-2-Mini (`vllm-inkling`, Inkling-2-Mini on RTX 3090s) | none mounted: our `inkling2-sm86.diff` and the two op libraries rebuilt for sm_86 are baked into the image | **digest** of `ghcr.io/noonghunna/vllm-inkling-club3090`, which we build on vLLM's own Inkling launch image (an exception to image provenance and to the delivery model below, maintainer decision 2026-11-21; recipe in `models/inkling-2-mini/vllm-inkling/image/`; the two-card slug leaves it when a vLLM release runs Inkling-2-Mini on sm_86, the one-card slugs stay on it for FP8 KV, maintainer decision 2026-11-22) |
 | vLLM + LMCache (`vllm-lmcache`, a third-party derivative) | none | **digest** of `lmcache/vllm-openai` (its tag was re-pushed) |
-| beellama.cpp (`beellama-local`) | none (the fork *is* the delta) | **digest** of Anbeeld's official image. Engine retired 2026-07-27; every slug is deprecated |
+| beellama.cpp (`beellama-local`) | none (the fork *is* the delta) | **digest** of Anbeeld's official image. Engine retired 2026-07-27; every slug is deprecated and the profile is in `engines/_archived/` |
 
 A new engine follows [`docs/ADDING_ENGINES.md`](#contract--image-provenance) → "CONTRACT — image provenance": a derivative or fork is pinned by digest, to an image its own maintainer publishes.
 
@@ -141,6 +141,8 @@ When adding the first vendored patch to a previously-rolling engine: pin in the 
 ## CONTRACT — the engine profile
 
 The file lives at `scripts/lib/profiles/engines/<id>.yml`, loaded by `scripts/lib/profiles/compat.py → EngineProfile` / `_engine()`. Copy the closest profile of the same class and adapt it.
+
+A retired engine, one that no live slug runs any more, moves to `scripts/lib/profiles/engines/_archived/<id>.yml` (`git mv`). It still loads, with `EngineProfile.archived` set, so its deprecated slugs launch by name with `--force`. `list-image-pins.sh --pins` shows it only with `--all`, the pin-bump scripts refuse it, and the CI catalog check skips it. `test-archived-engines.sh` fails if a slug that is not deprecated points at one: repoint the slug, or move the profile back.
 
 **Required:** `schema_version: 1`, `id`, `display_name`, `type`, `stability`, `min_sm`. A missing one fails the load.
 

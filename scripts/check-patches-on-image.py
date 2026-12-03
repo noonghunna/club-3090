@@ -136,10 +136,17 @@ def load_catalog(root: Path):
     return patches, entries
 
 
+def engine_path(root: Path, engine: str) -> Path:
+    """engines/<id>.yml, or engines/_archived/<id>.yml for a retired engine."""
+    path = root / "scripts/lib/profiles/engines" / f"{engine}.yml"
+    archived = root / "scripts/lib/profiles/engines/_archived" / f"{engine}.yml"
+    return archived if not path.is_file() and archived.is_file() else path
+
+
 def engine_spec(root: Path, engine: str) -> str:
     import yaml
 
-    path = root / "scripts/lib/profiles/engines" / f"{engine}.yml"
+    path = engine_path(root, engine)
     if not path.is_file():
         raise CheckError(f"no engine profile {path.relative_to(root)}")
     spec = ((yaml.safe_load(path.read_text(encoding="utf-8")) or {}).get("install") or {}).get("spec")
@@ -619,7 +626,7 @@ def main(argv: list[str] | None = None) -> int:
             return 0
         if not args.engine:
             ap.error("engine is required (or --list-engines)")
-        if not (root / "scripts/lib/profiles/engines" / f"{args.engine}.yml").is_file() \
+        if not engine_path(root, args.engine).is_file() \
                 and not any(e.get("engine") == args.engine for e in entries.values()):
             raise CheckError(f"unknown engine {args.engine!r}: no scripts/lib/profiles/engines/"
                              f"{args.engine}.yml and no registry slug uses it (--list-engines lists them)")

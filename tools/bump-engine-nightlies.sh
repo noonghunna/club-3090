@@ -71,6 +71,8 @@ new_spec = f"{image_repo}:nightly-{sha}"
 
 for engine_id in engine_ids:
     path = profile_dir / f"{engine_id}.yml"
+    if not path.exists() and (profile_dir / "_archived" / f"{engine_id}.yml").exists():
+        raise SystemExit(f"{engine_id} is archived (engines/_archived/): no live slug runs it, nothing to bump")
     if not path.exists():
         raise SystemExit(f"unknown engine profile: {engine_id}")
     text = path.read_text(encoding="utf-8")

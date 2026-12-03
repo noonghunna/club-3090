@@ -158,16 +158,18 @@ def _yaml_files(*dirs: Path):
 
 def _engine_index(root: Path) -> dict[str, tuple[dict, Path, bool]]:
     """id → (profile, path, is_core); core first, then the local layer, the loader's
-    precedence (the first file to declare an id keeps it)."""
+    precedence (the first file to declare an id keeps it). The retired engines in
+    engines/_archived/ are core: the loader prefers them over a local id too."""
     core = root / "scripts/lib/profiles/engines"
+    archived = core / "_archived"
     local = root / "scripts/lib/profiles-local/engines.d"
     index: dict[str, tuple[dict, Path, bool]] = {}
-    for path in _yaml_files(core, local):
+    for path in _yaml_files(core, archived, local):
         try:
             data = yaml.safe_load(path.read_text(encoding="utf-8")) or {}
         except Exception:
             continue
-        index.setdefault(str(data.get("id")), (data, path, path.parent == core))
+        index.setdefault(str(data.get("id")), (data, path, path.parent in (core, archived)))
     return index
 
 

@@ -111,6 +111,12 @@ command grep -qF "e1/slug-old: deprecated, not checked" <<<"$out" && ok "a depre
   || bad "deprecated note missing: $out"
 branch engine; printf '# pin bump\n' >>"$R/scripts/lib/profiles/engines/e1.yml"; commit engine
 expect_sel "engine e1-real-id;" "an engine profile selects that engine by its id: field"
+branch archive; mkdir -p "$R/scripts/lib/profiles/engines/_archived"
+git -C "$R" mv scripts/lib/profiles/engines/e1.yml scripts/lib/profiles/engines/_archived/e1.yml; commit archive
+expect_sel "" "an engine moved to engines/_archived/ selects nothing (its image may be gone)"
+out="$(python3 "$CN" --root "$R" --base "$BASE" --list 2>&1)"
+command grep -qF "scripts/lib/profiles/engines/_archived/e1.yml: archived engine, not checked" <<<"$out" \
+  && ok "an archived engine is noted, not checked" || bad "archived note missing: $out"
 branch docs; echo more >>"$R/README.md"; commit docs
 out="$(python3 "$CN" --root "$R" --base "$BASE" 2>&1)"; rc=$?
 [[ $rc == 0 ]] && command grep -qF "no catalog changes" <<<"$out" && ok "a docs-only change checks nothing and passes" \

@@ -6,7 +6,8 @@ What a change touches, against its merge base with --base:
   * models/**/compose/**.yml              every live slug whose compose_path it is
   * scripts/lib/profiles/models/<m>.yml   every live slug on that model (the weights map,
                                           where a typo'd hf_repo lives, is in this file)
-  * scripts/lib/profiles/engines/<e>.yml  that engine (--engine)
+  * scripts/lib/profiles/engines/<e>.yml  that engine (--engine); engines/_archived/ is
+                                          skipped (retired, no live slug: its image may be gone)
 Live = not `status: deprecated`. Deleted files select nothing.
 
 For each target it runs `catalog_rules.py --slug <s> --network --json` (or --engine) and
@@ -43,6 +44,8 @@ ROOT = Path(__file__).resolve().parents[2]
 REGISTRY = "scripts/lib/profiles/registry.yaml"
 MODEL_GLOB = "scripts/lib/profiles/models/*.yml"
 ENGINE_GLOB = "scripts/lib/profiles/engines/*.yml"
+# fnmatch's `*` crosses `/`, so ENGINE_GLOB matches this one too: checked first
+ARCHIVED_ENGINE_GLOB = "scripts/lib/profiles/engines/_archived/*.yml"
 COMPOSE_RE = re.compile(r"^models/.+/compose/.+\.ya?ml$")
 CHECKER = "scripts/lib/profiles/catalog_rules.py"
 KNOWN_STATES = ("pass", "fail", "unchecked")
@@ -142,8 +145,10 @@ def targets(root: Path, base: str, head: str) -> tuple[list[str], list[str], lis
                 slugs.setdefault(s, f"model profile {model} changed")
             if not hit:
                 notes.append(f"{path}: no live slug runs model {model}")
+    archived = [p for p in live_paths if fnmatch.fnmatch(p, ARCHIVED_ENGINE_GLOB)]
+    notes += [f"{p}: archived engine, not checked" for p in archived]
     engines = sorted({str((_yaml_at(root, head, p) or {}).get("id") or Path(p).stem)
-                      for p in live_paths if fnmatch.fnmatch(p, ENGINE_GLOB)})
+                      for p in live_paths if fnmatch.fnmatch(p, ENGINE_GLOB) and p not in archived})
     return sorted(slugs), engines, notes
 
 
