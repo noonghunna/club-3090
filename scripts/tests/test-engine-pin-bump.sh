@@ -31,7 +31,11 @@ bash "$S" >/dev/null 2>&1; [[ $? -eq 2 ]] || fail "no-arg should exit 2"
 bash "$S" nosuch-engine v1 >/dev/null 2>&1; [[ $? -eq 2 ]] || fail "unknown engine should exit 2"
 bash "$S" vllm-stable "$(command grep -m1 '^  spec:' "$ROOT_DIR/scripts/lib/profiles/engines/vllm-stable.yml" | awk '{print $2}' | cut -d: -f2)" >/dev/null 2>&1
 [[ $? -eq 2 ]] || fail "no-op (current tag) should exit 2"
-bash "$S" beellama-local sometag >/dev/null 2>&1; [[ $? -eq 2 ]] || fail "digest engine w/o digest ref should exit 2"
+out="$(bash "$S" llama-cpp-local sometag 2>&1)"; [[ $? -eq 2 ]] || fail "digest engine w/o digest ref should exit 2"
+command grep -qF "'llama-cpp-local' is digest-pinned" <<<"$out" || fail "digest engine w/o digest ref: wrong refusal: $out"
+out="$(bash "$S" beellama-local sometag 2>&1)"; [[ $? -eq 2 ]] || fail "an archived engine should exit 2"
+command grep -qF "'beellama-local' is archived (scripts/lib/profiles/engines/_archived/beellama-local.yml)" <<<"$out" \
+  || fail "an archived engine should be refused as archived: $out"
 set -e
 
 # 3. --check against the real repo: exits 0, plans the engine yml, writes nothing

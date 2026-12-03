@@ -435,6 +435,8 @@ from scripts.lib.profiles.compat import load_profiles, compatible_engines, compa
 p = load_profiles()
 hw = [p.hardware["rtx-3090"], p.hardware["rtx-3090"]]
 engines = [e.id for e in compatible_engines(hw, p.models["qwen3.6-27b"], profiles=p)]
+assert "vllm-stable" in engines and "vllm-nightly-mtp" not in engines   # archived: left out by default
+engines = [e.id for e in compatible_engines(hw, p.models["qwen3.6-27b"], profiles=p, include_archived=True)]
 assert "vllm-nightly-mtp" in engines
 drafters = [d.id for d in compatible_drafters(p.models["qwen3.6-27b"], p.engines["vllm-nightly-mtp"], profiles=p)]
 assert drafters == ["qwen-mtp-builtin"]
