@@ -57,7 +57,7 @@
 # Env (advanced — flags above cover the common cases):
 #   CONTAINER              Running container. Default: the first vllm-/llama-cpp-/
 #                          ik-llama-/beellama-/sglang- container with an engine-port
-#                          mapping (8000/8080/30000) from `docker ps` — model-agnostic.
+#                          mapping (8000/8080/30000/5000) from `docker ps` — model-agnostic.
 #   ENDPOINT / URL         OpenAI endpoint. Default: mapped container port for
 #                          8000/tcp, falling back to http://localhost:8020.
 #   MODEL                  Served model. Default: the served model (scripts/lib/served-model.sh).
@@ -168,7 +168,7 @@ OPTIONS
 ENV (advanced — auto-detected by default)
   CONTAINER         Running container. Default: the first vllm-/llama-cpp-/
                     ik-llama-/beellama-/sglang- container with an engine-port
-                    mapping (8000/8080/30000) from docker ps — model-agnostic.
+                    mapping (8000/8080/30000/5000) from docker ps — model-agnostic.
                     Use CONTAINER=none for host-mode engines (e.g. llama.cpp
                     host build).
   ENDPOINT / URL    OpenAI endpoint. Default: mapped container port → fallback
@@ -300,7 +300,7 @@ fi
 
 auto_container() {
   # Detect a running inference container by its ENGINE-INTERNAL port mapping
-  # (vLLM 8000 / llama.cpp 8080 / sglang 30000), NOT a hardcoded model-name
+  # (vLLM 8000 / llama.cpp 8080 / sglang 30000 / TabbyAPI 5000), NOT a hardcoded model-name
   # allowlist — so ANY shipped compose is found regardless of model
   # (diffusiongemma-26b-a4b, gemma-4-26b-a4b, gemma-4-12b, a BYO container, …).
   # Re-syncs with the canonical preflight.sh::preflight_autodetect_endpoint, which
@@ -392,7 +392,7 @@ if [[ "$HOST_MODE" == "1" ]]; then
   CONTAINER="none"
 else
   CONTAINER="${CONTAINER:-$(auto_container)}"
-  [[ -n "$CONTAINER" ]] || die "no running club-3090 inference container found (looked for an engine-port mapping 8000/8080/30000 on a vllm-/llama-cpp-/ik-llama-/beellama-/sglang- container); set CONTAINER=... or CONTAINER=none for host engines"
+  [[ -n "$CONTAINER" ]] || die "no running club-3090 inference container found (looked for an engine-port mapping 8000/8080/30000/5000 on a recognised engine container (scripts/lib/club-containers.sh)); set CONTAINER=... or CONTAINER=none for host engines"
   docker inspect "$CONTAINER" >/dev/null 2>&1 || die "container '$CONTAINER' not found (use CONTAINER=none for host engine builds)"
   [[ "$(docker inspect -f '{{.State.Running}}' "$CONTAINER" 2>/dev/null || echo false)" == "true" ]] \
     || die "container '$CONTAINER' is not running"

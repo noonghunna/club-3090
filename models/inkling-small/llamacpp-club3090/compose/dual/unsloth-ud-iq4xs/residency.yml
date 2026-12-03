@@ -4,7 +4,7 @@
 #              119 GB across 4 shards. ⚠️ MIXED expert precision: iq3_s +
 #              iq4_xs + q6_K, which makes a single scalar bundle size only
 #              approximately true — see the residency block below)
-#   Engine:    llamacpp-club3090-v1.1 (fork: leloch's MoE expert cache + our
+#   Engine:    llamacpp-club3090-v1.5 (fork: leloch's MoE expert cache + our
 #              L1/L3/E ports and bypass warn-split, PLUS vendored ggml-org#25731
 #              for the inkling arch — a separate pin from the v1 engine)
 #   Topology:  Dual GPU PCIe (layer-split -ts 1,1, no NVLink)
@@ -36,7 +36,7 @@
 #              • ⏸️ VENDORS AN UNMERGED UPSTREAM PR. The `inkling` architecture
 #                is NOT in llama.cpp mainline — it lives in the open draft
 #                ggml-org/llama.cpp#25731, vendored into the engine this slug
-#                pins (`llamacpp-club3090-v1.1`). Stock llama.cpp fails with
+#                pins (`llamacpp-club3090-v1.5`). Stock llama.cpp fails with
 #                `unknown model architecture: 'inkling'`. When #25731 merges the
 #                vendored copy is dropped and this repoints to the v1 engine.
 #              • ⚠️ ATTRIBUTION: the MoE expert cache is **leloch's** work
@@ -223,7 +223,7 @@ services:
     # Digest-pinned, not tag-pinned: tags move, digests do not (#940 precedent).
     # Same image as the moecache sibling — the arch needs vendored #25731 either
     # way, so there is no mainline option for this model. ⛔ Both collapse back
-    # into the v1 engine when #25731 merges — see engines/llamacpp-club3090-v1.1.yml.
+    # into the v1 engine when #25731 merges — see engines/_archived/llamacpp-club3090-v1.1.yml.
     # MIGRATED v1.1 -> v1.5 2026-08-29 (revision 7104d5f4e, base b10675).
     # Validated on THIS binary first: verify-full 10/10, moe-cache pools on
     # both cards. Needed TWO changes beyond the pin — an explicit entrypoint
