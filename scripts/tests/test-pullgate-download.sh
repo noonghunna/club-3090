@@ -538,9 +538,11 @@ check(isinstance(D.default_probe_fetcher(), D.HttpFetcher),
 
 # ---------------------------------------------------------------------------
 # 9. DEFAULT REAL FETCHER (no injected fixture) shells out to the `hf` CLI:
-#    resolves `hf` -> `huggingface-cli`, builds argv with EXACTLY one
-#    `--include` per download_set entry (set == download_set, no extra
-#    patterns), --local-dir == staging. subprocess.run is MOCKED (no live
+#    resolves `hf` -> `huggingface-cli`, builds argv whose file selection is
+#    EXACTLY download_set (no extra patterns): two or more entries go as
+#    positional names right after the repo id (huggingface_hub 0.x keeps only
+#    the LAST of a repeated `--include`), one entry as a single `--include`;
+#    --local-dir == staging. subprocess.run is MOCKED (no live
 #    network/subprocess); the mock materializes the include files so the
 #    rest of download_model (SHA verify / atomic stage) runs unchanged.
 #    This is the on-rig E5 regression fix: the prior default did
@@ -567,11 +569,16 @@ def fake_which_hf(name):
 def fake_run_ok(argv, **kw):
     captured["argv"] = list(argv)
     captured["env"] = kw.get("env")
-    # Materialize EXACTLY the --include set into --local-dir so the
-    # downstream SHA/stage logic (unchanged) operates on real files.
+    # Materialize EXACTLY the selected set (positional names after the repo
+    # id, or --include values) into --local-dir so the downstream SHA/stage
+    # logic (unchanged) operates on real files.
     local_dir = None
     includes = []
-    i = 0
+    positional = []
+    i = 3                                    # argv[0:3] = hf, download, <repo>
+    while i < len(argv) and not argv[i].startswith("--"):
+        positional.append(argv[i])
+        i += 1
     while i < len(argv):
         if argv[i] == "--local-dir":
             local_dir = argv[i + 1]
@@ -583,9 +590,10 @@ def fake_run_ok(argv, **kw):
             continue
         i += 1
     captured["includes"] = includes
+    captured["positional"] = positional
     captured["local_dir"] = local_dir
     rootp = Path(local_dir)
-    for name in includes:
+    for name in positional + includes:
         p = rootp / name
         p.parent.mkdir(parents=True, exist_ok=True)
         p.write_bytes(f"CONTENT::{name}".encode())
@@ -619,19 +627,21 @@ with tempfile.TemporaryDirectory() as td:
     check(argv[:1] == ["/usr/bin/hf"],
           f"real fetcher resolves `hf` (wins over huggingface-cli); "
           f"argv[0]={argv[:1]}")
-    check(argv[1:4] == ["download", "Org/RealCli", "--local-dir"],
-          f"real fetcher argv == `hf download <slug> --local-dir ...` "
-          f"(got {argv[1:4]})")
+    check(argv[1:3] == ["download", "Org/RealCli"],
+          f"real fetcher argv == `hf download <slug> ...` (got {argv[1:3]})")
     staging = str(DL.incomplete_dir(Path(td), "Org/RealCli"))
     check(captured.get("local_dir") == staging,
           f"--local-dir == the .incomplete staging dir (got "
           f"{captured.get('local_dir')!r} want {staging!r})")
     inc = captured.get("includes", [])
-    check(inc == ds,
-          f"ONE --include per download_set entry, in order, set == "
-          f"download_set, NOTHING extra (got {inc})")
-    check(set(inc) == set(ds) and len(inc) == len(ds),
-          "real fetcher --include set is EXACTLY download_set (Codex-r7 "
+    pos = captured.get("positional", [])
+    check(len(ds) >= 2, f"fixture download_set has several entries (got {len(ds)})")
+    check(pos == ds and inc == [],
+          f"download_set goes as positional names right after the repo id, in "
+          f"order, NOTHING extra and no repeated --include (got pos={pos} "
+          f"inc={inc})")
+    check(set(pos) == set(ds) and len(pos) == len(ds),
+          "real fetcher selection is EXACTLY download_set (Codex-r7 "
           "High-1 exact-set guarantee holds via CLI transport)")
     check(r.ok and r.failure is None and r.sha_verified is True,
           f"real CLI fetcher: SHA verify / atomic stage logic UNCHANGED "
@@ -639,6 +649,70 @@ with tempfile.TemporaryDirectory() as td:
     final = DL.pull_dir(Path(td), "Org/RealCli")
     check(final.is_dir() and not (final / ".incomplete").exists(),
           "real CLI fetcher: atomic move + .incomplete cleanup unchanged")
+
+# ---------------------------------------------------------------------------
+# 9b. The file selection survives huggingface_hub 0.x's parser. Its
+#     `download` command declares `filenames` and `--include` with nargs="*"
+#     (0.36.2 commands/download.py:63,77), so a REPEATED `--include` keeps only
+#     the last pattern, and two or more names become allow_patterns (:169-188).
+#     The emulation below copies those declarations and that branch; the old
+#     builder (one --include per entry) is the negative control and must lose
+#     every pattern but the last. Both call sites are checked: downloader's
+#     rung 1 (section 9 above) and hf_fetch's rung 2 (_hf_download).
+# ---------------------------------------------------------------------------
+import argparse  # noqa: E402
+from scripts.lib.profiles import hf_fetch as HFF  # noqa: E402
+
+
+def hf036_selection(args):
+    """What huggingface_hub 0.36.2 would fetch for `download <args>`."""
+    ap = argparse.ArgumentParser(prog="huggingface-cli download")
+    ap.add_argument("repo_id")
+    ap.add_argument("filenames", type=str, nargs="*")
+    ap.add_argument("--include", nargs="*", type=str)
+    ap.add_argument("--exclude", nargs="*", type=str)
+    ap.add_argument("--local-dir", type=str)
+    ns = ap.parse_args(args)
+    if len(ns.filenames) == 1:
+        return ("file", ns.filenames)
+    if len(ns.filenames) == 0:
+        return ("patterns", ns.include)
+    return ("patterns", ns.filenames)
+
+
+PATS = ["model-00001-of-00002.safetensors", "model-00002-of-00002.safetensors", "*.json"]
+old_argv = ["Org/R", "--local-dir", "/x"]
+for pat in PATS:
+    old_argv += ["--include", pat]
+check(hf036_selection(old_argv) == ("patterns", ["*.json"]),
+      f"negative control: repeated --include keeps only the LAST pattern on 0.36 "
+      f"(got {hf036_selection(old_argv)})")
+check(hf036_selection(["Org/R", *HFF.cli_pattern_args(PATS), "--local-dir", "/x"]) == ("patterns", PATS),
+      "cli_pattern_args: three patterns all reach 0.36's allow_patterns")
+check(hf036_selection(["Org/R", *HFF.cli_pattern_args(["*.gguf"]), "--local-dir", "/x"]) == ("patterns", ["*.gguf"]),
+      "cli_pattern_args: one pattern goes to a single --include (a lone name would be a literal file)")
+check(HFF.cli_pattern_args([]) == [] and hf036_selection(["Org/R", "--local-dir", "/x"]) == ("patterns", None),
+      "cli_pattern_args: no patterns -> no selection args (whole repo)")
+
+with tempfile.TemporaryDirectory() as td:
+    _orig_which_h, _orig_run_h = HFF.shutil.which, HFF.subprocess.run
+    seen = {}
+    HFF.shutil.which = lambda name: "/usr/bin/hf" if name == "hf" else None
+    HFF.subprocess.run = lambda argv, **kw: (seen.__setitem__("argv", list(argv)),
+                                             SimpleNamespace(returncode=0, stdout="", stderr=""))[1]
+    try:
+        rc, _ = HFF._hf_download("Org/R", Path(td), PATS, xet=True)
+    finally:
+        HFF.shutil.which, HFF.subprocess.run = _orig_which_h, _orig_run_h
+    a = seen.get("argv", [])
+    check(rc == 0 and a[:3] == ["/usr/bin/hf", "download", "Org/R"],
+          f"rung 2 argv starts `hf download <repo>` (got {a[:3]})")
+    # Right after the repo id, before any flag: with a flag in between, older
+    # Pythons' argparse (3.12.3) rejects the names; newer ones accept them.
+    check(a[3:3 + len(PATS)] == PATS,
+          f"rung 2: the names sit right after the repo id, before any flag (got {a[3:3 + len(PATS)]})")
+    check(hf036_selection(a[2:]) == ("patterns", PATS),
+          f"rung 2 (_hf_download): every pattern reaches 0.36's allow_patterns (got {hf036_selection(a[2:])})")
 
 # ---------------------------------------------------------------------------
 # 10. NEITHER `hf` NOR `huggingface-cli` resolvable -> STRUCTURED
