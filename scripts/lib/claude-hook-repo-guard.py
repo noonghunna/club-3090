@@ -53,7 +53,11 @@ CUTTERS = frozenset({"tail", "head", "grep", "egrep", "fgrep"})
 SHELLS = frozenset({"bash", "sh", "dash", "zsh", "ksh"})
 BEARER_RE = re.compile(r"authorization\s*:\s*bearer\b", re.I)
 # Cheap pre-filter: a command naming none of these cannot trip a rule.
-TRIGGERS = ("secrets", "bearer", *EVAL_SCRIPTS, "report.sh")
+# "env" (not the dotted name) so a `*.env` glob is parsed too.
+TRIGGERS = ("secrets", "env", "bearer", *EVAL_SCRIPTS, "report.sh")
+# A glob counts as naming secrets.env only in a directory that can be the config dir:
+# `cat ~/.config/club-3090/*.env` is a read, `tail logs/*` is not.
+CONFIG_DIR_RE = re.compile(r"\.config/club-3090\b|CLUB3090_CONFIG_DIR|XDG_CONFIG_HOME")
 
 # Words that come before the real program: keywords, and wrappers that run their operand.
 KEYWORDS = frozenset({"!", "{", "}", "if", "then", "do", "else", "elif", "while", "until", "time"})
@@ -120,9 +124,23 @@ def _scan(s: str, i: int, closer: str | None, out: list[list[str]]) -> int:
     def word_start() -> bool:
         return not cur or cur[-1] in " \t\n;&|()<>"
 
+    def nested(start: int, close: str) -> int:
+        """Parse a ( ) subshell or { } group from `start`; its last pipeline carries into
+        this one, so `( x ) | tail` and `{ x; } 2>&1 | tail` read as `x | tail`."""
+        if "".join(cur).strip():                  # arr=( / <( : keep what came before
+            end_stage()
+        cur.clear()
+        before = len(out)
+        j = _scan(s, start, close, out)
+        if len(out) > before:
+            last = out[-1]
+            stages.extend(last[:-1])
+            cur.append(last[-1])
+        return j
+
     while i < n:
         c = s[i]
-        if closer is not None and c == closer:
+        if closer is not None and c == closer and (closer != "}" or word_start()):
             end_pipeline()
             return i + 1
         if c == "\\":
@@ -162,14 +180,24 @@ def _scan(s: str, i: int, closer: str | None, out: list[list[str]]) -> int:
             j = s.find("\n", i)
             i = n if j < 0 else j
             continue
+        if s.startswith("${", i):                 # ${...}: a word, its } closes nothing else
+            j, depth = i + 2, 1
+            while j < n and depth:
+                depth += {"{": 1, "}": -1}.get(s[j], 0)
+                j += 1
+            cur.append(s[i:j])
+            i = j
+            continue
         if s.startswith("$(", i) or c == "`":
             j = _scan(s, i + (2 if c == "$" else 1), ")" if c == "$" else "`", out)
             cur.append(s[i:j])
             i = j
             continue
         if c == "(":
-            end_pipeline()
-            i = _scan(s, i + 1, ")", out)
+            i = nested(i + 1, ")")
+            continue
+        if c == "{" and word_start() and s[i + 1:i + 2] in (" ", "\t", "\n"):
+            i = nested(i + 1, "}")
             continue
         if c == ")":                              # an unmatched ) ends the pipeline
             end_pipeline()
@@ -284,6 +312,8 @@ def resolve(stage: str) -> tuple[str, list[str], list[str]] | None:
         j = 0
         while j < len(args) and args[j].startswith("-") and args[j] != "--":
             j += 1
+        if any(not o.startswith("--") and "n" in o[1:] for o in args[:j]):
+            return prog, args, ins                 # bash -n: a syntax check runs nothing
         if j < len(args) and args[j] == "--":
             j += 1
         if j < len(args):
@@ -313,13 +343,32 @@ def shell_c_strings(stage: str) -> list[str]:
 def names_secret(tok: str) -> bool:
     if "=" in tok and tok.startswith("--"):
         tok = tok.split("=", 1)[1]
-    base = tok.rstrip("/").rsplit("/", 1)[-1]
+    head, _, base = tok.rstrip("/").rpartition("/")
     if base == SECRET_FILE:
         return True
-    if not any(ch in base for ch in "*?["):
+    if not any(ch in base for ch in "*?[") or not CONFIG_DIR_RE.search(head):
         return False
     import fnmatch
     return fnmatch.fnmatchcase(SECRET_FILE, base)
+
+
+def show_secrets_flag(prog: str, args: list[str]) -> bool:
+    """--show-secrets passed as a flag, not as text: grep / rg patterns, echo / printf, any
+    git subcommand, and anything after `--` or as the value of -e / -S are text."""
+    if prog in GREPS or prog in TEXT_ONLY or prog == "git":
+        return False
+    k = 0
+    while k < len(args):
+        a = args[k]
+        if a == "--":
+            return False
+        if a in ("-e", "-S"):
+            k += 2
+            continue
+        if a == "--show-secrets" or a.startswith("--show-secrets="):
+            return True
+        k += 1
+    return False
 
 
 def grep_files(prog: str, args: list[str]) -> list[str]:
@@ -368,8 +417,7 @@ def check_command(prog: str, args: list[str], ins: list[str]) -> None:
         if any(names_secret(a) for a in operands + ins):
             raise Block(f"`{prog}` would print {SECRET_FILE}, which holds tokens, into the transcript. "
                         "Check a key with `bash scripts/settings.sh show` (it hides secret values).")
-    if prog not in GREPS and prog not in TEXT_ONLY and any(
-            a == "--show-secrets" or a.startswith("--show-secrets=") for a in args):
+    if show_secrets_flag(prog, args):
         raise Block("--show-secrets prints secret values into the transcript. "
                     "Run `bash scripts/settings.sh show` without it: it says which keys are set.")
     if prog == "curl" and any(BEARER_RE.search(a) for a in args):
