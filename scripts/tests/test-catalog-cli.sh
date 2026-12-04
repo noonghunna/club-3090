@@ -239,13 +239,31 @@ CORE="$(python3 -c "
 import sys; sys.path.insert(0,'.')
 from scripts.lib.profiles.compose_registry import COMPOSE_REGISTRY
 print(next(iter(COMPOSE_REGISTRY)))")"
-before="$(find scripts/lib/profiles -type f | sort | xargs -r md5sum | md5sum)"
+# Byte-compiled caches are left out: a test running in parallel can write a .pyc under
+# scripts/lib/profiles between the two hashes, which failed this check on CI (2026-12-03)
+# though nothing in the catalog changed.
+catalog_hash() {  # <dir>
+  find "$1" -type f -not -path '*/__pycache__/*' -not -name '*.pyc' -print0 \
+    | sort -z | xargs -0 -r md5sum | md5sum
+}
+# Controls for catalog_hash on a fixture: a new .pyc leaves it unchanged; an edit changes it.
+mkdir -p "$TMP/hashfx/sub"
+echo "a: 1" > "$TMP/hashfx/sub/a.yml"
+h0="$(catalog_hash "$TMP/hashfx")"
+mkdir -p "$TMP/hashfx/sub/__pycache__"; : > "$TMP/hashfx/sub/__pycache__/m.cpython-312.pyc"
+[[ "$(catalog_hash "$TMP/hashfx")" == "$h0" ]] \
+  && echo "  ok   catalog hash ignores a new .pyc" || { echo "  FAIL catalog hash counted a .pyc"; rc=1; }
+echo "a: 2" > "$TMP/hashfx/sub/a.yml"
+[[ "$(catalog_hash "$TMP/hashfx")" != "$h0" ]] \
+  && echo "  ok   catalog hash sees an edited file" || { echo "  FAIL catalog hash missed an edit"; rc=1; }
+
+before="$(catalog_hash scripts/lib/profiles)"
 if scripts/catalog.sh unregister --slug "$CORE" -y >/dev/null 2>&1; then
   echo "  FAIL catalog.sh unregister ACCEPTED the curated slug $CORE"; rc=1
 else
   echo "  ok   curated slug refused through the front door"
 fi
-[[ "$before" == "$(find scripts/lib/profiles -type f | sort | xargs -r md5sum | md5sum)" ]] \
+[[ "$before" == "$(catalog_hash scripts/lib/profiles)" ]] \
   || { echo "  FAIL the curated catalog changed"; rc=1; }
 
 [[ "$rc" == "0" ]] && echo "PASS: catalog.sh registers, unregisters, and cannot reach core" \
