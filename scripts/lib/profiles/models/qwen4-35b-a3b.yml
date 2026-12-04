@@ -16,8 +16,10 @@ description: >-
   Native ctx 1048576. NOT servable on vLLM: the `vllm-stable` pin (v0.34.0) knows
   Qwen4Exp* (Qwen3.8-Flash-Next), not Qwen4Moe* — upstream vllm#71659 is open
   (docs/UPSTREAM.md). llama.cpp gained the arch 2026-12-03 (ggml-org#33626, tip of
-  tag b12969) but publishes no container image at that build yet, so the catalog
-  slug is ⏸️ upstream-gated (models/qwen4-35b-a3b/llama-cpp/compose/dual/q6-k/base.yml).
+  tag b12969), and the first published container image carrying it is
+  `server-cuda-b12973`, which `llama-cpp-local` pins — so the catalog slug is
+  🧪 experimental: servable, but never booted and never measured
+  (models/qwen4-35b-a3b/llama-cpp/compose/dual/q6-k/base.yml).
 # `qwen4-moe`, NOT `qwen4exp`: llama.cpp's GGUF arch STRING is `qwen4exp` for both this
 # model and Qwen3.8-Flash-Next (conversion/qwen4exp.py registers Qwen4Moe* alongside
 # Qwen4Exp*), but they are different models — different MoE geometry, no shared PLE
@@ -83,8 +85,9 @@ effort:
     rejects. The model card (Qwen/Qwen4-35B-A3B README.md) agrees: reasoning_effort
     ∈ off | low | high (default) | xhigh, thinking ON by default, and the two
     sampler rows (thinking 1.0/0.95/20; non-thinking 0.7/0.80/20/1.5) — the same
-    pair qwen3.8-flash-next uses. NOT wire-probed on this rig — no boot exists yet
-    (the engine image is upstream-gated).
+    pair qwen3.8-flash-next uses. NOT wire-probed on this rig — no boot exists
+    yet, and the engine pin now carries the arch (b12973), so the first boot is
+    a `switch.sh --force` away, not an upstream dependency.
 weights:
   q6-k:
     path: qwen4-35b-a3b-gguf/Q6_K

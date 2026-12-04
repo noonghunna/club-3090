@@ -3,8 +3,8 @@
 #   Model:     Qwen4-35B-A3B (ggml-org/Qwen4-35B-A3B-GGUF — Q6_K 51.0 GB +
 #              mtp-Q8_0 sidecar 2.02 GB + mmproj-BF16 0.90 GB)
 #   Engine:    llama.cpp mainline — the shared `llama-cpp-local` pin
-#              (build = engines/llama-cpp-local.yml install.spec). ⚠️ The arch
-#              needs ≥ b12969; the pin is b12774. See Caveats.
+#              (build = engines/llama-cpp-local.yml install.spec = b12973, which
+#              carries this arch; the arch needs ≥ b12969). See Caveats.
 #   Topology:  Dual 3090 (layer-split -sm layer -ts 1,1; no NVLink needed)
 #   Drafter:   MTP n=3 — EXTERNAL sidecar, not embedded:
 #              `--spec-type draft-mtp --spec-draft-model mtp-Qwen4-35B-A3B-Q8_0.gguf`
@@ -27,27 +27,27 @@
 #   Max ctx:   fitted at boot by --fit (floor -fitc 8192); registry claims
 #              131072. Model ceiling is 1048576 — NOT reachable at Q6_K here.
 #   Genesis:   N/A — llama.cpp engine
-#   Status:    ⏸️ Upstream-gated
-#   Caveats:   Blocked on an IMAGE, not on code. The `qwen4exp` Qwen4-35B-A3B
-#              arch landed in mainline 2026-12-03 (ggml-org/llama.cpp#33626,
-#              merge commit 74e7f446 = tip of tag b12969), but upstream publishes
-#              container images only for some builds: the newest published CUDA
-#              image is `server-cuda-b12949` (probed 2026-12-04: `server-cuda-b12969`
-#              and `-b12973` are 404, and the b12973 GitHub release ships binary
-#              tarballs, no OCI images). So on the current pin (v1.1.0 = b12774)
-#              this compose fails at load with `unknown model architecture:
-#              'qwen4exp'`. UNBLOCK: bump `llama-cpp-local` once upstream publishes
-#              a build ≥ b12969 (`bash scripts/engine-pin-bump.sh llama-cpp-local
-#              <tag> --check`), then boot + gate this slug. Until then the only
-#              way to run it is a local build of the tag — reproducible recipe:
-#              `docker build -f .devops/cuda.Dockerfile --target server
-#              --build-arg CUDA_VERSION=12.8.1 --build-arg CUDA_DOCKER_ARCH=86
-#              -t <ref> .` at tag b12973, then launch with LLAMACPP_IMAGE=<ref>.
-#              ⚠️ NO measurement exists for this slug yet: no boot, no bench, no
-#              8-pack, no soak. Context and concurrency below are arithmetic.
+#   Status:    🧪 Experimental
+#   Caveats:   NEVER BOOTED — nothing about this slug is measured. The engine
+#              blocker cleared on 2026-12-04: the `qwen4exp` Qwen4-35B-A3B arch
+#              landed in mainline 2026-12-03 (ggml-org/llama.cpp#33626, merge
+#              commit 74e7f446 = tip of tag b12969), and upstream's first
+#              published image containing it is `server-cuda-b12973`
+#              (index sha256:aeea46f3…, amd64 + arm64, revision 59b716523,
+#              CUDA 12.8.1) — b12969…b12972 and b12974+ are still 404, and no
+#              release tag carries the arch (v1.1.0 is 195 commits behind the
+#              merge). `llama-cpp-local` is pinned to that digest, so the compose
+#              can boot. What has NOT happened: the bump runbook's boot leg — no
+#              `switch.sh` boot, no `bench.sh`, no `verify-full.sh`, no soak, no
+#              8-pack (this rig's GPUs were held by the serving model). Context
+#              and concurrency below are arithmetic, and the flags were proven only
+#              against a local build of tag b12973 (`docker build -f
+#              .devops/cuda.Dockerfile --target server --build-arg
+#              CUDA_VERSION=12.8.1 --build-arg CUDA_DOCKER_ARCH=86 -t <ref> .`),
+#              which is not what the pin points at.
 #   Engine-profile: llama-cpp-local
-#   Best for:  nothing yet — first Qwen4-35B-A3B serving slot in the catalog,
-#              waiting on the engine image.
+#   Best for:  nothing yet — first Qwen4-35B-A3B serving slot in the catalog; it
+#              can boot now and still has to earn its numbers.
 # ---------------------------------------------------------------------------
 # Qwen4-35B-A3B on llama.cpp — dual 3090, Q6_K, external MTP, vision.
 #
@@ -121,8 +121,8 @@
 #      ⚠️ The main GGUF is 51.01 GB decimal — over huggingface_hub's 50 GB
 #      classic-path ceiling, so the fetch escalates to Xet (`--allow-xet`) or the
 #      resumable curl rung.
-#   2. Launch (once an engine image ≥ b12969 is pinned — see Caveats). ⏸️ The slug is
-#      not in the functional statuses, so switch.sh refuses it without --force:
+#   2. Launch (the pin carries the arch as of 2026-12-04 — see Caveats). 🧪 The
+#      slug is experimental, so switch.sh refuses it without --force:
 #        bash scripts/switch.sh --force llamacpp/qwen4-35b-a3b-dual-q6k
 #   3. curl http://localhost:8206/props → check the fitted n_ctx; the boot log
 #      must show `qwen4exp` / LLM_TYPE_35B_A3B and `tokenizer.ggml.pre = qwen4`.
@@ -137,9 +137,10 @@ services:
   llama-cpp-qwen4-35b-a3b:
     # Launcher-injected from engines/llama-cpp-local.yml install.spec (#1365);
     # the default here mirrors that pin so a direct `docker compose -f` run works.
-    # ⚠️ This build CANNOT load the model (no qwen4exp before b12969) — the
-    # compose is registered so the pin bump is a one-line change, not a rewrite.
-    image: ${LLAMACPP_IMAGE:-ghcr.io/ggml-org/llama.cpp@sha256:207146b5b2f008987416fe51ea6e16a1cefb3d5385742ed03223f0f25fec09a2}
+    # ⚠️ If the pin ever falls back below b12969 the boot fails at load with
+    # `unknown model architecture: 'qwen4exp'` — a pin regression, not a compose
+    # bug; the compose is registered so a bump is a one-line change.
+    image: ${LLAMACPP_IMAGE:-ghcr.io/ggml-org/llama.cpp@sha256:aeea46f3c9140f5d63c15a17a3386499980b60ad993b683a562a48417b037085}
     container_name: "${ESTATE_CONTAINER:-llama-cpp-qwen4-35b-a3b}"
     restart: ${CLUB3090_RESTART:-unless-stopped}
     # Reap orphaned llama-server children: a wedged server is a zombie PID 1 that
