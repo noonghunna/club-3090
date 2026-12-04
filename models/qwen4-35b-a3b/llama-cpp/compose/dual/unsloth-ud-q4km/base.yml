@@ -1,15 +1,15 @@
 # ===========================================================================
 # Profile (at-a-glance):
-#   Model:     Qwen4-35B-A3B (ggml-org/Qwen4-35B-A3B-GGUF — Q6_K 51.0 GB +
-#              mtp-Q8_0 sidecar 2.02 GB + mmproj-BF16 0.90 GB)
+#   Model:     Qwen4-35B-A3B (unsloth/Qwen4-35B-A3B-GGUF — UD-Q4_K_M, TWO files:
+#              23.66 GB main + 11.52 GB IQ4_NL n-gram table + mmproj-BF16 0.90 GB)
 #   Engine:    llama.cpp mainline — the shared `llama-cpp-local` pin
-#              (build = engines/llama-cpp-local.yml install.spec = b12973, which
-#              carries this arch; the arch needs ≥ b12969). See Caveats.
+#              (build = engines/llama-cpp-local.yml install.spec = release v1.1.1 = b12977,
+#              which carries this arch; the arch needs ≥ b12969). See Caveats.
 #   Topology:  Dual 3090 (layer-split -sm layer -ts 1,1; no NVLink needed)
-#   Drafter:   MTP n=3 — EXTERNAL sidecar, not embedded:
-#              `--spec-type draft-mtp --spec-draft-model mtp-Qwen4-35B-A3B-Q8_0.gguf`
-#              (ggml-org ships the head as a separate GGUF; the base file has no
-#              nextn tensors). Toggle: SPEC_N=<n>; SPEC=off removes the flags.
+#   Drafter:   MTP n=3 — EMBEDDED head, no sidecar:
+#              `--spec-type draft-mtp --spec-draft-n-max 3`. unsloth bakes the head
+#              into the quant (`blk.40.nextn.*`, `block_count = 41` = 40 layers +
+#              the head). Toggle: SPEC_N=<n>; SPEC=off removes the flags.
 #   KV:        q8_0 K + q8_0 V (-fa on)
 #   Vision:    yes — mmproj BF16, encoder in HOST RAM (-mmdev none)
 #   Template:  native (GGUF-embedded Qwen4 chat template; --jinja)
@@ -26,61 +26,66 @@
 #     INSTRUCT=1 selects the instruct row; explicit TEMP / TOP_P /
 #     PRESENCE_PENALTY win in BOTH branches.
 #   Max ctx:   262144 pinned (`-c ${CTX_SIZE:-262144}`). Model ceiling is 1048576 —
-#              NOT reachable at Q6_K here.
+#              NOT reachable here.
 #   Genesis:   N/A — llama.cpp engine
 #   Status:    🧪 Experimental
-#   Caveats:   MEASURED 2026-12-04 on the pin it ships (rebench tag
-#              qwen4-35b-a3b-dual-q6k-20261204, 65 m): verify-full 10/10 · verify-stress
-#              8/8 · decode 119.76 narrative / 145.90 code TPS (CV 2.9% / 1.5%) · 8-pack
-#              112/150 thinking-OFF and 130/150 thinking-ON · soak PASS (0 silent-empty
-#              in 50, p50 decode 142.18 TPS, 0 MiB growth) · NIAH clean to 240,282
-#              tokens. The `qwen4exp` arch landed in mainline 2026-12-03
-#              (ggml-org/llama.cpp#33626, merge commit 74e7f446 = tip of tag b12969),
-#              and upstream's first published image containing it is
-#              `server-cuda-b12973` (index sha256:aeea46f3…, amd64 + arm64, revision
-#              59b716523, CUDA 12.8.1) — b12969…b12972 and b12974+ are 404, and no
-#              release tag carries the arch (v1.1.0 is 195 commits behind the merge).
-#              ⚠️ The first two boots died on `-ub 4096` — see the ubatch note below;
-#              512 is what boots. ⚠️ bench.sh's TTFT scrape mis-attributes ONE run per
-#              phase on this engine: the tag's narrative TTFT mean of 10960 ms is a
-#              single 19.9 s outlier, while clean runs and a direct streaming probe give
-#              85-134 ms (soak's engine-reported p95 over 50 turns: 218 ms). The
-#              baselines row therefore carries no ttft_ms. Owed before a promotion
-#              gate: a BENCHMARKS.md row and soak-continuous.
-#   Quality:   toolcall-15 13/15 (87%) · instructfollow-15 10/15 (67%) · structoutput-15 14/15 (93%) · dataextract-15 11/15 (73%) · reasonmath-15 14/15 (93%) · bugfind-15 11/15 (73%) · hermesagent-20 10/20 (50%) · cli-40 29/40 (72%) (--full, thinking OFF, sampling=server, validity=valid, packs tc1.0.1·if2.0.0·so2.1.0·de1.2.0·rm1.1.0·bf1.0.1·hm1.0.0·cli1.0.2, 2026-12-04)
+#   Caveats:   🧪 first boot 2026-12-04 on pin v1.1.1 (b12977): verify-full 10/10
+#              (MTP accept 0.601, vision 4/4), bench 122.06 narr / 148.49 code TPS
+#              (CV 1.9% / 0.9%), prefill 4072@10k / 3637@90k, 16.7 / 14.1 GiB per
+#              card. ⚠️ Thinking OFF + a per-request `reasoning_effort` is an HTTP
+#              500 FROM THE MODEL'S TEMPLATE (it raises on that pair) — send
+#              `enable_thinking: false` alone, or an effort with thinking on.
+#              ⚠️ `bench.sh`'s TTFT scrape mis-attributes one run per phase on this
+#              engine (a 9.9 s / 12.7 s outlier against 82 ms clean runs), so no
+#              TTFT is recorded for it. Owed before a promotion gate: soak,
+#              `quality-test.sh --quick`, a NIAH ladder and a BENCHMARKS.md row.
+#   Quality:   not run (`quality-test.sh` is owed before ✅ Production; the
+#              predecessor slug's 8-pack numbers belong to a DIFFERENT quant and
+#              are not carried over).
 #   Engine-profile: llama-cpp-local
-#   Best for:  the catalog's first Qwen4-35B-A3B serving slot — a dual-card MoE that
-#              reasons by default (130/150 on the 8-pack with thinking ON) and still
-#              answers cleanly with thinking OFF (112/150).
+#   Best for:  the catalog's only Qwen4-35B-A3B serving slot — a dual-card MoE that
+#              reasons by default and still answers cleanly with thinking OFF.
 # ---------------------------------------------------------------------------
-# Qwen4-35B-A3B on llama.cpp — dual 3090, Q6_K, external MTP, vision.
+# Qwen4-35B-A3B on llama.cpp — dual 3090, unsloth UD-Q4_K_M, embedded MTP, vision.
 #
-# Why Q6_K and not the official FP8: the arch is `Qwen4MoeForConditionalGeneration`
+# Why this file and not ggml-org's Q6_K: the arch is `Qwen4MoeForConditionalGeneration`
 # (56.82B params, bf16 113.68 GB). vLLM cannot run it at all today — the repo's
 # `vllm-stable` pin (v0.34.0) knows `Qwen4Exp*` (Qwen3.8-Flash-Next), not
 # `Qwen4Moe*`; upstream vllm#71659 "[Model] Add Qwen4 MoE" is open (docs/UPSTREAM.md).
-# There is no INT8/INT4 safetensors of this model anywhere on the hub (checked
-# int4/int8/AWQ/GPTQ/AutoRound/compressed-tensors; `cguldogan/Qwen4-35B-A3B-8bit`
-# is an empty one-file repo). So llama.cpp + GGUF is the only servable route, and
-# Q6_K is the quality/capacity point: KL vs bf16 Q8_0 0.0359 / Q6_K 0.0479 /
-# Q4_K_M 0.1252, and Q8_0's 37.6 GB resident does not fit 48 GB with KV.
+# So llama.cpp + GGUF is the only servable route. The slug that opened the arch
+# (2026-12-04) ran ggml-org's Q6_K, and that quant is GONE from ggml-org's repo —
+# its tree today is Q2_K / Q4_K / Q4_K_M / Q8_0 only (probed 2026-12-04), so the
+# weights entry pointed at a deleted file. unsloth's UD-Q4_K_M replaces it: 36.1 GB
+# for the whole artifact against Q6_K's 53.9 GB, the MTP head is INSIDE the main
+# file (no sidecar to fetch), and the n-gram table is IQ4_NL instead of Q8_0 —
+# unsloth's own table ladder puts that table at relative RMSE 0.0758 vs BF16
+# (Q8_0 0.0053), the price of the smaller footprint.
 #
-# What makes it fit at all — the PLE n-gram table. `ple.layers=[1]`,
-# `ple.ngram_size=3`, 16 heads × ~10M vocab ≈ 20B parameters = 21.8 GB. The
-# table is Q8_0 INSIDE the Q6_K file (the file's only Q8_0 tensor,
-# `per_layer_token_embd.weight`), not Q6_K — 1.0625 B/val × 20,480,458,752.
-# llama.cpp reads such tensors on demand (`--lazy-mode auto`, default: on for
-# tensors >4 GiB), which keeps them OUT of resident memory — file 51.0 GB,
-# table 21.8 GB, resident ≈ 29.2 GB.
+# The artifact is TWO files and llama.cpp needs both. `split.count = 2` in each
+# header, `split.no` 0 and 1, `split.tensors.count = 912`: file 1 carries 911
+# tensors (all 40 layers, the `blk.40.nextn.*` MTP head, `token_embd` Q5_K and
+# `output.weight` Q8_0), file 2 carries exactly ONE — `per_layer_token_embd.weight`
+# (128 × 160,003,584, IQ4_NL). `-m` names file 1; llama.cpp finds file 2 by name and
+# refuses the pair if the split numbers disagree. Pointing `-m` at file 2, or
+# fetching only file 1, is a boot failure, not a degraded run.
+#
+# What makes it fit at all — the n-gram (PLE / engram) table. `ple.layers=[1]`,
+# `ple.ngram_size=3`, 16 heads × ~10M vocab = 160,003,584 rows × 128 = 20.5B values.
+# At IQ4_NL that is 11.52 GB, and it is over llama.cpp's lazy threshold (>4 GiB), so
+# `--lazy-mode auto` (the default) keeps it OUT of resident memory and reads it on
+# demand. Resident weights are therefore file 1 alone: 23.66 GB over two cards.
 # ⛔ That REQUIRES mmap: `--load-mode none` (which the moe-cache slugs need)
 # disables mmap and forces the table resident. Do not copy it here.
+# unsloth also publishes the table standalone under `engram/` (BF16 / Q8_0 / Q5_1 /
+# IQ4_NL) to be swapped in with llama.cpp's `--ple` (ggml-org#31185). NOT shipped:
+# the Q8_0 table costs 21.8 GB of host RAM for a table error 14× smaller, and the
+# quant's own IQ4_NL table is what this slug is measured with.
 #
 # Per-token KV is cheap because only 10 of 40 layers carry attention at all
 # (`full_attention_interval=4`, GGUF `attention.recurrent_layers` = 30 True /
 # 10 False; `compress_ratios` = 4 on the full layers): K and V each 2 kv-heads ×
 # head_dim 256 = 512, so 1,024 elements per token per layer (2,048 B at f16,
-# ~1,088 B at q8_0). Pricing all
-# 40 layers as attention layers over-predicts KV 4×.
+# ~1,088 B at q8_0). Pricing all 40 layers as attention layers over-predicts KV 4×.
 # The 30 GDN layers add NO per-token KV — they cost a fixed PER-SLOT state instead:
 # a k×v matrix per head, n_v_heads 32 × head_k_dim 128 × head_v_dim 128 = 524,288
 # elements per layer ≈ 1.05 MB bf16, ≈ 31.5 MB over the 30 layers, plus a conv
@@ -102,20 +107,19 @@
 # `error: invalid argument: --fitc` on a long form that does not exist. It is omitted
 # because a pinned -c makes the floor dead — add `-fitc <n>` only on a variant that
 # leaves `-c` unset.
-# `-ub 512`, NOT 4096 — the first boot died on 4096 (2026-12-04, b12973, GPUs free):
-# `E ggml_gallocr_reserve_n_impl: failed to allocate CUDA1 buffer of size 6452385280`
-# while creating the MTP context, then 4202710400 on llama.cpp's own "retrying without
-# pipeline parallelism". The ubatch sizes the compute buffers, and the dominant one is
-# the logits buffer: n_ubatch × n_vocab × 4 B = 4096 × 248,320 × 4 = 4.07 GB (the failed
-# sizes are that plus the hyper-connection stream buffers — `hyper_connection.count=4`
-# makes the residual stream 8192 wide). And it is paid TWICE on the SAME card: `-sm layer`
-# puts the trailing layers and `output.weight` of *every* loaded model on the last device,
-# and the MTP sidecar is a full-vocab model of its own — mtp-Qwen4-35B-A3B-Q8_0.gguf
-# carries `token_embd` AND `output` at 248,320 × 2048 Q8_0 (540 MB each) and declares
-# `block_count = 41` (full arch dims) with only `blk.40.*` tensors, so its draft context
-# reserves the same logits buffer as the 40-layer base. 8.1 GB of logits buffers plus a
-# 13.6 GiB weight half does not fit 24 GB. `-ub 512` puts each logits buffer at 508 MB and
-# matches every sibling dual llama.cpp compose in the catalog (`-b 4096 -ub 512`).
+# `-ub 512`, NOT 4096 — the first boot of this arch died on 4096 (2026-12-04, b12973,
+# GPUs free): `E ggml_gallocr_reserve_n_impl: failed to allocate CUDA1 buffer of size
+# 6452385280` while creating the MTP context, then 4202710400 on llama.cpp's own
+# "retrying without pipeline parallelism". The ubatch sizes the compute buffers, and
+# the dominant one is the logits buffer: n_ubatch × n_vocab × 4 B = 4096 × 248,320 ×
+# 4 = 4.07 GB (the failed sizes are that plus the hyper-connection stream buffers —
+# `hyper_connection.count=4` makes the residual stream 8192 wide). On the ggml-org
+# artifact it was paid TWICE on the SAME card, because `-sm layer` puts the trailing
+# layers and `output.weight` of *every* loaded model on the last device and the
+# external MTP sidecar is a full-vocab model of its own. This GGUF embeds the head,
+# so there is no second model to load — but 512 is kept: it is what every sibling
+# dual llama.cpp compose in the catalog ships (`-b 4096 -ub 512`), and no measurement
+# here says a larger ubatch is safe on 24 GB cards.
 # ⚠️ There is NO `--reasoning-effort` AND NO `--reasoning` flag here, on purpose.
 # The model's template RAISES on the pair `enable_thinking=false` + any effort
 # other than `off`, and BOTH server-side dials reach it: a pinned
@@ -134,14 +138,14 @@
 # scripts/lib/profiles/engines/llama-cpp-local.yml, not as a compose knob.
 #
 # Knobs (all optional; precedence shell > slug settings > this default):
-#   GGUF_FILE / MTP_FILE / MMPROJ_FILE   weight paths under /models
+#   GGUF_FILE / MMPROJ_FILE            weight paths under /models
 #   CTX_SIZE                       -c                            (default: 262144)
 #   FIT                            --fit on|off                  (default: on)
 #   NP                             parallel slots -np            (default: 1)
 #   KV_TYPE                        --cache-type-k/v              (default: q8_0)
 #   BATCH_SIZE / UBATCH_SIZE       -b / -ub                      (default: 4096 / 512)
 #   SPLIT_MODE / TENSOR_SPLIT      -sm / -ts                     (default: layer / 1,1)
-#   LAZY_MODE                      on|auto|off (PLE table)       (default: auto)
+#   LAZY_MODE                      on|auto|off (n-gram table)    (default: auto)
 #   SPEC / SPEC_N / MTP_DRAFT_N_MAX drafter off / depth          (default: on / 3)
 #   THINKING / INSTRUCT / ENABLE_THINKING  (default: thinking on)
 #   TEMP / TOP_P / TOP_K / MIN_P / PRESENCE_PENALTY / REPEAT_PENALTY
@@ -158,18 +162,17 @@
 #
 # Quick start:
 #   1. Fetch ONLY this quant's three files — the repo is a multi-quant bucket
-#      (BF16 111.09 + Q8_0 59.40 + Q6_K 51.01 + Q4_K_M 36.01 GB and a sidecar per
-#      quant), so an unscoped fetch pulls ~260 GB:
-#        python3 scripts/lib/profiles/hf_fetch.py ggml-org/Qwen4-35B-A3B-GGUF \
-#          --local-dir "$MODEL_DIR/qwen4-35b-a3b-gguf/Q6_K" \
-#          --include Qwen4-35B-A3B-Q6_K.gguf --include mtp-Qwen4-35B-A3B-Q8_0.gguf \
-#          --include mmproj-Qwen4-35B-A3B-BF16.gguf
-#      ⚠️ The main GGUF is 51.01 GB decimal — over huggingface_hub's 50 GB
-#      classic-path ceiling, so the fetch escalates to Xet (`--allow-xet`) or the
-#      resumable curl rung.
+#      (BF16 + Q8_0 + twenty UD quants + `MTP/` + an `engram/` folder of swappable
+#      n-gram tables + three mmproj precisions, ~500 GB), so an unscoped fetch pulls
+#      the lot:
+#        python3 scripts/lib/profiles/hf_fetch.py unsloth/Qwen4-35B-A3B-GGUF \
+#          --local-dir "$MODEL_DIR/qwen4-35b-a3b-gguf/unsloth-ud-q4km" \
+#          --include "UD-Q4_K_M/*" --include mmproj-BF16.gguf
+#      ⚠️ Both quant files are named `-00001-of-00002` / `-00002-of-00002`; a fetch
+#      that skips the second one boots nothing.
 #   2. Launch (the pin carries the arch as of 2026-12-04 — see Caveats). 🧪 The
 #      slug is experimental, so switch.sh refuses it without --force:
-#        bash scripts/switch.sh --force llamacpp/qwen4-35b-a3b-dual-q6k
+#        bash scripts/switch.sh --force llamacpp/qwen4-35b-a3b-dual-udq4km
 #   3. curl http://localhost:8206/props → check n_ctx = 262144; the boot log
 #      must show `qwen4exp` / LLM_TYPE_35B_A3B and `tokenizer.ggml.pre = qwen4`.
 #   4. Confirm the drafter is REALLY on before benching (the flag can be stripped
@@ -186,7 +189,7 @@ services:
     # ⚠️ If the pin ever falls back below b12969 the boot fails at load with
     # `unknown model architecture: 'qwen4exp'` — a pin regression, not a compose
     # bug; the compose is registered so a bump is a one-line change.
-    image: ${LLAMACPP_IMAGE:-ghcr.io/ggml-org/llama.cpp@sha256:aeea46f3c9140f5d63c15a17a3386499980b60ad993b683a562a48417b037085}
+    image: ${LLAMACPP_IMAGE:-ghcr.io/ggml-org/llama.cpp@sha256:e401af28fa80f68225d6190cec7e7d4c2743bb14cbfa0ec201a36abf12a4a620}
     container_name: "${ESTATE_CONTAINER:-llama-cpp-qwen4-35b-a3b}"
     restart: ${CLUB3090_RESTART:-unless-stopped}
     # Reap orphaned llama-server children: a wedged server is a zombie PID 1 that
@@ -268,10 +271,10 @@ services:
         #   SPEC=off    back-compat alias for SPEC_N=0
         # Disabling REMOVES the drafter flags rather than passing n=0. At
         # --spec-draft-n-max 0 llama.cpp sets drafting=false but still builds the
-        # draft context (server-context.cpp), and still loads an external draft
-        # model when one is named -- so the memory stays spent. Removing the
-        # flags is the only clean off. A non-numeric SPEC_N is a hard error, so a
-        # typo can never masquerade as a silent "drafter off".
+        # draft context (server-context.cpp) — so the memory stays spent. Removing
+        # the flags is the only clean off. A non-numeric SPEC_N is a hard error, so
+        # a typo can never masquerade as a silent "drafter off". There is no
+        # --spec-draft-model to strip here: the head is inside the main GGUF.
         _spec_n="$${SPEC_N:-$${MTP_DRAFT_N_MAX:-3}}"
         case "$${SPEC:-}" in off|OFF|Off|false|no|0) _spec_n=0 ;; esac
         case "$$_spec_n" in ""|*[!0-9]*)
@@ -280,7 +283,7 @@ services:
           exit 1 ;;
         esac
         if [ "$$_spec_n" -gt 0 ]; then
-          echo "[spec] drafter ON (SPEC_N=$$_spec_n)" >&2
+          echo "[spec] drafter ON (SPEC_N=$$_spec_n, embedded nextn head)" >&2
           exec /app/llama-server "$$@" "$${ROW[@]}"
         fi
         ARGS=(); _skip=0
@@ -297,9 +300,9 @@ services:
     command: >-
       --host 0.0.0.0
       --port 8080
-      -m /models/${GGUF_FILE:-qwen4-35b-a3b-gguf/Q6_K/Qwen4-35B-A3B-Q6_K.gguf}
+      -m /models/${GGUF_FILE:-qwen4-35b-a3b-gguf/unsloth-ud-q4km/UD-Q4_K_M/Qwen4-35B-A3B-UD-Q4_K_M-00001-of-00002.gguf}
       --alias ${SERVED_NAME:-qwen4-35b-a3b}
-      --mmproj /models/${MMPROJ_FILE:-qwen4-35b-a3b-gguf/Q6_K/mmproj-Qwen4-35B-A3B-BF16.gguf}
+      --mmproj /models/${MMPROJ_FILE:-qwen4-35b-a3b-gguf/unsloth-ud-q4km/mmproj-BF16.gguf}
       -mmdev ${MMPROJ_DEVICE:-none}
       -b ${BATCH_SIZE:-4096}
       -ub ${UBATCH_SIZE:-512}
@@ -316,7 +319,6 @@ services:
       --cache-prompt
       --jinja
       --spec-type draft-mtp
-      --spec-draft-model /models/${MTP_FILE:-qwen4-35b-a3b-gguf/Q6_K/mtp-Qwen4-35B-A3B-Q8_0.gguf}
       --spec-draft-n-max ${SPEC_N:-${MTP_DRAFT_N_MAX:-3}}
       --top-k ${TOP_K:-20}
       --min-p ${MIN_P:-0.0}
@@ -337,7 +339,7 @@ services:
       interval: 30s
       timeout: 10s
       retries: 5
-      # 51 GB of weights over NVMe + the 21.8 GB tensor table + the MTP sidecar:
-      # the first boot is slow, and a healthcheck that fires early marks the
-      # container unhealthy while it is still loading.
+      # 23.7 GB of weights over NVMe + the 11.5 GB n-gram table mapped lazily: the
+      # first boot is slow, and a healthcheck that fires early marks the container
+      # unhealthy while it is still loading.
       start_period: 900s

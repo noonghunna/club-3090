@@ -355,7 +355,7 @@ check(llama_with == {"llamacpp/qwen38-27b-single-iq4xs",
                      # as the default (`sampler_default_mode: thinking`). The slug is
                      # 🧪 experimental (booted and measured 2026-12-04); the rows come
                      # from the card, not a probe.
-                     "llamacpp/qwen4-35b-a3b-dual-q6k"},
+                     "llamacpp/qwen4-35b-a3b-dual-udq4km"},
       f"the llama.cpp per-mode-sampler slugs carry sampler_profiles (got {sorted(llama_with)})")
 check(all(k.split("/", 1)[1].startswith(("qwen38-27b-", "thinkingcap38-27b-", "qwen38-flash-next-", "mimo9b-", "qwen4-35b-a3b-"))
           for k in with_profiles),

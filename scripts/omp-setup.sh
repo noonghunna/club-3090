@@ -150,8 +150,8 @@ MODEL_FAMILIES = [
     {"models": ["inkling-2-mini"],
      "maxTokens": 32768,
      "compat": {"supportsReasoningEffort": True, "qwenTemplateReasoningEffort": True}},
-    # Qwen4-35B-A3B on mainline llama.cpp (llamacpp/qwen4-35b-a3b-dual-q6k, 🧪
-    # experimental — booted and measured 2026-12-04).
+    # Qwen4-35B-A3B on mainline llama.cpp (llamacpp/qwen4-35b-a3b-dual-udq4km, 🧪
+    # experimental — unsloth UD-Q4_K_M, booted 2026-12-04).
     # qwenTemplateReasoningEffort: TRUE on template evidence AND wire-probed — upstream's
     # models/templates/Qwen4-35B-A3B.jinja (llama.cpp tag b12973) reads `reasoning_effort` as a
     # template variable (xhigh|high|low|off, default('high'), anything else raises) alongside

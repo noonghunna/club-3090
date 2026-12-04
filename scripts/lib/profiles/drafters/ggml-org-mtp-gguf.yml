@@ -13,13 +13,19 @@ download:
   size_gb: 2.02
 vram_footprint_gb: 2.0
 status: experimental
-# Qwen4-35B-A3B's MTP head is NOT embedded in the main GGUF: ggml-org ships it as
-# a separate file per quant (mtp-Qwen4-35B-A3B-Q8_0.gguf, 2,018,664,448 B — the
-# Q8_0 sidecar is what the Q6_K slug loads). llama.cpp loads it with
+# Qwen4-35B-A3B's MTP head can ship as a separate file per quant
+# (mtp-Qwen4-35B-A3B-Q8_0.gguf, 2,018,664,448 B). llama.cpp loads it with
 # `--spec-type draft-mtp --spec-draft-model <file>` (the flag renamed from
 # --model-draft; -md still works). n_default 3 follows the model card's
-# `--spec-draft-n-max 3`; acceptance 0.583 (verify-full, 2026-12-04, the Q6_K
-# slug) — 0.662 on the rebench run.
+# `--spec-draft-n-max 3`; acceptance 0.583 (verify-full, 2026-12-04, the ggml-org
+# Q6_K slug) — 0.662 on the rebench run.
+# ⚠️ NO SHIPPED SLUG USES THIS DRAFTER ANY MORE (2026-12-04): the slug that measured
+# those numbers ran ggml-org's Q6_K GGUF, and ggml-org has since REMOVED that quant
+# from its repo (its tree is Q2_K / Q4_K / Q4_K_M / Q8_0 today). The replacement slug
+# runs unsloth's UD-Q4_K_M, which bakes the head into the main file, so it uses
+# qwen-mtp-builtin instead. Entry kept: the sidecar form is real, it is what
+# ggml-org's remaining quants need, and the acceptance numbers above were measured on
+# it — they are NOT re-measurable here without re-fetching a file upstream deleted.
 # engine_compat.engine_type is llama.cpp (matches engines/*.yml `type:`). => OUT of
 # the vLLM-only spec generator scope: no vLLM --speculative-config form exists for
 # a GGUF MTP drafter. Captured null so the schema stays uniform.
