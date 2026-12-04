@@ -3,7 +3,7 @@
  "engines": {
   "strata": {
    "engine_profile": "scripts/lib/profiles/engines/strata.yml",
-   "verified_image": "ghcr.io/niko1221/strata@sha256:547f07819a53675a7b04f11a9440ad96d75a3218638a83ca0e508ccb293db7d1",
+   "verified_image": "ghcr.io/niko1221/strata@sha256:153358bd243c0a794ccf412b608e08443925cb46cf7c6dea8b30663ba81bac08",
    "render": "strata_config",
    "programs": [
     "models/qwen3.8-flash-next/strata/launcher/strata_config.py"
