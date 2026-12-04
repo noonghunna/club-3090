@@ -1,4 +1,5 @@
 #!/usr/bin/env bash
+# c3-test-tier: unit
 # test-concurrency-probe-verdict — guards the two verdict rules in
 # scripts/lib/concurrency_probe.py that produced the false `FAIL — fit` in #1211.
 #

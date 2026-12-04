@@ -1,4 +1,5 @@
 #!/usr/bin/env bash
+# c3-test-tier: catalog
 # Guard: `catalog.sh update` edits weights_variant / chat_template / status_note
 # and validates every edit before writing; `catalog.sh list` reports the whole
 # local layer and what in it is broken, shadowed or unused.

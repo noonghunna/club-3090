@@ -1,4 +1,5 @@
 #!/usr/bin/env bash
+# c3-test-tier: unit
 # test-run-context — a quality report must record the sampling the engine
 # APPLIED and the rig it ran on (club-3090#1396).
 #

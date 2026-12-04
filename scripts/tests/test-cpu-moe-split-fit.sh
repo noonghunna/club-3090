@@ -1,4 +1,5 @@
 #!/usr/bin/env bash
+# c3-test-tier: tree-wide
 # test-cpu-moe-split-fit — guards `resolve_cpu_moe_split` (#1366 / #1361 step 7).
 #
 # REDs on: a calibration point that stops reproducing (an engine-pin bump or a

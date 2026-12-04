@@ -1,4 +1,5 @@
 #!/usr/bin/env bash
+# c3-test-tier: unit
 # test-report-membw — report.sh's memory-bandwidth line reads the same way on any rig.
 #
 # The first probe read ~90 GB/s on an 8-channel EPYC that does ~160 (plain stores paid

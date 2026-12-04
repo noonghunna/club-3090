@@ -1,4 +1,5 @@
 #!/usr/bin/env bash
+# c3-test-tier: network
 # #320: resolve-check that each hf_repo in the weights registry actually exists
 # on HF (HTTP via the HF API), not just string-matches the profile. Catches the
 # renamed / never-existed repo class (#316) that the string-only guard in
@@ -27,8 +28,10 @@ if [[ "${CLUB3090_CHECK_HF_REPOS:-0}" != "1" ]]; then
 fi
 
 # Resolve an HF repo via the API, following redirects the way `hf download` does
-# (-L), and report "<final_code> <num_redirects> <effective_url>". 200 exists,
-# 401/403 exists-but-gated, 404 missing/renamed (the bug we catch), other =
+# (-L), and report "<final_code> <num_redirects> <effective_url>". 200 exists
+# (a gated repo answers 200 here too), 403 exists-but-needs-a-token, 401 or 404
+# missing/private/renamed (the bug we catch: an anonymous 401 is what a missing
+# or private repo returns, the same rule as catalog_rules.py), other =
 # network/rate-limit (ignored). A 200 reached only via redirect means the repo
 # was renamed/recased upstream and still works today, but is one dropped redirect
 # away from the #316 404, so it is worth flagging. Calls curl, so tests stub it by
@@ -81,7 +84,8 @@ for repo in "${repos[@]}"; do
         printf '  %-58s OK (200)\n' "$repo"; ok=$((ok + 1))
       fi
       ;;
-    401|403) printf '  %-58s gated, exists (%s)\n' "$repo" "$code"; gated=$((gated + 1)) ;;
+    403)     printf '  %-58s gated, exists (%s)\n' "$repo" "$code"; gated=$((gated + 1)) ;;
+    401)     printf '  %-58s MISSING OR PRIVATE (401)\n' "$repo" >&2; fail=$((fail + 1)) ;;
     404)     printf '  %-58s MISSING/RENAMED (404)\n' "$repo" >&2; fail=$((fail + 1)) ;;
     *)       printf '  %-58s network/rate-limit (%s), not counted\n' "$repo" "$code" >&2; warn=$((warn + 1)) ;;
   esac
@@ -94,7 +98,7 @@ if [[ "$redirected" -ne 0 ]]; then
   echo "  Consider updating hf_repo to the canonical name shown above." >&2
 fi
 if [[ "$fail" -ne 0 ]]; then
-  echo "test-hf-repos-resolve: ${fail} repo(s) do not resolve on HF (404). A renamed or" >&2
+  echo "test-hf-repos-resolve: ${fail} repo(s) do not resolve on HF (401/404). A renamed or" >&2
   echo "  re-quantized upstream repo will 404 a fresh setup.sh even though the string" >&2
   echo "  still matches the profile. Fix the hf_repo (and pin a revision: per #319)." >&2
   exit 1

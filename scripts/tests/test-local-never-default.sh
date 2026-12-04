@@ -1,4 +1,5 @@
 #!/usr/bin/env bash
+# c3-test-tier: catalog
 # Guard: a LOCAL entry can never be resolved as a curated default (#1202 1f).
 #
 # The invariant holds today by construction, not by a check: `X/default` dispatch
@@ -70,7 +71,8 @@ esac
 
 # 3. The dispatcher must not consult the merged view at all.
 if command grep -q "get_registry" scripts/lib/registry-emit.sh \
-   && sed -n '/^x_default_dispatch()/,/^}/p' scripts/lib/registry-emit.sh | command grep -q "get_registry"; then
+   && { _dispatch="$(sed -n '/^x_default_dispatch()/,/^}/p' scripts/lib/registry-emit.sh)" \
+        && command grep -q "get_registry" <<<"$_dispatch"; }; then
   echo "  FAIL x_default_dispatch consults get_registry (the MERGED view)"; rc=1
 else
   echo "  ok   x_default_dispatch reads only core-derived sets"

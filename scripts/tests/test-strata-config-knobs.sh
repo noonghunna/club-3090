@@ -1,4 +1,5 @@
 #!/usr/bin/env bash
+# c3-test-tier: catalog
 # Guard: the Strata recipe's strata_config.py, which writes club-3090's launch settings into
 # Strata's run config at every boot (models/qwen3.8-flash-next/strata/launcher/).
 #   1. no settings: the run config is setup's, unchanged;

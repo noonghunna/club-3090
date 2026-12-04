@@ -13,7 +13,7 @@ Pairs with:
 > **Adding something engine-shaped? Pick the lightest path that fits:**
 >
 > 1. **A new slug on an engine we already ship**, for a model we already serve or a new one. Not this page; follow "Which case is this?" in [ADDING_MODELS.md](ADDING_MODELS.md). The slug names the engine's id.
-> 2. **The same engine on a newer image.** Bump it in place: `scripts/engine-pin-bump.sh <engine-id> <tag> --check` does the mechanical half, and the PR re-runs `verify-full.sh` and `bench.sh` on the new image (`AGENTS.md` → "Engine image pinning"). Add a *second* profile only when slugs must stay on different builds of the same engine, as the `llamacpp-club3090-v1.x` profiles do. Never repoint an existing profile at an image its slugs weren't validated on (gate **M9** in ADDING_MODELS.md).
+> 2. **The same engine on a newer image.** Bump it in place: `scripts/engine-pin-bump.sh <engine-id> <tag> --check` does the mechanical half, and the PR re-runs `verify-full.sh` and `bench.sh` on the new image ("CONTRACT — image pinning" below). The release's notes go in `docs/engines/changelogs/<ENGINE>.md`, not on the engine page ([NIGHTLY_BUMP_RUNBOOK.md step 6](NIGHTLY_BUMP_RUNBOOK.md#6-land-the-bump)). Add a *second* profile only when slugs must stay on different builds of the same engine, as the `llamacpp-club3090-v1.x` profiles do. Never repoint an existing profile at an image its slugs weren't validated on (gate **M9** in ADDING_MODELS.md).
 > 3. **Your own engine build, on your rig only.** `bash scripts/catalog.sh register --compose … --engine <id> --engine-type <family>` writes a local engine profile under `scripts/lib/profiles-local/engines.d/` and touches nothing tracked. See [BRING_YOUR_OWN.md](BRING_YOUR_OWN.md).
 > 4. **A new engine in the curated catalog.** This page. Propose it before you build it (next section).
 
@@ -61,6 +61,8 @@ lineage:
   delta: "<one line: what differs from the base>"
 ```
 
+`source_ref` is the commit the image was built from, which is its `org.opencontainers.image.revision` label when it has one. That is not always the release tag's commit: vLLM 0.22.0's image was built from the parent of its tag commit. On a stock or patched engine's release-tag bump, `engine-pin-bump.sh` writes the tag's commit (`git ls-remote`) as an approximation and asks you to check it against the label. When it can't resolve the tag, it writes `null`, which `test-engine-lineage` refuses on a release pin.
+
 Rules that follow from the class:
 
 - **Anything that isn't stock names a public `source` and `source_ref`.** An image we can't trace to source isn't accepted.
@@ -96,23 +98,58 @@ Several of our tools identify an engine's family by **prefix**. The engine-kind 
   - `tabbyapi-club3090` (TabbyAPI / exllamav3, 2026-09-17 to 2026-10-30) is no longer one: TabbyAPI's CI publishes `ghcr.io/theroyallab/tabbyapi:cu13` from the same `docker/Dockerfile.cu13` we built, and the `exllamav3` engine pins it.
   - `strata-club3090` (Strata, 2026-10-13 to 2026-10-20) is no longer one: from 0.2.1 Strata publishes its own Docker images, and the `strata` engine pins them. While Strata published no Linux image, the maintainer built upstream's Dockerfile on the reference rig at each release commit we took, with ggml's CPU code built for an AVX2 baseline.
   - `strata-maya-club3090` (Project Maya, a Strata fork for GLM-5.3-Flash, 2026-10-15): Maya publishes no image and no Linux engine (from v1.1.53 its repository has a recipe for building an image yourself, adapted from ours), and releases several times a day. The maintainer builds each release we take on the reference rig with our own Dockerfile (the engine compiled as Maya's setup compiles it, with upstream's `STRATA_PORTABLE` option for an AVX2 baseline and a fixed arch list) and checks the result before pushing. Recipe and checks: [`models/glm-5.3-flash/strata-maya/image/`](../models/glm-5.3-flash/strata-maya/image/README.md).
-  - `vllm-inkling-club3090` (Inkling-2-Mini on RTX 3090s, 2026-11-21): vLLM's own Inkling image (`vllm/vllm-openai:inkling-2-mini`) refuses anything below Hopper, and its compiled ops carry no sm_86 code, so a mount can't make it run. The maintainer builds that launch image (by digest) with two op libraries rebuilt for sm_86 and our `inkling2-sm86.diff` baked in, validates every slug on the local image, and pushes that same image. It is also an exception to "our patches are mounted, not baked" below, and the two-card slug leaves it when a vLLM release runs Inkling-2-Mini on sm_86. The one-card slugs stay on it for FP8 KV, which stock vLLM gates to SM12x (maintainer decision, 2026-11-22). Recipe and checks: [`models/inkling-2-mini/vllm-inkling/image/`](../models/inkling-2-mini/vllm-inkling/image/README.md).
+  - `vllm-inkling-club3090` (Inkling-2-Mini on RTX 3090s, 2026-11-21): vLLM's own Inkling image (`vllm/vllm-openai:inkling-2-mini`) refuses anything below Hopper, and its compiled ops carry no sm_86 code, so a mount can't make it run. The maintainer builds that launch image (by digest) with two op libraries rebuilt for sm_86 and our `inkling2-sm86.diff` baked in, boots one slug on the local image (the [one-slug rule](NIGHTLY_BUMP_RUNBOOK.md#3-boot-one-slug-on-the-new-pin)), and pushes that same image. It is also an exception to "our patches are mounted, not baked" below, and the two-card slug leaves it when a vLLM release runs Inkling-2-Mini on sm_86. The one-card slugs stay on it for FP8 KV, which stock vLLM gates to SM12x (maintainer decision, 2026-11-22). Recipe and checks: [`models/inkling-2-mini/vllm-inkling/image/`](../models/inkling-2-mini/vllm-inkling/image/README.md).
   - `llamacpp-club3090` is our own fork. We're its maintainer, so it already meets the rule.
   - `ghcr.io/noonghunna/fa2-fp8kv-sm86` (2026-11-10) isn't an engine but a patch artifact: the FA2 FP8-KV kernels and vLLM plugin that the Qwen3.8-27B and ThinkingCap DFlash2 composes install on `vllm-stable`. Its author published images only for vLLM 0.29's PyTorch and has been idle since 2026-10-04, so for vLLM 0.33 we forked it ([noonghunna/fa2-fp8kv-sm86](https://github.com/noonghunna/fa2-fp8kv-sm86), branch `club-3090`) and build it with the author's own Dockerfile and checks. The changes are kept as PR-ready branches for the author. `docs/UPSTREAM.md` (FA2 rows) records what is in it.
 - **Our patches are mounted, not baked.** Changes we carry on top of a stock image go through [PATCH_POLICY.md](PATCH_POLICY.md) (mounted onto the pinned image, tracked in `patches.yml`, guarded against drift). A community-authored engine patch is carried only under the "upstream first" rule in `AGENTS.md`.
 - **The profile is the source of truth for the image.** The launchers inject `install.spec` through the engine's `image_env`, overriding the compose's `image:` default. Write `install.spec` as one unquoted token on exactly one `spec:` line, because `engine-pin-bump.sh` and `resolved_config.py` parse it that way. The compose's first `image:` must read `${<IMAGE_ENV>:-<the same spec>}`; `test-engine-label-matches-compose` checks it.
 - **A new `image_env` variable must be allowlisted in both launchers.** That's the `case` arm in `export_variant_engine_pin()`, present in both `scripts/switch.sh` and `scripts/launch.sh`. Without it, the launch exits with `unexpected engine pin export`.
 
+## CONTRACT — image pinning
+
+When an engine image is pinned, to what, and how patches reach it. The summary stays in AGENTS.md → "Engine image pinning".
+
+Pin engine images when **either** trigger holds: (1) we vendor patches into the running container, or (2) the engine's rolling tag has burned us with a regression (a crash-loop or behavior break shipped under the same tag we'd validated — llama.cpp earned this pin via #187). Otherwise track upstream's rolling tag and accept that the compose YAML may need maintenance when upstream changes flags.
+
+**Why:** patches hook into specific upstream code paths — a silent upstream change drifts those hooks and breaks the patched container in production. Pinning ensures the bytes we tested against are the bytes users get. Unpatched engines have no such hook, so upstream changes are upstream's problem to fix (or the YAML's, which is cheap to maintain) — *unless* the tag itself has proven mutable-under-validation, which is trigger (2).
+
+**Pins are a maintenance liability — bump them on a cadence.** A stale stability-pin silently costs quality, not just features: the b9246→b9967 llama.cpp A/B (2026-07-11, #680) was think-OFF-neutral but **+4 think-ON** with 3 scenario-level flips. `scripts/engine-pin-bump.sh <engine-id> <tag> --check` does the mechanical half (spec + compose defaults + a bucketed report of fixtures/claims needing hands); the judgment half (re-validation, live boot) is the checklist it prints at the end of its report.
+
+| Engine (profile) | Patches we vendor | Pin |
+|---|---|---|
+| vLLM (`vllm-stable` and the other stock or patched `vllm-*` profiles) | Marlin pad, KV/loader overlays — `scripts/lib/profiles/patches.yml` is the source of truth | **release tag** of `vllm/vllm-openai` (read `engines/vllm-stable.yml`) — **never `nightly-*`/`latest`**: upstream purges nightly tags, orphaning the pin. The four `vllm-nightly-*` profiles predate this and no live slug uses them |
+| SGLang (`sglang-stable`) | two install scripts of ours, on every SGLang compose: the AutoRound W4A8 kernel and the effort thinking budget — `scripts/lib/profiles/patches.yml` | **release tag** of `lmsysorg/sglang` |
+| llama.cpp mainline (`llama-cpp-local`) | none | **digest** of ggml-org's official image — trigger (2): stability-pinned after the #187 rolling-tag crash-loop; zero patches, so bumps are cheap (`engine-pin-bump.sh llama-cpp-local ghcr.io/ggml-org/llama.cpp@sha256:<digest>`) |
+| moe-cache llama.cpp (`llamacpp-club3090-*`) | none (our fork *is* the delta; one profile per release) | **digest** of our own `ghcr.io/noonghunna/llamacpp-club3090` |
+| PrismML llama.cpp (`llama-cpp-prism`) | none | **digest** of `ghcr.io/noonghunna/llamacpp-prism`, a wrapper we build around PrismML's release (an image-provenance exception, `docs/ADDING_ENGINES.md`) |
+| ExLlamaV3 / TabbyAPI (`exllamav3`) | none | **digest** of theroyallab's official `ghcr.io/theroyallab/tabbyapi:cu13`, which their CI builds from `docker/Dockerfile.cu13` on every push to main (until 2026-10-30 we built `tabbyapi-club3090` ourselves from the same Dockerfile) |
+| bucko-vllm (`bucko-vllm`, a third-party vLLM derivative) | `bucko-default-thinking-budget` (`patches.yml`) | **digest** of DominikBucko's official `ghcr.io/dominikbucko/qwen38-flash-next-2x3090` release image |
+| HyperQwen (`vllm-hyperqwen`, a third-party vLLM derivative) | none | **digest** of syv-ai's official `ghcr.io/syv-ai/hyperqwen`, which their CI builds per commit (`:sha-<7>`; no versioned releases) |
+| Strata (`strata`, its own engine) | none (one launcher, not a patch: `models/qwen3.8-flash-next/strata/launcher/`) | **digest** of upstream's official `ghcr.io/niko1221/strata` image (`<release>-cuda13`, published from 0.2.1 on; until 2026-10-20 we built `strata-club3090` ourselves) |
+| QEngine (`qengine`, its own engines for Qwen3.8-27B and Qwen3.8-Flash-Next INT4 on RTX 3090s) | none | **digest** of the author's own `ghcr.io/bpx03/qengine` (its `org.opencontainers.image.revision` label is the source commit) |
+| Project Maya (`strata-maya`, a Strata fork: GLM-5.3-Flash on its `maya` engine, MiniMax-M3.1-Flash on `maya-mm3`, DeepSeek-V4.1-Flash-1017 on `maya-ds4`, Hy4-Flash on `maya-hy4`, Inkling-2-Mini on `maya-ik2`) | none (a launcher per model, not patches) | **digest** of `ghcr.io/noonghunna/strata-maya-club3090`, which we build from each upstream release with our own Dockerfile (an image-provenance exception, `docs/ADDING_ENGINES.md`; built and pushed from the maintainer's rig, recipe in `models/glm-5.3-flash/strata-maya/image/`) |
+| vLLM for Inkling-2-Mini (`vllm-inkling`, Inkling-2-Mini on RTX 3090s) | none mounted: our `inkling2-sm86.diff` and the two op libraries rebuilt for sm_86 are baked into the image | **digest** of `ghcr.io/noonghunna/vllm-inkling-club3090`, which we build on vLLM's own Inkling launch image (an exception to image provenance and to the delivery model below, maintainer decision 2026-11-21; recipe in `models/inkling-2-mini/vllm-inkling/image/`; the two-card slug leaves it when a vLLM release runs Inkling-2-Mini on sm_86, the one-card slugs stay on it for FP8 KV, maintainer decision 2026-11-22) |
+| vLLM + LMCache (`vllm-lmcache`, a third-party derivative) | none | **digest** of `lmcache/vllm-openai` (its tag was re-pushed) |
+| beellama.cpp (`beellama-local`) | none (the fork *is* the delta) | **digest** of Anbeeld's official image. Engine retired 2026-07-27; every slug is deprecated and the profile is in `engines/_archived/` |
+
+A new engine follows [`docs/ADDING_ENGINES.md`](#contract--image-provenance) → "CONTRACT — image provenance": a derivative or fork is pinned by digest, to an image its own maintainer publishes.
+
+When adding the first vendored patch to a previously-rolling engine: pin in the same commit. When dropping the last patch: unpin in the same commit — unless the engine holds a trigger-(2) stability pin, which outlives its patches. Bump pins via PR with a `verify-full.sh` + `bench.sh` re-run, never silently.
+
+**Delivery model (vLLM):** patches reach the container by **volume-mounting into the pinned *stock* `vllm/vllm-openai` image** (python sidecars / site-package overlays / install scripts — see `delivery_mechanism` in `scripts/lib/profiles/patches.yml`), **not** by baking a custom image. The older baked-image path (`ghcr.io/noonghunna/vllm-club3090`, which shipped the release images through `club-v0.8.3`) is **retired** — no compose or engine-pin references it, and the `dockerfile_bake` `delivery:` block in `patches.yml` is legacy/test-only. The GHCR package is kept as historical release artifacts (users pinned to a `club-v0.8.x` tag can still pull); it is not deleted and not produced by anything in-repo. One exception, by maintainer decision (2026-11-21): `vllm-inkling`'s image bakes its diff, because the launch image's compiled ops have no sm_86 code and a mount can't supply them ([`docs/engines/VLLM_INKLING.md`](engines/VLLM_INKLING.md)).
+
 ## CONTRACT — the engine profile
 
 The file lives at `scripts/lib/profiles/engines/<id>.yml`, loaded by `scripts/lib/profiles/compat.py → EngineProfile` / `_engine()`. Copy the closest profile of the same class and adapt it.
+
+A retired engine, one that no live slug runs any more, moves to `scripts/lib/profiles/engines/_archived/<id>.yml` (`git mv`). It still loads, with `EngineProfile.archived` set, so its deprecated slugs launch by name with `--force`. `list-image-pins.sh --pins` shows it only with `--all`, the pin-bump scripts refuse it, and the CI catalog check skips it. `test-archived-engines.sh` fails if a slug that is not deprecated points at one: repoint the slug, or move the profile back.
 
 **Required:** `schema_version: 1`, `id`, `display_name`, `type`, `stability`, `min_sm`. A missing one fails the load.
 
 | Field | Meaning | Read by |
 |---|---|---|
-| `type` | what the engine *behaves like*: `vllm`, `llama.cpp`, `sglang`, `exllamav3` or `strata`. **Not validated.** | compat (C6 Genesis, C9 drafter match; C12 kv-calc projection runs only for `vllm`); `launch_compat` hardware injection (mem-util and concurrency env exist only for `vllm`/`sglang`); DeepGEMM; the derived-compose generator. `engine-kind.sh` reads it when the engine id has no family prefix; see [Engine kind](#1-engine-kind--scriptslibengine-kindsh). |
-| `stability` | `stable`, `experimental` or `deprecated` | `launch_compat --stable` |
+| `type` | what the engine *behaves like*: `vllm`, `llama.cpp`, `sglang`, `exllamav3`, `strata` or `qengine` (`register_engine.ENGINE_TYPES`). Any other value fails the load | compat (C6 Genesis, C9 drafter match; C12 kv-calc projection runs only for `vllm`); `launch_compat` hardware injection (mem-util and concurrency env exist only for `vllm`/`sglang`); DeepGEMM; the derived-compose generator. `engine-kind.sh` reads it when the engine id has no family prefix; see [Engine kind](#1-engine-kind--scriptslibengine-kindsh). |
+| `stability` | `stable`, `experimental` or `deprecated`; any other value fails the load | `launch_compat --stable` |
 | `min_sm` | lowest compute capability | C3 |
 | `image_env`, `install.method`, `install.spec` | the env var the image is injected as; `docker_image` or `pip`; the image ref | the launchers (`resolve_engine_pin`), `registry-emit`, `engine-pin-bump.sh` |
 | `supported_model_families` | must contain the model YAML's `family:` exactly | C10 |
@@ -121,13 +158,13 @@ The file lives at `scripts/lib/profiles/engines/<id>.yml`, loaded by `scripts/li
 | `supported_weight_formats` | every weights `format:` its slugs use | C14 |
 | `valid_tp_by_family` | optional `{family: [tp, …]}`: the tensor-parallel sizes the engine runs for a model family, in place of the model's own `valid_tp` (vLLM's list). Only for an engine whose own tensor parallel differs (QEngine: three cards) | C2 |
 | `features` | `{name: value}`, tested for truthiness against a slug's `required_engine_features` | C15 |
-| `feature_provenance` | `{feature: {author, source, status}}`, for attribution | (record only) |
+| `feature_provenance` | `{feature: {author, source, status, upstream}}`, or `{feature: <patch id>}` as a plain string, for attribution | (record only) |
 | `vendored_overlays` | overlays baked into the image (`image_baked: true`) or delivered from `patches/` | diagnose-profile [6/6] |
 | `required_genesis`, `required_overlays` | vLLM/Genesis legacy | C6, diagnose-profile |
 | `lineage` | see above | (draft; this proposal) |
 | `notes` | prose: why this engine, how the image was built, traps | (record only) |
 
-⚠️ Only **top-level** keys are strict-checked for engines. A typo nested inside `install:` or `features:` (for example `install.sepc`) is silently dropped.
+The loader checks keys below the top level too: `install:` (`method`, `spec`), each `vendored_overlays` entry, and each mapping-form `feature_provenance` entry, besides `lineage:` and `effort:`. A typo there (for example `install.sepc`) fails the load and names the closest valid key. `features:` stays open: its keys are feature names. A local engine profile (`profiles-local/engines.d/`) gets a one-line warning for these nested keys and for an unknown `type` or `stability` (`type: llama-cpp` says to use `llama.cpp`) and still loads; that becomes a load error in the next minor release. `switch.sh` prints those warnings when it brings a slug up, and `diagnose-profile` shows them as ⚠ lines for the engine it checks. An `install:` or `feature_provenance:` that is not a mapping fails both layers, as it always did, now with a clear message. Unknown top-level, `lineage:` and `effort:` keys fail a local profile too, as before.
 
 Everything else that has to agree with the profile:
 
@@ -180,8 +217,8 @@ What `unknown` costs, by consumer:
 A container on any other internal port is invisible to `verify*.sh`, `bench.sh`, `health.sh` and `soak-test.sh` unless the user passes both `URL=` and `CONTAINER=`.
 
 - **Prefer the family's standard internal port.** Most wrapper launchers take a `PORT` env var.
-- **If you genuinely need another port,** add it to every mirrored copy of the port set: `club-containers.sh`, `tools/tui-core/.../detect.py`, `scripts/catalog.sh`, and the port loops in `report.sh` and `soak-test.sh`. `test-engine-port-set-drift` checks they agree.
-- **A new family's container prefix** goes into every mirrored copy of the prefix set too: the fallback regex in `club-containers.sh`, `ENGINE_PREFIXES` in `tools/tui-core/.../detect.py` and `_DETECT_PREFIXES` in `scripts/catalog.sh` (plus the `engine_kind_from_container` arm, [Engine kind](#1-engine-kind--scriptslibengine-kindsh)). `test-catalog-detectability` checks that `catalog.sh` matches `detect.py`. QEngine's registration missed the `catalog.sh` copy, and that test was red on master until it was added.
+- **If you genuinely need another port,** add it to both copies of the port set: `CLUB_ENGINE_PORTS_ANY` in `club-containers.sh` and `tools/tui-core/.../detect.py`. `scripts/catalog.sh`, `report.sh` and `soak-test.sh` read `CLUB_ENGINE_PORTS_ANY`. `test-engine-port-set-drift` checks the two copies agree and fails if one of those scripts keeps a port list of its own.
+- **A new family's container prefix** goes into both copies of the prefix set too: the fallback regex in `club-containers.sh` and `ENGINE_PREFIXES` in `tools/tui-core/.../detect.py` (plus the `engine_kind_from_container` arm, [Engine kind](#1-engine-kind--scriptslibengine-kindsh)). `scripts/catalog.sh` reads the fallback, minus the estate `club3090-`. `test-catalog-detectability` checks that set matches `detect.py`. QEngine's registration once missed `catalog.sh`'s own copy, which it no longer has, and that test was red on master until it was added.
 
 ### 3. Throughput and spec-decode parsing
 
@@ -220,7 +257,7 @@ Our standard knobs are catalogued in `scripts/lib/profiles/launch-knobs.json`, o
 - **The registry `chat_template` must name what the compose actually serves.**
   - `native` means the checkpoint's own template.
   - A named template (e.g. `qwen38-reasoning-effort`) must be mounted *and* passed with `--chat-template`; the template patch is registered in `patches.yml`.
-  - `test-qwen38-template` only scans `models/*/vllm/compose`, so a compose in another engine directory isn't checked.
+  - `test-qwen38-template` checks every vLLM-kind compose in the registry, whatever its engine directory: a compose that mounts the Qwen3.8 template must pass it with `--chat-template`.
 - **Match the model family's server-side defaults**, such as Qwen3.8's default `reasoning_effort=low`, or document the difference. A request that names no effort must behave the same on every slug of a model, or say why not.
 
 ### 6. Gateway
@@ -242,13 +279,13 @@ The compose layout, header and registry contract are the same as in [ADDING_MODE
 
 | Guard | Requires |
 |---|---|
-| `test-compose-registry-disk` | every compose under a new engine directory is registered (only parked SGLang composes and the vllm-omni compose may be disk-only), and the hard-coded counts are bumped |
+| `test-compose-registry-disk` | every compose under a new engine directory is registered (only the parked composes listed in the guard's `ALLOWED_DISK_ONLY` may be disk-only, and each listed one must still be). It pins no counts, so a new compose needs no edit there |
 | `test-compose-bind-host`, `test-compose-estate-port` | ports read `"${BIND_HOST:-0.0.0.0}:${ESTATE_PORT:-${PORT:-NNNN}}:<internal port>"` |
 | `test-compose-healthcheck-reachability` | a healthcheck probes the container's own hostname, never loopback (a healthcheck itself is optional) |
 | `test-compose-mounts-resolve` | relative mounts resolve; a compose that mounts caches ships `<model>/<engine>/cache/` with its `.gitignore` |
 | `test-compose-env-declared-unused` | every declared env var is read. A launcher that consumes vars inside the image needs its prefix added to `ENGINE_PREFIXES` (as `EXL3_`/`TABBY_` were) |
 | `test-compose-status-drift` | the header `Status:` matches the registry |
-| `test-compose-port-conflicts` | no `default_port` collides across models, every curated one is on 8010–8199 (202xx is the local layer's), and none is a port the repo's own `services/` listen on |
+| `test-compose-port-conflicts` | no `default_port` collides across models, every curated one is on 8010–8299 (202xx is the local layer's), and none is a port the repo's own `services/` listen on |
 | `test-engine-label-matches-compose` | the compose's `image:` default equals the profile's `install.spec` |
 | `test-launch-knobs` | catalogued knobs the compose reads are covered for its kind (see §4) |
 
@@ -257,11 +294,11 @@ The compose layout, header and registry contract are the same as in [ADDING_MODE
 - **Restart policy:** `restart: ${CLUB3090_RESTART:-unless-stopped}`. `test-compose-restart-policy` scans every engine's composes.
 - **Cache ownership:**
   - Mount caches as `${CLUB3090_ENGINE_CACHE_DIR:-../../../cache}/<subdir>:<container path>`, with `user: "0:${DOCKER_GID:-1000}"` and `umask 0002` at the top of the entrypoint. Otherwise the files the container writes into `~/.cache/club-3090/` come out `root:root` and need sudo to clear.
-  - `test-compose-cache-ownership` only matches mounts whose container path starts with `/root/`, and nothing checks for the umask.
-  - All cache-mounting services in a compose must share one image (`engine_cache.py` keys the directory by image id).
+  - `test-compose-cache-ownership` reads every such mount, whatever its container path and quoted or not, and fails a compose without the GID line or without a `umask 0002` outside a comment (a trailing comment doesn't count either). `catalog_rules.py` requires both (`cache-ownership`, `cache-umask`), so `export_pr.py --check` refuses a bundle that lacks either.
+  - All cache-mounting services in a compose must share one image (`engine_cache.py` keys the directory by image id). No guard checks this one.
 - **GPU selection:** copy your family's sibling compose, so the launcher's GPU choice reaches the container. Most families use `device_ids: ['${ESTATE_GPUS:-…}']`. vLLM composes use `- NVIDIA_VISIBLE_DEVICES=${NVIDIA_VISIBLE_DEVICES:-all}` plus a bare `- CUDA_VISIBLE_DEVICES`; `test-compose-gpu-mask-passthrough` checks that form only where it appears.
 - **Multi-GPU:** a compose that sources `detect_nvlink.sh` carries the custom all-reduce knob, `DISABLE_CUSTOM_ALL_REDUCE=${…}` (`test-custom-ar-knob`).
-- **Engine-specific guards:** several guards are hard-wired to `models/*/vllm/compose` (KV-offload knobs, the mamba-SSM knob, the template check, draft sample method, registry compose defaults). Check which apply to your family and follow them.
+- **Engine-specific guards:** several guards select composes by engine kind from the registry (`scripts/tests/lib_registry_composes.py`), not by directory, so a derivative engine directory is covered: KV-offload scope, the CUDA-graph estimate scope and the template check (every vLLM-kind compose); the mamba-SSM knob and draft sample method (Qwen3.8-27B and ThinkingCap vLLM-kind composes); registry compose defaults (by kind). A compose that is in scope but launched by its image's own entrypoint goes in the `EXEMPT` table in `test-mamba-ssm-knob.sh`, with the reason; the entry fails once it goes stale. Check which apply to your family and follow them.
 - **Untracked composes are skipped by `test-compose-entrypoint-env-declared`,** which uses `git ls-files`. Run the full suite after `git add`, not before.
 
 ## GATES — which guard proves what
@@ -269,16 +306,16 @@ The compose layout, header and registry contract are the same as in [ADDING_MODE
 | Guard | Proves |
 |---|---|
 | `test-engine-kind-resolver` | your engine resolves to a kind, and no private classifier crept in |
-| `test-engine-lineage` | every curated engine declares a valid lineage; non-stock engines name source and commit; every engine id resolves to a family |
+| `test-engine-lineage` | every curated engine declares a valid lineage; non-stock engines name source and commit; a stock or patched engine's `base_version` agrees with its pin (the release tag, or the `build` on a digest pin's `# pin-current:` line — `engine-pin-bump.sh` writes it on a release-tag bump); every engine id resolves to a family |
 | `test-engine-port-set-drift` | every copy of the engine-port set agrees |
 | `scripts/lib/profiles/catalog_rules.py --slug <slug> --network` (or `--engine <id>`) | the part of this contract a machine can check: engine and container family, a discoverable port, the Status header, cache ownership, lineage, an anonymous image pull and the Hugging Face download. Advisory in `catalog.sh register`; required in `preflight-add-model.sh` for a curated slug and in `export_pr.py --check` (`test-catalog-rules`). A network rule that could not run counts as unchecked, never as a pass |
 | `test-profiles-compat` | the profile loads, cross-references resolve, and every slug fits a canonical scenario |
 | `test-engine-label-matches-compose` | the compose image default equals `install.spec` |
 | `test-launch-knobs` | catalogued knobs reach the container through both delivery channels, and every live compose reads each knob that applies to it, or `knob-conformance.json` says why not |
-| `test-engine-config-reads` | every key a launcher writes into the engine's own config is one the pinned engine reads (checked in the image when it's local) |
+| `test-engine-config-reads-check` / `test-engine-config-reads` | every key a launcher writes into the engine's own config is one the pinned engine reads (`-check` without docker; the other reads it out of the image when it's local) |
 | `test-compose-*` (above) | the compose conventions that cover any engine directory |
 | `bash scripts/preflight-add-model.sh <slug>` | scoped triage per slug |
-| full `for t in scripts/tests/*.sh; do bash "$t"; done` | authoritative before merge; baseline failures against master |
+| `bash scripts/run-tests.sh --offline -j 8` (`--all` adds the docker-image tests where the images are pulled) | authoritative before merge; baseline failures against master |
 | c3 suite | c3's own engine handling (not in `scripts/tests`) |
 
 ## MANUAL judgment calls — no test decides these
@@ -308,13 +345,13 @@ The compose layout, header and registry contract are the same as in [ADDING_MODE
 12. ☐ Boot each slug with `switch.sh <slug>` from the branch; record `docker inspect --format '{{.Image}}'`; `verify-full`, then `rebench-full`
 13. ☐ Full guard suite and the c3 suite green
 14. ☐ Docs:
-    - `docs/engines/<ENGINE>.md` (template: `EXLLAMAV3.md` / `LLAMACPP_CLUB3090.md`)
+    - `docs/engines/<ENGINE>.md` (template: `EXLLAMAV3.md` / `LLAMACPP_CLUB3090.md`): current state only. Each later bump's release notes go in `docs/engines/changelogs/<ENGINE>.md`, which the first bump starts
     - `docs/engines/README.md`
     - `docs/README.md`
-    - the `AGENTS.md` engine-pinning table
+    - the image-pinning table in [CONTRACT — image pinning](#contract--image-pinning)
     - `docs/UPSTREAM.md` (a pinned-images row: why it's pinned, which composes use it, when it can retire; plus an upstream section). The pin itself goes in the profile, as `install.spec` and a `# pin-current:` line beside it, not in that row
     - an engine-specific section in `docs/NIGHTLY_BUMP_RUNBOOK.md`
-    - BENCHMARKS rows and the model CHANGELOG
+    - BENCHMARKS rows, and a dated entry in the model's `models/<model>/CHANGELOG.md` if it has one (a model without one needs none: the commit message is the record)
 
 ## Common pitfalls (each shipped a real gap)
 

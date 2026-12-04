@@ -1,4 +1,5 @@
 #!/usr/bin/env bash
+# c3-test-tier: unit
 # test-omp-club-live.sh — the live-alias extension (services/omp/extensions/club-live.ts):
 #   1. parseRenderedConfig() against render_block()'s REAL output (the empty
 #      block and the user-route-after-END cases are exactly what upstream

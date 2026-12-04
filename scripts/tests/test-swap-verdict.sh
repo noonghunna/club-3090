@@ -1,4 +1,5 @@
 #!/usr/bin/env bash
+# c3-test-tier: unit
 # test-swap-verdict — scripts/lib/capture.sh's swap check tells pages SITTING in swap from pages
 # being SWAPPED IN during the run (#1846). A server that barely fits its host keeps a few hundred MB of
 # cold pages in swap for good, and the old check failed every such run ("every number is suspect")

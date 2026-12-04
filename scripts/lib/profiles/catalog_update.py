@@ -50,7 +50,7 @@ ENGINE_KEYS = {
     "display_name": (("display_name",), "str"),
     "min_sm": (("min_sm",), "float"),
     "type": (("type",), "type"),
-    "stability": (("stability",), "str"),
+    "stability": (("stability",), "stability"),
     "image": (("install", "spec"), "image"),
     "image_env": (("image_env",), "str"),
     "kv_formats": (("supported_kv_formats",), "list"),
@@ -251,6 +251,13 @@ def plan_engine(root: Path, eid: str, sets, adds, removes):
                     if not t:
                         raise Refusal(f"type {v!r}: one of {', '.join(register_engine.ENGINE_TYPES)}")
                     value = t
+                elif kind == "stability":
+                    # The loader only warns about a bad stability in a local profile (until
+                    # the next minor release); a value this tool writes is refused now.
+                    allowed = sorted(_compat(root)[0].VALID_ENGINE_STABILITIES)
+                    if v not in allowed:
+                        raise Refusal(f"stability {v!r}: one of {', '.join(allowed)}")
+                    value = v
                 elif kind == "image":
                     if not v or "${" in v or any(c.isspace() or c in "\"'" for c in v):
                         raise Refusal("image must be the concrete image reference the engine runs")

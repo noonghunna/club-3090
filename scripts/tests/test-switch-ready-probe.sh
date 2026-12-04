@@ -1,4 +1,5 @@
 #!/usr/bin/env bash
+# c3-test-tier: catalog
 # Test for switch.sh wait_ready() crash detection + generation readiness probe.
 #
 # Two bugs this locks down:

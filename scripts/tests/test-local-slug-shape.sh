@@ -1,4 +1,5 @@
 #!/usr/bin/env bash
+# c3-test-tier: tree-wide
 # Guard: local slugs use the same '<engine>/<name>' shape as curated rows, the
 # legacy 'local/' namespace is refused with guidance, and a core collision is
 # SHADOWED (core wins, local row marked) rather than fatal. (#1202 P3)

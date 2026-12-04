@@ -129,7 +129,15 @@ CANVAS_DELAY = float(os.environ.get("FAKE_CANVAS_DELAY", "0.05"))
 # reports pasted it as one. A CSV here cycles the logged rate through such a
 # sample so the plausibility gate can be driven end to end.
 PP_JITTER    = [float(x) for x in os.environ.get("FAKE_PP_JITTER", "").split(",") if x.strip()]
+# Requests are numbered when they ARRIVE, and every per-request choice below
+# (jitter value, canvas shape, low_fire) reads that request's own number, never
+# the live counter. This is a ThreadingHTTPServer: a handler that read
+# `_req_n[0]` after its stream ended picked up the NEXT request's number
+# whenever the client was faster than the handler thread. Two consecutive
+# requests then logged the same jitter value, so the scrape saw 13,13 instead
+# of 13,8044 (GitHub's runner, 2026-12-02).
 _req_n       = [0]
+_req_lock    = threading.Lock()
 
 
 def fake_tokens(text):
@@ -327,7 +335,9 @@ class H(BaseHTTPRequestHandler):
                         "(./maya.sh --setup)"), "type": "invalid_request_error"}}, code=400)
             return
 
-        _req_n[0] += 1
+        with _req_lock:
+            _req_n[0] += 1
+            rid = _req_n[0]                # THIS request's number (see _req_lock)
         if SC == "maya":
             log("maya ds4 serve: drafts 100 of 107 kept; 7 rejected")
         # Which endpoint was actually driven — bench.sh's ENDPOINT knob is only
@@ -365,7 +375,7 @@ class H(BaseHTTPRequestHandler):
         if SC == "canvas":
             canvas = max(emit, 1)                       # everything in one block
         elif SC == "canvas_mixed":
-            canvas = max(emit, 1) if _req_n[0] % 2 == 1 else max(emit // 2, 1)
+            canvas = max(emit, 1) if rid % 2 == 1 else max(emit // 2, 1)
 
         self.send_response(200)
         self.send_header("Content-Type", "text/event-stream")
@@ -374,6 +384,28 @@ class H(BaseHTTPRequestHandler):
         def chunk(s: str):
             b = s.encode()
             self.wfile.write(f"{len(b):X}\r\n".encode() + b + b"\r\n"); self.wfile.flush()
+        # Per-request timings the sweep scrapes for server-side decode TPS. Logged
+        # BEFORE the stream's last chunks, as llama-server prints its timings
+        # before it sends the final response: once the client has seen the end of
+        # a request, its lines are in the log. Logged after the end, a bench that
+        # scraped the moment its last run returned could miss that run's line.
+        timed = [False]
+        def log_timings():
+            timed[0] = True
+            ptoks = fake_tokens(str(prompt_text or ""))
+            pp_rate = PP_JITTER[(rid - 1) % len(PP_JITTER)] if PP_JITTER else ptoks * 1.0
+            log(f"print_timing: prompt eval time = 1000.00 ms / {ptoks} tokens "
+                f"( 1.00 ms per token, {pp_rate:.2f} tokens per second)")
+            log(f"print_timing: eval time = 1000.00 ms / {max(emit,1)} tokens "
+                f"( 1.00 ms per token, {max(emit,1)*2.5:.2f} tokens per second)")
+            # low_fire: HIGH acceptance, but the drafter only fires on a minority of
+            # requests. Acceptance without that base rate is a deception (measured:
+            # 0.992 acceptance on 5 of ~20 requests, zero on novel content).
+            if SC == "low_fire":
+                if rid % FIRE_EVERY == 0:
+                    log("draft acceptance = 0.992")
+            else:
+                log("draft acceptance = 0.951")
         try:
             if canvas:
                 i = 0
@@ -404,6 +436,7 @@ class H(BaseHTTPRequestHandler):
                 chunk("data: " + json.dumps({"error": {"type": "server_error",
                       "message": "the engine stopped this answer on an error at position 14003"}}) + "\n\n")
                 emit = min(emit, 4)
+            log_timings()
             if want_usage:
                 # ONLY when asked. The sweep's driver indexes choices[0]
                 # unconditionally and would raise IndexError on a choices-less
@@ -419,21 +452,8 @@ class H(BaseHTTPRequestHandler):
             chunk("")                              # terminating 0-length chunk
         except (BrokenPipeError, ConnectionResetError):
             pass
-        # per-request timings the sweep scrapes for server-side decode TPS
-        ptoks = fake_tokens(str(prompt_text or ""))
-        pp_rate = PP_JITTER[(_req_n[0] - 1) % len(PP_JITTER)] if PP_JITTER else ptoks * 1.0
-        log(f"print_timing: prompt eval time = 1000.00 ms / {ptoks} tokens "
-            f"( 1.00 ms per token, {pp_rate:.2f} tokens per second)")
-        log(f"print_timing: eval time = 1000.00 ms / {max(emit,1)} tokens "
-            f"( 1.00 ms per token, {max(emit,1)*2.5:.2f} tokens per second)")
-        # low_fire: HIGH acceptance, but the drafter only fires on a minority of
-        # requests. Acceptance without that base rate is a deception (measured:
-        # 0.992 acceptance on 5 of ~20 requests, zero on novel content).
-        if SC == "low_fire":
-            if _req_n[0] % FIRE_EVERY == 0:
-                log("draft acceptance = 0.992")
-        else:
-            log("draft acceptance = 0.951")
+        if not timed[0]:                           # the client went away mid-stream
+            log_timings()
 
 if SC == "hang":
     while True:

@@ -1,4 +1,5 @@
 #!/usr/bin/env bash
+# c3-test-tier: unit
 # test-rebench-soak-knobs — rebench-full.sh's soak step reaches soak-test.sh with the
 # session and turn counts it documents.
 #

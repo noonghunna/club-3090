@@ -1,4 +1,5 @@
 #!/usr/bin/env bash
+# c3-test-tier: unit
 #
 # test-effort-budget — guards scripts/lib/effort_budget.py, the engine-neutral half of the
 # reasoning budget chosen by effort (vLLM + SGLang composes mount it at

@@ -1,4 +1,5 @@
 #!/usr/bin/env bash
+# c3-test-tier: catalog
 # v0.8.0 Pull-Gate P4 — the EXHAUSTIVE state-machine truth table.
 #
 # Per the LOCKED stop-condition (brief v6): prose iteration ended; THIS test

@@ -1,4 +1,5 @@
 #!/usr/bin/env bash
+# c3-test-tier: catalog
 # PR-C — hardware-aware --list topology filter.
 #
 # `switch.sh --list` should show only the topologies the machine can actually

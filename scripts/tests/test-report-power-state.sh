@@ -1,4 +1,5 @@
 #!/usr/bin/env bash
+# c3-test-tier: unit
 # test-report-power-state — a shared report must say what power envelope it was
 # taken under, and must never let "power was not read" look like "power is fine".
 #

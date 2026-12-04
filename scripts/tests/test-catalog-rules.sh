@@ -1,4 +1,5 @@
 #!/usr/bin/env bash
+# c3-test-tier: catalog
 #
 # Guard: scripts/lib/profiles/catalog_rules.py, the one checker behind
 # `catalog.sh register` (advisory), `preflight-add-model.sh` and
@@ -91,7 +92,8 @@ for eid in cr.LINEAGE_NO_SOURCE_REF:
 # ── 3. one passing and one failing fixture per required rule, one batch ─────
 HEADER = "# Profile (at-a-glance):\n#   Model:     Fixture\n#   Status:    🐣 Incubating\n"
 def compose(name, *, header=True, container="vllm-fixture", port="8000", cache=False,
-            user=True, umask=True, restart=True, image=True):
+            user=True, umask=True, umask_note=False, umask_trailing=False, restart=True,
+            image=True):
     lines = [HEADER if header else "# no profile header\n", "services:\n  engine:\n"]
     if image:
         lines.append("    image: vllm/vllm-openai:v0.31.0\n")
@@ -101,9 +103,12 @@ def compose(name, *, header=True, container="vllm-fixture", port="8000", cache=F
     if restart:
         lines.append("    restart: ${CLUB3090_RESTART:-unless-stopped}\n")
     if cache:
-        if user:
-            lines.append('    user: "0:${DOCKER_GID:-1000}"\n')
+        if user:  # umask_trailing: the GID line carries a comment that names the umask
+            lines.append('    user: "0:${DOCKER_GID:-1000}"'
+                         + ("   # the entrypoint sets umask 0002" if umask_trailing else "") + "\n")
         lines.append("    volumes:\n      - ${CLUB3090_ENGINE_CACHE_DIR:-~/.cache/club-3090}/vllm:/root/.cache\n")
+        if umask_note:  # a comment that names the umask but sets nothing
+            lines.append("    # the entrypoint sets umask 0002\n")
         lines.append("    entrypoint: [\"bash\", \"-c\", \"" + ("umask 0002 && " if umask else "") + "exec vllm serve\"]\n")
     path = tmp / f"{name}.yml"
     path.write_text("".join(lines), encoding="utf-8")
@@ -132,8 +137,18 @@ FIX = {  # slug -> (entry, the non-pass findings expected, network rules aside)
                                {("discoverable", "required", "fail")}),
     "fx/no-header": (entry(compose("header", header=False)), {("status-header", "required", "fail")}),
     "fx/cache-root-owned": (entry(compose("cache", cache=True, user=False, umask=False, restart=False)),
-                            {("cache-ownership", "required", "fail"), ("cache-umask", "advisory", "fail"),
+                            {("cache-ownership", "required", "fail"), ("cache-umask", "required", "fail"),
                              ("restart-knob", "advisory", "fail")}),
+    # The GID line alone: the umask rule must block on its own, not ride on cache-ownership.
+    "fx/cache-no-umask": (entry(compose("nomask", cache=True, umask=False)),
+                          {("cache-umask", "required", "fail")}),
+    # A `# ... umask 0002` comment is not an entrypoint that sets it.
+    "fx/cache-umask-comment-only": (entry(compose("masknote", cache=True, umask=False, umask_note=True)),
+                                    {("cache-umask", "required", "fail")}),
+    # ...nor is a trailing one on another line.
+    "fx/cache-umask-trailing-comment": (entry(compose("masktail", cache=True, umask=False,
+                                                      umask_trailing=True)),
+                                        {("cache-umask", "required", "fail")}),
     "fx/good-again": (entry(compose("good2")), set()),
 }
 fx_registry = {s: e for s, (e, _) in FIX.items()}
@@ -154,6 +169,9 @@ want = [("vllm", "unknown", "vllm", "8000"), ("unknown", "unknown", "unknown", "
         ("vllm", "llamacpp", "unknown", "")]
 check(got == want, f"helper facts misaligned: {got} != {want}")
 check(not cr.blocking(batch["fx/good"], network=False), "fx/good blocks")
+for s in ("fx/cache-no-umask", "fx/cache-umask-comment-only", "fx/cache-umask-trailing-comment"):
+    check([f.rule for f in cr.blocking(batch[s], network=False)] == ["cache-umask"],
+          f"{s}: cache-umask alone should block (export_pr --check / preflight --strict)")
 check(not any(f.level == cr.ADVISORY for f in cr.blocking(batch["fx/cache-root-owned"], network=True)),
       "an advisory finding blocked")
 one = cr.check_slug(root, "fx/wrong-family-container", registry=fx_registry)
@@ -210,7 +228,13 @@ cases = {  # label: (entry, hf fake, expected state)
     "files: globs match": (globbed, lambda r, v: (200, {"siblings": siblings_for(w_globbed)}), cr.PASS),
     "files: glob matches nothing": (globbed, lambda r, v: (200, {"siblings": [{"rfilename": "README.md"}]}), cr.FAIL),
     "404": (whole, lambda r, v: (404, None), cr.FAIL),
-    "401": (whole, lambda r, v: (401, None), cr.UNCHECKED),
+    # Anonymous 401 = missing or private (a gated repo answers 200 here), so the
+    # download would fail: a typo'd or deleted hf_repo must not read as unchecked.
+    "401": (whole, lambda r, v: (401, None), cr.FAIL),
+    "403": (whole, lambda r, v: (403, None), cr.UNCHECKED),
+    "429 rate limit": (whole, lambda r, v: (429, None), cr.UNCHECKED),
+    "500": (whole, lambda r, v: (500, None), cr.UNCHECKED),
+    "503": (whole, lambda r, v: (503, None), cr.UNCHECKED),
     "unreachable": (whole, lambda r, v: (None, None), cr.UNCHECKED),
 }
 for label, (e, hf, want) in cases.items():
@@ -239,6 +263,35 @@ check(cr._image_rule("ghcr.io/x/y:v1", "", True, lambda s: ("ok", "")).state == 
       "an image with no install.method (the compose's own image) was not pulled")
 check(cr._image_rule("", "docker_image", True, boom).state == cr.FAIL, "an install with no image passed")
 check(cr._image_rule("x", "conda", True, boom).state == cr.UNCHECKED, "an unknown install method passed")
+
+# _image_inspect itself (not through _image_rule's injected inspect=, which bypasses
+# it): a registry slower than the 90 s limit is ("error", ...) -> unchecked, never an
+# exception that escapes to main() as exit 2.
+import subprocess as _sp  # noqa: E402
+def _timeout_run(cmd, **kw):
+    raise _sp.TimeoutExpired(cmd, kw.get("timeout"))
+_saved_run, _saved_which = cr.subprocess.run, cr.shutil.which
+cr.subprocess.run, cr.shutil.which = _timeout_run, (lambda name: "/usr/bin/" + name)
+try:
+    try:
+        got = cr._image_inspect("ghcr.io/x/y:v1")
+    except Exception as exc:  # the bug this pins: the timeout escaped
+        got = ("raised", repr(exc))
+finally:
+    cr.subprocess.run, cr.shutil.which = _saved_run, _saved_which
+check(got[0] == "error" and "timed out" in got[1],
+      f"_image_inspect on a registry timeout: expected ('error', 'timed out ...'), got {got}")
+calls = []
+def _ok_run(cmd, **kw):  # positive control: the patched run() is the one _image_inspect calls
+    calls.append(cmd)
+    return _sp.CompletedProcess(cmd, 0, "", "")
+cr.subprocess.run, cr.shutil.which = _ok_run, (lambda name: "/usr/bin/" + name)
+try:
+    got = cr._image_inspect("ghcr.io/x/y:v1")
+finally:
+    cr.subprocess.run, cr.shutil.which = _saved_run, _saved_which
+check(got == ("ok", "") and calls and calls[0][:3] == ["docker", "buildx", "imagetools"],
+      f"_image_inspect positive control: expected ('ok', '') from the patched run, got {got} ({calls})")
 
 # ── 5b. image pin: digest for derivative / fork / new; release tag for stock / patched
 def pin(relation, spec, *, text=None, method="docker_image"):

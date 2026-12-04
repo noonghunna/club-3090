@@ -70,7 +70,8 @@ run on sm_89 (RTX 40xx), but nothing on that architecture has been tested.
 
 ```bash
 bash models/inkling-2-mini/vllm-inkling/image/build.sh            # from master: build + check
-# boot and verify every vllm-inkling slug on that local image, then:
+# boot one vllm-inkling slug on that local image (the one-slug rule in docs/NIGHTLY_BUMP_RUNBOOK.md):
+# bench.sh, then verify-full; then:
 bash models/inkling-2-mini/vllm-inkling/image/build.sh --push     # push THAT image, print its digest
 ```
 

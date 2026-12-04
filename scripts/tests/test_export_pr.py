@@ -674,6 +674,12 @@ class TestCuratedModelSlugs:
         assert f"- **Slug(s):** `{slug}`" in body
         assert "registered in `scripts/lib/profiles/engines/`" in body
         _assert_clean_body(body, core_root, out)
+        # every new slug gets a boot_verified: entry to fill in (test-new-slug-baseline)
+        import yaml
+        bl = yaml.safe_load((out / "baselines-snippet.yaml").read_text(encoding="utf-8"))
+        bv = bl["baselines"][slug]["boot_verified"]
+        assert bv["tier"] == "submitted" and "FILL-ME" in bv["verify_full"]
+        assert "baselines-snippet.yaml" in body              # on the Still-to-do list
 
     def test_mounts_written_for_the_local_depth_are_rebased_and_reported(self, core_root, tmp_path):
         slug = "vllm/qwen36-test-ext-dual"
@@ -706,6 +712,20 @@ class TestCuratedModelSlugs:
         res = _run_model(core_root, tmp_path / "bundle")
         assert res.returncode == 3
         assert "no-such-patch" in res.stderr and "resolves to nothing" in res.stderr
+        assert not (tmp_path / "bundle").exists()
+
+    def test_a_cache_mount_without_the_umask_is_refused(self, core_root, tmp_path):
+        # The sibling's umask line goes, and a comment that names it is left on the
+        # GID line. A comment sets nothing, so the required cache-umask rule refuses.
+        text = _sibling(local_depth=True)
+        bad = re.sub(r"(?m)^[ \t]*umask 0002[ \t]*\n", "", text)
+        bad = bad.replace('    user: "0:${DOCKER_GID:-1000}"\n',
+                          '    user: "0:${DOCKER_GID:-1000}"   # the entrypoint sets umask 0002\n', 1)
+        assert bad != text and bad.count("umask 0002") == 1, "the sibling changed shape"
+        _attach(core_root, {"vllm/qwen36-test-ext-dual": ({}, bad, _local_rel())})
+        res = _run_model(core_root, tmp_path / "bundle")
+        assert res.returncode == 3, res.stdout
+        assert "cache-umask" in res.stderr, res.stderr
         assert not (tmp_path / "bundle").exists()
 
     def test_a_mount_into_the_gitignored_local_layer_is_refused(self, core_root, tmp_path):
@@ -1076,6 +1096,22 @@ class TestEngineExport:
         assert res.returncode == 3
         assert "image-pin" in res.stderr and "digest" in res.stderr
 
+    def test_schema_the_local_layer_only_warns_about_is_refused(self, core_root, tmp_path):
+        # The local loader only warns about nested keys / type / stability, but the
+        # bundle lands in curated engines/, which refuses them: an exit-3 gap here.
+        _seed_engine(core_root)
+        p = core_root / "scripts/lib/profiles-local/engines.d" / f"{ENG}.yml"
+        p.write_text(p.read_text(encoding="utf-8").replace(f"  spec: {DIGEST}\n",
+                                                           f"  spec: {DIGEST}\n  sepc: typo\n"),
+                     encoding="utf-8")
+        self._slug_on_fork(core_root)
+        out = tmp_path / "bundle"
+        res = _run_spec(core_root, out, {"engine_id": ENG})
+        assert res.returncode == 3, res.stderr + res.stdout
+        assert f"engines/{ENG}.yml does not load" in res.stderr
+        assert "install: unknown key `sepc`" in res.stderr
+        assert not (out / "scripts/lib/profiles/engines" / f"{ENG}.yml").exists()
+
     def test_method_docker_is_refused(self, core_root, tmp_path):
         _seed_engine(core_root, method="docker")
         res = _run_spec(core_root, tmp_path / "bundle", {"engine_id": ENG})
@@ -1224,7 +1260,6 @@ class TestApply:
             f"?? scripts/lib/profiles/models/{MID}.yml",
             f"?? {CORE_COMPOSE_REL}",
             " M scripts/lib/profiles/registry.yaml",
-            " M scripts/tests/test-compose-registry-disk.sh",
             # --apply regenerates the card pages' slug tables (#1663); the slug is dual
             " M docs/DUAL_CARD.md",
         }

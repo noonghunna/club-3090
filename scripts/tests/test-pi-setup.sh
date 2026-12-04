@@ -1,4 +1,5 @@
 #!/usr/bin/env bash
+# c3-test-tier: catalog
 # test-pi-setup — scripts/pi-setup.sh manages ONE `club` provider in pi's
 # models.json, from a snapshot of the gateway, and never touches anything else.
 #
@@ -188,7 +189,7 @@ PY2
 rm -f "$M" "$M".bak-*; bash "$ROOT/scripts/pi-setup.sh" --gateway "$STUB" >/dev/null 2>&1
 if command -v pi >/dev/null 2>&1; then
   out="$(timeout 60 pi --offline --list-models club 2>&1)"
-  echo "$out" | command grep -q 'qwen3.8-27b' || bad "pi must list club/qwen3.8-27b from the generated file: $(echo "$out" | head -3)"
+  command grep -q 'qwen3.8-27b' <<<"$out" || bad "pi must list club/qwen3.8-27b from the generated file: $(echo "$out" | head -3)"
 else
   echo "SKIP (pi acceptance): pi is not installed; the structural checks ran"
 fi

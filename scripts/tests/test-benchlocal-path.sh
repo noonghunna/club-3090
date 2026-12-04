@@ -1,4 +1,5 @@
 #!/usr/bin/env bash
+# c3-test-tier: unit
 # test-benchlocal-path — benchlocal-cli is found in ~/.local/bin when this shell's PATH lacks it, and a rebench
 # that asks for the 8-pack checks for it before running anything.
 #

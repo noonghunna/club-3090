@@ -1,4 +1,5 @@
 #!/usr/bin/env bash
+# c3-test-tier: unit
 # test-pull-verify-in-place.sh — #812: verify-in-place for metadata-less local
 # files, and announce WHY a re-download starts.
 #

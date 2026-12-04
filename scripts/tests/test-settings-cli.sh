@@ -1,4 +1,5 @@
 #!/usr/bin/env bash
+# c3-test-tier: unit
 # test-settings-cli — `bash scripts/settings.sh`, the one user-facing way to see and
 # change club-3090 settings, and report.sh's "Settings" section (club-3090#1466).
 #

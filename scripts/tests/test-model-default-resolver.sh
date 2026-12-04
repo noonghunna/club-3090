@@ -1,4 +1,5 @@
 #!/usr/bin/env bash
+# c3-test-tier: catalog
 # PR-B — model-default resolver + user-pinnable defaults.
 #
 # Exercises the shared resolver (registry-emit.sh model_default_target /

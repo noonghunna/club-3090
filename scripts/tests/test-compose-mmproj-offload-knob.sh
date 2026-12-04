@@ -1,4 +1,5 @@
 #!/usr/bin/env bash
+# c3-test-tier: tree-wide
 # test-compose-mmproj-offload-knob.sh — LLAMA_ARG_MMPROJ_OFFLOAD must reach llama-server
 # on the composes that declare it, and must not break the default boot.
 #

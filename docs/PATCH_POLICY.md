@@ -49,7 +49,7 @@ A load-bearing patch entry in `patches.yml` MUST carry all of:
 | `files` | repo-relative path(s) to the patch artifact |
 | `load_bearing_when[].composes` | the **exact** list of profile keys this patch is load-bearing for. This is the *only* thing the generator keys patch selection off (`X ∈ P.load_bearing_when[].composes`). Each entry also carries `reason` + `evidence`. |
 | `delivery_mechanism` | one of `python_sidecar`, `site_package_overlay`, `install_script`, `chat_template` (vendored `.jinja` override — see §3.1), or `none` (diagnostics / negative-result / Genesis-env patches) |
-| `delivery_spec` | the concrete wiring: mount target(s) (`overlay_files[].dest`, `overlay_dir`+`dest_root`, `mounted_at`), sidecar/script path, `invoke` command, and `wired_at` (`volumes`, `entrypoint`, or both). This is the **single source** both the generator's emit and `reaches()`'s reachability validation read — they must agree by construction. |
+| `delivery_spec` | the concrete wiring: mount target(s) (`overlay_files[].dest`, `overlay_dir`+`dest_root`, `mounted_at`), sidecar/script path, `invoke` command, and `wired_at` (`volumes`, `entrypoint`, or both). This is the **single source** both the generator's emit and `reaches()`'s reachability validation read — they must agree by construction. `invoke` must be the exact command the compose runs (`bash /etc/club3090/<x>/install.sh`, `python3 …/apply.py`), never prose: `scripts/check-patches-on-image.py` runs it verbatim against a new image on every pin bump. `needs_gpu: true` marks an installer that cannot run without the GPUs (e.g. `fa2-fp8kv-sm86`, which checks CUDA devices and needs its kernels volume): the GPU-free check reports it `SKIPPED (needs GPU)`, never a pass, and `--with-gpu` runs it. |
 | `drift_guard` | **mandatory** for any load-bearing patch (`kind`, `check`, `on_fail`). See §4. |
 | `capability` | the capability the patch delivers (e.g. `tp-weight-load`, `tool-choice-required`, `tool-call-stream`, `dflash-spec-decode`) |
 | `foundational` | `true` if weights/boot cannot proceed without it; `false` if absence merely loses a capability. Drives the §4.1 grade. |
@@ -158,6 +158,12 @@ be wired by the generator.
 - `check` — a concrete, testable statement of what "still applies" means on
   the selected nightly.
 - `on_fail` — the §4.1 grade (see below).
+- `probe` — **required for `python_sidecar`**, optional otherwise: python source that
+  `scripts/check-patches-on-image.py` runs in the engine image with the compose's environment
+  (its `PYTHONPATH`), no GPU and no weights. It must import the module the sidecar patches and
+  assert the patched behaviour, exiting non-zero on drift. A bare `import vllm` is not a probe:
+  model modules load lazily, so it imports none of them and passes over a broken sidecar. Without
+  a probe the check FAILs the sidecar.
 
 ### 4.1 Drift fails loud — never silently repaired
 

@@ -1,4 +1,5 @@
 #!/usr/bin/env bash
+# c3-test-tier: tree-wide
 # test-launch-knobs — the launch-knob catalogue (#1465 phase 3a) says what the composes really do.
 #
 # WHY THIS EXISTS

@@ -1,4 +1,6 @@
 #!/usr/bin/env bash
+# c3-test-tier: unit
+# c3-test-lane: serial-results
 # test-hermes-reachability — guards quality-test.sh's hermes container-reachability
 # preflight (#960) and the diagnosis it prints when a container can't reach the
 # endpoint (#1578), plus scripts/lib/listen-scope.sh which decides that diagnosis.

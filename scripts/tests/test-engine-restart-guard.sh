@@ -1,4 +1,5 @@
 #!/usr/bin/env bash
+# c3-test-tier: unit
 # Test for scripts/lib/engine-restart-guard.sh.
 #
 # The bug it locks down (club-3090 discussion #1076, reported by foureight84):

@@ -1,4 +1,5 @@
 #!/usr/bin/env bash
+# c3-test-tier: catalog
 # test-launcher-shell-syntax — every model launcher script parses under sh AND bash.
 #
 # The composes run the launchers with the image's /bin/sh (dash on every image we

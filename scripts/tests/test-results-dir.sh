@@ -1,4 +1,5 @@
 #!/usr/bin/env bash
+# c3-test-tier: unit
 # test-results-dir — runs whose checkout results/ can't be written still write their results.
 #
 # Why (#2006, D#2002): on a checkout owned by another account, soak-test.sh stopped at

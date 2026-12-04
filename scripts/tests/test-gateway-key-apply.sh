@@ -1,4 +1,5 @@
 #!/usr/bin/env bash
+# c3-test-tier: catalog
 # test-gateway-key-apply — `gpu-mode gateway` and `gateway-key.sh rotate --apply` (#1467).
 #
 # WHY THIS TEST EXISTS

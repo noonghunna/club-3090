@@ -1,4 +1,5 @@
 #!/usr/bin/env bash
+# c3-test-tier: catalog
 # Test: every compose uses the reboot-surviving restart knob.
 #
 # Contract:

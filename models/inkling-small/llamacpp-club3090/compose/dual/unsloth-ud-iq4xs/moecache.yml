@@ -3,7 +3,7 @@
 #   Model:     Inkling-Small (263B MoE, Thinking Machines — unsloth UD-IQ4_XS,
 #              119 GB across 4 shards. ⚠️ MIXED expert precision: iq3_s +
 #              iq4_xs + q6_K, which the cache allocates as THREE pools per card)
-#   Engine:    llamacpp-club3090-v1.1 (fork: leloch's MoE expert cache + our
+#   Engine:    llamacpp-club3090-v1.5 (fork: leloch's MoE expert cache + our
 #              L1/L3/E ports and bypass warn-split, PLUS vendored ggml-org#25731
 #              for the inkling arch — a separate pin from the v1 engine)
 #   Topology:  Dual 3090 PCIe (layer-split -ts 1,1, no NVLink)
@@ -16,7 +16,7 @@
 #   Caveats:   • ⏸️ VENDORS AN UNMERGED UPSTREAM PR. The `inkling` architecture
 #                is NOT in llama.cpp mainline — it lives in the open draft
 #                ggml-org/llama.cpp#25731, vendored into the engine this slug
-#                pins (`llamacpp-club3090-v1.1`). Stock llama.cpp fails with
+#                pins (`llamacpp-club3090-v1.5`). Stock llama.cpp fails with
 #                `unknown model architecture: 'inkling'`. When #25731 merges the
 #                vendored copy is dropped and this repoints to the v1 engine.
 #              • ⚠️ ATTRIBUTION: the MoE expert cache is **leloch's** work
@@ -95,11 +95,12 @@
 #   ⚠️ TTFT at depth is the real cost: 225 s for an 87K prompt. 262K is a
 #   CAPACITY number, not a serving latency.
 #
-#   The engine is published as `llamacpp-club3090-v1.1` (digest sha256:55f43424…),
+#   Until 2026-08-29 the engine was published as `llamacpp-club3090-v1.1` (digest sha256:55f43424…),
 #   built from `stack/club3090-moecachev1.1`. DeepSeek's slugs deliberately stay
 #   on the v1 digest they were validated on — but the v1.1 binary was checked
 #   against DeepSeek anyway, since the merge conflict sat on its expert-cache
 #   gate path: verify-full all-pass, decode 21.4-21.6 t/s vs 21.91 on v1.
+#   Since 2026-08-29: `llamacpp-club3090-v1.5` (digest sha256:1c228a52…, `stack/club3090-moecachev1.5` @ `7104d5f4e`), the same engine as DeepSeek's moe-cache slugs.
 # ---------------------------------------------------------------------------
 # SIBLING VARIANTS in this directory — pick on HOST RAM first, speed second:
 #

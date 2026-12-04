@@ -1,4 +1,5 @@
 #!/usr/bin/env bash
+# c3-test-tier: catalog
 # test-registry-lookup.sh — guards the shared registry lookup helper
 # (scripts/lib/registry-lookup.sh) AND the two drift bugs it was written to
 # fix:

@@ -1,4 +1,5 @@
 #!/usr/bin/env bash
+# c3-test-tier: catalog
 # test-setup-slug-companions.sh — `setup.sh <slug>` must fetch everything the slug needs.
 #
 # WHY: a slug's `weights_companions` (a drafter / vision projector its compose mounts)

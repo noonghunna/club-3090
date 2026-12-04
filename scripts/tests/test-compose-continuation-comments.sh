@@ -1,4 +1,5 @@
 #!/usr/bin/env bash
+# c3-test-tier: catalog
 #
 # Guard: no comment may follow a shell line-continuation inside a compose.
 #

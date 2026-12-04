@@ -201,4 +201,4 @@ DFlash was trained with `block_size=16`, so values above **15** are clamped. Ask
 
 ### ⚠️ Acceptance is model-specific — verify, don't assume
 
-DFlash acceptance varies enormously by target model, and a bad pairing looks like a catastrophic slowdown rather than a mild one. On this stack, **Laguna-S-2.1** with poolside's own fork and their official drafter measured **0.25% acceptance / −85% decode**, against Qwen3.6-27B's healthy 23.8%. Always read the `draft acceptance` line before trusting a spec-decode config: below ~10% you are paying for drafts nobody uses.
+DFlash acceptance varies enormously by target model, and a bad pairing looks like a catastrophic slowdown rather than a mild one. On this stack, **Laguna-S-2.1** with poolside's own fork and their official drafter first measured **0.25% acceptance / −85% decode** (2026-07-25; a later run on the same fork and files measured 26.8%), against Qwen3.6-27B's healthy 23.8%. Always read the `draft acceptance` line before trusting a spec-decode config: below ~10% you are paying for drafts nobody uses.

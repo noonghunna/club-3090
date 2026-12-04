@@ -19,7 +19,7 @@ Tick what applies, and explain N/A where it doesn't.
 - [ ] The image pulls without credentials: `DOCKER_CONFIG=$(mktemp -d) docker buildx imagetools inspect <spec>`
 - [ ] The catalog rules pass, network checks included: `python3 scripts/lib/profiles/catalog_rules.py --engine <id> --network --strict`, and `--slug <slug>` for each first slug; output under **Export check**
 - [ ] `image_env` set, and allowlisted in **both** launchers (`export_variant_engine_pin` in `switch.sh` and `launch.sh`)
-- [ ] Hardware profiles' `supported_kv_formats`; for `type: vllm`, the kv-calc tables; `test-profiles-compat` engine count bumped
+- [ ] Hardware profiles' `supported_kv_formats`; for `type: vllm`, the kv-calc tables
 - [ ] Patches we carry are in `patches.yml` with their upstream status ([PATCH_POLICY.md](https://github.com/noonghunna/club-3090/blob/master/docs/PATCH_POLICY.md))
 
 ## Tooling
@@ -33,7 +33,7 @@ Tick what applies, and explain N/A where it doesn't.
 
 ## Composes
 
-- [ ] The conventions in "CONTRACT — composes on a new engine", including the ones no guard checks under a new engine directory: restart knob, cache mounts with the `user:` GID line and `umask 0002`, GPU selection
+- [ ] The conventions in "CONTRACT — composes on a new engine" (`test-compose-restart-policy` and `test-compose-gpu-mask-passthrough` check the restart knob and GPU selection on every engine's composes). Cache mounts carry the `user:` GID line and `umask 0002` (`test-compose-cache-ownership` and the catalog rules check both)
 - [ ] Registry entries for the first slugs ([ADDING_MODELS.md](https://github.com/noonghunna/club-3090/blob/master/docs/ADDING_MODELS.md)); `bash scripts/preflight-add-model.sh <slug>` green for each
 
 ## Export check
@@ -53,8 +53,8 @@ Otherwise paste `catalog_rules.py --engine <id> --network`, plus `--slug <slug> 
 ## Docs
 
 - [ ] `docs/engines/<ENGINE>.md`, plus a row in `docs/engines/README.md` and a link in `docs/README.md`
-- [ ] `AGENTS.md` engine-pinning table; `docs/UPSTREAM.md` pinned-images row and upstream section; `docs/NIGHTLY_BUMP_RUNBOOK.md` engine section
-- [ ] BENCHMARKS rows; `models/<model>/CHANGELOG.md` entry
+- [ ] `docs/ADDING_ENGINES.md` image-pinning table; `docs/UPSTREAM.md` pinned-images row and upstream section; `docs/NIGHTLY_BUMP_RUNBOOK.md` engine section
+- [ ] BENCHMARKS rows; a dated `models/<model>/CHANGELOG.md` entry if the model has one (otherwise the commit message is the record)
 
 ## N/A justifications
 

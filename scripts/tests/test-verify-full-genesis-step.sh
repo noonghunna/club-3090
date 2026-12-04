@@ -1,4 +1,5 @@
 #!/usr/bin/env bash
+# c3-test-tier: unit
 #
 # Guard: verify-full's step 2 tells "this container doesn't load Genesis" apart from
 # "Genesis should have loaded but left no marker".

@@ -1,4 +1,5 @@
 #!/usr/bin/env bash
+# c3-test-tier: catalog
 # test-switch-gpu-pin — CLUB3090_GPU pins a single-card slug to one host GPU, under --force too,
 # and a dual/multi slug to one GPU per card (#1939).
 #

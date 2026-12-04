@@ -1,4 +1,5 @@
 #!/usr/bin/env bash
+# c3-test-tier: catalog
 # test-exl3-arena — the exl3 expert-arena page state is readable, reported, and switchable.
 #
 # WHY THIS EXISTS

@@ -387,7 +387,7 @@ check_basic() {
     }")" || { fail "completion request failed" "Check docker logs ${CONTAINER}"; return 1; }
   local content
   content="$(echo "$resp" | python3 -c "import sys,json; print(json.load(sys.stdin)['choices'][0]['message']['content'])" 2>/dev/null || true)"
-  if echo "$content" | command grep -qi "Paris"; then
+  if command grep -qi "Paris" <<<"$content"; then
     pass "reply contains 'Paris'"
   else
     fail "reply didn't mention Paris: $(echo "$content" | head -c 80)" \
@@ -432,7 +432,7 @@ try:
 except Exception as e:
     print(f'__PARSE_ERROR__: {e}')
 " 2>&1)"
-  if echo "$tool_calls" | command grep -q "__INLINED__"; then
+  if command grep -q "__INLINED__" <<<"$tool_calls"; then
     # This hint was hardcoded to the Qwen3.6/vLLM cause and printed on EVERY engine.
     # A GLM-on-llama.cpp reporter was told "MTP x TurboQuant incompat, use
     # docker-compose.tools.yml" — a file that does not exist for that model, naming a
@@ -456,7 +456,7 @@ except Exception as e:
         fail "model emitted <tool_call> as inline text (tool_calls[] empty)" \
              "On the Qwen3.6 vLLM tiers this is the MTP x TurboQuant incompat - use docker-compose.tools.yml or .tools-text.yml (README Known issues). On other stacks check --tool-call-parser and the chat template first." ;;
     esac
-  elif echo "$tool_calls" | command grep -qi "get_weather"; then
+  elif command grep -qi "get_weather" <<<"$tool_calls"; then
     pass "tool_calls[] populated with get_weather"
   else
     fail "unexpected tool_calls structure" "Raw: $(echo "$tool_calls" | head -c 300)"

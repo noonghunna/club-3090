@@ -1,4 +1,5 @@
 #!/usr/bin/env bash
+# c3-test-tier: unit
 # Unit test for scripts/lib/report_calib.sh (club-3090 #168):
 # container→engine, container→model, and the per-model calibration filter.
 set -euo pipefail

@@ -1,4 +1,5 @@
 #!/usr/bin/env bash
+# c3-test-tier: catalog
 # test-act-format-drift — every slug's registry `act_format` must match the activation format its
 # compose ACTUALLY serves by default.
 #

@@ -1,4 +1,5 @@
 #!/usr/bin/env bash
+# c3-test-tier: unit
 # test-probes-autodetect — concurrency-probe.sh takes the URL from CONTAINER=, deep-context-probe.sh
 # resolves MODEL from the endpoint, and compaction-probe.sh / spec-sweep.sh (no SLUG) find the running
 # server, as the other serving scripts do (#1584, #372).

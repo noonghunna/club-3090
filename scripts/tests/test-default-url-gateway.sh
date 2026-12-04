@@ -1,4 +1,5 @@
 #!/usr/bin/env bash
+# c3-test-tier: unit
 # test-default-url-gateway — guards the registry-derived default endpoint in the
 # bench/verify/concurrency-probe scripts (no hand-maintained :8020/:8010 URL
 # literals) and the openwebui → LiteLLM gateway backend collapse.
@@ -41,10 +42,10 @@ echo "  ✓ all nine scripts derive their default URL from the registry"
 # Non-comment lines must not carry a hardcoded http://localhost:<port> URL,
 # except usage-text examples showing an explicit override (URL=… / bash …).
 for f in "${SCRIPTS[@]}"; do
-  if grep -nE 'http://localhost:[0-9]+' "$f" \
-      | grep -vE '^[0-9]+:[[:space:]]*#' \
-      | grep -vE '^[0-9]+:[[:space:]]*(bash |URL=http)' \
-      | grep -q .; then
+  if { _literals="$(command grep -nE 'http://localhost:[0-9]+' "$f" \
+                      | command grep -vE '^[0-9]+:[[:space:]]*#' \
+                      | command grep -vE '^[0-9]+:[[:space:]]*(bash |URL=http)')" \
+       && command grep -q . <<<"$_literals"; }; then
     fail "${f#$ROOT_DIR/}: un-derived localhost:<port> literal outside a comment"
   fi
 done

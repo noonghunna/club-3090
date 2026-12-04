@@ -1,4 +1,5 @@
 #!/usr/bin/env bash
+# c3-test-tier: catalog
 # Every "${X_ARGS[@]}" used on an `exec` line must be ASSIGNED at a block depth no
 # deeper than that exec -- i.e. not inside a branch the exec's own path may skip.
 #

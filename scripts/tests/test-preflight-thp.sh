@@ -1,4 +1,5 @@
 #!/usr/bin/env bash
+# c3-test-tier: catalog
 # test-preflight-thp.sh — the transparent-hugepage hint for CPU-offload slugs.
 #
 # WHY THIS EARNS ITS KEEP: the hint fires on a HOST condition we do not control,
@@ -50,6 +51,9 @@ mkhost() { # $1=dir $2=shmem_enabled $3=Shmem_kB $4=ShmemHugePages_kB
     echo "ShmemPmdMapped: $4 kB"
     echo "AnonHugePages:    210944 kB"; } > "$TMP/$1.meminfo"
 }
+# Every check captures run()'s output, then greps it: `run ... | command grep -q` under
+# pipefail failed when grep exited on its match before the writer finished (SIGPIPE, 141),
+# seen on GitHub's runner on 2026-12-02.
 run() { # $1=hostdir $2=compose -> stderr text
   THP_SYSFS_DIR="$TMP/$1" THP_MEMINFO="$TMP/$1.meminfo" \
     preflight_offload_thp "$2" 2>&1 >/dev/null
@@ -64,13 +68,13 @@ mkhost frag_host   always 115343360   3145728
 mkhost idle_host   always      65536         0   # <1 GiB Shmem: nothing loaded
 
 # --- POSITIVE: the conditions that SHOULD warn -------------------------------
-run never_host "$OFFLOAD" | command grep -q 'shmem_enabled=never' \
+command grep -q 'shmem_enabled=never' <<<"$(run never_host "$OFFLOAD")" \
   && ok "warns when shmem_enabled=never" || bad "silent on shmem_enabled=never"
-run never_host "$OFFLOAD" | command grep -qi 'latency' \
+command grep -qi 'latency' <<<"$(run never_host "$OFFLOAD")" \
   && ok "never-case is worded as LATENCY" || bad "never-case must not imply throughput"
-run never_host "$OFFLOAD" | command grep -q 'Fix:' \
+command grep -q 'Fix:' <<<"$(run never_host "$OFFLOAD")" \
   && ok "never-case carries a Fix: hint" || bad "no Fix: hint"
-run frag_host "$OFFLOAD" | command grep -q 'coverage of Shmem is 2%' \
+command grep -q 'coverage of Shmem is 2%' <<<"$(run frag_host "$OFFLOAD")" \
   && ok "warns on low coverage despite the knob being set" || bad "missed the fragmentation case"
 
 # --- NEGATIVE CONTROLS: the conditions that must stay QUIET -------------------
@@ -95,7 +99,7 @@ ok "returns 0 on every host state (never blocks)"
 # the experts stay on 4 KiB pages. Assert the guard reads the right knob.
 mkhost trap_host never 115343360 0
 printf '[always] madvise never\n' > "$TMP/trap_host/enabled"   # enabled=always, shmem=never
-run trap_host "$OFFLOAD" | command grep -q 'shmem_enabled=never' \
+command grep -q 'shmem_enabled=never' <<<"$(run trap_host "$OFFLOAD")" \
   && ok "reads shmem_enabled, not enabled (the misdiagnosis trap)" \
   || bad "guard was fooled by enabled=always while shmem_enabled=never"
 
@@ -111,7 +115,7 @@ for sd in "$ROOT_DIR/scripts" "/nonexistent-dir" ""; do
     got="$(SCRIPT_DIR="$sd" THP_SYSFS_DIR="$TMP/never_host" THP_MEMINFO="$TMP/never_host.meminfo" \
             bash -c "cd '$ROOT_DIR'; source scripts/lib/compose-meta.sh 2>/dev/null; source scripts/preflight.sh 2>/dev/null; preflight_offload_thp '$OFFLOAD' 2>&1")"
   fi
-  printf '%s' "$got" | command grep -q 'shmem_enabled=never' \
+  command grep -q 'shmem_enabled=never' <<<"$got" \
     && ok "fires with SCRIPT_DIR=${sd:-<unset>}" \
     || bad "SILENT with SCRIPT_DIR=${sd:-<unset>} — lib resolution disabled the check"
 done

@@ -1,4 +1,5 @@
 #!/usr/bin/env bash
+# c3-test-tier: catalog
 # Every slug named in a DOCUMENTED COMMAND must exist in the registry, and
 # non-functional slugs must be shown with --force.
 #

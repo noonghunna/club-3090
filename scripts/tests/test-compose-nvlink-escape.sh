@@ -1,4 +1,5 @@
 #!/usr/bin/env bash
+# c3-test-tier: catalog
 # CONTRACT — conditional compose entrypoints must $$-escape runtime bash tokens.
 #
 # Docker Compose v5.1+ interpolates entrypoint/command STRING VALUES at parse

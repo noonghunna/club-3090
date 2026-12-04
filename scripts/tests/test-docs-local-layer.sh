@@ -1,4 +1,5 @@
 #!/usr/bin/env bash
+# c3-test-tier: catalog
 # Drift-guard for the LOCAL model layer's DISCOVERABILITY (#1142).
 #
 # The layer itself has worked since 2026-08-22 — gitignored profiles-local/,

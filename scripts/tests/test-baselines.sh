@@ -1,8 +1,10 @@
 #!/usr/bin/env bash
+# c3-test-tier: catalog
 # test-baselines — guards for scripts/lib/profiles/baselines.yml + its
 # registry-emit join (catalog-baselines slice 1).
 #
-# REDs on: schema violations · unknown slugs · ctx parity breaks (functional
+# REDs on: schema violations (incl. a boot_verified: entry still carrying an
+# export_pr.py FILL-ME placeholder) · unknown slugs · ctx parity breaks (functional
 # slugs: compose MAX_MODEL_LEN/CTX_SIZE default must equal registry max_ctx) ·
 # a seeded slug missing its joined baseline in the --json contract.
 # WARNs (never reds) on: pin-staleness (engine_pin != current pin) — pin bumps
@@ -103,14 +105,45 @@ def check_row(where, row, submission=False):
         errors.append(f"{where}.source_tag: string")
 
 
+def check_boot_verified(where, bv):
+    """The lightweight entry: booted + verify-full passed, no bench numbers."""
+    if not isinstance(bv, dict):
+        errors.append(f"{where}: must be a map (date, engine_pin, rig, verify_full, source)")
+        return
+    if not isinstance(bv.get("date"), date):
+        errors.append(f"{where}.date: required YYYY-MM-DD")
+    for k in ("engine_pin", "rig", "verify_full", "source"):
+        if not (isinstance(bv.get(k), str) and bv[k].strip()):
+            errors.append(f"{where}.{k}: required non-empty string")
+    if isinstance(bv.get("rig"), str) and "FILL-ME" not in bv["rig"] \
+            and not RIG_CLASS_RE.match(bv["rig"]):
+        errors.append(f"{where}.rig: must look like '2x3090-pcie'")
+    if bv.get("tier", "local") not in ("local", "submitted"):
+        errors.append(f"{where}.tier: must be local|submitted")
+    if "submitted_by" in bv and not isinstance(bv["submitted_by"], str):
+        errors.append(f"{where}.submitted_by: string")
+    unknown = sorted(set(bv) - {"date", "engine_pin", "rig", "verify_full", "source",
+                                "tier", "submitted_by"})
+    if unknown:
+        errors.append(f"{where}: unknown key(s) {unknown}")
+    left = sorted(k for k, v in bv.items() if "FILL-ME" in str(v))
+    if left:
+        errors.append(f"{where}: still has FILL-ME placeholder(s) in {left} — fill them "
+                      "from the verify-full run (export_pr.py's baselines-snippet.yaml)")
+
+
 for slug, row in rows.items():
     where = f"baselines[{slug}]"
     if slug not in COMPOSE_REGISTRY:
         errors.append(f"{where}: unknown registry slug"); continue
     subs = row.get("submissions")
     has_primary = any(k in row for k in ("narr_tps", "code_tps"))
+    if "boot_verified" in row:
+        check_boot_verified(f"{where}.boot_verified", row["boot_verified"])
+    if not has_primary and subs is None and "boot_verified" not in row:
+        errors.append(f"{where}: empty entry (needs a primary row, submissions and/or boot_verified)")
+        continue
     if not has_primary and subs is None:
-        errors.append(f"{where}: empty entry (needs a primary row and/or submissions)")
         continue
     if has_primary:
         check_row(where, row)

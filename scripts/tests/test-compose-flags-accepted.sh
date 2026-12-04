@@ -1,4 +1,5 @@
 #!/usr/bin/env bash
+# c3-test-tier: docker-image
 # test-compose-flags-accepted — does the pinned image actually ACCEPT every flag
 # its composes pass? (#1370)
 #
@@ -162,8 +163,8 @@ for row in "${ROWS[@]}"; do
       # ⚠️ `${fl}`, NOT `\${fl}` — the escaped form makes grep search for the
       # LITERAL string "${fl}", matches nothing, and the check reports a clean
       # run forever. Caught only by a positive control.
-      command grep -E -- "(^|[[:space:],])${fl}([[:space:],]|$)" <<<"$help_out" \
-        | command grep -qi "DEPRECATED" && deprecated="${deprecated}${deprecated:+ }${fl}"
+      { _fl_lines="$(command grep -E -- "(^|[[:space:],])${fl}([[:space:],]|$)" <<<"$help_out")" \
+        && command grep -qi "DEPRECATED" <<<"$_fl_lines"; } && deprecated="${deprecated}${deprecated:+ }${fl}"
     done <<<"$flags"
     if [[ -n "$deprecated" ]]; then
       echo "  ⚠ $(echo "$c" | sed 's|models/||'): ${eid} marks these DEPRECATED: ${deprecated}"

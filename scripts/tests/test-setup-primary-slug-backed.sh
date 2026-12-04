@@ -1,4 +1,5 @@
 #!/usr/bin/env bash
+# c3-test-tier: catalog
 # Gate: the variant `scripts/setup.sh` downloads by default for a model must be
 # a variant some registry.yaml entry can actually serve (club-3090#1303).
 #

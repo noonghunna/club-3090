@@ -1,4 +1,5 @@
 #!/usr/bin/env bash
+# c3-test-tier: unit
 # test-agent-statusline-meter — the omp and pi statusline meters stay one program,
 # and report decode speed and prompt-cache share correctly.
 #

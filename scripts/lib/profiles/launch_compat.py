@@ -27,6 +27,8 @@ from scripts.lib.profiles.compat import (  # noqa: E402
     classify_hardware_topology,
     fits,
     load_profiles,
+    local_engine_schema_warnings,
+    local_engine_warning_line,
     to_compose_name,
 )
 from scripts.lib.profiles.compose_registry import get_registry  # noqa: E402
@@ -813,6 +815,22 @@ def _standalone_recommendation(topology: TopologyClass, count: int) -> list[str]
     ]
 
 
+def command_local_engine_warnings(args: argparse.Namespace) -> int:
+    """Print the warn-first engine-schema warnings for the local engine profiles,
+    one line each, on stderr. switch.sh calls it once per launch, OUTSIDE the
+    `2>&1` KEY=VALUE capture of resolve-variant-pin: that call runs the loader at
+    log level ERROR, so it would never show them, and a stray line there would
+    break the parse. Always exits 0: a warning never stops a launch."""
+    try:
+        root = Path(args.profiles_root) if args.profiles_root else None
+        found = local_engine_schema_warnings(root) if root else local_engine_schema_warnings()
+    except Exception:  # noqa: BLE001 — the loader reports a broken file on its own
+        return 0
+    for path, _eid, problem in found:
+        print(f"[launch] {local_engine_warning_line(path, problem)}", file=sys.stderr)
+    return 0
+
+
 def command_topology(args: argparse.Namespace) -> int:
     _quiet_compat_logger()
     profiles = load_profiles()
@@ -896,6 +914,11 @@ def build_parser() -> argparse.ArgumentParser:
     # arch-aware env for pilot variants; omitted -> pin exports only.
     variant_pin.add_argument("--gpu-spec", dest="gpu_spec", default="")
     variant_pin.set_defaults(func=command_resolve_variant_pin)
+
+    local_warn = sub.add_parser("local-engine-warnings")
+    # The profiles dir whose sibling profiles-local/ is scanned; tests point it at a fixture.
+    local_warn.add_argument("--profiles-root", default="")
+    local_warn.set_defaults(func=command_local_engine_warnings)
 
     topology = sub.add_parser("topology")
     topology.add_argument("--gpu-spec", required=True)

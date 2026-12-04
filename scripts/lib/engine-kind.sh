@@ -71,7 +71,8 @@ engine_kind_from_engine_id() {
 }
 
 # The engine profile whose `id:` equals $1 → its `type:` → family. Core profiles
-# first, then the local layer (profiles-local/engines.d), the loader's
+# first (engines/, then the retired ones in engines/_archived/, which deprecated
+# slugs still run), then the local layer (profiles-local/engines.d), the loader's
 # precedence. Matched on the `id:` line rather than the filename, so a misnamed
 # profile still resolves (the profile-filename catalog rule flags one). `type` is not
 # validated anywhere, so accept the spellings people write and map anything
@@ -79,7 +80,8 @@ engine_kind_from_engine_id() {
 _engine_kind_from_profile_type() {
   local want="$1" root dir f id type
   root="${ENGINE_KIND_ROOT:-$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")/../.." && pwd)}"
-  for dir in "$root/scripts/lib/profiles/engines" "$root/scripts/lib/profiles-local/engines.d"; do
+  for dir in "$root/scripts/lib/profiles/engines" "$root/scripts/lib/profiles/engines/_archived" \
+             "$root/scripts/lib/profiles-local/engines.d"; do
     [[ -d "$dir" ]] || continue
     for f in "$dir"/*.yml; do
       [[ -f "$f" ]] || continue

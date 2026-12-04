@@ -1,4 +1,5 @@
 #!/usr/bin/env bash
+# c3-test-tier: unit
 # test-litellm-log — scripts/litellm-log.sh turns gateway request logging on and
 # off by recreating the RUNNING gateway from its own compose project, and never
 # drops what that gateway already had.

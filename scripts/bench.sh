@@ -616,8 +616,10 @@ sys.exit(0 if walk(obj) else 1)
   if [[ -n "${CONTAINER:-}" && "${CONTAINER:-}" != "none" ]] \
      && command -v docker >/dev/null 2>&1 \
      && docker inspect "$CONTAINER" >/dev/null 2>&1; then
-    docker inspect "$CONTAINER" 2>/dev/null \
-      | command grep -Eq -- '(--reasoning[= ]+on|"--reasoning"[[:space:]]*,[[:space:]]*"on")' && return 0
+    local inspect_json
+    if inspect_json="$(docker inspect "$CONTAINER" 2>/dev/null)"; then
+      command grep -Eq -- '(--reasoning[= ]+on|"--reasoning"[[:space:]]*,[[:space:]]*"on")' <<<"$inspect_json" && return 0
+    fi
   fi
   return 1
 }
@@ -707,8 +709,10 @@ if [[ "$CAPTURE" == "1" && -f "${ROOT_DIR}/scripts/lib/capture.sh" ]]; then
   #   "KV cache type  : capture: KV cache type unavailable (…)".
   if _v="$(cap_kv_type "$CAP_ARGV" "$ENGINE_KIND")"; then
     echo "  KV cache type  : ${_v}"
-  else
+  elif [[ -n "$CAP_ARGV" ]]; then
     cap_note_unavailable "KV cache type" "not in argv, /props or the boot log"
+  else
+    cap_note_unavailable "KV cache type" "argv not read (SERVER_PID=<pid> reads it), and not in /props or the boot log"
   fi
   # ALWAYS-ON: argv fingerprint — solves the fingerprint problem without operator input.
   if [[ -n "$CAP_ARGV" ]]; then

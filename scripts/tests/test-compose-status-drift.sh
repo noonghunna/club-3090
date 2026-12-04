@@ -1,4 +1,5 @@
 #!/usr/bin/env bash
+# c3-test-tier: catalog
 # Drift-guard for the slug health/availability flag (PR-A, design §12.5).
 #
 # Asserts that the registry `status` field and the compose-header `Status:`

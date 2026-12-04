@@ -1,4 +1,5 @@
 #!/usr/bin/env bash
+# c3-test-tier: catalog
 # test-qengine-metrics-port — QE_METRICS_PORT publishes QEngine's metrics port on
 # 127.0.0.1, and only when it is set.
 #

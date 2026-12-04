@@ -1,4 +1,5 @@
 #!/usr/bin/env bash
+# c3-test-tier: unit
 # v0.8.0 Pull-Gate P2 — [A] transformers deriver + §4 ModelProfile/confidence
 # + variant-scoped hf_repos schema.
 #

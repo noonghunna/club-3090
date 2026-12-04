@@ -1,4 +1,5 @@
 #!/usr/bin/env bash
+# c3-test-tier: catalog
 # Guard: `catalog.sh rename` / `update` amend the LOCAL layer only (#1202 P7).
 #
 # `rename` is not a convenience. #1202 decided a local slug colliding with a

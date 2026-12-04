@@ -1,4 +1,5 @@
 #!/usr/bin/env bash
+# c3-test-tier: catalog
 # test-registry-emit-no-yaml.sh — the switch.sh/launch.sh table derivation must
 # be python-STDLIB-ONLY and locale-proof (#584, ryan's Proxmox VM):
 #

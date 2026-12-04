@@ -1,4 +1,5 @@
 #!/usr/bin/env bash
+# c3-test-tier: unit
 # test-cache-share — scripts/cache-share.sh reports each engine's prompt-cache
 # share from its OWN counters, per engine family, and says so when it can't.
 #

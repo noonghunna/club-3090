@@ -1,4 +1,5 @@
 #!/usr/bin/env bash
+# c3-test-tier: unit
 # test-spec-sweep — offline guards for scripts/spec-sweep.sh (the draft-depth
 # n-sweep tool). The live sweep needs a running server; these check only what
 # can be verified without one: syntax, the SWEEP_N refusal, engine resolution

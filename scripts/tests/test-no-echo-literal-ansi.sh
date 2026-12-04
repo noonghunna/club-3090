@@ -1,4 +1,5 @@
 #!/usr/bin/env bash
+# c3-test-tier: tree-wide
 #
 # Guard: never hand an ANSI colour code written as a backslash sequence to a
 # plain `echo` in scripts/.

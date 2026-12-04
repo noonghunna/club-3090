@@ -1,4 +1,6 @@
 #!/usr/bin/env bash
+# c3-test-tier: catalog
+# c3-test-lane: serial-net
 # test-bench-capture — guards for scripts/lib/capture.sh and bench.sh's capture layer.
 #
 # Extends the #835 mocked-scrape pattern: TIER 0 checks that can be made from the
@@ -569,6 +571,42 @@ CAP_LOG="$TMP/end.log"
 v="$(cap_kv_type 'llama-server -m /m/x.gguf -ngl 99' || true)"
 [[ "$v" == "f16 (engine default; no -ctk/-ctv in argv)" ]] \
   || fail "a llama.cpp run with no KV flag should report the engine default, got: '$v'"
+# An argv we never read (SERVER_PID=none: a host-run or remote server) says nothing about
+# -ctk/-ctv, so llama.cpp markers in the log no longer earn the f16 default: #2160 launched with
+# -ctk q8_0 -ctv q8_0 and its bench card said "f16 (engine default; no -ctk/-ctv in argv)".
+v="$(cap_kv_type '' 2>/dev/null || echo UNAVAILABLE)"
+[[ "$v" == "UNAVAILABLE" ]] \
+  || fail "an unread argv must not be reported as llama.cpp's f16 default, got: '$v'"
+# llama.cpp names the types itself when it allocates the cache; that answers it without argv.
+cat > "$TMP/llamacpp-kv.log" <<'EOF'
+llama_model_loader: loaded meta data with 52 key-value pairs and 733 tensors
+llama_kv_cache: size = 1280.00 MiB (131072 cells,  10 layers,  1/1 seqs), K (q8_0):  640.00 MiB, V (q8_0):  640.00 MiB
+llama_memory_recurrent: size =   62.81 MiB (     1 cells,  40 layers,  1 seqs), R (f32):    2.81 MiB, S (f32):   60.00 MiB
+EOF
+CAP_LOG="$TMP/llamacpp-kv.log"
+v="$(cap_kv_type '' || true)"
+[[ "$v" == "q8_0 (source: boot log)" ]] \
+  || fail "llama.cpp's KV allocation line must give the KV type, got: '$v'"
+# K and V can differ, and a log holding two boots answers with the last one.
+cat > "$TMP/llamacpp-kv-2boots.log" <<'EOF'
+llama_kv_cache: size = 2560.00 MiB (131072 cells,  10 layers,  1/1 seqs), K (f16): 1280.00 MiB, V (f16): 1280.00 MiB
+llama_kv_cache: size = 1920.00 MiB (131072 cells,  10 layers,  1/1 seqs), K (q8_0):  640.00 MiB, V (f16): 1280.00 MiB
+EOF
+CAP_LOG="$TMP/llamacpp-kv-2boots.log"
+v="$(cap_kv_type '' || true)"
+[[ "$v" == "K q8_0 / V f16 (source: boot log)" ]] \
+  || fail "the last boot's KV line must win, naming K and V when they differ, got: '$v'"
+# ik_llama.cpp prints the same K (…) / V (…) pair on its own line.
+printf '%s\n' 'llama_new_context_with_model: KV self size  = 2176.00 MiB, K (q8_0): 1088.00 MiB, V (q8_0): 1088.00 MiB' \
+  > "$TMP/ik-kv.log"
+CAP_LOG="$TMP/ik-kv.log"
+v="$(cap_kv_type '' || true)"
+[[ "$v" == "q8_0 (source: boot log)" ]] \
+  || fail "ik_llama.cpp's KV line must give the KV type, got: '$v'"
+# An argv KV flag still outranks the log.
+[[ "$(cap_kv_type 'llama-server -m /m/x.gguf -ctk turbo4')" == "turbo4 (source: argv)" ]] \
+  || fail "an argv KV flag must still win over the boot log"
+echo "  ✓ KV type: an unread argv earns no f16 guess; llama.cpp's allocation line answers it (#2160)"
 CAP_LOG=""; CAP_PROPS_TRIED=1; CAP_PROPS=""
 v="$(cap_kv_type '' 2>/dev/null || echo UNAVAILABLE)"
 [[ "$v" == "UNAVAILABLE" ]] || fail "with no argv and no identifiable engine, KV must stay unavailable, got: '$v'"
@@ -783,11 +821,11 @@ gq() {   # $1=BENCH_GPUS  $2=command — runs one capture call against 3 fake ca
   || fail "per-device VRAM must carry the real index, got: $(gq 2 cap_vram_per_device)"
 [[ "$(gq '' cap_vram_per_device | paste -sd' ' -)" == "GPU0 22000 GPU1 22000 GPU2 1000" ]] \
   || fail "per-device VRAM, unfiltered, must list every card by index"
-gq 2 cap_pcie_link | command grep -qx 'GPU2 gen=0/0 width=0/0' \
+{ _link="$(gq 2 cap_pcie_link)" && command grep -qx 'GPU2 gen=0/0 width=0/0' <<<"$_link"; } \
   || fail "PCIe link state must carry the real index under BENCH_GPUS"
 _dm="$(gq 2 'f=$(mktemp); p=$(cap_dmon_start "$f"); sleep 1.5; kill $p; cat "$f"; rm -f "$f"')"
-awk '$2 !~ /^#/ && NF >= 10' <<<"$_dm" | awk '{print $2}' | sort -u | paste -sd, - \
-  | command grep -qx 2 || fail "dmon must stream the selected card only, got: $_dm"
+{ _dm_cards="$(awk '$2 !~ /^#/ && NF >= 10' <<<"$_dm" | awk '{print $2}' | sort -u | paste -sd, -)" \
+  && command grep -qx 2 <<<"$_dm_cards"; } || fail "dmon must stream the selected card only, got: $_dm"
 # A card that is not there, or a malformed list, must read as UNAVAILABLE. The
 # real nvidia-smi prints "No devices were found" on stdout, which a plain sum
 # turns into a fabricated 0.
@@ -802,7 +840,9 @@ echo "  ✓ BENCH_GPUS: sums, labels, dmon and link state follow the selection; 
 # process tree holds a compute context on, by nvidia-smi's compute apps. A real
 # parent + child, with the context on the CHILD, so the tree walk is exercised.
 bash -c 'sleep 600 & wait' & _gp=$!
-_gc=""; for _i in 1 2 3 4 5 6 7 8 9 10; do _gc="$(pgrep -P "$_gp" | head -1)"; [[ -n "$_gc" ]] && break; sleep 0.2; done
+# `|| true`: until the child exists pgrep finds nothing and exits 1, and under `set -e` +
+# pipefail that ended the whole test with no message (GitHub's runner, 2026-12-02).
+_gc=""; for _i in 1 2 3 4 5 6 7 8 9 10; do _gc="$(pgrep -P "$_gp" | head -1)" || true; [[ -n "$_gc" ]] && break; sleep 0.2; done
 [[ -n "$_gc" ]] || fail "could not start the parent/child pair for the GPU-follow test"
 gi() {   # $1=FAKE_APPS $2=SERVER_PID $3=BENCH_GPUS → "BENCH_GPUS|CAP_NGPU|vram|CAP_GPUS_SOURCE"
   PATH="$TMP/bin:$PATH" FAKE_NGPU=3 FAKE_VRAM_MIB=22000,22000,1000 FAKE_APPS="$1" \
@@ -1279,7 +1319,7 @@ command grep -q 'PREFILL-' "$Q"              && fail "--quick did not set PREFIL
 command grep -qE '^  (run|warm)-[0-9]+ ' "$Q" && fail "--quick did not set QUIET=1 (per-run lines printed)"
 # The banner must survive a tail: a reader who scrolls to the summary and copies
 # it never sees the opening one.
-tail -8 "$Q" | command grep -q 'QUICK MODE' \
+{ _q_tail="$(tail -8 "$Q")" && command grep -q 'QUICK MODE' <<<"$_q_tail"; } \
   || fail "the non-canonical warning must be repeated at the END of the run"
 echo "  ✓ --quick expands to exactly the documented set, and every knob took effect"
 

@@ -1,4 +1,5 @@
 #!/usr/bin/env bash
+# c3-test-tier: catalog
 # test-compose-no-rig-paths.sh — no compose may use a MAINTAINER-RIG absolute path
 # as an environment DEFAULT. The repo ships to strangers; a default is what runs
 # when they set nothing, so a default of `/mnt/models/huggingface` silently points

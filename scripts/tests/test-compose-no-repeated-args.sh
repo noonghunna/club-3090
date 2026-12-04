@@ -1,4 +1,5 @@
 #!/usr/bin/env bash
+# c3-test-tier: catalog
 # test-compose-no-repeated-args.sh — no compose may pass the same CLI flag twice
 # inside one `command:` block.
 #

@@ -1,4 +1,5 @@
 #!/usr/bin/env bash
+# c3-test-tier: catalog
 # Guard: catalog provenance is a FIELD (`origin`), stamped by the loader, and
 # core wins a slug collision (#1202 P2).
 #

@@ -1,4 +1,5 @@
 #!/usr/bin/env bash
+# c3-test-tier: tree-wide
 #
 # Guard: engine classification is resolved in ONE place, and every consumer
 # agrees with it.

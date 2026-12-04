@@ -1,4 +1,5 @@
 #!/usr/bin/env bash
+# c3-test-tier: unit
 # Offline test for scripts/quality-baseline.sh (#252). Uses --dry-run so it never
 # needs a live endpoint or benchlocal-cli — it only asserts that the wrapper resolves
 # the correct quality-test.sh command + baseline path for each mode, and that the

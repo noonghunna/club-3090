@@ -1,4 +1,5 @@
 #!/usr/bin/env bash
+# c3-test-tier: unit
 # test-report-interconnect-qengine — report.sh's interconnect section says what QEngine chose (#1862).
 # QEngine runs its own collectives and links no NCCL, so its log has none of the [nvlink] / all-reduce
 # lines the shared classifier reads. report.sh then printed "P2P engagement undetermined" and a verdict

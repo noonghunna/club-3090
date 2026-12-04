@@ -1,4 +1,5 @@
 #!/usr/bin/env bash
+# c3-test-tier: catalog
 # Guard (#2028): `catalog.sh register --compose <path>` files the copy under the
 # compose's OWN topology and serving name, says which values are placeholders, and
 # `update --set max_ctx=…` re-applies the workload rule registration uses.

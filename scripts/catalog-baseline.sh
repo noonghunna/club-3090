@@ -501,5 +501,7 @@ if dry_run:
 else:
     bl_path.write_text(new)
     print(f"\n[catalog-baseline] {action} baseline row for {slug} (from {tag}).")
-    print("[catalog-baseline] next: review the diff, run bash scripts/tests/test-baselines.sh, PR it.")
+    print("[catalog-baseline] next: review the diff; delete the slug's line in "
+          "scripts/tests/new-slug-baseline-allowlist.txt if it has one; run "
+          "bash scripts/tests/test-baselines.sh and test-new-slug-baseline.sh; PR it.")
 PY

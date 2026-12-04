@@ -1,4 +1,5 @@
 #!/usr/bin/env bash
+# c3-test-tier: unit
 # test-gateway-key — the gateway key is per install and every reader follows it (#1467).
 #
 # WHY THIS TEST EXISTS

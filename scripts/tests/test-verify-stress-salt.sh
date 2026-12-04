@@ -1,4 +1,6 @@
 #!/usr/bin/env bash
+# c3-test-tier: unit
+# c3-test-lane: serial-net
 # Tests for the #1017 fixes in verify-stress.sh:
 #   1. build_niah_payload salts every haystack head with SESSION-<32 random
 #      alphanumerics>. — no two rungs share a byte-identical prefix, so vLLM's

@@ -1,4 +1,5 @@
 #!/usr/bin/env bash
+# c3-test-tier: unit
 # test-report-recent-exits — report.sh's "Recent failed boot attempts" must list
 # only failures (#1525).
 #

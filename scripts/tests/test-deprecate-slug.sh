@@ -1,4 +1,5 @@
 #!/usr/bin/env bash
+# c3-test-tier: catalog
 # Guard: scripts/deprecate-slug.sh marks a curated slug deprecated in every
 # place the deprecation checklist names, refuses what would leave a dead
 # default behind, and restores every file when a check fails after writing.
@@ -18,6 +19,9 @@
 #      listed; a second run is a no-op
 #   4. --drop-default + --drop-gateway: the row and the route go, and the
 #      resolver and recommended-model warning say so
+#   CHANGELOG: a model with a models/<id>/CHANGELOG.md gets the dated entry
+#      listed (3); one without (gemma-4-31b's removed from the throwaway copy)
+#      deprecates fine and is told it needs none (4)
 #   5. a check failing after the write puts every file back byte for byte;
 #      a gateway config that is already stale is refused before any write
 set -uo pipefail
@@ -82,6 +86,9 @@ cp -r models "$R/"
 cp -r services/litellm "$R/services/"
 cp -r tools/tui-core "$R/tools/"
 mkdir -p "$R/docs" "$R/tools/docs"; cp docs/UPSTREAM.md docs/SINGLE_CARD.md docs/DUAL_CARD.md docs/MULTI_CARD.md "$R/docs/"
+# Closed rows move from UPSTREAM.md to UPSTREAM_ARCHIVE.md; one naming the slug must still be listed.
+[[ -f docs/UPSTREAM_ARCHIVE.md ]] && cp docs/UPSTREAM_ARCHIVE.md "$R/docs/"
+printf '| [#1](https://example.invalid/1) — fixture | ✅ Resolved | ran on `vllm/dual` | — |\n' >> "$R/docs/UPSTREAM_ARCHIVE.md"
 cp tools/docs/slug_tables.py "$R/tools/docs/"
 DUAL_PAGE="$R/docs/DUAL_CARD.md"
 dual_table() { awk '/BEGIN GENERATED: slug-table dual/{f=1} f; /END GENERATED: slug-table dual/{f=0}' "$DUAL_PAGE"; }   # the generated block only: prose may name a slug
@@ -159,20 +166,31 @@ bash "$R/scripts/tests/test-compose-status-drift.sh" >/dev/null 2>&1 && ok "test
 (cd "$R" && bash scripts/lib/litellm-emit.sh --check "$R" >/dev/null 2>&1) && ok "litellm-emit --check green" || fail "litellm-emit --check red"
 command grep -q "# status: deprecated" "$R/services/litellm/config.yaml" && ok "gateway route kept, annotated deprecated" || fail "no deprecated annotation in the gateway config"
 [[ "$out" == *"docs/DUAL_CARD.md (regenerated slug table)"* ]] && (cd "$R" && python3 tools/docs/slug_tables.py --check >/dev/null 2>&1) \
-  && ! dual_table | command grep -qF '`vllm/dual`' && ! dual_table | command grep -qF '`vllm/qwen-27b-dual-fast`' \
+  && ! { _dt="$(dual_table)" && command grep -qF '`vllm/dual`' <<<"$_dt"; } \
+  && ! { _dt="$(dual_table)" && command grep -qF '`vllm/qwen-27b-dual-fast`' <<<"$_dt"; } \
   && ok "card pages: slug tables regenerated, both deprecated rows gone, --check green" || fail "slug tables: $out"
 [[ "$out" == *"qwen3.6-27b dual default now: vllm/qwen-27b-dual-max"* && "$out" == *"hand-written mentions in scripts/ and tools/"* \
-   && "$out" == *"under models/"* && "$out" == *"models/qwen3.6-27b/CHANGELOG.md"* ]] \
-  && ok "reports the resolver result, mentions (models/ too) and CHANGELOG" || fail "report: $out"
+   && "$out" == *"under models/"* && "$out" == *"a dated entry in models/qwen3.6-27b/CHANGELOG.md"* ]] \
+  && ok "reports the resolver result, mentions (models/ too) and the dated CHANGELOG entry" || fail "report: $out"
 [[ "$out" != *"/CHANGELOG.md:"* && "$out" != *"fp8-mtp.yml:"* ]] \
   && ok "the mention scan skips CHANGELOGs and the deprecated compose itself" || fail "scan noise: $out"
+arc_n="$(command grep -c '' "$R/docs/UPSTREAM_ARCHIVE.md")"
+arc_part="${out#*docs/UPSTREAM_ARCHIVE.md names it in archived rows}"; arc_part="${arc_part%%  docs that name it*}"
+[[ "$arc_part" != "$out" && "$arc_part" == *"docs/UPSTREAM_ARCHIVE.md:$arc_n: | [#1](https://example.invalid/1)"* ]] \
+  && ok "a row moved to docs/UPSTREAM_ARCHIVE.md is still found, under its own heading" || fail "archived row: $out"
 S1="$(state)"
 out="$(dep vllm/dual --reason "$WHY")"; code=$?
 [[ $code -eq 0 && "$out" == *"already deprecated"* && "$(state)" == "$S1" ]] && ok "a second run is a no-op" || fail "rerun (rc=$code): $out"
 
 # 4. drop the default and the route
 G=vllm/gemma-31b-dual
+[[ "$(entry "$G" model)" == "gemma-4-31b" && -f "$R/models/gemma-4-31b/CHANGELOG.md" ]] \
+  || fail "fixture: $G should be a gemma-4-31b slug with a CHANGELOG to remove"
+rm -f "$R/models/gemma-4-31b/CHANGELOG.md"   # a model with no per-model CHANGELOG (every new model)
 out="$(dep "$G" --reason "Test: no functional sibling." --drop-default --drop-gateway)"; code=$?
+[[ $code -eq 0 && "$out" == *"models/gemma-4-31b has no CHANGELOG.md, and needs none"* \
+   && "$out" != *"a dated entry in models/"* ]] \
+  && ok "a model with no CHANGELOG: deprecates, and the report says none is needed" || fail "no CHANGELOG (rc=$code): $out"
 [[ $code -eq 0 && "$(dflt gemma-4-31b vllm dual)" == "None" && "$(entry "$G" gateway)" == "False" ]] \
   && ok "--drop-default removes the row, --drop-gateway the flag" || fail "drop (rc=$code): $out"
 [[ "$out" == *"gemma-4-31b dual default now: none functional"* && "$out" == *"recommended_default_models"* ]] \

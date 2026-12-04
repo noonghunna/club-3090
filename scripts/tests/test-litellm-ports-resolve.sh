@@ -1,4 +1,5 @@
 #!/usr/bin/env bash
+# c3-test-tier: catalog
 # Gate: every LOCAL litellm gateway entry's api_base port resolves to a real
 # registry default_port.
 #

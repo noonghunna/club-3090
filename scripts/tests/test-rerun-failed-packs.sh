@@ -1,4 +1,5 @@
 #!/usr/bin/env bash
+# c3-test-tier: unit
 # Guard for scripts/rerun-failed-packs.sh: syntax, arg refusal, dry-run plan
 # (pack extraction + thinking-mode derivation from a synthetic RunResult).
 set -euo pipefail
@@ -32,19 +33,19 @@ cat > "$TMP/r.json" <<'JSON'
 }
 JSON
 out="$(RERUN_DRY=1 bash "$S" "$TMP/r.json" 2>&1)"
-echo "$out" | command grep -q "failed scenarios (1): reasonmath-15/RM-04$" || fail "plan should select only reasonmath-15/RM-04 (got: $out)"
-echo "$out" | command grep -q -- "--enable-thinking" || fail "plan should derive --enable-thinking from thinking_enabled=true"
-echo "$out" | command grep -q -- "--previous-result $TMP/r.json" || fail "plan should pass --previous-result"
-echo "$out" | command grep -q -- "--scenarios-file" || fail "plan should run ONE selection via --scenarios-file (post benchlocal #84)"
-echo "$out" | command grep -q -- "--incremental" || fail "plan should pass --incremental for resume durability"
-echo "$out" | command grep -q "\[dry\]   reasonmath-15/RM-04" || fail "selection file should contain the failed scenario"
-echo "$out" | command grep -q "toolcall-15/TC-01" && fail "passing scenario must not be selected"
+command grep -q "failed scenarios (1): reasonmath-15/RM-04$" <<<"$out" || fail "plan should select only reasonmath-15/RM-04 (got: $out)"
+command grep -q -- "--enable-thinking" <<<"$out" || fail "plan should derive --enable-thinking from thinking_enabled=true"
+command grep -q -- "--previous-result $TMP/r.json" <<<"$out" || fail "plan should pass --previous-result"
+command grep -q -- "--scenarios-file" <<<"$out" || fail "plan should run ONE selection via --scenarios-file (post benchlocal #84)"
+command grep -q -- "--incremental" <<<"$out" || fail "plan should pass --incremental for resume durability"
+command grep -q "\[dry\]   reasonmath-15/RM-04" <<<"$out" || fail "selection file should contain the failed scenario"
+command grep -q "toolcall-15/TC-01" <<<"$out" && fail "passing scenario must not be selected"
 
 # 4. all-clean result → exit 0, nothing to re-run
 cat > "$TMP/clean.json" <<'JSON'
 {"thinking_enabled": false, "packs": [{"pack_id": "toolcall-15", "scenarios": [{"id": "TC-01", "passed": true}]}]}
 JSON
 out="$(bash "$S" "$TMP/clean.json" 2>&1)"
-echo "$out" | command grep -q "nothing to re-run" || fail "clean result should short-circuit"
+command grep -q "nothing to re-run" <<<"$out" || fail "clean result should short-circuit"
 
 echo "test-rerun-failed-packs: PASS"

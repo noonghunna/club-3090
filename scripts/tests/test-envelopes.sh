@@ -1,4 +1,6 @@
 #!/usr/bin/env bash
+# c3-test-tier: catalog
+# c3-test-lane: serial-tree
 # test-envelopes — guards for scripts/lib/profiles/envelopes.yml + its launcher
 # injection (#246 Phase 2, concurrency-only first pass).
 #

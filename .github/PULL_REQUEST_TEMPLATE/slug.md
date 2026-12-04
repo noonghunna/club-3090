@@ -46,7 +46,7 @@ Tick what applies, delete the sections that don't, and explain any N/A.
 - [ ] The family added to each engine profile its slugs use
 - [ ] kv-calc support (or `kv_calc_supported: false` and `kvcalc_key: SKIP`); calibration anchors for vLLM-type slugs
 - [ ] `CLUB3090_CHECK_HF_REPOS=1 bash scripts/tests/test-hf-repos-resolve.sh` passes
-- [ ] Starts at 🐣 Incubating; `models/<id>/CHANGELOG.md` created; a BENCHMARKS section
+- [ ] Starts at 🐣 Incubating; a BENCHMARKS section (no `models/<id>/CHANGELOG.md`: a new model's history is its commit messages)
 - [ ] One model in this PR
 
 ## Export check
@@ -60,7 +60,7 @@ Otherwise paste `python3 scripts/lib/profiles/catalog_rules.py --slug <slug> --n
 - [ ] `verify-full.sh` PASS · `verify-stress.sh` 7/7 · `SOAK_MODE=continuous` soak (required for single-card)
 - [ ] `bench.sh` (3 warm + 5 measured), with the power cap stated
 - [ ] Quality: the wrapper's line pasted verbatim, with the reasoning effort it ran at
-- [ ] BENCHMARKS row; `models/<model>/CHANGELOG.md` entry
+- [ ] BENCHMARKS row; a dated `models/<model>/CHANGELOG.md` entry if the model has one (otherwise the commit message is the record)
 - [ ] Full `scripts/tests` sweep: `N/N` (any failure baselined against master)
 
 `bash scripts/rebench-full.sh --with-8pack-thinking=both` covers the verify, stress, soak, bench and quality items in one run.

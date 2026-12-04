@@ -1,4 +1,5 @@
 #!/usr/bin/env bash
+# c3-test-tier: unit
 # test-p2p-state — the interconnect verdict matrix (scripts/lib/p2p-state.sh)
 # + a consistency guard that runs the DECIDER (detect_nvlink.sh) and the
 # AUDITOR (p2p_host_capability) against the same faked nvidia-smi and asserts

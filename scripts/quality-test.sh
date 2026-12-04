@@ -874,11 +874,12 @@ sys.exit(0 if walk(obj) else 1)
   if [[ -n "${CONTAINER:-}" && "${CONTAINER:-}" != "none" ]] \
      && command -v docker >/dev/null 2>&1 \
      && docker inspect "$CONTAINER" >/dev/null 2>&1; then
-    docker inspect "$CONTAINER" 2>/dev/null \
-      | command grep -Eq -- '(--reasoning[= ]+on|"--reasoning"[[:space:]]*,[[:space:]]*"on")' && return 0
-    # SGLang spells it --reasoning-parser <name>; vLLM spells it --reasoning-parser too.
-    docker inspect "$CONTAINER" 2>/dev/null \
-      | command grep -Eq -- '--reasoning-parser' && return 0
+    local inspect_json
+    if inspect_json="$(docker inspect "$CONTAINER" 2>/dev/null)"; then
+      command grep -Eq -- '(--reasoning[= ]+on|"--reasoning"[[:space:]]*,[[:space:]]*"on")' <<<"$inspect_json" && return 0
+      # SGLang spells it --reasoning-parser <name>; vLLM spells it --reasoning-parser too.
+      command grep -Eq -- '--reasoning-parser' <<<"$inspect_json" && return 0
+    fi
   fi
   # SGLang has no /props, so the probe above cannot see it. /get_model_info carries
   # reasoning_parser; a non-null value means the server splits <think> into
@@ -1525,7 +1526,8 @@ fi
 # appended later and wins per key.
 if [[ -z "$RESUME" && -n "${CONTAINER:-}" && "${CONTAINER}" != "none" ]] \
    && command -v docker >/dev/null 2>&1 && docker inspect "$CONTAINER" >/dev/null 2>&1; then
-  if benchlocal-cli run --help 2>/dev/null | command grep -q -- "--run-meta"; then
+  if { _bl_help="$(benchlocal-cli run --help 2>/dev/null)" \
+       && command grep -q -- "--run-meta" <<<"$_bl_help"; }; then
     # shellcheck source=lib/engine-kind.sh
     source "${ROOT_DIR}/scripts/lib/engine-kind.sh"
     _rc_kind="$(engine_kind_from_container "$CONTAINER")"
@@ -1629,7 +1631,8 @@ fi
 #
 # ⚠️ The capability check below is the guard that matters: a benchlocal-cli older
 # than #131 fails SILENTLY on such a model — no error, just a null A/B.
-if ! benchlocal-cli run --help 2>/dev/null | command grep -q -- "--reasoning-effort"; then
+if ! { _bl_help="$(benchlocal-cli run --help 2>/dev/null)" \
+       && command grep -q -- "--reasoning-effort" <<<"$_bl_help"; }; then
   echo "[quality-test] WARN: this benchlocal-cli predates the model-specific thinking fix (#131)." >&2
   echo "[quality-test]   On a model that does not use chat_template_kwargs.enable_thinking (e.g. an" >&2
   echo "[quality-test]   effort-dial model), --no-thinking and --enable-thinking are BOTH ignored and" >&2
@@ -1661,7 +1664,8 @@ fi
 # refuses a different one. SERVER_THINKING_BUDGET is only ever a number on a
 # fresh thinking-capable leg (see the readback above).
 if [[ "$SERVER_THINKING_BUDGET" =~ ^[0-9]+$ && -z "$RESUME" ]]; then
-  if benchlocal-cli run --help 2>/dev/null | command grep -q -- "--server-thinking-budget"; then
+  if { _bl_help="$(benchlocal-cli run --help 2>/dev/null)" \
+       && command grep -q -- "--server-thinking-budget" <<<"$_bl_help"; }; then
     CLI_ARGS+=(--server-thinking-budget "$SERVER_THINKING_BUDGET")
     echo "[quality-test] server thinking budget: $SERVER_THINKING_BUDGET (recorded with the results)"
   else
@@ -1677,7 +1681,8 @@ if [[ -n "$BUDGETS_NOTE" ]]; then
   # Recorded with the results: the JSON keeps no budget of its own, so a
   # ~1024-token run and a 4096-token run would otherwise read the same later.
   # A user's own `-- --run-meta budgets=…` comes later and wins.
-  if benchlocal-cli run --help 2>/dev/null | command grep -q -- "--run-meta"; then
+  if { _bl_help="$(benchlocal-cli run --help 2>/dev/null)" \
+       && command grep -q -- "--run-meta" <<<"$_bl_help"; }; then
     CLI_ARGS+=(--run-meta "budgets=${BUDGETS_NOTE}")
   fi
 fi

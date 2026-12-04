@@ -1,4 +1,5 @@
 #!/usr/bin/env bash
+# c3-test-tier: catalog
 # Guard: the DeepSeek-V4.1-Flash Project Maya recipe (models/deepseek-v4.1-flash-1017/strata-maya/launcher/) writes
 # club-3090's launch settings into maya-ds4.json at every boot (ds4_prepare.py config() through ds4_settings.py),
 # and prepares the pack the way the slug needs. Runs the launcher's own functions against scratch folders (no

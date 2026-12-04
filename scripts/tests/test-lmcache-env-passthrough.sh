@@ -1,4 +1,5 @@
 #!/usr/bin/env bash
+# c3-test-tier: catalog
 # CONTRACT — LMCache entrypoint knobs must be forwarded through compose env.
 #
 # The LMCache compose starts `lmcache server` from an in-container `bash -c`

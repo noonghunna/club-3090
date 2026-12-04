@@ -1,4 +1,5 @@
 #!/usr/bin/env bash
+# c3-test-tier: unit
 # test-gpu-mode-service-upgrade — `gpu-mode status` reports support-service image
 # drift, and `gpu-mode upgrade` recreates ONLY the running services behind their
 # pin, backing up Qdrant's volume first.

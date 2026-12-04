@@ -1,4 +1,5 @@
 #!/usr/bin/env bash
+# c3-test-tier: tree-wide
 # Gate: no test in this suite may BOOT A MODEL.
 #
 # ⚠️⚠️ FOUND IN THE WILD 2026-09-18. `test-engine-kind-resolver.sh` drives the

@@ -1,4 +1,5 @@
 #!/usr/bin/env bash
+# c3-test-tier: unit
 # test-bench-interconnect-qengine — bench.sh's interconnect block reports what QEngine says it chose
 # (#1846). QEngine runs its own collectives and links no NCCL, so the vLLM / SGLang classifier found no
 # evidence in its log. Its two libraries word it differently, and the block must not claim more than a

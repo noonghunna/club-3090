@@ -1,0 +1,27 @@
+{
+  "hooks": {
+    "PreToolUse": [
+      {
+        "matcher": "Bash",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "f=\"$CLAUDE_PROJECT_DIR/scripts/lib/claude-hook-repo-guard.py\"; [ -f \"$f\" ] || exit 0; exec python3 -I \"$f\"",
+            "timeout": 10
+          }
+        ]
+      }
+    ],
+    "Stop": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "[ \"${CLUB3090_CLAUDE_STOP_TIER0:-}\" = 1 ] || exit 0; f=\"$CLAUDE_PROJECT_DIR/scripts/lib/claude-hook-repo-guard.py\"; [ -f \"$f\" ] || exit 0; exec python3 -I \"$f\" --stop",
+            "timeout": 900
+          }
+        ]
+      }
+    ]
+  }
+}

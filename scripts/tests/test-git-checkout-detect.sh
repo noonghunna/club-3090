@@ -1,4 +1,5 @@
 #!/usr/bin/env bash
+# c3-test-tier: tree-wide
 # test-git-checkout-detect — no script decides "is this a git checkout?" with a DIRECTORY test.
 #
 # In a git worktree (and a submodule) .git is a FILE that points at the real git dir. Three

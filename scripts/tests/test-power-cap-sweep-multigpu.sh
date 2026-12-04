@@ -1,4 +1,5 @@
 #!/usr/bin/env bash
+# c3-test-tier: unit
 # Test: power-cap-sweep.sh multi-GPU logic (pure functions, mocked nvidia-smi/docker).
 #
 # Covers the bug-prone logic of the multi-GPU sweep redesign:

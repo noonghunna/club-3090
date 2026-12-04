@@ -36,8 +36,9 @@ ROOT_DEFAULT = Path(__file__).resolve().parents[3]
 LOCAL_ENGINES_REL = "scripts/lib/profiles-local/engines.d"
 EXIT_REFUSED, EXIT_INTERNAL = 3, 2
 
-# What an engine behaves like. `type` is not validated by the loader, and the
-# consumers compare it as an exact string, so aliases are folded here.
+# What an engine behaves like. The consumers compare `type` as an exact string, so
+# aliases are folded here; the loader (compat.py) refuses a curated profile whose
+# `type` is not in ENGINE_TYPES and warns about a local one.
 _TYPES = {
     "vllm": "vllm",
     "llama.cpp": "llama.cpp", "llama-cpp": "llama.cpp", "llamacpp": "llama.cpp",

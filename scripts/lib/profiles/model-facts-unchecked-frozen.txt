@@ -1,0 +1,16 @@
+# FROZEN — never edit this file. The GGUF-only model profiles that had no config.json
+# source for scripts/check-model-facts.py when the check landed (2026-12-02). Its sha256
+# is pinned in model_facts.py (UNCHECKED_FROZEN_SHA256): the live list,
+# model-facts-unchecked.txt, may only hold ids from here, so the exemption can shrink
+# but never grow.
+deepseek-v4-flash-0731
+deepseek-v4-flash-vision-exp
+deepseek-v4.1-flash-1017
+glm-5.3-flash
+hy4-flash
+inkling-small
+mimo-v2.6-9b
+minimax-m3.1-flash
+ornith-1.0-35b
+ornith-1.0-9b
+qwen3.6-40b-deckard

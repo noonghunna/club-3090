@@ -1,4 +1,5 @@
 #!/usr/bin/env bash
+# c3-test-tier: tree-wide
 # test-cpu-offload-gb-fit — guards `resolve_cpu_offload_gb` (bucko on 32 GB cards, #1700).
 #
 # REDs on: a 24 GB rig getting anything but the compose default · a 32 GB rig NOT

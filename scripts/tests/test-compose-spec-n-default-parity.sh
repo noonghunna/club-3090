@@ -1,4 +1,5 @@
 #!/usr/bin/env bash
+# c3-test-tier: catalog
 # test-compose-spec-n-default-parity.sh — the drafter entrypoint and the drafter flag
 # must default to the SAME depth.
 #

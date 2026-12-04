@@ -1,4 +1,5 @@
 #!/usr/bin/env bash
+# c3-test-tier: unit
 # P3 — GGUF header KV probe in the deriver (ModelSpec proposal §3 option 1).
 #
 # A minimal synthetic GGUF (header + KV pairs + one tokenizer array) is built

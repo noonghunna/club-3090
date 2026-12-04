@@ -1,4 +1,5 @@
 #!/usr/bin/env bash
+# c3-test-tier: unit
 # test-kv-offload-agentic-probe — scripts/kv-offload-agentic-probe.py must compile, refuse
 # --disk without --container, and plant/extract needles correctly.
 #

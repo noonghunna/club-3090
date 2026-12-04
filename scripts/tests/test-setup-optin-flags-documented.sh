@@ -1,4 +1,5 @@
 #!/usr/bin/env bash
+# c3-test-tier: unit
 # Gate: every optional `WITH_*` download flag that setup.sh READS must be named
 # in the surface a user can reach — `bash scripts/setup.sh --help`
 # (club-3090#1304).

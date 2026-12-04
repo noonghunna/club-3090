@@ -1,4 +1,5 @@
 #!/usr/bin/env bash
+# c3-test-tier: catalog
 # Guard: the MiniMax-M3.1-Flash Project Maya recipe (models/minimax-m3.1-flash/strata-maya/launcher/) writes
 # club-3090's launch settings into maya-mm3.json at every boot (mm3_prepare.py config() through mm3_settings.py),
 # and prepares the pack the way the slugs need. Runs the launcher's own functions against scratch folders (no

@@ -15,8 +15,8 @@
 # (CMake fetches its third-party sources, apt and pip resolve at build time), so --push does NOT
 # rebuild: it pushes the local :<revision> image, and only when that image was built from the commit
 # checked out now, that commit is on origin/master and the recipe folder is clean
-# (scripts/lib/image-push-guard.sh). The flow: merge the recipe, build from master, boot and verify
-# every slug on that image, then --push, then pin the engine profile to the pushed digest.
+# (scripts/lib/image-push-guard.sh). The flow: merge the recipe, build from master, boot one slug on
+# it (docs/NIGHTLY_BUMP_RUNBOOK.md's one-slug rule), then --push, then pin the profile to the digest.
 #
 # Checks on a built image (no GPU needed):
 #   - the patched vllm/models/inkling2 files match inkling2-sm86.sha256, the files the slugs were
@@ -51,16 +51,21 @@ while (($#)); do
   shift
 done
 [[ "$jobs" =~ ^[1-9][0-9]*$ ]] || die "--jobs must be a positive number, got '$jobs'"
-command -v docker >/dev/null || die "docker not found"
 
 commit="$(git -C "$here" rev-parse HEAD)"
 short="${commit:0:7}"
 
+# shellcheck source=../../../../scripts/lib/image-push-guard.sh
+source "$here/../../../../scripts/lib/image-push-guard.sh"
 if ((push)); then
-  # shellcheck source=../../../../scripts/lib/image-push-guard.sh
-  source "$here/../../../../scripts/lib/image-push-guard.sh"
   why="$(image_push_guard "$here")" || die "not pushing: $why"
 fi
+# Test seam (scripts/tests/test-image-push-guard.sh): stop once the guard has had its say.
+if [[ "${IMAGE_PUSH_GUARD_ONLY:-0}" == 1 ]]; then
+  if ((push)); then echo "[build] push guard passed"; else echo "[build] push guard not applied (no --push)"; fi
+  exit 0
+fi
+command -v docker >/dev/null || die "docker not found"
 
 img="${verify:-$IMAGE:$REV}"
 if [[ -z "$verify" && "$push" == 0 ]]; then

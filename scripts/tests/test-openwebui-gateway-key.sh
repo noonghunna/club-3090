@@ -1,4 +1,5 @@
 #!/usr/bin/env bash
+# c3-test-tier: unit
 # test-openwebui-gateway-key — Open WebUI's connection to the gateway gets the gateway's
 # key (#1467).
 #

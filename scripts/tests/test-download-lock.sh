@@ -1,4 +1,5 @@
 #!/usr/bin/env bash
+# c3-test-tier: unit
 # Guard: the per-repo download lock in downloader.download_model (club-3090
 # #617 — repeated ① Bring [D] presses spawned 5 concurrent hf downloads racing
 # into the same .incomplete). Asserts:

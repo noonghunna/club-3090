@@ -133,14 +133,16 @@ preflight_gpu() {
   # detected. Composes run cross-rig but per-class gotchas (ctx derate,
   # VRAM envelope, SM-gated kernels) live in the FAQ — easier to catch
   # the hint here than for a user to discover it after a confusing run.
-  if echo "$gpu_lines" | command grep -qE "RTX 4090"; then
+  if command grep -qE "RTX 4090" <<<"$gpu_lines"; then
     echo "[preflight] note:    4090 detected → docs/FAQ.md#can-i-use-a-4090-instead-of-a-3090 (ctx ceiling ~15–20% lower than headless 3090)"
   fi
-  if echo "$gpu_lines" | command grep -qE "RTX 5090"; then
+  if command grep -qE "RTX 5090" <<<"$gpu_lines"; then
     echo "[preflight] note:    5090 detected → docs/FAQ.md#can-i-use-a-5090 (32 GB envelope unlocks single-card configs)"
   fi
   # nvidia-container-toolkit check — needed for docker GPU access.
-  if ! docker info 2>/dev/null | command grep -qi 'Runtimes:.*nvidia'; then
+  local docker_info
+  if ! { docker_info="$(docker info 2>/dev/null)" \
+         && command grep -qi 'Runtimes:.*nvidia' <<<"$docker_info"; }; then
     echo "[preflight] WARN:  Docker doesn't list the 'nvidia' runtime. If 'docker compose up' fails" >&2
     echo "                   with 'unknown runtime' or 'could not select device driver', install:" >&2
     echo "                   https://docs.nvidia.com/datacenter/cloud-native/container-toolkit/" >&2
@@ -922,8 +924,13 @@ _preflight_escapes_mount() {
 # ${MODEL_DIR} itself at /models, so /models/<sub> in the container is
 # ${MODEL_DIR}/<sub> on the host.
 _preflight_compose_mounts_model_dir_whole() {
+  # No `grep -q` at the end of this pipe: the launchers and their tests run under pipefail,
+  # and once -q had matched and exited, the first grep's SIGPIPE turned "mounts it" into
+  # "doesn't", so a SGLang slug with no weights on disk passed preflight (seen under load:
+  # 4 of 960 calls on the reference rig, and test-preflight-compose-deps on GitHub's runner).
+  # A plain grep reads to the end; its matches go nowhere.
   command grep -hv '^[[:space:]]*#' "$@" 2>/dev/null \
-    | command grep -qE '\$\{MODEL_DIR[^}]*\}:/models(:ro)?(["'"'"'[:space:]]|$)'
+    | command grep -E '\$\{MODEL_DIR[^}]*\}:/models(:ro)?(["'"'"'[:space:]]|$)' >/dev/null
 }
 
 # _preflight_compose_command_model_paths <compose>... — the /models/<path> elements
@@ -1168,7 +1175,27 @@ _preflight_weight_hf_command() {
   # same bytes setup.sh would. Unset -> no flag (track HEAD).
   local rev=""
   [[ -n "${WEIGHT_REVISION:-}" ]] && rev=" --revision ${WEIGHT_REVISION}"
-  if [[ -n "${WEIGHT_FILES:-}" ]]; then
+  local -a entries=()
+  local f quoted="" globbed=0
+  read -r -a entries <<< "${WEIGHT_FILES:-}"
+  for f in "${entries[@]}"; do
+    case "$f" in *[\*\?\[]*|*/) globbed=1 ;; esac
+    quoted+=" '${f//\'/\'\\\'\'}'"
+  done
+  if [[ "$globbed" == "1" ]]; then
+    # A glob entry (*.safetensors, tiktoken/*) is a pattern for hf, and quoted, or the
+    # user's shell expands it against their cwd first. Two or more names, given as
+    # names, are patterns to every hf CLI (0.36 and 1.x alike); --include can't carry
+    # them, because huggingface_hub 0.x keeps only the LAST of a repeated --include. A
+    # lone name is fetched as that literal file, so one pattern goes to --include.
+    if (( ${#entries[@]} == 1 )); then
+      printf 'hf download %s --include%s%s --local-dir %s/%s' \
+        "$WEIGHT_REPO" "$quoted" "$rev" "$model_dir_expr" "$WEIGHT_SUBDIR"
+    else
+      printf 'hf download %s%s%s --local-dir %s/%s' \
+        "$WEIGHT_REPO" "$quoted" "$rev" "$model_dir_expr" "$WEIGHT_SUBDIR"
+    fi
+  elif [[ -n "${WEIGHT_FILES:-}" ]]; then
     printf 'hf download %s %s%s --local-dir %s/%s' \
       "$WEIGHT_REPO" "$WEIGHT_FILES" "$rev" "$model_dir_expr" "$WEIGHT_SUBDIR"
   else

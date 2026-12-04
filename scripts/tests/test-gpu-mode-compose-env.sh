@@ -1,4 +1,5 @@
 #!/usr/bin/env bash
+# c3-test-tier: unit
 # test-gpu-mode-compose-env — how gpu-mode hands settings to `sudo docker compose`
 # (club-3090#1466).
 #

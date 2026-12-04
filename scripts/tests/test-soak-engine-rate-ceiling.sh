@@ -1,4 +1,5 @@
 #!/usr/bin/env bash
+# c3-test-tier: unit
 #
 # Guard: the >500 tok/s ceiling is an artifact guard for CLIENT TIMING and must
 # not delete ENGINE-reported rates (club-3090#1290).

@@ -1,4 +1,5 @@
 #!/usr/bin/env bash
+# c3-test-tier: unit
 # test-gateway-key-init — a fresh install gets a gateway key of its own; an existing
 # install never gets one it didn't ask for (#1467).
 #

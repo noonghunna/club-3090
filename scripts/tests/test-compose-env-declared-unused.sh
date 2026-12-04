@@ -1,4 +1,5 @@
 #!/usr/bin/env bash
+# c3-test-tier: catalog
 # test-compose-env-declared-unused.sh — the INVERSE of
 # test-compose-entrypoint-env-declared.sh: a compose may not declare a
 # SCRIPT-LEVEL knob that nothing reads.

@@ -11,9 +11,13 @@ this does its mechanical part:
      lineage.source_ref, the two `pin-` lines in the engine profile, and (Strata) the "Pinned" line of
      docs/engines/STRATA.md. docs/UPSTREAM.md's Pinned images table carries no pin, so a bump never edits it;
   4. re-record the settings evidence (engine_config_reads.py verify <engine> --record);
-  5. boot one slug through switch.sh, check the container runs the pinned digest, send 3 warm-up
-     requests, run verify-full, read the host's free RAM and swap, and stop it;
-  6. print a summary for the pin PR, with the upstream releases the bump skipped.
+  5. boot one slug through switch.sh — the one the one-slug rule picks (scripts/lib/boot_pick.py: the
+     latest single-GPU slug whose weights are on disk, else the latest dual or multi-GPU one this rig
+     has the GPUs for), or the one --slug names — check the container runs the pinned digest, run
+     bench.sh first on that fresh boot, then verify-full on the same boot, read the host's free RAM and
+     swap, and stop it. With no such slug's weights on disk there is no boot, and the `booted` field of
+     pin-current says why;
+  6. print a summary for the pin PR, with the upstream releases the bump skipped and the booted model.
 
 Every edit target must match exactly once, and all of them are checked before anything is written: a
 target that is silently skipped would leave a stale pin line under a successful run. A changed format
@@ -35,7 +39,6 @@ import subprocess
 import sys
 import tempfile
 import time
-import urllib.request
 from pathlib import Path
 
 ENGINES = {
@@ -43,18 +46,11 @@ ENGINES = {
         "name": "Strata",
         "repo": "ghcr.io/niko1221/strata",
         "github": "Niko1221/Strata",
-        "families": {
-            "ista": "strata/qwen3.8-flash-next-iq3s-dual",
-            "swift": "strata/qwen3.8-flash-next-swift15-abliterated-iq3s-dual",
-        },
-        "default_slug": None,  # the bump rule: the family the release notes touch, else alternate
     },
     "strata-maya": {
         "name": "Project Maya",
         "repo": "ghcr.io/noonghunna/strata-maya-club3090",
         "github": "mw00/project-maya",
-        "families": {},
-        "default_slug": "strata-maya/glm53-flash-dual-maya-l",
     },
 }
 
@@ -202,7 +198,13 @@ def strata_checks(root: Path, ref: str) -> list[str]:
     if ink_missing:
         raise Failed(f"strata-inkling --serve --kv no longer takes {', '.join(ink_missing)} (strata_config.py INKLING_KV_FORMATS: "
                      f"{', '.join(ink_formats)}; the engine takes {', '.join(sorted(ink_offered)) or 'none'})")
-    help_text = _in_image(ref, 'e=$(ls /opt/strata/components/engine/*/strata) && "$e" --help 2>&1')
+    # The help's own exit status is read, not obeyed: Strata 0.2.24's engine segfaults (139)
+    # partway through printing --help, after the --spec paragraph. The content check below
+    # stays the gate, so a binary that dies before printing that paragraph still fails.
+    help_out = _in_image(ref, 'e=$(ls /opt/strata/components/engine/*/strata) && { "$e" --help 2>&1; echo "[help-exit $?]"; }')
+    m_exit = re.search(r"\[help-exit (\d+)\]\s*\Z", help_out)
+    help_rc = int(m_exit.group(1)) if m_exit else 0
+    help_text = help_out[:m_exit.start()] if m_exit else help_out
     spec = re.search(r"--spec N\s+(.*?)(?:\n\s*--|\Z)", help_text, re.S)
     words = " ".join(spec.group(1).split()) if spec else ""
     m = re.search(r"setup writes (\d+)", words)
@@ -216,7 +218,8 @@ def strata_checks(root: Path, ref: str) -> list[str]:
     new = sorted(offered - set(kv_formats))
     return [f"`strata launch --kv` still offers {', '.join(kv_formats)}" + (f" (new: {', '.join(new)})" if new else ""),
             f"strata-inkling --kv still takes {', '.join(ink_formats)}",
-            f"--spec help still says setup writes {setup_spec}",
+            f"--spec help still says setup writes {setup_spec}"
+            + (f" (the engine's --help exits {help_rc} after printing it; read up to there)" if help_rc else ""),
             f"the entrypoint still reads {', '.join(STRATA_ENTRYPOINT_ENV)}"]
 
 
@@ -334,16 +337,19 @@ def lookup(root: Path, fn: str, slug: str) -> str:
     return val
 
 
-def boot(root: Path, engine: str, slug: str, ref: str, logdir: Path) -> dict:
-    container = lookup(root, "registry_lookup_container", slug)
-    port = lookup(root, "registry_lookup_port", slug)
-    url = f"http://localhost:{port}"
+def boot(root: Path, target: dict, ref: str, logdir: Path) -> dict:
+    """Boot ``target`` (choose_boot), then bench.sh FIRST on the fresh boot and verify-full on
+    the same boot: a bench after other requests on one boot reads low (NIGHTLY_BUMP_RUNBOOK.md,
+    step 4), and bench.sh's own warm-ups settle the engine before verify-full judges output.
+    No verify-stress, no quality-test."""
+    slug, container = target["slug"], target["container"]
+    url = f"http://localhost:{target['port']}"
     res = {"slug": slug, "container": container}
     env = dict(os.environ, READY_TIMEOUT=os.environ.get("READY_TIMEOUT", "1800"))
-    say(f"[boot] switch.sh --force {slug} (log: {logdir}/boot.log)")
+    switch = ["bash", "scripts/switch.sh"] + (["--force"] if target["needs_force"] else []) + [slug]
+    say(f"[boot] {' '.join(switch[1:])} (log: {logdir}/boot.log)")
     with open(logdir / "boot.log", "w", encoding="utf-8") as log:
-        rc = subprocess.run(["bash", "scripts/switch.sh", "--force", slug], cwd=root, env=env,
-                            stdout=log, stderr=subprocess.STDOUT).returncode
+        rc = subprocess.run(switch, cwd=root, env=env, stdout=log, stderr=subprocess.STDOUT).returncode
     blog = (logdir / "boot.log").read_text(encoding="utf-8", errors="replace")
     m = re.search(r"ready \((\d+)s\)", blog)
     res["ready"] = f"{m.group(1)} s" if m else "?"
@@ -354,35 +360,121 @@ def boot(root: Path, engine: str, slug: str, ref: str, logdir: Path) -> dict:
         if image != ref:
             raise Failed(f"{container} runs {image}, not the pinned {ref}")
         res["image"] = "the pinned digest"
-        key = run(["docker", "exec", container, "sh", "-c", 'printf %s "${API_KEY:-}"']).stdout
-        opener = urllib.request.build_opener(urllib.request.ProxyHandler({}))   # localhost: never via a proxy
-        hdr = {"Content-Type": "application/json"}
-        if key:
-            hdr["Authorization"] = f"Bearer {key}"   # in memory only; never printed or put on a command line
-        req = urllib.request.Request(url + "/v1/models", headers=hdr)
-        model = json.load(opener.open(req, timeout=60))["data"][0]["id"]
-        body = json.dumps({"model": model, "max_tokens": 32,
-                           "messages": [{"role": "user", "content": "Say hello in one short sentence."}]}).encode()
-        for i in range(3):
-            req = urllib.request.Request(url + "/v1/chat/completions", data=body, headers=hdr)
-            json.load(opener.open(req, timeout=600))
-        res["warmups"] = "3 ok"
-        say(f"[boot] verify-full against {url} (log: {logdir}/verify-full.log)")
-        with open(logdir / "verify-full.log", "w", encoding="utf-8") as log:
-            vrc = subprocess.run(["bash", "scripts/verify-full.sh"], cwd=root, env=dict(os.environ, URL=url),
-                                 stdout=log, stderr=subprocess.STDOUT).returncode
-        vlog = re.sub(r"\x1b\[[0-9;]*m", "", (logdir / "verify-full.log").read_text(encoding="utf-8", errors="replace"))
+        # Both find the container that publishes URL and send its API key themselves.
+        brc, btxt = run_logged(root, "bench.sh", url, logdir / "bench.log")
+        served = re.search(r"\[autodetect\] served model='([^']*)'", btxt)
+        res["served"] = served.group(1) if served else "?"
+        decode = bench_decode(btxt)
+        res["bench"] = f"exit {brc}, {bench_headline(decode)}"
+        vrc, vlog = run_logged(root, "verify-full.sh", url, logdir / "verify-full.log")
         res["verify"] = f"exit {vrc}, {vlog.count('✓')} ✓ / {vlog.count('✗')} ✗"
         mem = dict(l.split(":", 1) for l in Path("/proc/meminfo").read_text().splitlines() if ":" in l)
         gib = lambda k: int(mem[k].split()[0]) / 1048576
         res["memory"] = (f"MemAvailable {gib('MemAvailable'):.1f} GiB, swap used "
                          f"{gib('SwapTotal') - gib('SwapFree'):.1f} GiB")
+        if brc != 0:
+            raise Failed(f"bench.sh exited {brc}; see {logdir}/bench.log")
+        if not decode:
+            raise Failed(f"bench.sh exited 0 but printed no decode summary for the narrative or code prompt, "
+                         f"so it measured nothing; see {logdir}/bench.log")
         if vrc != 0:
             raise Failed(f"verify-full exited {vrc}; see {logdir}/verify-full.log")
     finally:
         subprocess.run(["docker", "stop", container], capture_output=True)
         subprocess.run(["docker", "rm", container], capture_output=True)
     return res
+
+
+# What bench.sh and verify-full read from the environment changes what they run (MODEL=, RUNS=,
+# QUICK=, ONLY=, BENCH_MOCK=1 measures nothing, SKIP_TOOLS=, PREFLIGHT_NO_AUTODETECT=1 skips the
+# API key …), so the bump runs both at their defaults. Left out: the names below, every name
+# with a prefix below, and every `${NAME:-…}` / `${NAME-…}` the two scripts take today (so a knob
+# added to them later is left out too). Only URL is set.
+BOOT_ENV_STRIP = frozenset({"MODEL", "CONTAINER", "RUNS", "QUICK", "ONLY", "WARMUPS", "QUIET", "SKIP_TOOLS",
+                            "ENABLE_THINKING", "THINK_ALWAYS_ON", "ENDPOINT", "PP", "CAPTURE"})
+BOOT_ENV_PREFIXES = ("BENCH_", "VERIFY_", "CAP_", "PREFLIGHT_")
+# Kept whatever the two scripts' defaults ever name: the engine's API key, the temp dir, the
+# locale and UTF-8 mode, and where the settings live.
+BOOT_ENV_KEEP = frozenset({"URL", "ENGINE_API_KEY", "STRATA_API_KEY", "TMPDIR", "PYTHONUTF8", "LANG", "LC_ALL",
+                           "CLUB3090_CONFIG_DIR"})
+BOOT_SCRIPTS = ("bench.sh", "verify-full.sh")
+
+
+def boot_env(root: Path, url: str) -> dict[str, str]:
+    knobs = set(BOOT_ENV_STRIP)
+    for s in BOOT_SCRIPTS:
+        knobs |= set(re.findall(r"\$\{([A-Z][A-Z0-9_]*):?[-=]", (root / "scripts" / s).read_text(encoding="utf-8")))
+    env = {k: v for k, v in os.environ.items()
+           if k in BOOT_ENV_KEEP or (k not in knobs and not k.startswith(BOOT_ENV_PREFIXES))}
+    env["URL"] = url
+    return env
+
+
+def run_logged(root: Path, script: str, url: str, log_path: Path) -> tuple[int, str]:
+    """Run scripts/<script> against ``url`` with its output in ``log_path``: (exit, log without colour)."""
+    say(f"[boot] {script} against {url} (log: {log_path})")
+    with open(log_path, "w", encoding="utf-8") as log:
+        rc = subprocess.run(["bash", f"scripts/{script}"], cwd=root, env=boot_env(root, url),
+                            stdout=log, stderr=subprocess.STDOUT).returncode
+    return rc, re.sub(r"\x1b\[[0-9;]*m", "", log_path.read_text(encoding="utf-8", errors="replace"))
+
+
+def bench_decode(log: str) -> dict[str, str]:
+    """bench.sh's decode means for the two canonical prompts (`=== summary [narrative] …` blocks):
+    {label: tok/s}, empty when it measured neither."""
+    label, got = "", {}
+    for line in log.splitlines():
+        m = re.match(r"=== summary \[([^\]]+)\]", line.strip())
+        if m:
+            label = m.group(1)
+            continue
+        m = re.match(r"decode_TPS\s+mean=\s*([0-9.]+)", line.strip())
+        if m and label in ("narrative", "code") and label not in got:
+            got[label] = m.group(1)
+    return got
+
+
+def bench_headline(decode: dict[str, str]) -> str:
+    if not decode:
+        return "no decode summary in its log"
+    return ", ".join(f"{k} decode {v} tok/s" for k, v in decode.items())
+
+
+def choose_boot(root: Path, engine: str, slug: str | None) -> tuple[dict | None, str]:
+    """(the slug to boot, or None, and the `booted` reason when None). --slug wins; else the
+    one-slug rule's pick on this rig (scripts/lib/boot_pick.py). Refuses before anything is written."""
+    lib = str(root / "scripts" / "lib")
+    if lib not in sys.path:
+        sys.path.insert(0, lib)
+    try:
+        import boot_pick  # noqa: PLC0415 — the root's own copy, so its catalog is the one edited
+    except ImportError as e:
+        raise Refuse(f"cannot load the boot picker from {lib}: {e}")
+    if slug:
+        e = boot_pick.compose_registry.get_registry().get(slug)
+        if not e:
+            raise Refuse(f"{slug} is not a registered slug")
+        if e.get("engine") != engine:
+            raise Refuse(f"{slug} is not a {engine} slug (its engine is {e.get('engine')})")
+        status = str(e.get("status") or "")
+        target = {"slug": slug, "how": "named with --slug", "needs_force": boot_pick.needs_force(status),
+                  "status": status, "model": str(e.get("model") or ""), "weights": str(e.get("weights_variant") or "")}
+    else:
+        try:
+            p, model_dir, why = boot_pick.pick_on_disk(root, engine)
+        except boot_pick.PickError as e:
+            raise Refuse(f"cannot pick the slug to boot: {e}. Or name it: --slug <slug>")
+        if p is None:
+            say(f"[pick] {boot_pick.none_found(engine, why, f'under MODEL_DIR={model_dir}')}: no boot")
+            return None, boot_pick.skip_reason(engine, why)
+        say(f"[pick] {p.slug} ({p.topology}, compose added {p.added or '?'}, {p.status}"
+            f"{', needs --force' if p.needs_force else ''}; MODEL_DIR={model_dir})")
+        target = {"slug": p.slug, "how": "picked by the one-slug rule", "needs_force": p.needs_force,
+                  "status": p.status, "model": p.model, "weights": p.weights_variant}
+    # Here, not in boot(): a slug the registry can't place refuses before anything is written.
+    target["container"] = lookup(root, "registry_lookup_container", target["slug"])
+    target["port"] = lookup(root, "registry_lookup_port", target["slug"])
+    return target, ""
 
 
 # ── main ────────────────────────────────────────────────────────────────────────────────────────────
@@ -392,7 +484,7 @@ def main(argv=None) -> int:
     ap.add_argument("engine", choices=sorted(ENGINES))
     ap.add_argument("release")
     ap.add_argument("--slug")
-    ap.add_argument("--family")
+    ap.add_argument("--family")   # retired: refused with a pointer to --slug
     ap.add_argument("--check", action="store_true")
     ap.add_argument("--no-boot", action="store_true")
     a = ap.parse_args(argv)
@@ -408,20 +500,12 @@ def main(argv=None) -> int:
             branch = run(["git", "symbolic-ref", "--short", "HEAD"], cwd=root, check=False).stdout.strip()
             if branch in ("", "master", "main"):
                 raise Refuse(f"the checkout is on '{branch or 'no branch'}': run the bump from a worktree on its own branch")
-        slug = None
+        if a.family:
+            raise Refuse("--family is retired: the boot is the one-slug rule's pick (the latest single-GPU "
+                         "slug whose weights are on disk; docs/NIGHTLY_BUMP_RUNBOOK.md). Name another with --slug")
+        target, skip = None, ""
         if not (a.check or a.no_boot):
-            if a.slug and a.family:
-                raise Refuse("pass --slug or --family, not both")
-            if a.family:
-                if a.family not in cfg["families"]:
-                    raise Refuse(f"--family is {', '.join(cfg['families']) or 'not used'} for {engine}")
-                slug = cfg["families"][a.family]
-            slug = slug or a.slug or cfg["default_slug"]
-            if not slug:
-                raise Refuse(f"pick the slug to boot: --family {' | '.join(cfg['families'])} (the family the "
-                             f"release notes touch; else the one the last bump didn't boot: {old['booted']})")
-            if not slug.startswith(f"{engine}/"):
-                raise Refuse(f"{slug} is not a {engine} slug")
+            target, skip = choose_boot(root, engine, a.slug)
 
         new = resolve(engine, version)
         if new["ref"] == old["spec"]:
@@ -441,7 +525,7 @@ def main(argv=None) -> int:
             say(f"[check] nothing written; would also re-record engine_config_reads for {engine}")
             return 0
 
-        p = run(pin_bump, cwd=root, env=env, check=False)
+        p = run(pin_bump, cwd=root, env=dict(env, PIN_BUMP_PICK="0"), check=False)   # the pick is ours (above)
         if p.returncode != 0:
             raise Failed(f"engine-pin-bump.sh failed (exit {p.returncode}):\n{(p.stderr or p.stdout).strip()[-1500:]}")
         edits = plan_edits(root, engine, old, new)   # again, on top of engine-pin-bump.sh's spec edit
@@ -456,10 +540,12 @@ def main(argv=None) -> int:
         say(f"[record] {recorded}")
 
         booted = None
-        if not a.no_boot:
+        if target:
             logdir = Path(tempfile.mkdtemp(prefix=f"strata-pin-bump.{engine}.{version}."))
-            booted = boot(root, engine, slug, new["ref"], logdir)
-            set_booted(root, engine, f"{slug} (verify-full)")
+            booted = boot(root, target, new["ref"], logdir)
+            set_booted(root, engine, f"{target['slug']} (bench.sh, then verify-full)")
+        elif skip:
+            set_booted(root, engine, skip)
 
         skipped = skipped_releases(cfg["github"], release_tag(engine, old["version"]), release_tag(engine, version))
         say("")
@@ -472,8 +558,13 @@ def main(argv=None) -> int:
         say(f"- **Image checks:** {'; '.join(checks)}")
         say(f"- **Settings evidence:** {recorded}")
         if booted:
-            say(f"- **Boot:** `{booted['slug']}` ready in {booted['ready']}, runs {booted['image']}, warm-ups "
-                f"{booted['warmups']}, verify-full {booted['verify']}; after it: {booted['memory']}")
+            say(f"- **Booted model:** `{target['slug']}` ({target['how']}): model `{target['model']}`, weights "
+                f"`{target['weights']}`, served as `{booted['served']}`. The boot covers this model family, "
+                "whatever the release notes touch")
+            say(f"- **Boot:** ready in {booted['ready']}, runs {booted['image']}; bench.sh first ({booted['bench']}), "
+                f"then verify-full on the same boot ({booted['verify']}); after it: {booted['memory']}")
+        elif skip:
+            say(f"- **Boot:** {skip}, by the one-slug rule; pin-current's `booted` field says the same")
         else:
             say("- **Boot:** not run (--no-boot): boot one slug under the bump rule before the PR; the pin-current "
                 "line says `booted pending` until then")

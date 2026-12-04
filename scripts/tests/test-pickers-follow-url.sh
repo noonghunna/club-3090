@@ -1,4 +1,5 @@
 #!/usr/bin/env bash
+# c3-test-tier: unit
 #
 export PYTHONUTF8="${PYTHONUTF8:-1}"
 # test-pickers-follow-url — guards #1590: report.sh and spec-sweep.sh pick their container by URL.

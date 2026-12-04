@@ -1,4 +1,5 @@
 #!/usr/bin/env bash
+# c3-test-tier: catalog
 # v0.8.0 Pull-Gate P3 — stratum-2 precondition + [C0] engine-support/runtime/
 # hardware gate + [C2a] disk pre-gate.
 #

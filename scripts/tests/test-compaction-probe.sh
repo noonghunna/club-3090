@@ -1,4 +1,5 @@
 #!/usr/bin/env bash
+# c3-test-tier: unit
 # Guard: scripts/compaction-probe.sh — the ONE thing we ship that measures what
 # happens AFTER a context compaction at depth (#1052's reported shape).
 #

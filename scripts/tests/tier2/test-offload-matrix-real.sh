@@ -1,4 +1,7 @@
 #!/usr/bin/env bash
+# c3-test-tier: docker-image
+# (the closest of the five: it needs a real GPU, a model and a llama-server, none of which the
+# offline tiers may assume; run-tests.sh never runs tier2/ at all)
 # test-offload-matrix-real — TIER 2. Needs a real GPU + a real model. NOT part of the
 # default `scripts/tests/*.sh` sweep (it lives one directory down so the glob misses it),
 # and additionally refuses to run without OFFLOAD_MATRIX_TIER2=1.

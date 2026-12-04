@@ -1,4 +1,5 @@
 #!/usr/bin/env bash
+# c3-test-tier: catalog
 # v0.8.0 Pull-Gate P1 — generic-dense family + eligibility predicate + raw_verdict adapter.
 #
 # Asserts:

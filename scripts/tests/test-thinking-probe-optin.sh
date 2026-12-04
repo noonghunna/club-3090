@@ -1,4 +1,5 @@
 #!/usr/bin/env bash
+# c3-test-tier: unit
 # Guard: every FUNCTIONAL check that grades response CONTENT must opt into the
 # thinking effort-ladder probe (THINK_PROBE=1) before calling the detector.
 #

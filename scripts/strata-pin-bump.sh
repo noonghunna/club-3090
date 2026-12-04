@@ -14,21 +14,26 @@
 #      the engine profile's pin- lines, Strata's "Pinned" line), each target checked to match exactly
 #      once before anything is written. docs/UPSTREAM.md carries no pin, so it is never edited;
 #   4. re-records the settings evidence (engine_config_reads.py verify <engine> --record);
-#   5. boots ONE slug through switch.sh, checks it runs the pinned digest, sends 3 warm-ups, runs
-#      verify-full, reads free RAM and swap, and stops it;
-#   6. prints a summary for the pin PR, with the upstream releases the bump skipped.
+#   5. boots ONE slug through switch.sh (--force only when its status needs it): the one-slug rule's
+#      pick, the latest single-GPU slug whose weights are on the rig's disk, else the latest dual or
+#      multi-GPU one the rig has the GPUs for (scripts/lib/boot_pick.py; `bash scripts/weights.sh
+#      coverage` shows it). It checks the container runs the pinned digest, runs bench.sh FIRST on
+#      the fresh boot, then verify-full on the same boot, reads free RAM and swap, and stops it. With
+#      no such slug's weights on disk there is no boot, and pin-current's `booted` field says why;
+#   6. prints a summary for the pin PR: the upstream releases the bump skipped, and the booted model.
 #
 # Guards are not run here (they flake under GPU load): run Tier 0 + the pin guards afterwards.
 #
 # Usage:
-#   scripts/strata-pin-bump.sh strata 0.2.3 --family ista|swift   # the family the notes touch
-#   scripts/strata-pin-bump.sh strata 0.2.3 --slug <strata/... slug>
-#   scripts/strata-pin-bump.sh strata-maya v1.1.25                 # boots the dual Maya-L slug
+#   scripts/strata-pin-bump.sh strata 0.2.3                        # boots the one-slug rule's pick
+#   scripts/strata-pin-bump.sh strata-maya v1.1.25 --slug <strata-maya/... slug>   # boots that slug instead
 #   scripts/strata-pin-bump.sh <engine> <release> --check          # resolve + checks + planned diff; writes nothing
 #   scripts/strata-pin-bump.sh <engine> <release> --no-boot        # edits + record, no boot
 #
-# Run it from a worktree on the pin branch (it refuses on master). READY_TIMEOUT (default 1800 s)
-# bounds the boot. Exit: 0 done; 1 a check, the record or the boot failed; 2 refused, nothing written.
+# --family is retired (refused): the rule picks the slug, and --slug names another.
+# Run it from a worktree on the pin branch (it refuses on master). MODEL_DIR comes from your settings,
+# as for switch.sh. READY_TIMEOUT (default 1800 s) bounds the boot.
+# Exit: 0 done; 1 a check, the record or the boot failed; 2 refused, nothing written.
 set -euo pipefail
 
 # Force Python's UTF-8 mode (PEP 540) for every python3 this script runs: the files it edits are full

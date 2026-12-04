@@ -1,4 +1,5 @@
 #!/usr/bin/env bash
+# c3-test-tier: unit
 # test-report-non-vllm — the rebench report and bench.sh's KV capture on an engine that isn't vLLM.
 #
 # Why this exists (#1878, a Strata rebench):

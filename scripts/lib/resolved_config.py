@@ -423,7 +423,8 @@ def engine_profile_image(root, engine_id):
     d = Path(root) / "scripts" / "lib" / "profiles" / "engines"
     if not d.is_dir():
         return None
-    for path in sorted(d.glob("*.yml")):
+    # engines/_archived/: retired engines, which a deprecated slug may still run
+    for path in sorted(d.glob("*.yml")) + sorted((d / "_archived").glob("*.yml")):
         try:
             text = path.read_text(encoding="utf-8")
         except OSError:

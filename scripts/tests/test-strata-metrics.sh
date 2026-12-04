@@ -1,4 +1,5 @@
 #!/usr/bin/env bash
+# c3-test-tier: unit
 # Guard: scripts/lib/strata_metrics.py, the one reader of a Strata server's /metrics JSON.
 #
 # Strata writes its per-request lines to a log file inside the container, not to `docker logs`,

@@ -1,4 +1,6 @@
 #!/usr/bin/env bash
+# c3-test-tier: unit
+# c3-test-lane: serial-net
 # Offline test for scripts/stream-toolcall-probe.py. Stands up a mock SSE server
 # that streams either a CLEAN tool-call or the #145 DROP signature, and asserts
 # the probe classifies + exit-codes each correctly. No GPU / real model needed.

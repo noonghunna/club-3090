@@ -1,4 +1,5 @@
 #!/usr/bin/env bash
+# c3-test-tier: catalog
 # Test for switch.sh down_running() closed-world teardown (orphan cleanup).
 #
 # Contract: switch.sh tears down ONLY containers it manages — i.e. whose name

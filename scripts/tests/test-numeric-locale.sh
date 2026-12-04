@@ -1,4 +1,5 @@
 #!/usr/bin/env bash
+# c3-test-tier: tree-wide
 # test-numeric-locale — numbers parse and print with a dot whatever the user's locale (#1926, #159).
 #
 # Why this exists (2026-11-03): on a decimal-comma locale (es_ES, de_DE, fr_FR …) mawk, which is

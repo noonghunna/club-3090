@@ -31,7 +31,7 @@ bash scripts/diagnose-profile.sh <slug>      # does it fit this hardware and the
 | **QEngine** | `qengine/` | `qengine` | a digest of the author's own `ghcr.io/bpx03/qengine` | Qwen3.8-27B INT4 (RedHatAI's checkpoint only) and Qwen3.8-Flash-Next (the author's own INT4 layout) on RTX 3090s, tuned for three with tensor parallel over PCIe: its own C++/CUDA engines. Two two-card slugs: the 27B ⚠️ Production w/ caveats, Flash-Next 🐣 Incubating. MIT license from 1.3.5.8 (PolyForm Noncommercial up to 1.3.5.7). | [QENGINE.md](QENGINE.md) |
 | **PrismML llama.cpp** | `llama-cpp-prism/` | `llama-cpp-prism` | a digest of `ghcr.io/noonghunna/llamacpp-prism`, a wrapper we build around PrismML's release | Ternary (PQ2_0) quants of Qwen3.8-27B on one card: PrismML's llama.cpp fork, which mainline can't stand in for. 🧪 / 🐣. | [LLAMA_CPP_PRISM.md](LLAMA_CPP_PRISM.md) |
 
-The three images we build ourselves (`llamacpp-prism`, `strata-maya-club3090` and `vllm-inkling-club3090`) are exceptions to the image-provenance rule: a derivative is otherwise pinned to an image its own maintainer publishes ([ADDING_ENGINES.md](../ADDING_ENGINES.md), "CONTRACT — image provenance"). [AGENTS.md](../../AGENTS.md) → "Engine image pinning" says which engines pin a tag and which a digest, and why.
+The three images we build ourselves (`llamacpp-prism`, `strata-maya-club3090` and `vllm-inkling-club3090`) are exceptions to the image-provenance rule: a derivative is otherwise pinned to an image its own maintainer publishes ([ADDING_ENGINES.md](../ADDING_ENGINES.md), "CONTRACT — image provenance"). [ADDING_ENGINES.md](../ADDING_ENGINES.md#contract--image-pinning) → "CONTRACT — image pinning" says which engines pin a tag and which a digest, and why.
 
 **Defaults.** `<engine>/default` reads the `defaults:` map in `scripts/lib/profiles/registry.yaml`. `<model>/default` walks `engine_preference:` there and takes the first engine with a functional `defaults:` row for that model and topology. Today that's llama.cpp, then vLLM, on one card, and vLLM, then llama.cpp, on two or more. Only vLLM and llama.cpp hold defaults today; slugs on the other engines are always picked by name.
 
@@ -41,7 +41,8 @@ The three images we build ourselves (`llamacpp-prism`, `strata-maya-club3090` an
 
 - **ik_llama.cpp** is out of the catalog. Every `ik-llama/` slug is 🗑️ Deprecated; they ran under the `llama-cpp-local` profile, and there is no ik-llama engine profile. [IK_LLAMA.md](IK_LLAMA.md) stays as a reference.
 - **beellama.cpp** (`beellama-local`) was retired on 2026-07-27 (Anbeeld #98, won't fix). Its slugs are 🗑️ Deprecated and launch only by name with `--force`.
-- **Engine profiles with no live slug**, still in `scripts/lib/profiles/engines/`:
+- **Engine profiles with no live slug** are archived in `scripts/lib/profiles/engines/_archived/`. They still load, so a deprecated slug on one launches by name with `--force`; `list-image-pins.sh --pins` shows them only with `--all`, and the pin-bump scripts refuse them:
+  - `beellama-local` (above);
   - the four `vllm-nightly-*` profiles;
   - `vllm-pip-baseline` and `vllm-stable-next`;
   - `vllm-diffusion-gemma`;

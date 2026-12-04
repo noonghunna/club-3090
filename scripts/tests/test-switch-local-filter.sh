@@ -1,4 +1,5 @@
 #!/usr/bin/env bash
+# c3-test-tier: catalog
 # Guard: `switch.sh --local` shows only the models YOU registered, and every
 # local row is MARKED in the normal listing (#1202 P5).
 #

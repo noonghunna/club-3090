@@ -1,4 +1,5 @@
 #!/usr/bin/env bash
+# c3-test-tier: catalog
 # Guard: `catalog.sh update-weights` and `update-engine` edit LOCAL profiles in
 # place — a weights variant in models.d/ or extends.d/, an engine in engines.d/ —
 # and nothing curated.
@@ -79,7 +80,7 @@ import yaml
 d = yaml.safe_load(open('scripts/lib/profiles-local/extends.d/$CM.yml'))['weights']['own']
 print(d.get('files'), d.get('hf_repo'))")"
 if [[ $code -eq 0 && "$out" == *"UPDATE_OK"* && "$res" == "['*.safetensors', '*.json'] org/own" ]] \
-   && head -1 "$L/extends.d/$CM.yml" | command grep -q '^# Attaches local slugs' && loads; then
+   && { _hdr="$(head -1 "$L/extends.d/$CM.yml")" && command grep -q '^# Attaches local slugs' <<<"$_hdr"; } && loads; then
   ok "update-weights sets files: and hf_repo on an attached variant; header kept; profiles load"
 else fail "attached variant (rc=$code): $out / $res"; fi
 out="$(cat_ update-weights --model byo-model --variant local --set hf_repo=org/byo --set size_gb=4.5)"; code=$?
@@ -138,6 +139,7 @@ refuse "an unknown KV format"        "hardware profile"         update-engine --
 refuse "an image_env not allowlisted" "unexpected engine pin export" update-engine --id vllm-myfork --set image_env=MYFORK_IMAGE
 refuse "--add on a scalar"           "works on lists"           update-engine --id vllm-myfork --add display_name=x
 refuse "a lineage the loader rejects" "would not load"          update-engine --id vllm-myfork --set relation=cousin
+refuse "a stability outside the enum" "stability 'preview'"    update-engine --id vllm-myfork --set stability=preview
 before="$(sha256sum "$L/engines.d/vllm-myfork.yml")"
 out="$(cat_ update-engine --id vllm-myfork --add kv_formats=bf16 --dry-run)"; code=$?
 [[ $code -eq 0 && "$(sha256sum "$L/engines.d/vllm-myfork.yml")" == "$before" ]] \

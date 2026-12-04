@@ -1,4 +1,5 @@
 #!/usr/bin/env bash
+# c3-test-tier: catalog
 # Guard: what `catalog.sh register` can actually READ off a real-world compose
 # and checkpoint, and what it must REFUSE before writing anything.
 #

@@ -1,4 +1,5 @@
 #!/usr/bin/env bash
+# c3-test-tier: catalog
 # test-envelope-matrix — #1363. Resolves EVERY registry slug against EVERY
 # hardware profile and asserts the launcher contract holds.
 #

@@ -99,7 +99,10 @@ weights:
       - config.json
       - SHA256SUMS.txt
       - README.md
-    verify_glob: "*.strata"
+    # Only the two v2 files: a folder set up on 0.2.22 keeps Inkling-2-Mini-SQ-20.strata and
+    # Inkling-2-Mini-Vision.strata beside them, and "*.strata" read those as the v2 pack being present.
+    # setup.sh hashes every match, so both v2 files stay checked.
+    verify_glob: "Inkling-2-Mini-*v2*.strata"
     engine: strata
     kind: main
     manual_note: "🐣 Strata's own SQ-20 build of Inkling-2-Mini in its v2 file (19.37 GB, which Strata calls bit-exact lossless native SF4+MX8 against Thinking Machines' checkpoint), plus the 0.64 GB vision file (v2) and the tokenizer. Strata 0.2.22 drafted with the DSpark drafter built into the pack; from 0.2.23 the drafter is DFlash 2, a file of its own (strata-dflash2). Only Strata's strata-inkling engine reads .strata files. ⚠️ Strata fixes the effort: its Inkling dialect sends reasoning_effort none on every request."

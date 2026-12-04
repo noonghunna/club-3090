@@ -1,4 +1,5 @@
 #!/usr/bin/env bash
+# c3-test-tier: catalog
 # Guard: `catalog.sh prune` removes exactly what `catalog.sh list` reports as
 # unused in the LOCAL layer, and nothing else.
 #
@@ -98,7 +99,7 @@ for f in "${kept[@]}"; do [[ -e "$f" ]] || bad="$bad removed:${f#$L/}"; done
 variants="$(python3 -c "import yaml; print(sorted((yaml.safe_load(open('$L/extends.d/$CM.yml')) or {}).get('weights') or {}))")"
 shadow="$(python3 -c "import json; print('vllm/dual' in json.load(open('$L/registry.local.json')))")"
 if [[ $code -eq 0 && "$out" == *"PRUNE_OK"* && -z "$bad" && "$variants" == "[]" && "$shadow" == "True" ]] && loads \
-   && head -1 "$L/extends.d/$CM.yml" | command grep -q '^# Attaches local slugs'; then
+   && { _hdr="$(head -1 "$L/extends.d/$CM.yml")" && command grep -q '^# Attaches local slugs' <<<"$_hdr"; }; then
   ok "prune -y removes the unused items, keeps the purposeful ones and the shadowed entry; the catalog loads"
 else fail "prune (rc=$code):$bad variants=$variants shadow=$shadow / $out"; fi
 [[ ! -d "$L/composes/stray" && ! -d "$L/composes/byo-model" ]] && ok "the directories it emptied go too" \

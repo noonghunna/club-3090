@@ -1,4 +1,5 @@
 #!/usr/bin/env bash
+# c3-test-tier: unit
 #
 # Guard: a server that answers /props is not llama.cpp until nothing names another engine.
 #

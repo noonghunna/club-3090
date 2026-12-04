@@ -1,4 +1,5 @@
 #!/usr/bin/env bash
+# c3-test-tier: unit
 #
 # Guard: an `sglang-*` container must resolve to ENGINE_KIND=sglang everywhere.
 #

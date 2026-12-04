@@ -71,7 +71,7 @@ supported_drafters:            # ⚠️ keys on spec_method, NOT drafter id.
   - mtp                       # ⭐ native in-checkpoint MTP head — RIG-VALIDATED
                               # 2026-09-10, accept len 2.86 (sgl/…-dual-fast).
   - dflash                    # ⭐ DFlash2 external block drafter — RIG-VALIDATED
-                              # 2026-09-10, accept len 3.71 (sgl/…-dual-superfast).
+                              # 2026-09-10, accept len 3.71 (sgl/…-dual-superfast); 4.20 on the v0.5.23 boot (2026-11-03, pin note above).
                               # ⚠️ REQUIRES an UNQUANTIZED drafter: the
                               # compressed-tensors variant silently collapses to
                               # ~0% acceptance. See drafters/zlab-qwen38-dflash2.yml.
@@ -108,6 +108,9 @@ supported_model_families:
                         #   benching THIRD in a gate chain (after verify-stress), which
                         #   under-reports narrative -27% / code -25% / prefill -8% at
                         #   identical accept len (3.139 vs 3.142). Bench on its own boot.
+                        # ⭐ UPDATE 2026-09-25: dual-fast pins K=20 (MAX_MAMBA_CACHE_SIZE) →
+                        #   KV pool 548,520 = two full 262,144 sessions resident;
+                        #   MAX_MAMBA_CACHE_SIZE=auto restores auto-fit.
                         # jb-seo's three patches are a concurrency/multi-window story and are
                         # NOT vendored. ⚠️ The reason is AVAILABILITY, not concurrency: they do
                         # not exist in stock v0.5.19 (patch 1 does not apply; --decode-passes-
@@ -145,7 +148,10 @@ features:
                                  # and crashes on the GDN merged in_proj_ba tensor.
                                  # ⚠️ Applying the patch IS the activation on SGLang
                                  # (it flips experimental_w4a8 unconditionally) — there is
-                                 # no VLLM_MARLIN_INPUT_DTYPE-style gate. Not applied here.
+                                 # no VLLM_MARLIN_INPUT_DTYPE-style gate. This field describes
+                                 # stock SGLang (false); the autoround-int4 composes apply the
+                                 # patch themselves, W4A8=1 by default since 2026-09-19
+                                 # (patches.yml qwen38-sglang-autoround-w4a8-v0519).
   flashinfer_attention: true     # #1178 used flashinfer for full attention on Ampere.
   hybrid_linear_attention: true  # KDA/GDN linear layers via FLA Triton kernels — same
                                  # class as qwen3-next on this engine.
