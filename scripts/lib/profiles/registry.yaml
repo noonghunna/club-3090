@@ -1939,7 +1939,6 @@ entries:
     gateway: false
     serve_aliases: []
     category: frontier
-    sampler_default_mode: thinking
     sampler_profiles:
       instruct:
         temperature: 0.7
@@ -1955,6 +1954,7 @@ entries:
         min_p: 0.0
         presence_penalty: 0.0
         repetition_penalty: 1.0
+    sampler_default_mode: thinking
   llamacpp-club3090/inkling-small-dual-iq4xs-moecache:
     origin: core
     model: inkling-small
