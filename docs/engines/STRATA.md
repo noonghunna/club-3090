@@ -19,11 +19,13 @@ Its profile declares `type: strata` and `lineage.relation: new`, and the tooling
 
 From 0.2.1 Strata publishes its own Docker images, built by its `docker-images` workflow from the signed engine packages of each release: `ghcr.io/niko1221/strata:<release>-<flavor>`. The slugs pin the digest of `<release>-cuda13` (RTX 20–50 and the A-series, NVIDIA driver 580 or newer), and the launchers inject it as `STRATA_IMAGE`. Export `STRATA_IMAGE` in the shell to try another image for one launch; a saved value loses to the pin.
 
-- **Pinned:** 0.2.23 (engine 0.1.69), since 2026-11-28 (0.2.22, engine 0.1.69, from 2026-11-27).
+- **Pinned:** 0.2.24 (engine 0.1.72), since 2026-12-04 (0.2.23, engine 0.1.69, from 2026-11-28).
 - **Before 0.2.1** upstream published no Linux image, and club-3090 built `ghcr.io/noonghunna/strata-club3090` from upstream's Dockerfile, with ggml's CPU code for an AVX2 baseline (the last one, v0.1.45, until 2026-10-20). Upstream's image now builds that way itself.
 - x86-64 with AVX2 only (no DGX Spark).
 
 **Bumping:** pin the digest of the new release's `<release>-cuda13` image. What a bump checks, and when to skip a release: [the bump runbook](../NIGHTLY_BUMP_RUNBOOK.md#strata-and-project-maya-the-bump-rule).
+
+**Release notes per pin** (what each one changed for these slugs, and its boot): [changelogs/STRATA.md](changelogs/STRATA.md), from 0.2.24.
 
 ## Slugs
 

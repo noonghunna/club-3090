@@ -61,3 +61,25 @@ Sections named here (the Hy4-Flash section's tensor-parallel bullet, the setting
   - **The server, every model:** `/metrics` counts every engine call after a tool call or a resumed answer (mw00/project-maya#1058), and an engine that aborts is no longer reported as out of RAM.
   - **Forwarded, unset by default:** `HY4_TP_LANE`, `HY4_TP_DOWN` and `HY4_TP_EXPERTS` on the multi3 / multi4 Hy4-Flash composes, `HY4_TP_LANE` on the dual ones (the Hy4-Flash section's tensor-parallel bullet).
   - **Not forwarded:** `--fast-drafting` and the Windows VRAM measure, which are Maya's own setup.
+- **v1.1.93 (pinned 2026-12-04; v1.1.89 to v1.1.92 not pinned), what reaches these slugs:**
+  - **GLM-5.3-Flash:**
+    - On RTX 30/40/50 cards the DSA indexer reads a prompt in one pass (v1.1.93, mw00/project-maya#1485).
+    - Two fixes for a stopped request's saved state (v1.1.92): a prompt stopped while it was still being read no longer corrupts the previous conversation's state (mw00/project-maya#1335), and an answer stopped inside a drafting step keeps its state (mw00/project-maya#1475).
+    - Decode steps are leaner, with faster GEMV and fetch kernels (mw00/project-maya#1445). The one-graph DFlash2 steps (mw00/project-maya#1443) don't apply: these slugs draft with GLM's own MTP block.
+  - **Inkling-2-Mini:**
+    - Once the engine has learned from the first answers, it sizes each drafting step from the drafter's confidence (v1.1.91; `IK2_DRAFT_CONF=0` keeps the old rule).
+    - With thinking off, an answer's first words show as soon as they're written (v1.1.91).
+    - Faster decode on cards that can't hold the whole model (v1.1.89); our one-card slug holds it, so this doesn't apply.
+  - **DeepSeek-V4.1-Flash:**
+    - On PCs with several NUMA nodes, prompt readers run on the GPU's own node (mw00/project-maya#1477).
+    - Expert copies reuse their staging buffer in a safer order (mw00/project-maya#1382).
+  - **The server, every model:** requests sent at the same moment right after the server starts no longer fail with HTTP 500 (v1.1.92, mw00/project-maya#1466).
+  - **Not forwarded:**
+    - The opt-in switches of v1.1.89 to v1.1.93: `IK2_*` tuning, the new `MAYA_GLM_*` and `MAYA_DS4_*` decode and prompt switches, and `MAYA_EXL3_*`.
+    - Intel Arc and AMD support.
+    - Ling-3.2-Air, a model the catalog doesn't carry.
+    - The web page's Token usage view, which the launcher doesn't use.
+  - **Boot**, on the reference rig:
+    - the slug: `strata-maya/inkling-2-mini-single-ud-q4kxl` on GPU0 (the one-slug rule's pick);
+    - ready in 36 s; `bench.sh` 107.41 / 144.31 tok/s (narrative / code), then `verify-full` 8 ✓ / 0 ✗;
+    - on the same card, v1.1.84 benched 101.07 / 126.76.
