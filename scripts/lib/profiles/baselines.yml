@@ -743,6 +743,19 @@ baselines:
     submitted_by: "noonghunna"
     tier: local
 
+  llamacpp/qwen4-35b-a3b-dual-q6k:
+    # Boot leg of the b12973 bump, 2026-12-04: the slug came up on the pin it ships
+    # with at 262144 ctx and passed verify-full 10/10 (MTP accept 0.583, vision 4/4,
+    # 19.7 / 17.7 GiB per card, no errors logged). No bench numbers yet — decode,
+    # prefill, ctx_validated and the 8-pack are owed before this becomes a primary row.
+    boot_verified:
+      date: 2026-12-04
+      engine_pin: "ghcr.io/ggml-org/llama.cpp@sha256:aeea46f3c9140f5d63c15a17a3386499980b60ad993b683a562a48417b037085"
+      rig: "2x3090-pcie"
+      verify_full: "10/10 PASS"
+      source: "https://github.com/noonghunna/club-3090/pull/2219"
+      tier: local
+
 # ───────────────────────────────────────────────────────────────────────────
 # KNOWN GAPS — wave-2 dispositions (2026-07-04): each slug below has NO row
 # on purpose; the disposition says what unlocks one. Do NOT guess numbers in.

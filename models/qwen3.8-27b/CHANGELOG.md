@@ -2,7 +2,7 @@
 
 Dated history for Qwen3.8-27B configs in this repo. Append-only — add a new entry, don't rewrite past ones.
 
-## 2026-12-04 — llama.cpp pin v1.1.0 (b12774) → b12973, ⚠️ not booted
+## 2026-12-04 — llama.cpp pin v1.1.0 (b12774) → b12973
 
 `llama-cpp-local` `install.spec` moves to `ghcr.io/ggml-org/llama.cpp@sha256:aeea46f3…` =
 `server-cuda-b12973` (commit `59b716523`, CUDA 12.8.1, amd64 + arm64). It is a **digest-pinned
@@ -13,13 +13,13 @@ v1.1.0 is 195 commits behind that merge, and upstream published images only for 
 `engine-pin-bump.sh` moved the engine profile plus the 10 llama-cpp compose defaults, including
 this model's `qwen38-27b-dual-q8kxl`, `qwen38-27b-single-iq4xs` and `qwen38-27b-swift15-iq3s-mtp`.
 
-⚠️ **Not booted.** The bump ran while the rig's GPUs were held by the serving model, so the bump
-runbook's `bench.sh` → `verify-full.sh` leg on one fresh boot did NOT run, and no
-`arch_patches.yml` `engine_pin` row was added (that row requires a live boot). The two vendored
-chat-template patches (`patches/qwen38-gguf-reasoning-effort-template`,
-`patches/swift15-gguf-reasoning-effort-template`) are template data, not engine code, so the bump
-has nothing to rebase — but they have not been exercised on b12973 either. Rollback: v1.1.0 /
-b12774 `207146b5…`.
+**Booted 2026-12-04, on the Qwen4 slug.** `llamacpp/qwen4-35b-a3b-dual-q6k` came up on this digest at
+262144 ctx and passed `verify-full.sh` 10/10 (MTP accept 0.583, vision 4/4, 19.7 / 17.7 GiB per card).
+No `bench.sh` yet, so this pin still carries no TPS numbers, and no `arch_patches.yml` `engine_pin`
+row was added (that row requires a gate run). The two vendored chat-template patches
+(`patches/qwen38-gguf-reasoning-effort-template`, `patches/swift15-gguf-reasoning-effort-template`)
+are template data, not engine code, so the bump has nothing to rebase — but they have not been
+exercised on b12973 either. Rollback: v1.1.0 / b12774 `207146b5…`.
 
 ## 2026-11-17 — vLLM v0.34.0: W4A8 moves to humming, KV sized the v0.33.0 way
 

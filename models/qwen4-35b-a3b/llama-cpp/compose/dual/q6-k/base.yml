@@ -24,30 +24,26 @@
 #     instruct            temp 0.7 · top_p 0.80 · top_k 20 · min_p 0.0 · presence 1.5
 #     INSTRUCT=1 selects the instruct row; explicit TEMP / TOP_P /
 #     PRESENCE_PENALTY win in BOTH branches.
-#   Max ctx:   fitted at boot by --fit (floor -fitc 8192); registry claims
-#              131072. Model ceiling is 1048576 — NOT reachable at Q6_K here.
+#   Max ctx:   262144 pinned (`-c ${CTX_SIZE:-262144}`). Model ceiling is 1048576 —
+#              NOT reachable at Q6_K here.
 #   Genesis:   N/A — llama.cpp engine
 #   Status:    🧪 Experimental
-#   Caveats:   NEVER BOOTED — nothing about this slug is measured. The engine
-#              blocker cleared on 2026-12-04: the `qwen4exp` Qwen4-35B-A3B arch
-#              landed in mainline 2026-12-03 (ggml-org/llama.cpp#33626, merge
-#              commit 74e7f446 = tip of tag b12969), and upstream's first
-#              published image containing it is `server-cuda-b12973`
-#              (index sha256:aeea46f3…, amd64 + arm64, revision 59b716523,
-#              CUDA 12.8.1) — b12969…b12972 and b12974+ are still 404, and no
-#              release tag carries the arch (v1.1.0 is 195 commits behind the
-#              merge). `llama-cpp-local` is pinned to that digest, so the compose
-#              can boot. What has NOT happened: the bump runbook's boot leg — no
-#              `switch.sh` boot, no `bench.sh`, no `verify-full.sh`, no soak, no
-#              8-pack (this rig's GPUs were held by the serving model). Context
-#              and concurrency below are arithmetic, and the flags were proven only
-#              against a local build of tag b12973 (`docker build -f
-#              .devops/cuda.Dockerfile --target server --build-arg
-#              CUDA_VERSION=12.8.1 --build-arg CUDA_DOCKER_ARCH=86 -t <ref> .`),
-#              which is not what the pin points at.
+#   Caveats:   BOOTED 2026-12-04 on the pin it ships; nothing else measured. The
+#              `qwen4exp` Qwen4-35B-A3B arch landed in mainline 2026-12-03
+#              (ggml-org/llama.cpp#33626, merge commit 74e7f446 = tip of tag b12969),
+#              and upstream's first published image containing it is
+#              `server-cuda-b12973` (index sha256:aeea46f3…, amd64 + arm64, revision
+#              59b716523, CUDA 12.8.1) — b12969…b12972 and b12974+ are 404, and no
+#              release tag carries the arch (v1.1.0 is 195 commits behind the merge).
+#              `llama-cpp-local` is pinned to that digest. First boot: 262144 ctx,
+#              verify-full 10/10 (MTP accept 0.583, vision 4/4), 19.7 / 17.7 GiB per
+#              card, no errors logged. ⚠️ The first two boots died on `-ub 4096` — see
+#              the ubatch note below; 512 is what boots. Still owed: bench.sh (no TPS
+#              anywhere yet), soak, 8-pack — so the KV and concurrency arithmetic below
+#              stays arithmetic until a gate run says otherwise.
 #   Engine-profile: llama-cpp-local
-#   Best for:  nothing yet — first Qwen4-35B-A3B serving slot in the catalog; it
-#              can boot now and still has to earn its numbers.
+#   Best for:  nothing yet — first Qwen4-35B-A3B serving slot in the catalog; it boots
+#              and serves now and still has to earn its numbers.
 # ---------------------------------------------------------------------------
 # Qwen4-35B-A3B on llama.cpp — dual 3090, Q6_K, external MTP, vision.
 #
@@ -81,18 +77,42 @@
 # widths are asymmetric (k = n_groups 16 × 128 = 2048 = hidden_size, v = n_v_heads
 # 32 × 128 = 4096) — that asymmetry sizes the per-slot state, NOT a per-token row.
 #
-# Context is FITTED, not pinned: `--fit on` sizes the arguments that are UNSET, so
-# this compose deliberately passes NO `-c`; a pinned -c defeats --fit. `-fitc` is
-# the floor it may not go below. Read the fitted n_ctx from /health's props after
-# the first boot and record it in the registry `max_ctx`.
+# Context is PINNED, not fitted: `-c ${CTX_SIZE:-262144}`. `--fit on` sizes only the
+# arguments that are UNSET, so leaving `-c` unset hands the advertised context to
+# whatever VRAM happens to be free at boot — a number that moves with the weights and
+# cannot be recorded in the registry `max_ctx` (test-baselines ctx-parity requires
+# compose default == registry max_ctx). The hybrid makes 262144 cheap: per-token KV
+# grows on the 10 full-attention layers only (2 kv-heads × head_dim 256 = 512
+# elements per layer per token ≈ 5.1 KB/token at q8_0) → ≈ 1.34 GB over 262144 tokens,
+# plus the per-slot GDN state (~31.5 MB) and its conv state. `--fit ${FIT:-on}` stays
+# as the engine default but has nothing left to size here: -c, -ngl, -b, -ub, -np are
+# all set.
+# ⚠️ The floor flag is `-fitc` / `--fit-ctx`, NOT `--fitc`: b12973 exits
+# `error: invalid argument: --fitc` on a long form that does not exist. It is omitted
+# because a pinned -c makes the floor dead — add `-fitc <n>` only on a variant that
+# leaves `-c` unset.
+# `-ub 512`, NOT 4096 — the first boot died on 4096 (2026-12-04, b12973, GPUs free):
+# `E ggml_gallocr_reserve_n_impl: failed to allocate CUDA1 buffer of size 6452385280`
+# while creating the MTP context, then 4202710400 on llama.cpp's own "retrying without
+# pipeline parallelism". The ubatch sizes the compute buffers, and the dominant one is
+# the logits buffer: n_ubatch × n_vocab × 4 B = 4096 × 248,320 × 4 = 4.07 GB (the failed
+# sizes are that plus the hyper-connection stream buffers — `hyper_connection.count=4`
+# makes the residual stream 8192 wide). And it is paid TWICE on the SAME card: `-sm layer`
+# puts the trailing layers and `output.weight` of *every* loaded model on the last device,
+# and the MTP sidecar is a full-vocab model of its own — mtp-Qwen4-35B-A3B-Q8_0.gguf
+# carries `token_embd` AND `output` at 248,320 × 2048 Q8_0 (540 MB each) and declares
+# `block_count = 41` (full arch dims) with only `blk.40.*` tensors, so its draft context
+# reserves the same logits buffer as the 40-layer base. 8.1 GB of logits buffers plus a
+# 13.6 GiB weight half does not fit 24 GB. `-ub 512` puts each logits buffer at 508 MB and
+# matches every sibling dual llama.cpp compose in the catalog (`-b 4096 -ub 512`).
 #
 # Knobs (all optional; precedence shell > slug settings > this default):
 #   GGUF_FILE / MTP_FILE / MMPROJ_FILE   weight paths under /models
-#   CTX is NOT a knob — --fit owns the context (see above)
-#   FIT / FIT_CTX_MIN              auto-fit on|off / floor (default: on / 8192)
+#   CTX_SIZE                       -c                            (default: 262144)
+#   FIT                            --fit on|off                  (default: on)
 #   NP                             parallel slots -np            (default: 1)
 #   KV_TYPE                        --cache-type-k/v              (default: q8_0)
-#   BATCH_SIZE / UBATCH_SIZE       -b / -ub                      (default: 4096)
+#   BATCH_SIZE / UBATCH_SIZE       -b / -ub                      (default: 4096 / 512)
 #   SPLIT_MODE / TENSOR_SPLIT      -sm / -ts                     (default: layer / 1,1)
 #   LAZY_MODE                      on|auto|off (PLE table)       (default: auto)
 #   SPEC / SPEC_N / MTP_DRAFT_N_MAX drafter off / depth          (default: on / 3)
@@ -124,7 +144,7 @@
 #   2. Launch (the pin carries the arch as of 2026-12-04 — see Caveats). 🧪 The
 #      slug is experimental, so switch.sh refuses it without --force:
 #        bash scripts/switch.sh --force llamacpp/qwen4-35b-a3b-dual-q6k
-#   3. curl http://localhost:8206/props → check the fitted n_ctx; the boot log
+#   3. curl http://localhost:8206/props → check n_ctx = 262144; the boot log
 #      must show `qwen4exp` / LLM_TYPE_35B_A3B and `tokenizer.ggml.pre = qwen4`.
 #   4. Confirm the drafter is REALLY on before benching (the flag can be stripped
 #      by SPEC_N=0 without any error): grep /proc/<pid>/cmdline for --spec-type.
@@ -254,7 +274,7 @@ services:
       --mmproj /models/${MMPROJ_FILE:-qwen4-35b-a3b-gguf/Q6_K/mmproj-Qwen4-35B-A3B-BF16.gguf}
       -mmdev ${MMPROJ_DEVICE:-none}
       -b ${BATCH_SIZE:-4096}
-      -ub ${UBATCH_SIZE:-4096}
+      -ub ${UBATCH_SIZE:-512}
       -ngl 99
       -sm ${SPLIT_MODE:-layer}
       -ts ${TENSOR_SPLIT:-1,1}
@@ -262,8 +282,8 @@ services:
       --cache-type-k ${KV_TYPE:-q8_0}
       --cache-type-v ${KV_TYPE:-q8_0}
       -np ${NP:-1}
+      -c ${CTX_SIZE:-262144}
       --fit ${FIT:-on}
-      --fitc ${FIT_CTX_MIN:-8192}
       --lazy-mode ${LAZY_MODE:-auto}
       --cache-prompt
       --jinja
