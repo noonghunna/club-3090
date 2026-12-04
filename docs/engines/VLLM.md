@@ -24,16 +24,7 @@ This is what the repo's [Quick start](../../README.md#quick-start) ships. Everyt
 
 ## Quick recipe
 
-The README's Quick start is the canonical recipe. Reproduced here:
-
-```bash
-git clone https://github.com/noonghunna/qwen36-27b-single-3090.git
-cd qwen36-27b-single-3090
-bash scripts/setup.sh
-cd compose && docker compose up -d
-docker logs -f vllm-qwen36-27b      # wait for "Application startup complete"
-curl -sf http://localhost:8020/v1/models
-```
+The README's [Quick start](../../README.md#quick-start) is the canonical recipe: clone club-3090, run `scripts/setup.sh` to pick a model and fetch its weights, then `scripts/launch.sh` to pick a config for your GPUs and boot it. `scripts/switch.sh --list` shows every vLLM slug this machine can run.
 
 Verify:
 ```bash
