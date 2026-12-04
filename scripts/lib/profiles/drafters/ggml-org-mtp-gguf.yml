@@ -18,8 +18,8 @@ status: experimental
 # Q8_0 sidecar is what the Q6_K slug loads). llama.cpp loads it with
 # `--spec-type draft-mtp --spec-draft-model <file>` (the flag renamed from
 # --model-draft; -md still works). n_default 3 follows the model card's
-# `--spec-draft-n-max 3`; UNMEASURED acceptance — no boot exists yet because the
-# engine image is upstream-gated (docs/UPSTREAM.md, the #33626 row).
+# `--spec-draft-n-max 3`; acceptance 0.583 (verify-full, 2026-12-04, the Q6_K
+# slug) — 0.662 on the rebench run.
 # engine_compat.engine_type is llama.cpp (matches engines/*.yml `type:`). => OUT of
 # the vLLM-only spec generator scope: no vLLM --speculative-config form exists for
 # a GGUF MTP drafter. Captured null so the schema stays uniform.

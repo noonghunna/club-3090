@@ -14,8 +14,9 @@
 #   Vision:    yes — mmproj BF16, encoder in HOST RAM (-mmdev none)
 #   Template:  native (GGUF-embedded Qwen4 chat template; --jinja)
 #   Thinking:  ON by default (the model's own template default effort is `high`).
-#              INSTRUCT=1 / ENABLE_THINKING=false → instruct sampler row +
-#              --reasoning off. NO server-side effort dial — see the note below.
+#              INSTRUCT=1 / ENABLE_THINKING=false → instruct sampler row. NO
+#              server-side --reasoning / --reasoning-effort dial — see the note
+#              below (thinking on/off is per-request).
 #   Sampling:  the card publishes TWO rows; this compose SHIPS THE THINKING ROW
 #              (registry `sampler_default_mode: thinking` — the GGUF's
 #              general.sampling.* carries the thinking row and the model is a
@@ -65,7 +66,9 @@
 # Q4_K_M 0.1252, and Q8_0's 37.6 GB resident does not fit 48 GB with KV.
 #
 # What makes it fit at all — the PLE n-gram table. `ple.layers=[1]`,
-# `ple.ngram_size=3`, 16 heads × ~10M vocab ≈ 20B parameters = 21.8 GB at Q6_K.
+# `ple.ngram_size=3`, 16 heads × ~10M vocab ≈ 20B parameters = 21.8 GB. The
+# table is Q8_0 INSIDE the Q6_K file (the file's only Q8_0 tensor,
+# `per_layer_token_embd.weight`), not Q6_K — 1.0625 B/val × 20,480,458,752.
 # llama.cpp reads such tensors on demand (`--lazy-mode auto`, default: on for
 # tensors >4 GiB), which keeps them OUT of resident memory — file 51.0 GB,
 # table 21.8 GB, resident ≈ 29.2 GB.
@@ -74,8 +77,9 @@
 #
 # Per-token KV is cheap because only 10 of 40 layers carry attention at all
 # (`full_attention_interval=4`, GGUF `attention.recurrent_layers` = 30 True /
-# 10 False; `compress_ratios` = 4 on the full layers): 2 kv-heads × head_dim 256
-# = 512 elements per token per layer (1,024 B at f16, ~512 B at q8_0). Pricing all
+# 10 False; `compress_ratios` = 4 on the full layers): K and V each 2 kv-heads ×
+# head_dim 256 = 512, so 1,024 elements per token per layer (2,048 B at f16,
+# ~1,088 B at q8_0). Pricing all
 # 40 layers as attention layers over-predicts KV 4×.
 # The 30 GDN layers add NO per-token KV — they cost a fixed PER-SLOT state instead:
 # a k×v matrix per head, n_v_heads 32 × head_k_dim 128 × head_v_dim 128 = 524,288
@@ -89,8 +93,8 @@
 # whatever VRAM happens to be free at boot — a number that moves with the weights and
 # cannot be recorded in the registry `max_ctx` (test-baselines ctx-parity requires
 # compose default == registry max_ctx). The hybrid makes 262144 cheap: per-token KV
-# grows on the 10 full-attention layers only (2 kv-heads × head_dim 256 = 512
-# elements per layer per token ≈ 5.1 KB/token at q8_0) → ≈ 1.34 GB over 262144 tokens,
+# grows on the 10 full-attention layers only (K+V 1,024 elements per layer per
+# token ≈ 10.9 KB/token at q8_0) → ≈ 2.85 GB over 262144 tokens,
 # plus the per-slot GDN state (~31.5 MB) and its conv state. `--fit ${FIT:-on}` stays
 # as the engine default but has nothing left to size here: -c, -ngl, -b, -ub, -np are
 # all set.
@@ -112,18 +116,21 @@
 # reserves the same logits buffer as the 40-layer base. 8.1 GB of logits buffers plus a
 # 13.6 GiB weight half does not fit 24 GB. `-ub 512` puts each logits buffer at 508 MB and
 # matches every sibling dual llama.cpp compose in the catalog (`-b 4096 -ub 512`).
-# ⚠️ There is NO `--reasoning-effort` flag here, on purpose. The model's template
-# RAISES on the pair `enable_thinking=false` + any effort other than `off`, and a
-# server-side level is injected into EVERY request — so pinning one (this compose
-# first shipped `high`) turned the stack's standard thinking-off switch
+# ⚠️ There is NO `--reasoning-effort` AND NO `--reasoning` flag here, on purpose.
+# The model's template RAISES on the pair `enable_thinking=false` + any effort
+# other than `off`, and BOTH server-side dials reach it: a pinned
+# `--reasoning-effort` is injected into EVERY request (this compose first shipped
+# `high`), and `--reasoning off` reaches the template as `enable_thinking=false`.
+# Either one turned the stack's standard thinking-off switch
 # (`chat_template_kwargs {"enable_thinking": false}`, which is what bench.sh and
 # `quality-test.sh --no-thinking` send) into an HTTP 500: "Conflicting thinking
-# settings: enable_thinking=false with reasoning_effort=high". Without the flag the
-# template's own default (`high`) governs a thinking-on request unchanged, and a
-# thinking-off one resolves to effort=off with no conflict. Effort is therefore
-# PER-REQUEST (`reasoning_effort`, top-level or as a chat_template_kwarg — both
-# reach the template, wire-probed 2026-12-04); the deployment-wide default is
-# recorded as the engine pair's `default_when_unset` in
+# settings: enable_thinking=false with reasoning_effort=high". Wire-probed
+# 2026-12-04: a boot with ENABLE_THINKING=false 500s every request carrying
+# reasoning_effort (top-level or kwarg), while no-effort and the
+# enable_thinking:false kwarg are clean. So thinking on/off AND effort are both
+# PER-REQUEST (`enable_thinking` / `reasoning_effort`, top-level or as a
+# chat_template_kwarg — both reach the template); the deployment-wide effort
+# default is recorded as the engine pair's `default_when_unset` in
 # scripts/lib/profiles/engines/llama-cpp-local.yml, not as a compose knob.
 #
 # Knobs (all optional; precedence shell > slug settings > this default):
@@ -136,7 +143,7 @@
 #   SPLIT_MODE / TENSOR_SPLIT      -sm / -ts                     (default: layer / 1,1)
 #   LAZY_MODE                      on|auto|off (PLE table)       (default: auto)
 #   SPEC / SPEC_N / MTP_DRAFT_N_MAX drafter off / depth          (default: on / 3)
-#   THINKING / INSTRUCT / ENABLE_THINKING / REASONING  (default: thinking on)
+#   THINKING / INSTRUCT / ENABLE_THINKING  (default: thinking on)
 #   TEMP / TOP_P / TOP_K / MIN_P / PRESENCE_PENALTY / REPEAT_PENALTY
 #                          explicit sampler wins over the row
 #   MMPROJ_DEVICE                  vision encoder device         (default: none)
@@ -198,7 +205,6 @@ services:
       - THINKING
       - INSTRUCT
       - ENABLE_THINKING
-      - REASONING
       # Explicit sampler overrides (win over whichever row is selected).
       - TEMP
       - TOP_P
@@ -226,7 +232,7 @@ services:
         # test-compose-sampler-profiles cross-checks what this branch emits.
         # ENABLE_THINKING (club-3090's standard switch: true | false) picks the same
         # row: false selects the INSTRUCT row, true keeps the THINKING row.
-        # INSTRUCT / THINKING / REASONING are this compose's own names and win when
+        # INSTRUCT / THINKING are this compose's own names and win when
         # set; a boot note says so when they disagree.
         case "$${ENABLE_THINKING:-}" in
           ""|true|false) ;;
@@ -241,19 +247,22 @@ services:
         elif [ "$${ENABLE_THINKING:-}" = true ] && [ -n "$${INSTRUCT:-}" ]; then
           echo "[thinking] INSTRUCT=$${INSTRUCT} wins over ENABLE_THINKING=true (this compose's own name)" >&2
         fi
-        if [ -n "$${ENABLE_THINKING:-}" ] && [ -n "$${REASONING:-}" ]; then
-          echo "[thinking] REASONING=$${REASONING} sets --reasoning itself (this compose's own name); ENABLE_THINKING=$${ENABLE_THINKING} picks the sampler row" >&2
-        fi
+        # NO `--reasoning` flag: it is a footgun on this template. `--reasoning off`
+        # reaches the template as enable_thinking=false, and the template RAISES on
+        # that paired with any per-request effort (the same HTTP 500 the dropped
+        # `--reasoning-effort` caused, from the other side). Thinking on/off is
+        # therefore PER-REQUEST (the stack-standard chat_template_kwargs
+        # {"enable_thinking": false}); the template's own default (thinking on)
+        # governs a request that names neither. ENABLE_THINKING picks only the
+        # SAMPLER row below.
         if [ -n "$${INSTRUCT:-}" ]; then
-          _r="$${REASONING:-off}"; _t="$${TEMP:-0.7}"
-          _p="$${TOP_P:-0.80}";    _pp="$${PRESENCE_PENALTY:-1.5}"
-          echo "[sampler] INSTRUCT row: reasoning=$$_r temp=$$_t top_p=$$_p presence=$$_pp" >&2
+          _t="$${TEMP:-0.7}"; _p="$${TOP_P:-0.80}"; _pp="$${PRESENCE_PENALTY:-1.5}"
+          echo "[sampler] INSTRUCT row: temp=$$_t top_p=$$_p presence=$$_pp" >&2
         else
-          _r="$${REASONING:-on}";  _t="$${TEMP:-1.0}"
-          _p="$${TOP_P:-0.95}";    _pp="$${PRESENCE_PENALTY:-0.0}"
-          echo "[sampler] THINKING row (default): reasoning=$$_r temp=$$_t top_p=$$_p presence=$$_pp" >&2
+          _t="$${TEMP:-1.0}"; _p="$${TOP_P:-0.95}"; _pp="$${PRESENCE_PENALTY:-0.0}"
+          echo "[sampler] THINKING row (default): temp=$$_t top_p=$$_p presence=$$_pp" >&2
         fi
-        ROW=(--reasoning "$$_r" --temp "$$_t" --top-p "$$_p" --presence-penalty "$$_pp")
+        ROW=(--temp "$$_t" --top-p "$$_p" --presence-penalty "$$_pp")
         # -- Drafter toggle: the same contract on every club-3090 compose --------
         #   SPEC_N=<n>  drafter depth; SPEC_N=0 disables
         #   SPEC=off    back-compat alias for SPEC_N=0

@@ -352,8 +352,9 @@ check(llama_with == {"llamacpp/qwen38-27b-single-iq4xs",
                      # (thinking 1.0/0.95/20/0.0, instruct 0.7/0.80/20/1.5) and its
                      # GGUF carries general.sampling.* = the THINKING row, so the
                      # rows are registry policy here too — the compose ships thinking
-                     # as the default (`sampler_default_mode: thinking`). ⏸️ The slug
-                     # is upstream-gated: the rows come from the card, not a probe.
+                     # as the default (`sampler_default_mode: thinking`). The slug is
+                     # 🧪 experimental (booted and measured 2026-12-04); the rows come
+                     # from the card, not a probe.
                      "llamacpp/qwen4-35b-a3b-dual-q6k"},
       f"the llama.cpp per-mode-sampler slugs carry sampler_profiles (got {sorted(llama_with)})")
 check(all(k.split("/", 1)[1].startswith(("qwen38-27b-", "thinkingcap38-27b-", "qwen38-flash-next-", "mimo9b-", "qwen4-35b-a3b-"))

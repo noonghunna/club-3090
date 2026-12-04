@@ -1,16 +1,16 @@
 # qwen4-35b-a3b — Qwen4 MoE (the arch vLLM does not have yet; llama.cpp does since
 # b12969). Every arch number below was READ from the downloaded artifacts, not from
 # a card or a model page:
-#   config.json   /mnt/…/qwen4-35b-a3b-fp8/config.json
-#   GGUF metadata /mnt/…/qwen4-35b-a3b-gguf/Q6_K/Qwen4-35B-A3B-Q6_K.gguf
+#   config.json   the FP8 checkpoint's (Qwen/Qwen4-35B-A3B-FP8)
+#   GGUF metadata the Q6_K GGUF's (ggml-org/Qwen4-35B-A3B-GGUF)
 #                 (882 tensors, 70 kv pairs, general.architecture = qwen4exp)
 schema_version: 1
 id: qwen4-35b-a3b
 display_name: Qwen4 35B A3B (MoE, hyper-connections, QSA indexer, PLE n-gram table)
 description: >-
   Qwen4MoeForConditionalGeneration — 56.82B params bf16 (113.68 GB, 33 shards),
-  35B total / ~3B active PLUS a 20B-parameter n-gram PLE table (21.8 GB at Q6_K,
-  read on demand, not resident). Hybrid: 30 GDN layers + 10 full attention
+  35B total / ~3B active PLUS a 20B-parameter n-gram PLE table (21.8 GB, Q8_0
+  inside the Q6_K file, read on demand, not resident). Hybrid: 30 GDN layers + 10 full attention
   (full_attention_interval=4), 4 hyper-connection streams (low-rank 256), QSA
   indexer (4 heads, k=128, top_k 2048, compress_ratio 4), PLE on layer 2.
   Native ctx 1048576. NOT servable on vLLM: the `vllm-stable` pin (v0.34.0) knows
@@ -18,7 +18,7 @@ description: >-
   (docs/UPSTREAM.md). llama.cpp gained the arch 2026-12-03 (ggml-org#33626, tip of
   tag b12969), and the first published container image carrying it is
   `server-cuda-b12973`, which `llama-cpp-local` pins — so the catalog slug is
-  🧪 experimental: servable, but never booted and never measured
+  🧪 experimental: booted and measured 2026-12-04 (the compose's Status is 🧪)
   (models/qwen4-35b-a3b/llama-cpp/compose/dual/q6-k/base.yml).
 # `qwen4-moe`, NOT `qwen4exp`: llama.cpp's GGUF arch STRING is `qwen4exp` for both this
 # model and Qwen3.8-Flash-Next (conversion/qwen4exp.py registers Qwen4Moe* alongside
@@ -42,7 +42,7 @@ head_dim_attn: 256
 # hidden_size, the V side n_v_heads(32) × head_v_dim(128) = 4096. Per layer the
 # recurrent state is n_v_heads × head_k_dim × head_v_dim = 524,288 elements and the
 # conv state is conv_kernel(4) × (2048 + 4096) = 24,576. Per-token KV grows only on
-# the 10 full-attention layers: num_kv_heads(2) × head_dim_attn(256) = 512.
+# the 10 full-attention layers: K and V each num_kv_heads(2) × head_dim_attn(256) = 512, so 1,024 elements per layer per token.
 linear_num_v_heads: 32
 linear_num_k_heads: 16
 linear_v_head_dim: 128
@@ -91,10 +91,12 @@ effort:
     a top-level request field and as a chat_template_kwarg, and the genuine conflict
     pair (`enable_thinking=false` + effort=low) still raises — the template's
     validation is live, not merely documented. ⚠️ The trap that probe found: a
-    SERVER-side `--reasoning-effort <level>` is injected into EVERY request, so
-    pinning one (the compose first shipped `high`) turned the stack's thinking-off
-    switch into an HTTP 500. The compose defaults the flag to `default` (the
-    template's own `high`) and leaves level-pinning to `REASONING_EFFORT`.
+    SERVER-side `--reasoning-effort <level>` is injected into EVERY request, and
+    `--reasoning off` reaches the template as `enable_thinking=false`, so EITHER
+    one (the compose first shipped `--reasoning-effort high`) turned the stack's
+    thinking-off switch into an HTTP 500. The compose now passes NEITHER — thinking
+    on/off and effort are both PER-REQUEST (`enable_thinking` / `reasoning_effort`),
+    and the deployment-wide effort default is the engine pair's `default_when_unset`.
 weights:
   q6-k:
     path: qwen4-35b-a3b-gguf/Q6_K

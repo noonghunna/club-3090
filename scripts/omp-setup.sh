@@ -150,14 +150,16 @@ MODEL_FAMILIES = [
     {"models": ["inkling-2-mini"],
      "maxTokens": 32768,
      "compat": {"supportsReasoningEffort": True, "qwenTemplateReasoningEffort": True}},
-    # Qwen4-35B-A3B on mainline llama.cpp (llamacpp/qwen4-35b-a3b-dual-q6k, ⏸️ upstream-gated).
-    # qwenTemplateReasoningEffort: TRUE on template evidence, not inference — upstream's
+    # Qwen4-35B-A3B on mainline llama.cpp (llamacpp/qwen4-35b-a3b-dual-q6k, 🧪
+    # experimental — booted and measured 2026-12-04).
+    # qwenTemplateReasoningEffort: TRUE on template evidence AND wire-probed — upstream's
     # models/templates/Qwen4-35B-A3B.jinja (llama.cpp tag b12973) reads `reasoning_effort` as a
     # template variable (xhigh|high|low|off, default('high'), anything else raises) alongside
-    # `enable_thinking`, so the kwargs form is the form this model's template answers to.
+    # `enable_thinking`, and a wire probe on the booted slug confirmed the kwargs form reaches
+    # the template (top-level and chat_template_kwargs both).
     # supportsReasoningSummary: false is the conservative side of an unprobed claim: llama.cpp
     # ships no /v1/responses, so LiteLLM's Responses bridge would forward omp's whole
-    # {effort, summary} object as reasoning_effort. Re-probe when the slug boots. No
+    # {effort, summary} object as reasoning_effort. No
     # thinking_token_budget: llama.cpp's budget is the server flag --reasoning-budget, one cap
     # for every level, not a wire field.
     {"models": ["qwen4-35b-a3b"],

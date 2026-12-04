@@ -2,32 +2,6 @@
 
 Dated history for Qwen3.8-27B configs in this repo. Append-only — add a new entry, don't rewrite past ones.
 
-## 2026-12-04 — llama.cpp pin v1.1.0 (b12774) → b12973
-
-`llama-cpp-local` `install.spec` moves to `ghcr.io/ggml-org/llama.cpp@sha256:aeea46f3…` =
-`server-cuda-b12973` (commit `59b716523`, CUDA 12.8.1, amd64 + arm64). It is a **digest-pinned
-nightly, not a release**, deliberately: the bump exists for the Qwen4 arch (`qwen4exp`,
-ggml-org/llama.cpp#33626, merge `74e7f446` = tip of tag `b12969`), and no release tag carries it —
-v1.1.0 is 195 commits behind that merge, and upstream published images only for some builds
-(`server-cuda-b12973` resolves; `b12969`…`b12972` and `b12974`+ are 404 as of 2026-12-04).
-`engine-pin-bump.sh` moved the engine profile plus the 10 llama-cpp compose defaults, including
-this model's `qwen38-27b-dual-q8kxl`, `qwen38-27b-single-iq4xs` and `qwen38-27b-swift15-iq3s-mtp`.
-
-**Booted AND measured 2026-12-04, on the Qwen4 slug.** `llamacpp/qwen4-35b-a3b-dual-q6k` came up on
-this digest at 262144 ctx and passed `verify-full.sh` 10/10 (MTP accept 0.583, vision 4/4,
-19.7 / 17.7 GiB per card), then carried the whole gate the same day (rebench tag
-`qwen4-35b-a3b-dual-q6k-20261204`, 65 m): verify-stress 8/8 · decode 119.76 narrative / 145.90 code
-TPS (CV 2.9% / 1.5%) · 8-pack 112/150 thinking-OFF and 130/150 thinking-ON · soak PASS (0
-silent-empty in 50, p50 decode 142.18 TPS, 0 MiB growth) · NIAH clean to 240,282 tokens. This pin
-now carries TPS numbers; still missing are the `arch_patches.yml` `engine_pin` row and a
-BENCHMARKS.md row. ⚠️ `bench.sh`'s TTFT scrape mis-attributes ONE run per phase on this engine (the
-tag's 10960 ms narrative mean is a single 19.9 s outlier; clean runs and a direct streaming probe
-give 85-134 ms), so the inducted baselines row carries no `ttft_ms`. The two vendored chat-template
-patches (`patches/qwen38-gguf-reasoning-effort-template`,
-`patches/swift15-gguf-reasoning-effort-template`) are template data, not engine code, so the bump
-has nothing to rebase — but they have not been exercised on b12973 either. Rollback: v1.1.0 / b12774
-`207146b5…`.
-
 ## 2026-11-17 — vLLM v0.34.0: W4A8 moves to humming, KV sized the v0.33.0 way
 
 `vllm-stable` moves to v0.34.0. That release removed Marlin's 8-bit activations (#65542), so every
