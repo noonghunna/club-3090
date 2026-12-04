@@ -13,9 +13,9 @@
 #   KV:        q8_0 K + q8_0 V (-fa on)
 #   Vision:    yes — mmproj BF16, encoder in HOST RAM (-mmdev none)
 #   Template:  native (GGUF-embedded Qwen4 chat template; --jinja)
-#   Thinking:  ON by default (the model's own default effort is `high`).
+#   Thinking:  ON by default (the model's own template default effort is `high`).
 #              INSTRUCT=1 / ENABLE_THINKING=false → instruct sampler row +
-#              --reasoning off. REASONING_EFFORT ∈ low|high(default)|xhigh.
+#              --reasoning off. NO server-side effort dial — see the note below.
 #   Sampling:  the card publishes TWO rows; this compose SHIPS THE THINKING ROW
 #              (registry `sampler_default_mode: thinking` — the GGUF's
 #              general.sampling.* carries the thinking row and the model is a
@@ -105,6 +105,19 @@
 # reserves the same logits buffer as the 40-layer base. 8.1 GB of logits buffers plus a
 # 13.6 GiB weight half does not fit 24 GB. `-ub 512` puts each logits buffer at 508 MB and
 # matches every sibling dual llama.cpp compose in the catalog (`-b 4096 -ub 512`).
+# ⚠️ There is NO `--reasoning-effort` flag here, on purpose. The model's template
+# RAISES on the pair `enable_thinking=false` + any effort other than `off`, and a
+# server-side level is injected into EVERY request — so pinning one (this compose
+# first shipped `high`) turned the stack's standard thinking-off switch
+# (`chat_template_kwargs {"enable_thinking": false}`, which is what bench.sh and
+# `quality-test.sh --no-thinking` send) into an HTTP 500: "Conflicting thinking
+# settings: enable_thinking=false with reasoning_effort=high". Without the flag the
+# template's own default (`high`) governs a thinking-on request unchanged, and a
+# thinking-off one resolves to effort=off with no conflict. Effort is therefore
+# PER-REQUEST (`reasoning_effort`, top-level or as a chat_template_kwarg — both
+# reach the template, wire-probed 2026-12-04); the deployment-wide default is
+# recorded as the engine pair's `default_when_unset` in
+# scripts/lib/profiles/engines/llama-cpp-local.yml, not as a compose knob.
 #
 # Knobs (all optional; precedence shell > slug settings > this default):
 #   GGUF_FILE / MTP_FILE / MMPROJ_FILE   weight paths under /models
@@ -117,7 +130,6 @@
 #   LAZY_MODE                      on|auto|off (PLE table)       (default: auto)
 #   SPEC / SPEC_N / MTP_DRAFT_N_MAX drafter off / depth          (default: on / 3)
 #   THINKING / INSTRUCT / ENABLE_THINKING / REASONING  (default: thinking on)
-#   REASONING_EFFORT               low|high|xhigh                (default: high)
 #   TEMP / TOP_P / TOP_K / MIN_P / PRESENCE_PENALTY / REPEAT_PENALTY
 #                          explicit sampler wins over the row
 #   MMPROJ_DEVICE                  vision encoder device         (default: none)
@@ -290,7 +302,6 @@ services:
       --spec-type draft-mtp
       --spec-draft-model /models/${MTP_FILE:-qwen4-35b-a3b-gguf/Q6_K/mtp-Qwen4-35B-A3B-Q8_0.gguf}
       --spec-draft-n-max ${SPEC_N:-${MTP_DRAFT_N_MAX:-3}}
-      --reasoning-effort '${REASONING_EFFORT:-high}'
       --top-k ${TOP_K:-20}
       --min-p ${MIN_P:-0.0}
       --repeat-penalty ${REPEAT_PENALTY:-1.0}

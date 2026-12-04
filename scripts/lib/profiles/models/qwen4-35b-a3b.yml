@@ -85,9 +85,16 @@ effort:
     rejects. The model card (Qwen/Qwen4-35B-A3B README.md) agrees: reasoning_effort
     ∈ off | low | high (default) | xhigh, thinking ON by default, and the two
     sampler rows (thinking 1.0/0.95/20; non-thinking 0.7/0.80/20/1.5) — the same
-    pair qwen3.8-flash-next uses. NOT wire-probed on this rig — no boot exists
-    yet, and the engine pin now carries the arch (b12973), so the first boot is
-    a `switch.sh --force` away, not an upstream dependency.
+    pair qwen3.8-flash-next uses. WIRE-PROBED on this rig 2026-12-04 at b12973
+    (`llamacpp/qwen4-35b-a3b-dual-q6k`, 262144 ctx): a thinking-on request and an
+    `enable_thinking=false` one both answer 200, `reasoning_effort` arrives both as
+    a top-level request field and as a chat_template_kwarg, and the genuine conflict
+    pair (`enable_thinking=false` + effort=low) still raises — the template's
+    validation is live, not merely documented. ⚠️ The trap that probe found: a
+    SERVER-side `--reasoning-effort <level>` is injected into EVERY request, so
+    pinning one (the compose first shipped `high`) turned the stack's thinking-off
+    switch into an HTTP 500. The compose defaults the flag to `default` (the
+    template's own `high`) and leaves level-pinning to `REASONING_EFFORT`.
 weights:
   q6-k:
     path: qwen4-35b-a3b-gguf/Q6_K

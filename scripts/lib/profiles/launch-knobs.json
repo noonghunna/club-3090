@@ -2462,47 +2462,6 @@
        ]
       }
      ]
-    },
-    {
-     "match": {
-      "engine": [
-       "llamacpp"
-      ],
-      "model": [
-       "qwen4-35b-a3b"
-      ]
-     },
-     "enforced": "unverified",
-     "values": [
-      "low",
-      "high",
-      "xhigh"
-     ],
-     "default": "high",
-     "every_consumer_contains": [
-      "'${REASONING_EFFORT:-high}'"
-     ],
-     "source": {
-      "file": "models/qwen4-35b-a3b/llama-cpp/compose/dual/q6-k/base.yml",
-      "what": "--reasoning-effort '${REASONING_EFFORT:-high}', unvalidated — the slug has never booted (the engine image is upstream-gated, docs/UPSTREAM.md). The card's ladder is off | low | high (default) | xhigh; `off` is an ENGINE spelling added in the same llama.cpp commit as the arch (tools/server/server-common.cpp), not a wire ladder rung, and thinking-off is the stack-standard ENABLE_THINKING=false / INSTRUCT=1 switch, which also moves the sampler row — so `off` is not a knob value here. medium and max belong to the Qwen3.8 line, not this model (models/qwen4-35b-a3b.yml effort.levels)."
-     },
-     "checks": [
-      {
-       "kind": "passthrough",
-       "compose": "models/qwen4-35b-a3b/llama-cpp/compose/dual/q6-k/base.yml",
-       "line": "\\$\\{REASONING_EFFORT:-high\\}",
-       "accept": [
-        "low",
-        "high",
-        "xhigh"
-       ],
-       "reject": [
-        "none",
-        "medium",
-        "max"
-       ]
-      }
-     ]
     }
    ],
    "interacts": [
