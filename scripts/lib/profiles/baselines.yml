@@ -744,17 +744,29 @@ baselines:
     tier: local
 
   llamacpp/qwen4-35b-a3b-dual-q6k:
-    # Boot leg of the b12973 bump, 2026-12-04: the slug came up on the pin it ships
-    # with at 262144 ctx and passed verify-full 10/10 (MTP accept 0.583, vision 4/4,
-    # 19.7 / 17.7 GiB per card, no errors logged). No bench numbers yet — decode,
-    # prefill, ctx_validated and the 8-pack are owed before this becomes a primary row.
-    boot_verified:
-      date: 2026-12-04
-      engine_pin: "ghcr.io/ggml-org/llama.cpp@sha256:aeea46f3c9140f5d63c15a17a3386499980b60ad993b683a562a48417b037085"
-      rig: "2x3090-pcie"
-      verify_full: "10/10 PASS"
-      source: "https://github.com/noonghunna/club-3090/pull/2219"
-      tier: local
+    # inducted by catalog-baseline.sh from rebench tag qwen4-35b-a3b-dual-q6k-20261204 (2026-12-04);
+    # evidence: verify-full pass · bench n=5 · quality both arms · NIAH ladder
+    narr_tps: 119.76
+    code_tps: 145.9
+    # ttft_ms deliberately ABSENT: bench.sh's TTFT scrape mis-attributes ONE run per
+    # phase on this engine. This tag's narrative mean was 10960 ms, carried by a single
+    # 19.9 s outlier; a clean re-run of bench.sh gave 90-93 ms on 4/5 narrative runs and
+    # 85-90 ms on 4/5 code runs, and a direct streaming probe measured 89-134 ms (1079 ms
+    # on the first cold request). soak's engine-reported p95 over 50 turns was 218 ms.
+    # The decode_TPS means above are unaffected (CV 2.9% / 1.5%; reproduced at 121.90 /
+    # 146.44 on the re-run), which is what this row's schema actually asks for.
+    prefill_tps: { 10k: 3655, 90k: 3372 }
+    quality_8pk: "112/150"
+    quality_8pk_think_on: "130/150"
+    quality_env: { harness: "benchlocal-cli 0.11.0" }
+    ctx_validated: { tokens: 240282, niah: "clean@240K" }
+    date: 2026-12-04
+    engine_pin: "ghcr.io/ggml-org/llama.cpp@sha256:aeea46f3c9140f5d63c15a17a3386499980b60ad993b683a562a48417b037085"
+    rig: "2x3090-pcie"
+    power_cap_w: [260, 240]
+    source_tag: "qwen4-35b-a3b-dual-q6k-20261204"
+    submitted_by: "joshua"
+    tier: local
 
 # ───────────────────────────────────────────────────────────────────────────
 # KNOWN GAPS — wave-2 dispositions (2026-07-04): each slug below has NO row

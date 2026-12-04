@@ -13,13 +13,20 @@ v1.1.0 is 195 commits behind that merge, and upstream published images only for 
 `engine-pin-bump.sh` moved the engine profile plus the 10 llama-cpp compose defaults, including
 this model's `qwen38-27b-dual-q8kxl`, `qwen38-27b-single-iq4xs` and `qwen38-27b-swift15-iq3s-mtp`.
 
-**Booted 2026-12-04, on the Qwen4 slug.** `llamacpp/qwen4-35b-a3b-dual-q6k` came up on this digest at
-262144 ctx and passed `verify-full.sh` 10/10 (MTP accept 0.583, vision 4/4, 19.7 / 17.7 GiB per card).
-No `bench.sh` yet, so this pin still carries no TPS numbers, and no `arch_patches.yml` `engine_pin`
-row was added (that row requires a gate run). The two vendored chat-template patches
-(`patches/qwen38-gguf-reasoning-effort-template`, `patches/swift15-gguf-reasoning-effort-template`)
-are template data, not engine code, so the bump has nothing to rebase — but they have not been
-exercised on b12973 either. Rollback: v1.1.0 / b12774 `207146b5…`.
+**Booted AND measured 2026-12-04, on the Qwen4 slug.** `llamacpp/qwen4-35b-a3b-dual-q6k` came up on
+this digest at 262144 ctx and passed `verify-full.sh` 10/10 (MTP accept 0.583, vision 4/4,
+19.7 / 17.7 GiB per card), then carried the whole gate the same day (rebench tag
+`qwen4-35b-a3b-dual-q6k-20261204`, 65 m): verify-stress 8/8 · decode 119.76 narrative / 145.90 code
+TPS (CV 2.9% / 1.5%) · 8-pack 112/150 thinking-OFF and 130/150 thinking-ON · soak PASS (0
+silent-empty in 50, p50 decode 142.18 TPS, 0 MiB growth) · NIAH clean to 240,282 tokens. This pin
+now carries TPS numbers; still missing are the `arch_patches.yml` `engine_pin` row and a
+BENCHMARKS.md row. ⚠️ `bench.sh`'s TTFT scrape mis-attributes ONE run per phase on this engine (the
+tag's 10960 ms narrative mean is a single 19.9 s outlier; clean runs and a direct streaming probe
+give 85-134 ms), so the inducted baselines row carries no `ttft_ms`. The two vendored chat-template
+patches (`patches/qwen38-gguf-reasoning-effort-template`,
+`patches/swift15-gguf-reasoning-effort-template`) are template data, not engine code, so the bump
+has nothing to rebase — but they have not been exercised on b12973 either. Rollback: v1.1.0 / b12774
+`207146b5…`.
 
 ## 2026-11-17 — vLLM v0.34.0: W4A8 moves to humming, KV sized the v0.33.0 way
 

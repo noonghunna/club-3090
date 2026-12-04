@@ -28,22 +28,29 @@
 #              NOT reachable at Q6_K here.
 #   Genesis:   N/A — llama.cpp engine
 #   Status:    🧪 Experimental
-#   Caveats:   BOOTED 2026-12-04 on the pin it ships; nothing else measured. The
-#              `qwen4exp` Qwen4-35B-A3B arch landed in mainline 2026-12-03
+#   Caveats:   MEASURED 2026-12-04 on the pin it ships (rebench tag
+#              qwen4-35b-a3b-dual-q6k-20261204, 65 m): verify-full 10/10 · verify-stress
+#              8/8 · decode 119.76 narrative / 145.90 code TPS (CV 2.9% / 1.5%) · 8-pack
+#              112/150 thinking-OFF and 130/150 thinking-ON · soak PASS (0 silent-empty
+#              in 50, p50 decode 142.18 TPS, 0 MiB growth) · NIAH clean to 240,282
+#              tokens. The `qwen4exp` arch landed in mainline 2026-12-03
 #              (ggml-org/llama.cpp#33626, merge commit 74e7f446 = tip of tag b12969),
 #              and upstream's first published image containing it is
 #              `server-cuda-b12973` (index sha256:aeea46f3…, amd64 + arm64, revision
 #              59b716523, CUDA 12.8.1) — b12969…b12972 and b12974+ are 404, and no
 #              release tag carries the arch (v1.1.0 is 195 commits behind the merge).
-#              `llama-cpp-local` is pinned to that digest. First boot: 262144 ctx,
-#              verify-full 10/10 (MTP accept 0.583, vision 4/4), 19.7 / 17.7 GiB per
-#              card, no errors logged. ⚠️ The first two boots died on `-ub 4096` — see
-#              the ubatch note below; 512 is what boots. Still owed: bench.sh (no TPS
-#              anywhere yet), soak, 8-pack — so the KV and concurrency arithmetic below
-#              stays arithmetic until a gate run says otherwise.
+#              ⚠️ The first two boots died on `-ub 4096` — see the ubatch note below;
+#              512 is what boots. ⚠️ bench.sh's TTFT scrape mis-attributes ONE run per
+#              phase on this engine: the tag's narrative TTFT mean of 10960 ms is a
+#              single 19.9 s outlier, while clean runs and a direct streaming probe give
+#              85-134 ms (soak's engine-reported p95 over 50 turns: 218 ms). The
+#              baselines row therefore carries no ttft_ms. Owed before a promotion
+#              gate: a BENCHMARKS.md row and soak-continuous.
+#   Quality:   toolcall-15 13/15 (87%) · instructfollow-15 10/15 (67%) · structoutput-15 14/15 (93%) · dataextract-15 11/15 (73%) · reasonmath-15 14/15 (93%) · bugfind-15 11/15 (73%) · hermesagent-20 10/20 (50%) · cli-40 29/40 (72%) (--full, thinking OFF, sampling=server, validity=valid, packs tc1.0.1·if2.0.0·so2.1.0·de1.2.0·rm1.1.0·bf1.0.1·hm1.0.0·cli1.0.2, 2026-12-04)
 #   Engine-profile: llama-cpp-local
-#   Best for:  nothing yet — first Qwen4-35B-A3B serving slot in the catalog; it boots
-#              and serves now and still has to earn its numbers.
+#   Best for:  the catalog's first Qwen4-35B-A3B serving slot — a dual-card MoE that
+#              reasons by default (130/150 on the 8-pack with thinking ON) and still
+#              answers cleanly with thinking OFF (112/150).
 # ---------------------------------------------------------------------------
 # Qwen4-35B-A3B on llama.cpp — dual 3090, Q6_K, external MTP, vision.
 #
