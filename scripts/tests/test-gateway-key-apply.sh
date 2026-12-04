@@ -84,6 +84,9 @@ cat <<'JSON'
  {"model": "inkling-2-mini", "served_name": "inkling-2-mini", "port": 8106,
   "effort": {"levels": ["minimal", "low", "medium", "high", "xhigh"], "refuses": null,
              "maps": {"max": "xhigh"},
+             "compose_default": "high", "default_when_unset": "high"}},
+ {"model": "qwen4-35b-a3b", "served_name": "qwen4-35b-a3b", "port": 8206,
+  "effort": {"levels": ["low", "high", "xhigh"], "refuses": null, "maps": {},
              "compose_default": "high", "default_when_unset": "high"}}
 ]}
 JSON
