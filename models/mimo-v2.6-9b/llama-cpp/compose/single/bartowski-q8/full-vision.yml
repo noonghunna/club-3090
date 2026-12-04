@@ -206,7 +206,7 @@
 
 services:
   llama-cpp-mimo-9b-single:
-    image: ${LLAMACPP_IMAGE:-ghcr.io/ggml-org/llama.cpp@sha256:aeea46f3c9140f5d63c15a17a3386499980b60ad993b683a562a48417b037085}
+    image: ${LLAMACPP_IMAGE:-ghcr.io/ggml-org/llama.cpp@sha256:e401af28fa80f68225d6190cec7e7d4c2743bb14cbfa0ec201a36abf12a4a620}
     container_name: "${ESTATE_CONTAINER:-llama-cpp-mimo-9b-single}"
     restart: ${CLUB3090_RESTART:-unless-stopped}
     ports:

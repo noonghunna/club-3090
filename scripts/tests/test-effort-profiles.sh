@@ -385,7 +385,7 @@ elif pin_tag != "v1.100.3":
 # carry the STALE note naming the binary the claims were measured on; the
 # fixture moving without that note is the loosening this check exists to catch.
 LLAMA_PIN_BUILDS = {
-    "llama-cpp-local": "b12973",           # lineage.base_version (upstream pin)
+    "llama-cpp-local": "b12977",           # lineage.base_version (upstream pin)
     "llamacpp-club3090-v1.5": "7104d5f4eaf19870d50af015d326957347549ccd",   # fork commit
     "llamacpp-club3090-v1.6": "d9cc8af98559dbd54c26c18aed59a2e6f834e95d",   # fork commit
 }
@@ -409,7 +409,7 @@ for eid, want in sorted(LLAMA_PIN_BUILDS.items()):
             f"on the new binary and update the disclosure")
 if len(failures) == n0:
     print(f"  ✓ llama.cpp effort disclosures tied to the current pins "
-          f"(llama-cpp-local b12973 — STALE until re-measured on a boot of that "
+          f"(llama-cpp-local b12977 — STALE until re-measured on a boot of that "
           f"build, see engines/llama-cpp-local.yml effort.evidence; both forks by commit)")
 if len(failures) == n0:
     print(f"  ✓ all {len(runks)} declared effort names are litellm Literal members "

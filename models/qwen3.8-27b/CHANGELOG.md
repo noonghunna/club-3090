@@ -2,6 +2,22 @@
 
 Dated history for Qwen3.8-27B configs in this repo. Append-only — add a new entry, don't rewrite past ones.
 
+## 2026-12-04 — llama.cpp pin b12973 → release v1.1.1 (b12977)
+
+`llama-cpp-local` moves off the digest-pinned nightly b12973 to **release v1.1.1** = build **b12977**
+(`ghcr.io/ggml-org/llama.cpp@sha256:e401af28…` = `server-cuda-v1.1.1`, commit `1579b02545…`). The bump
+exists for the Qwen4 arch, and v1.1.1 carries it, so the nightly-digest workaround retires the same day
+it was introduced — upstream publishes no image for b12974…b13001 (probed 2026-12-04), which is why
+b12973 stood in that morning. `engine-pin-bump.sh` moved this model's three llama.cpp composes
+(`dual-q8kxl`, `single-iq4xs`, `swift15-iq3s-mtp`) plus the other engines' composes.
+
+**No flag or `LLAMA_ARG_*` change** between b12973 and b12977 that any compose here reads, and no
+vendored overlay to re-validate (this engine carries none). ⚠️ **The effort disclosure is STALE to
+b12973**: the qwen38-template claims in `scripts/lib/profiles/engines/llama-cpp-local.yml`
+(`effort.evidence`) were measured on `server-cuda-b12973` and were NOT re-probed on this binary — the
+boot leg of this bump ran the Qwen4 slug (`llamacpp/qwen4-35b-a3b-dual-udq4km`), not a qwen3.8 one.
+Re-measure on a qwen3.8 llama.cpp boot before extending them.
+
 ## 2026-11-17 — vLLM v0.34.0: W4A8 moves to humming, KV sized the v0.33.0 way
 
 `vllm-stable` moves to v0.34.0. That release removed Marlin's 8-bit activations (#65542), so every
