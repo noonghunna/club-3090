@@ -51,7 +51,7 @@
 # then up -d.
 services:
   strata-maya:
-    image: ${STRATA_MAYA_IMAGE:-ghcr.io/noonghunna/strata-maya-club3090@sha256:11f6a0e8b43ad4005aba6f7a235a735253fd2a1b9e96d9b252c4683cc592682f}
+    image: ${STRATA_MAYA_IMAGE:-ghcr.io/noonghunna/strata-maya-club3090@sha256:493679a4915d7286887144651625dcd7ab0b762a7116f06ccb7b80882d40cd59}
     container_name: ${ESTATE_CONTAINER:-strata-maya-hy4-flash-multi3-maya-l}
     restart: ${CLUB3090_RESTART:-unless-stopped}
     # root, with the launcher's group: what Maya writes to the data volume stays removable by the user
