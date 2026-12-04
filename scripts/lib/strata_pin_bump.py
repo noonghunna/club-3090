@@ -198,7 +198,13 @@ def strata_checks(root: Path, ref: str) -> list[str]:
     if ink_missing:
         raise Failed(f"strata-inkling --serve --kv no longer takes {', '.join(ink_missing)} (strata_config.py INKLING_KV_FORMATS: "
                      f"{', '.join(ink_formats)}; the engine takes {', '.join(sorted(ink_offered)) or 'none'})")
-    help_text = _in_image(ref, 'e=$(ls /opt/strata/components/engine/*/strata) && "$e" --help 2>&1')
+    # The help's own exit status is read, not obeyed: Strata 0.2.24's engine segfaults (139)
+    # partway through printing --help, after the --spec paragraph. The content check below
+    # stays the gate, so a binary that dies before printing that paragraph still fails.
+    help_out = _in_image(ref, 'e=$(ls /opt/strata/components/engine/*/strata) && { "$e" --help 2>&1; echo "[help-exit $?]"; }')
+    m_exit = re.search(r"\[help-exit (\d+)\]\s*\Z", help_out)
+    help_rc = int(m_exit.group(1)) if m_exit else 0
+    help_text = help_out[:m_exit.start()] if m_exit else help_out
     spec = re.search(r"--spec N\s+(.*?)(?:\n\s*--|\Z)", help_text, re.S)
     words = " ".join(spec.group(1).split()) if spec else ""
     m = re.search(r"setup writes (\d+)", words)
@@ -212,7 +218,8 @@ def strata_checks(root: Path, ref: str) -> list[str]:
     new = sorted(offered - set(kv_formats))
     return [f"`strata launch --kv` still offers {', '.join(kv_formats)}" + (f" (new: {', '.join(new)})" if new else ""),
             f"strata-inkling --kv still takes {', '.join(ink_formats)}",
-            f"--spec help still says setup writes {setup_spec}",
+            f"--spec help still says setup writes {setup_spec}"
+            + (f" (the engine's --help exits {help_rc} after printing it; read up to there)" if help_rc else ""),
             f"the entrypoint still reads {', '.join(STRATA_ENTRYPOINT_ENV)}"]
 
 

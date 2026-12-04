@@ -233,6 +233,15 @@ stubs strata 9.9.9; sed -i '/--serve/s/|fp8//' "$STUB_DIR/inkling-help.txt"
 expect 1 "strata-inkling --serve --kv lost fp8" "$(fresh)" strata 9.9.9 --no-boot
 stubs strata 9.9.9; sed -i 's/writes 4/writes 3/' "$STUB_DIR/engine-help.txt"
 expect 1 "--spec help changed" "$(fresh)" strata 9.9.9 --no-boot
+# Strata 0.2.24's engine segfaults (139) partway through its own --help, AFTER the --spec paragraph:
+# the check reads what was printed and says so; a crash BEFORE that paragraph still fails.
+stubs strata 9.9.9; printf '[help-exit 139]\n' >> "$STUB_DIR/engine-help.txt"
+d="$(fresh)"; bump "$d" strata 9.9.9 --no-boot
+[[ $RC -eq 0 && "$OUT" == *"--help exits 139 after printing it"* ]] \
+  || fail "a --help that crashes after its --spec paragraph should pass with a note (got $RC): $OUT"
+ok
+stubs strata 9.9.9; sed -i '/--spec N/,$d' "$STUB_DIR/engine-help.txt"; printf '[help-exit 139]\n' >> "$STUB_DIR/engine-help.txt"
+expect 1 "a --help that crashes before its --spec paragraph" "$(fresh)" strata 9.9.9 --no-boot
 stubs strata 9.9.9; sed -i '/GPUS/d' "$STUB_DIR/entrypoint.sh"
 expect 1 "entrypoint stopped reading GPUS" "$(fresh)" strata 9.9.9 --no-boot
 stubs strata-maya v9.9.9; echo '["Maya-M", "Maya-S-v2-IQ2_XXS"]' > "$STUB_DIR/maya-models.json"
