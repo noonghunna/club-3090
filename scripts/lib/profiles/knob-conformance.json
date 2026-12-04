@@ -175,6 +175,12 @@
    "REASONING_EFFORT": true,
    "THINKING_BUDGETS": true
   },
+  "qwen4-35b-a3b": {
+   "evidence": "upstream models/templates/Qwen4-35B-A3B.jinja (read in the llama.cpp checkout at tag b12973, the build that carries the arch): enable_thinking true|false|none (else raise), reasoning_effort xhigh|high|low|off with default('high'), and the template raises on a conflicting pair (thinking true + effort off, thinking false + any other effort)",
+   "ENABLE_THINKING": true,
+   "REASONING_EFFORT": true,
+   "THINKING_BUDGETS": "the per-effort budget knobs are effort_budget.py's (Qwen3.8's levels), which only the vLLM / SGLang composes run; llama.cpp takes one --reasoning-budget for every level"
+  },
   "thinkingcap-27b": {
    "evidence": "LeaderboardModel1/ThinkingCap-Qwen3.6-27B-AutoRound-W4A16-Tuning chat_template.jinja: enable_thinking",
    "ENABLE_THINKING": true,

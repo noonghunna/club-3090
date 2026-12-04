@@ -1544,6 +1544,48 @@
        ]
       }
      ]
+    },
+    {
+     "match": {
+      "engine": [
+       "llamacpp"
+      ],
+      "model": [
+       "qwen4-35b-a3b"
+      ]
+     },
+     "enforced": "boot",
+     "values": [
+      "true",
+      "false"
+     ],
+     "spelling": {
+      "on": "true",
+      "off": "false"
+     },
+     "default": "",
+     "source": {
+      "file": "models/qwen4-35b-a3b/llama-cpp/compose/dual/q6-k/base.yml",
+      "what": "the entrypoint maps it onto the compose's own row switch: false selects the INSTRUCT row (--reasoning off + the instruct sampler), true keeps the THINKING row — the DEFAULT on this model (its GGUF carries general.sampling.* = the thinking row and its default effort is high), unlike the Flash-Next slugs, which ship instruct; any other value stops the boot. INSTRUCT / THINKING / REASONING are the compose's own names and win when set, with a boot note. ⏸️ The slug is upstream-gated: the switch is read by the entrypoint (the shell check below executes it), never boot-verified."
+     },
+     "checks": [
+      {
+       "kind": "shell",
+       "compose": "models/qwen4-35b-a3b/llama-cpp/compose/dual/q6-k/base.yml",
+       "from": "^\\s*case \"\\$\\$\\{ENABLE_THINKING",
+       "to": "^\\s*esac",
+       "accept": [
+        "true",
+        "false"
+       ],
+       "reject": [
+        "on",
+        "yes",
+        "True",
+        "1"
+       ]
+      }
+     ]
     }
    ],
    "interacts": [
@@ -2417,6 +2459,47 @@
         "HIGH",
         "0.5",
         "x"
+       ]
+      }
+     ]
+    },
+    {
+     "match": {
+      "engine": [
+       "llamacpp"
+      ],
+      "model": [
+       "qwen4-35b-a3b"
+      ]
+     },
+     "enforced": "unverified",
+     "values": [
+      "low",
+      "high",
+      "xhigh"
+     ],
+     "default": "high",
+     "every_consumer_contains": [
+      "'${REASONING_EFFORT:-high}'"
+     ],
+     "source": {
+      "file": "models/qwen4-35b-a3b/llama-cpp/compose/dual/q6-k/base.yml",
+      "what": "--reasoning-effort '${REASONING_EFFORT:-high}', unvalidated — the slug has never booted (the engine image is upstream-gated, docs/UPSTREAM.md). The card's ladder is off | low | high (default) | xhigh; `off` is an ENGINE spelling added in the same llama.cpp commit as the arch (tools/server/server-common.cpp), not a wire ladder rung, and thinking-off is the stack-standard ENABLE_THINKING=false / INSTRUCT=1 switch, which also moves the sampler row — so `off` is not a knob value here. medium and max belong to the Qwen3.8 line, not this model (models/qwen4-35b-a3b.yml effort.levels)."
+     },
+     "checks": [
+      {
+       "kind": "passthrough",
+       "compose": "models/qwen4-35b-a3b/llama-cpp/compose/dual/q6-k/base.yml",
+       "line": "\\$\\{REASONING_EFFORT:-high\\}",
+       "accept": [
+        "low",
+        "high",
+        "xhigh"
+       ],
+       "reject": [
+        "none",
+        "medium",
+        "max"
        ]
       }
      ]

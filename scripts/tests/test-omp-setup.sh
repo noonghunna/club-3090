@@ -149,12 +149,19 @@ PER_ID = {
     # template's default, but Strata's Inkling dialect serves every name as none (engines/strata.yml
     # by_model evidence): the names reach the server and change nothing there.
     "inkling-2-mini-sq-20": (["minimal", "low", "medium", "high", "xhigh"], "low", "inkling"),
+    # qwen4-35b-a3b: mainline llama.cpp only (⏸️ upstream-gated slug, never booted). The ladder is
+    # the model profile's evidenced levels and the default is the compose's REASONING_EFFORT high
+    # (the card's own default); `off` is an engine spelling, not a rung.
+    "qwen4-35b-a3b": (["low", "high", "xhigh"], "high", "llamacpp"),
 }
 # The client families, not the routes: which sit behind LiteLLM's Responses -> chat
 # bridge (omp adds `summary: "auto"` to the reasoning object and the bridge forwards the
 # whole {effort, summary} as reasoning_effort, which those engines reject), and which
 # take the chat-completions thinking budget.
-SUMMARY_FALSE = {"flashnext", "glm"}
+# 2026-12-04: "llamacpp" joins for Qwen4-35B-A3B — mainline llama.cpp ships no /v1/responses, so
+# the same bridge would forward omp's whole {effort, summary} object as reasoning_effort. Same
+# reason class as flashnext/glm; unprobed on this slug (it has never booted).
+SUMMARY_FALSE = {"flashnext", "glm", "llamacpp"}
 BUDGET = {"qwen38", "flashnext"}
 
 # Which engines' rows answer to each route id. The ladder and the default can stay equal
@@ -184,6 +191,7 @@ PER_ID_ENGINES = {
     "hy4-flash": {"strata-maya"},
     "inkling-2-mini": {"qengine", "strata-maya", "vllm-inkling"},
     "inkling-2-mini-sq-20": {"strata"},
+    "qwen4-35b-a3b": {"llama-cpp-local"},
 }
 
 def group(name):
@@ -234,7 +242,7 @@ def after_flags(tokens):
 served = set()
 by_file = {}
 for model_dir in ("qwen3.8-27b", "thinkingcap-qwen3.8-27b", "qwen3.8-flash-next",
-                  "glm-5.3-flash", "hy4-flash", "inkling-2-mini"):
+                  "glm-5.3-flash", "hy4-flash", "inkling-2-mini", "qwen4-35b-a3b"):
     for f in sorted(glob.glob(os.path.join(root, "models", model_dir, "*", "compose",
                                            "*", "*", "*.yml"))):
         doc = yaml.safe_load(open(f, encoding="utf-8")) or {}
@@ -281,7 +289,7 @@ for model_dir in ("qwen3.8-27b", "thinkingcap-qwen3.8-27b", "qwen3.8-flash-next"
 # generator's rule is "the compose's names, or the registry name when it declares none",
 # so the expected set here needs the same fallback.
 COVERED = {"qwen3.8-27b", "thinkingcap-qwen3.8-27b", "qwen3.8-flash-next", "glm-5.3-flash",
-           "hy4-flash", "inkling-2-mini"}
+           "hy4-flash", "inkling-2-mini", "qwen4-35b-a3b"}
 sys.path.insert(0, os.path.join(root, "scripts", "lib"))     # the registry reader only
 from litellm_sync import registry_variants
 for _v in registry_variants(root):

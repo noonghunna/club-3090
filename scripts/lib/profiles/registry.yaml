@@ -1907,6 +1907,54 @@ entries:
     gateway: true
     serve_aliases: []
     category: uncensored
+  llamacpp/qwen4-35b-a3b-dual-q6k:
+    origin: core
+    model: qwen4-35b-a3b
+    weights_variant: q6-k
+    workload: long-ctx-single
+    engine: llama-cpp-local
+    drafter: ggml-org-mtp-gguf
+    spec_method: null
+    kv_format: q8_0
+    act_format: 16bit
+    act8_capable: false
+    offload: null
+    moe_cache: false
+    host_ram_gb: null
+    kv_offload: null
+    chat_template: native
+    tp: 2
+    max_ctx: 131072
+    max_num_seqs: 1
+    mem_util: null
+    compose_path: models/qwen4-35b-a3b/llama-cpp/compose/dual/q6-k/base.yml
+    requires_nvlink: false
+    requires_homogeneous_arch: false
+    required_engine_features: []
+    default_port: 8206
+    kvcalc_key: SKIP
+    status: upstream-gated
+    status_note: "⏸️ UPSTREAM-GATED 2026-12-04 — blocked on an IMAGE, not on code. The arch `qwen4exp` (Qwen4-35B-A3B, GGUF arch string; HF arch Qwen4MoeForConditionalGeneration) landed in mainline llama.cpp 2026-12-03 via ggml-org/llama.cpp#33626 (merge 74e7f446 = tip of tag b12969), but upstream publishes container images only for some builds: newest published CUDA image is `server-cuda-b12949`; `server-cuda-b12969` / `-b12973` are 404 (probed 2026-12-04 against the ghcr tag list, 14,007 tags), and the b12973 GitHub release ships binary tarballs only. On the current pin (v1.1.0 = b12774) the boot fails at load with `unknown model architecture: 'qwen4exp'`. UNBLOCK: bump llama-cpp-local when upstream publishes a build ≥ b12969, then boot + gate. NO measurement exists: no boot, no bench, no 8-pack, no soak; max_ctx 131072 is arithmetic (the compose fits ctx at boot with --fit, floor 8192), not measured. Weights on disk: ggml-org Q6_K 51.01 GB + mtp-Q8_0 2.02 + mmproj-BF16 0.90 (sha256-verified), and Qwen/Qwen4-35B-A3B-FP8 60.20 GB held for vLLM once vllm#71659 lands. Fit arithmetic: file 51.0 GB, PLE n-gram table 21.8 GB read on demand (--lazy-mode auto, needs mmap), resident ≈ 29.2 GB of 48 GB; per-token KV grows on only 10 of 40 layers (2 kv-heads × head_dim 256 = 512 elements/token/layer), while the 30 GDN layers cost a FIXED per-slot state ≈ 31.5 MB (n_v_heads 32 × 128 × 128 per layer, bf16) plus ~1.5 MB of conv state — not a per-token row."
+    weights_companions: []
+    gateway: false
+    serve_aliases: []
+    category: frontier
+    sampler_default_mode: thinking
+    sampler_profiles:
+      instruct:
+        temperature: 0.7
+        top_p: 0.8
+        top_k: 20
+        min_p: 0.0
+        presence_penalty: 1.5
+        repetition_penalty: 1.0
+      thinking:
+        temperature: 1.0
+        top_p: 0.95
+        top_k: 20
+        min_p: 0.0
+        presence_penalty: 0.0
+        repetition_penalty: 1.0
   llamacpp-club3090/inkling-small-dual-iq4xs-moecache:
     origin: core
     model: inkling-small

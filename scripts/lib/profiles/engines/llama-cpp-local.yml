@@ -47,6 +47,17 @@ supported_model_families:
   - gemma4-unified
   - dense                 # plain transformer GGUFs (e.g. VibeThinker-3B, Qwen2 dense — no MTP)
   - deepseek4-moe         # DeepSeek-V4-Flash-0731 (arch deepseek4, 43 all-MoE layers, MLA+DSA) — CPU-offload slugs
+  - qwen4-moe             # Qwen4-35B-A3B (HF arch Qwen4MoeForConditionalGeneration). NEW family id on
+                          # purpose: llama.cpp's GGUF arch STRING is `qwen4exp` for BOTH Qwen4Exp (the
+                          # Qwen3.8-Flash-Next family above) and Qwen4Moe — conversion/qwen4exp.py
+                          # registers both — but they are different models with different ladders, so the
+                          # catalog keeps them apart (naming follows qwen3-next-moe / deepseek4-moe).
+                          # ⚠️ ARCH-GATED, NOT PIN-GATED: needs a build ≥ b12969 (ggml-org#33626, merged
+                          # 2026-12-03, tip of tag b12969). The pin above is b12774, so
+                          # `llamacpp/qwen4-35b-a3b-dual-q6k` is ⏸️ upstream-gated and fails at load with
+                          # `unknown model architecture: 'qwen4exp'` until a published image ≥ b12969 is
+                          # pinned (upstream images only some builds — newest published is
+                          # server-cuda-b12949; docs/UPSTREAM.md).
 features: {}
 supported_kv_formats:
   - fp16                  # llama.cpp default when no -ctk/-ctv is passed (DeepSeek-Flash offload slugs)

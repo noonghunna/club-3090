@@ -150,6 +150,20 @@ MODEL_FAMILIES = [
     {"models": ["inkling-2-mini"],
      "maxTokens": 32768,
      "compat": {"supportsReasoningEffort": True, "qwenTemplateReasoningEffort": True}},
+    # Qwen4-35B-A3B on mainline llama.cpp (llamacpp/qwen4-35b-a3b-dual-q6k, ⏸️ upstream-gated).
+    # qwenTemplateReasoningEffort: TRUE on template evidence, not inference — upstream's
+    # models/templates/Qwen4-35B-A3B.jinja (llama.cpp tag b12973) reads `reasoning_effort` as a
+    # template variable (xhigh|high|low|off, default('high'), anything else raises) alongside
+    # `enable_thinking`, so the kwargs form is the form this model's template answers to.
+    # supportsReasoningSummary: false is the conservative side of an unprobed claim: llama.cpp
+    # ships no /v1/responses, so LiteLLM's Responses bridge would forward omp's whole
+    # {effort, summary} object as reasoning_effort. Re-probe when the slug boots. No
+    # thinking_token_budget: llama.cpp's budget is the server flag --reasoning-budget, one cap
+    # for every level, not a wire field.
+    {"models": ["qwen4-35b-a3b"],
+     "maxTokens": 32768,
+     "compat": {"supportsReasoningEffort": True, "qwenTemplateReasoningEffort": True,
+                "supportsReasoningSummary": False}},
 ]
 
 # MODEL_FAMILIES is the one hand-maintained input left, and the renderer below INDEXES
