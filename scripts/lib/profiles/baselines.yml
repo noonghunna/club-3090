@@ -743,6 +743,28 @@ baselines:
     submitted_by: "noonghunna"
     tier: local
 
+  llamacpp/qwen4-35b-a3b-dual-udq4km:
+    # 2026-12-04 — bench.sh + verify-full.sh on the slug's FIRST boot, pin v1.1.1 (b12977);
+    # verify-stress.sh (NIAH ceiling ladder, 8/8) on a re-boot of the same compose.
+    narr_tps: 122.06
+    code_tps: 148.49
+    # ttft_ms deliberately ABSENT: bench.sh's TTFT scrape mis-attributes ONE run per phase
+    # on this engine. This run's narrative mean was 5686 ms carried by a single 9879 ms
+    # outlier and the code mean 4088 ms by a 12651 ms one, against 82 ms clean code runs;
+    # the decode_TPS means are unaffected (CV 1.9% / 0.9%).
+    prefill_tps: { 10k: 4072, 90k: 3637 }
+    ctx_validated: { tokens: 240280, niah: "clean@240K" }
+    date: 2026-12-04
+    engine_pin: "ghcr.io/ggml-org/llama.cpp@sha256:e401af28fa80f68225d6190cec7e7d4c2743bb14cbfa0ec201a36abf12a4a620"
+    rig: "2x3090-pcie"
+    power_cap_w: [260, 240]
+    submitted_by: "joshua"
+    tier: local
+    # No ttft_ms recorded: bench.sh's TTFT scrape mis-attributes one run per phase on
+    # this engine (a 9.9 s / 12.7 s outlier against 82 ms clean runs).
+    # Owed before a promotion gate: a full soak-continuous run (the 2026-12-04 run was
+    # interrupted at session 9/20), quality-test.sh --quick and a BENCHMARKS.md row.
+
 # ───────────────────────────────────────────────────────────────────────────
 # KNOWN GAPS — wave-2 dispositions (2026-07-04): each slug below has NO row
 # on purpose; the disposition says what unlocks one. Do NOT guess numbers in.

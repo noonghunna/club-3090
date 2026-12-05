@@ -1544,6 +1544,48 @@
        ]
       }
      ]
+    },
+    {
+     "match": {
+      "engine": [
+       "llamacpp"
+      ],
+      "model": [
+       "qwen4-35b-a3b"
+      ]
+     },
+     "enforced": "boot",
+     "values": [
+      "true",
+      "false"
+     ],
+     "spelling": {
+      "on": "true",
+      "off": "false"
+     },
+     "default": "",
+     "source": {
+      "file": "models/qwen4-35b-a3b/llama-cpp/compose/dual/unsloth-ud-q4km/base.yml",
+      "what": "the entrypoint maps it onto the compose's own row switch: false selects the INSTRUCT row (the instruct sampler, NO --reasoning flag), true keeps the THINKING row — the DEFAULT on this model (its GGUF carries general.sampling.* = the thinking row and its default effort is high), unlike the Flash-Next slugs, which ship instruct; any other value stops the boot. INSTRUCT / THINKING are the compose's own names and win when set, with a boot note. ⚠️ ENABLE_THINKING=false selects only the SAMPLER row: thinking on/off itself is per-request (chat_template_kwargs), because a server-side reasoning switch paired with a per-request effort makes this template raise."
+     },
+     "checks": [
+      {
+       "kind": "shell",
+       "compose": "models/qwen4-35b-a3b/llama-cpp/compose/dual/unsloth-ud-q4km/base.yml",
+       "from": "^\\s*case \"\\$\\$\\{ENABLE_THINKING",
+       "to": "^\\s*esac",
+       "accept": [
+        "true",
+        "false"
+       ],
+       "reject": [
+        "on",
+        "yes",
+        "True",
+        "1"
+       ]
+      }
+     ]
     }
    ],
    "interacts": [

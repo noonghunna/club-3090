@@ -377,12 +377,15 @@ elif pin_tag != "v1.100.3":
         "Literal from the new image (litellm/types/llms/openai.py) and update "
         "LITELLM_EFFORTS before trusting this set")
 # The llama.cpp engines' none/off-switch claims are tied to a build the same
-# way (#2055 review it4-3): llama-cpp-local's disclosure was re-measured on its
-# current pin, v1.1.0 (b12774), on 2026-11-29, and the two forks' STALE notes
-# account for their pinned commits. A bump invalidates the disclosure — fail
-# and force the re-measure, exactly like the litellm tag above.
+# way (#2055 review it4-3): llama-cpp-local's disclosure was re-measured on
+# v1.1.0 (b12774) on 2026-11-29, and the two forks' STALE notes account for
+# their pinned commits. A bump invalidates the disclosure — fail and force the
+# re-measure, exactly like the litellm tag above. When the fixture moves with a
+# bump whose boot leg is outstanding, the engine profile's effort evidence MUST
+# carry the STALE note naming the binary the claims were measured on; the
+# fixture moving without that note is the loosening this check exists to catch.
 LLAMA_PIN_BUILDS = {
-    "llama-cpp-local": "b12774",           # lineage.base_version (upstream pin)
+    "llama-cpp-local": "b12977",           # lineage.base_version (upstream pin)
     "llamacpp-club3090-v1.5": "7104d5f4eaf19870d50af015d326957347549ccd",   # fork commit
     "llamacpp-club3090-v1.6": "d9cc8af98559dbd54c26c18aed59a2e6f834e95d",   # fork commit
 }
@@ -406,7 +409,8 @@ for eid, want in sorted(LLAMA_PIN_BUILDS.items()):
             f"on the new binary and update the disclosure")
 if len(failures) == n0:
     print(f"  ✓ llama.cpp effort disclosures tied to the current pins "
-          f"(llama-cpp-local b12774, both forks by commit)")
+          f"(llama-cpp-local b12977 — STALE until re-measured on a boot of that "
+          f"build, see engines/llama-cpp-local.yml effort.evidence; both forks by commit)")
 if len(failures) == n0:
     print(f"  ✓ all {len(runks)} declared effort names are litellm Literal members "
           f"(pin {pin_tag or '?'})")
