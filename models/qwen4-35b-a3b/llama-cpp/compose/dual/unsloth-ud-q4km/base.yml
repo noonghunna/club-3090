@@ -31,7 +31,7 @@
 #   Status:    🧪 Experimental
 #   Caveats:   🧪 first boot 2026-12-04 on pin v1.1.1 (b12977): verify-full 10/10
 #              (MTP accept 0.601, vision 4/4), bench 122.06 narr / 148.49 code TPS
-#              (CV 1.9% / 0.9%), prefill 4072@10k / 3637@90k, 16.7 / 14.1 GiB per
+#              (CV 1.9% / 0.9%), prefill 4072@10k / 3637@90k, 16,668 / 14,112 MiB per
 #              card; verify-stress 8/8 (NIAH ceiling ladder clean to 240,280 tok =
 #              91% of n_ctx). ⚠️ Thinking OFF + a per-request `reasoning_effort` is
 #              an HTTP 500 FROM THE MODEL'S TEMPLATE (it raises on that pair) — send
