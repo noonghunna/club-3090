@@ -1615,7 +1615,8 @@ command grep -qE '^  prefill tok/s +mean=' "$C" \
 # the control: the depth the window can hold keeps its own summary, unmarked
 command grep -q '^=== summary \[prefill-2k\]' "$C" \
   || fail "clamp control: the 2k depth must still get its summary: $(command grep -m1 '=== summary' "$C")"
-command grep -A6 '=== summary \[prefill-2k\]' "$C" | command grep -q 'clamp' \
+ctl="$(command grep -A6 '=== summary \[prefill-2k\]' "$C")"
+command grep -q 'clamp' <<<"$ctl" \
   && fail "clamp control: a request inside the window must be sent and reported unchanged"
 echo "  ✓ the calibrator is clamped to the served window, marked on the summary, and silent when the depth fits"
 
