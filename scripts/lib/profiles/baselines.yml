@@ -765,6 +765,43 @@ baselines:
     # Owed before a promotion gate: a full soak-continuous run (the 2026-12-04 run was
     # interrupted at session 9/20), quality-test.sh --quick and a BENCHMARKS.md row.
 
+  qengine/qwen4-35b-a3b-single:
+    # 2026-12-05 — bench.sh then verify-full.sh on a fresh boot through switch.sh (QEngine 1.7.1, GPU0);
+    # verify-stress.sh (8/8 incl. the 262K NIAH ceiling ladder, all six rungs) on a re-boot of the same
+    # compose. Source: /opt/ai BENCHMARKS.md Qwen4 section (decode-class means; wall 301.56 / 353.72).
+    # QEngine 1.7.0 the same day: 304.43 / 354.40, prefill 10,476 / 9,839, ladder to 240,284.
+    narr_tps: 304.75
+    code_tps: 359.40
+    ttft_ms: 34
+    prefill_tps: { 10k: 10674, 90k: 9853 }
+    ctx_validated: { tokens: 240277, niah: "clean@240K" }
+    date: 2026-12-05
+    engine_pin: "ghcr.io/bpx03/qengine@sha256:7d1599489713776a0c420272b5da8dcf0c1669447a9e05155bbe749d821b285d"
+    rig: "1x3090-pcie"
+    power_cap_w: [390]
+    submitted_by: "noonghunna"
+    tier: local
+    # Owed before a promotion gate: soak-continuous and quality-test.sh.
+
+  qengine/qwen4-35b-a3b-dual:
+    # 2026-12-05 — bench.sh, verify-full.sh and verify-stress.sh on a fresh boot through switch.sh (QEngine 1.7.1,
+    # two 3090s with an NVLink bridge, P2P kept, plain TP2: FLASH_PAR=tp, this compose's default). Source: /opt/ai
+    # BENCHMARKS.md Qwen4 section (decode-class means; wall 405.14 / 469.48). With QEngine's default D3 (own boot):
+    # 419.42 / 474.39, prefill 16,397 / 16,555. ctx_validated is this boot's ladder; over the heavier sequence
+    # FLASH_PAR=tp still returned 1 bad reply in 48 rungs (bpx03/QEngine#60, QENGINE.md).
+    narr_tps: 409.46
+    code_tps: 476.97
+    ttft_ms: 26
+    prefill_tps: { 10k: 12956, 90k: 14815 }
+    ctx_validated: { tokens: 240281, niah: "clean@240K this boot; 1 of 48 rungs bad over the heavier sequence (QEngine#60)" }
+    date: 2026-12-05
+    engine_pin: "ghcr.io/bpx03/qengine@sha256:7d1599489713776a0c420272b5da8dcf0c1669447a9e05155bbe749d821b285d"
+    rig: "2x3090-pcie"
+    power_cap_w: [390, 390]
+    submitted_by: "noonghunna"
+    tier: local
+    # Owed before a promotion gate: soak-continuous and quality-test.sh, and an upstream answer on bpx03/QEngine#60.
+
 # ───────────────────────────────────────────────────────────────────────────
 # KNOWN GAPS — wave-2 dispositions (2026-07-04): each slug below has NO row
 # on purpose; the disposition says what unlocks one. Do NOT guess numbers in.

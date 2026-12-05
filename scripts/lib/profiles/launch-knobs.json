@@ -1488,7 +1488,8 @@
       ],
       "model": [
        "qwen3.8-27b",
-       "qwen3.8-flash-next"
+       "qwen3.8-flash-next",
+       "qwen4-35b-a3b"
       ]
      },
      "enforced": "boot",
@@ -1506,7 +1507,7 @@
      ],
      "source": {
       "file": "models/qwen3.8-27b/qengine/compose/dual/redhat-int4/mtp.yml",
-      "what": "`case \"$$_think\" in true) _args+=(--think 1) ;; false) _args+=(--think 0) ;; *) exit 1`, passed through QE_EXTRA_ARGS to QEngine's server/app.py, whose --think is the enable_thinking default for requests that set none (a request's chat_template_kwargs or Anthropic thinking.type wins); the Flash-Next compose carries the same lines"
+      "what": "`case \"$$_think\" in true) _args+=(--think 1) ;; false) _args+=(--think 0) ;; *) exit 1`, passed through QE_EXTRA_ARGS to QEngine's server/app.py, whose --think is the enable_thinking default for requests that set none (a request's chat_template_kwargs or Anthropic thinking.type wins); the Flash-Next compose carries the same lines; so do the Qwen4-35B-A3B composes (QEngine 1.7.0 on)"
      },
      "checks": [
       {
@@ -1529,6 +1530,40 @@
       {
        "kind": "shell",
        "compose": "models/qwen3.8-flash-next/qengine/compose/dual/qengine-int4/mtp.yml",
+       "from": "^\\s*_think=\"\\$\\$\\{ENABLE_THINKING",
+       "to": "^\\s*echo \"\\[thinking\\] default enable_thinking=",
+       "accept": [
+        "true",
+        "false"
+       ],
+       "reject": [
+        "on",
+        "True",
+        "1",
+        "yes",
+        "off"
+       ]
+      },
+      {
+       "kind": "shell",
+       "compose": "models/qwen4-35b-a3b/qengine/compose/single/qengine-int4-denseint8/mtp.yml",
+       "from": "^\\s*_think=\"\\$\\$\\{ENABLE_THINKING",
+       "to": "^\\s*echo \"\\[thinking\\] default enable_thinking=",
+       "accept": [
+        "true",
+        "false"
+       ],
+       "reject": [
+        "on",
+        "True",
+        "1",
+        "yes",
+        "off"
+       ]
+      },
+      {
+       "kind": "shell",
+       "compose": "models/qwen4-35b-a3b/qengine/compose/dual/qengine-int4-denseint8/mtp.yml",
        "from": "^\\s*_think=\"\\$\\$\\{ENABLE_THINKING",
        "to": "^\\s*echo \"\\[thinking\\] default enable_thinking=",
        "accept": [
@@ -2462,6 +2497,69 @@
        ]
       }
      ]
+    },
+    {
+     "match": {
+      "engine": [
+       "qengine"
+      ],
+      "model": [
+       "qwen4-35b-a3b"
+      ]
+     },
+     "enforced": "boot",
+     "values": [
+      "low",
+      "high",
+      "xhigh"
+     ],
+     "default": "high",
+     "every_consumer_contains": [
+      "case \"$$_reff\" in low|high|xhigh) : ;;",
+      "export QE_REASONING_EFFORT=\"$$_reff\""
+     ],
+     "source": {
+      "file": "models/qwen4-35b-a3b/qengine/compose/single/qengine-int4-denseint8/mtp.yml",
+      "what": "`case \"$$_reff\" in low|high|xhigh) : ;; *) exit 1`, the Qwen4 template's efforts (off is thinking off: ENABLE_THINKING=false); the entrypoint exports the value as QE_REASONING_EFFORT, QEngine's default effort for requests that send none, read on this model too (wire-probed 2026-12-05: with it set to low an unset request reasoned exactly as low); unset = high, the model card's default; the dual compose carries the same lines"
+     },
+     "checks": [
+      {
+       "kind": "shell",
+       "compose": "models/qwen4-35b-a3b/qengine/compose/single/qengine-int4-denseint8/mtp.yml",
+       "from": "^\\s*_reff=\"\\$\\$\\{REASONING_EFFORT",
+       "to": "^\\s*case \"\\$\\$_reff\" in",
+       "accept": [
+        "low",
+        "high",
+        "xhigh"
+       ],
+       "reject": [
+        "medium",
+        "none",
+        "off",
+        "HIGH",
+        "x"
+       ]
+      },
+      {
+       "kind": "shell",
+       "compose": "models/qwen4-35b-a3b/qengine/compose/dual/qengine-int4-denseint8/mtp.yml",
+       "from": "^\\s*_reff=\"\\$\\$\\{REASONING_EFFORT",
+       "to": "^\\s*case \"\\$\\$_reff\" in",
+       "accept": [
+        "low",
+        "high",
+        "xhigh"
+       ],
+       "reject": [
+        "medium",
+        "none",
+        "off",
+        "HIGH",
+        "x"
+       ]
+      }
+     ]
     }
    ],
    "interacts": [
@@ -2673,7 +2771,8 @@
       ],
       "model": [
        "qwen3.8-27b",
-       "qwen3.8-flash-next"
+       "qwen3.8-flash-next",
+       "qwen4-35b-a3b"
       ]
      },
      "enforced": "boot",
@@ -2684,7 +2783,7 @@
      ],
      "source": {
       "file": "models/qwen3.8-27b/qengine/compose/dual/redhat-int4/mtp.yml",
-      "what": "`case \"$$SPEC_N\" in *[!0-9]*) exit 1`, then --mtp-k <n> through QE_EXTRA_ARGS: QEngine's server/app.py --mtp-k, the most MTP drafts a step (the engine adapts below it; unset = the model's default, 7 on the 27B and 3 on Flash-Next, server/model_profile.py); 0 = no MTP (server/qe_capi.h: `k: max MTP drafts per step (0 = no MTP; the server passes --mtp-k)`); the Flash-Next compose carries the same lines"
+      "what": "`case \"$$SPEC_N\" in *[!0-9]*) exit 1`, then --mtp-k <n> through QE_EXTRA_ARGS: QEngine's server/app.py --mtp-k, the most MTP drafts a step (the engine adapts below it; unset = the model's default, 7 on the 27B, 3 on Flash-Next and 2 on Qwen4-35B-A3B, server/model_profile.py); 0 = no MTP (server/qe_capi.h: `k: max MTP drafts per step (0 = no MTP; the server passes --mtp-k)`); the Flash-Next compose carries the same lines; so do the Qwen4-35B-A3B composes (QEngine 1.7.0 on)"
      },
      "checks": [
       {
@@ -2708,6 +2807,42 @@
       {
        "kind": "shell",
        "compose": "models/qwen3.8-flash-next/qengine/compose/dual/qengine-int4/mtp.yml",
+       "from": "^\\s*if \\[ -n \"\\$\\$\\{SPEC_N:-\\}\" \\]; then",
+       "to": "^\\s*fi\\s*$",
+       "accept": [
+        "0",
+        "3",
+        "7"
+       ],
+       "reject": [
+        "x",
+        "-1",
+        "2.5",
+        "3x"
+       ],
+       "to_plus": 1
+      },
+      {
+       "kind": "shell",
+       "compose": "models/qwen4-35b-a3b/qengine/compose/single/qengine-int4-denseint8/mtp.yml",
+       "from": "^\\s*if \\[ -n \"\\$\\$\\{SPEC_N:-\\}\" \\]; then",
+       "to": "^\\s*fi\\s*$",
+       "accept": [
+        "0",
+        "3",
+        "7"
+       ],
+       "reject": [
+        "x",
+        "-1",
+        "2.5",
+        "3x"
+       ],
+       "to_plus": 1
+      },
+      {
+       "kind": "shell",
+       "compose": "models/qwen4-35b-a3b/qengine/compose/dual/qengine-int4-denseint8/mtp.yml",
        "from": "^\\s*if \\[ -n \"\\$\\$\\{SPEC_N:-\\}\" \\]; then",
        "to": "^\\s*fi\\s*$",
        "accept": [

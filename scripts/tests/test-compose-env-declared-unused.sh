@@ -92,6 +92,8 @@ ENGINE_EXACT = {"PATH", "HOME", "HOSTNAME", "LD_LIBRARY_PATH", "PWD", "IFS",
                 # 1.3.5: the VRAM-pressure handling, the start-up context fit, kernel preload, repeatable text
                 "FLASH_VRAM_ADAPT", "FLASH_VRAM_LOW_MB", "FLASH_VRAM_TARGET_MB", "FLASH_CTX_FIT",
                 "FLASH_PRELOAD", "FLASH_ATTN_CHUNK",
+                # 1.7.0: Qwen4-35B-A3B's two-card prefill (D3), read by its engine (libqflash_q35.so)
+                "FLASH_PP_CP", "FLASH_CP_MIN_TOKENS", "FLASH_CP_PRIO",
                 # 1.3.5.8: an idle conversation above every generating one leaves VRAM after this many seconds
                 # (src/flash/flash_capi.cpp, env_double)
                 "FLASH_EC_RECLAIM_ABOVE_S",

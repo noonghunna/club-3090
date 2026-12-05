@@ -149,10 +149,11 @@ PER_ID = {
     # template's default, but Strata's Inkling dialect serves every name as none (engines/strata.yml
     # by_model evidence): the names reach the server and change nothing there.
     "inkling-2-mini-sq-20": (["minimal", "low", "medium", "high", "xhigh"], "low", "inkling"),
-    # qwen4-35b-a3b: mainline llama.cpp only (🧪 experimental, booted 2026-12-04 on pin
-    # v1.1.1). The ladder is the model profile's evidenced levels and the default is the
-    # engine pair's `by_model.default_when_unset` (the compose carries no effort knob by
-    # design); `off` is an engine spelling, not a rung.
+    # qwen4-35b-a3b: mainline llama.cpp (🧪 experimental, booted 2026-12-04 on pin v1.1.1) and
+    # QEngine 1.7.0 (qengine/qwen4-35b-a3b-single / -dual, 🐣, 2026-12-05). The ladder is the model
+    # profile's evidenced levels; the default is high on both: llama.cpp's engine pair
+    # `by_model.default_when_unset` (that compose carries no effort knob by design) and the QEngine
+    # composes' REASONING_EFFORT; `off` is an engine spelling, not a rung.
     "qwen4-35b-a3b": (["low", "high", "xhigh"], "high", "llamacpp"),
 }
 # The client families, not the routes: which sit behind LiteLLM's Responses -> chat
@@ -192,7 +193,7 @@ PER_ID_ENGINES = {
     "hy4-flash": {"strata-maya"},
     "inkling-2-mini": {"qengine", "strata-maya", "vllm-inkling"},
     "inkling-2-mini-sq-20": {"strata"},
-    "qwen4-35b-a3b": {"llama-cpp-local"},
+    "qwen4-35b-a3b": {"llama-cpp-local", "qengine"},
 }
 
 def group(name):
