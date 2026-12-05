@@ -149,9 +149,10 @@ PER_ID = {
     # template's default, but Strata's Inkling dialect serves every name as none (engines/strata.yml
     # by_model evidence): the names reach the server and change nothing there.
     "inkling-2-mini-sq-20": (["minimal", "low", "medium", "high", "xhigh"], "low", "inkling"),
-    # qwen4-35b-a3b: mainline llama.cpp only (⏸️ upstream-gated slug, never booted). The ladder is
-    # the model profile's evidenced levels and the default is the compose's REASONING_EFFORT high
-    # (the card's own default); `off` is an engine spelling, not a rung.
+    # qwen4-35b-a3b: mainline llama.cpp only (🧪 experimental, booted 2026-12-04 on pin
+    # v1.1.1). The ladder is the model profile's evidenced levels and the default is the
+    # engine pair's `by_model.default_when_unset` (the compose carries no effort knob by
+    # design); `off` is an engine spelling, not a rung.
     "qwen4-35b-a3b": (["low", "high", "xhigh"], "high", "llamacpp"),
 }
 # The client families, not the routes: which sit behind LiteLLM's Responses -> chat
@@ -160,7 +161,7 @@ PER_ID = {
 # take the chat-completions thinking budget.
 # 2026-12-04: "llamacpp" joins for Qwen4-35B-A3B — mainline llama.cpp ships no /v1/responses, so
 # the same bridge would forward omp's whole {effort, summary} object as reasoning_effort. Same
-# reason class as flashnext/glm; unprobed on this slug (it has never booted).
+# reason class as flashnext/glm; unprobed on this slug.
 SUMMARY_FALSE = {"flashnext", "glm", "llamacpp"}
 BUDGET = {"qwen38", "flashnext"}
 

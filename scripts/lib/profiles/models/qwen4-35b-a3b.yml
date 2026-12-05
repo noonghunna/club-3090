@@ -93,7 +93,8 @@ effort:
     pin v1.1.1 (b12977): `enable_thinking: false` alone → 200 with no reasoning
     content, the same plus `reasoning_effort` → the template's 500 (its own
     raise_exception — live validation, not merely documented), an effort with
-    thinking on → 200, and `reasoning_effort` arrives both as a top-level request
+    thinking on → 200 (probed at `low` and `xhigh`; `high` is the template's
+    default), and `reasoning_effort` arrives both as a top-level request
     field and as a chat_template_kwarg. ⚠️ The trap this shapes the compose around:
     a SERVER-side `--reasoning-effort <level>` is injected into EVERY request, and
     `--reasoning off` reaches the template as `enable_thinking=false`, so EITHER

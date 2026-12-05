@@ -153,7 +153,7 @@ MODEL_FAMILIES = [
     # Qwen4-35B-A3B on mainline llama.cpp (llamacpp/qwen4-35b-a3b-dual-udq4km, 🧪
     # experimental — unsloth UD-Q4_K_M, booted 2026-12-04).
     # qwenTemplateReasoningEffort: TRUE on template evidence AND wire-probed — upstream's
-    # models/templates/Qwen4-35B-A3B.jinja (llama.cpp tag b12973) reads `reasoning_effort` as a
+    # models/templates/Qwen4-35B-A3B.jinja (llama.cpp release v1.1.1) reads `reasoning_effort` as a
     # template variable (xhigh|high|low|off, default('high'), anything else raises) alongside
     # `enable_thinking`, and a wire probe on the booted slug confirmed the kwargs form reaches
     # the template (top-level and chat_template_kwargs both).

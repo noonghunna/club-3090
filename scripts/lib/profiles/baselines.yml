@@ -760,8 +760,10 @@ baselines:
     power_cap_w: [260, 240]
     submitted_by: "joshua"
     tier: local
-    # Owed before a promotion gate: quality_8pk (both arms), soak-continuous and a
-    # BENCHMARKS.md row.
+    # No ttft_ms recorded: bench.sh's TTFT scrape mis-attributes one run per phase on
+    # this engine (a 9.9 s / 12.7 s outlier against 82 ms clean runs).
+    # Owed before a promotion gate: a full soak-continuous run (the 2026-12-04 run was
+    # interrupted at session 9/20), quality-test.sh --quick and a BENCHMARKS.md row.
 
 # ───────────────────────────────────────────────────────────────────────────
 # KNOWN GAPS — wave-2 dispositions (2026-07-04): each slug below has NO row

@@ -94,7 +94,7 @@ effort:
         an HTTP 500. The template's own default is what the render advertises,
         and it is recorded here because the compose sets no knob of its own.
   evidence: >-
-    Measured 2026-11-29 on the then-current pin, v1.1.0 (b12774, digest
+    Measured 2026-11-29 on v1.1.0 (b12774, digest
     207146b5…, `llama-server --version` 1.1.0-dev build 12774 commit
     171527522), on llamacpp/qwen38-27b-single-iq4xs through POST
     /apply-template and /v1/chat/completions
@@ -109,7 +109,7 @@ effort:
     v1.1.0's #32763 (`none` passed to templates that support it) and #32332
     (a 400 for the levels a template rejects) change nothing on this
     template (docs/UPSTREAM.md, the v1.1.0 pin row). RE-MEASURED 2026-12-04 on
-    the then-current pin, b12973 (digest aeea46f3…, `llama-server --version`
+    `server-cuda-b12973` (digest aeea46f3…, `llama-server --version`
     1.1.0-dev build 12973 commit 59b716523), on llamacpp/qwen38-27b-swift15-iq3s-mtp
     (the swift15 Qwen3.8 GGUF template, a sibling of the qwen38 one): the three
     claims above hold unchanged — top-level `none` returns 200 rendering as the
@@ -117,12 +117,11 @@ effort:
     chat_template_kwargs returns the template's 500, and only
     chat_template_kwargs {"enable_thinking": false} turns thinking off. An
     unknown effort (top-level or kwarg) returns the template's 500.
-    ⚠️ STALE to b12973 as of the 2026-12-04 bump to v1.1.1 (b12977, digest
-    e401af28…): the three claims above were measured on `server-cuda-b12973`
-    and have NOT been re-probed on the release image — re-measure on a qwen38
-    llama.cpp boot (qwen38-27b-single-iq4xs or the swift15 slug) before
-    extending them. The Qwen4 pair's own `by_model` evidence is the
-    exception — it was re-probed on b12977 the same day.
+    ⚠️ STALE: the three claims above were measured on `server-cuda-b12973`
+    and have NOT been re-probed on the pinned release v1.1.1 (b12977, digest
+    e401af28…) — re-measure on a qwen38 llama.cpp boot (qwen38-27b-single-iq4xs
+    or the swift15 slug) before extending them. The Qwen4 pair's own `by_model`
+    evidence is the exception — it was re-probed on b12977 the same day.
     supports_none stays undeclared: since #32763 whether `none`
     reaches the template depends on the template, so an engine-wide claim
     would cover models never measured here. off_switch has no wire consumer

@@ -29,17 +29,6 @@
 #              NOT reachable here.
 #   Genesis:   N/A — llama.cpp engine
 #   Status:    🧪 Experimental
-#   Caveats:   🧪 first boot 2026-12-04 on pin v1.1.1 (b12977): verify-full 10/10
-#              (MTP accept 0.601, vision 4/4), bench 122.06 narr / 148.49 code TPS
-#              (CV 1.9% / 0.9%), prefill 4072@10k / 3637@90k, 16,668 / 14,112 MiB per
-#              card; verify-stress 8/8 (NIAH ceiling ladder clean to 240,280 tok =
-#              91% of n_ctx). ⚠️ Thinking OFF + a per-request `reasoning_effort` is
-#              an HTTP 500 FROM THE MODEL'S TEMPLATE (it raises on that pair) — send
-#              `enable_thinking: false` alone, or an effort with thinking on.
-#              ⚠️ `bench.sh`'s TTFT scrape mis-attributes one run per phase on this
-#              engine (a 9.9 s / 12.7 s outlier against 82 ms clean runs), so no
-#              TTFT is recorded for it. Owed before a promotion gate: soak-continuous,
-#              `quality-test.sh --quick` and a BENCHMARKS.md row.
 #   Quality:   not run (`quality-test.sh` is owed before ✅ Production).
 #   Engine-profile: llama-cpp-local
 #   Best for:  the catalog's only Qwen4-35B-A3B serving slot — a dual-card MoE that
@@ -99,29 +88,25 @@
 # plus the per-slot GDN state (~31.5 MB) and its conv state. `--fit ${FIT:-on}` stays
 # as the engine default but has nothing left to size here: -c, -ngl, -b, -ub, -np are
 # all set.
-# ⚠️ The floor flag is `-fitc` / `--fit-ctx`, NOT `--fitc`: b12973 exits
-# `error: invalid argument: --fitc` on a long form that does not exist. It is omitted
-# because a pinned -c makes the floor dead — add `-fitc <n>` only on a variant that
-# leaves `-c` unset.
-# `-ub 512`, NOT 4096 — the first boot of this arch died on 4096 (2026-12-04, b12973,
-# GPUs free): `E ggml_gallocr_reserve_n_impl: failed to allocate CUDA1 buffer of size
-# 6452385280` while creating the MTP context, then 4202710400 on llama.cpp's own
-# "retrying without pipeline parallelism". The ubatch sizes the compute buffers, and
-# the dominant one is the logits buffer: n_ubatch × n_vocab × 4 B = 4096 × 248,320 ×
-# 4 = 4.07 GB (the failed sizes are that plus the hyper-connection stream buffers —
-# `hyper_connection.count=4` makes the residual stream 8192 wide). On the ggml-org
-# artifact it was paid TWICE on the SAME card, because `-sm layer` puts the trailing
-# layers and `output.weight` of *every* loaded model on the last device and the
-# external MTP sidecar is a full-vocab model of its own. This GGUF embeds the head,
-# so there is no second model to load — but 512 is kept: it is what every sibling
-# dual llama.cpp compose in the catalog ships (`-b 4096 -ub 512`), and no measurement
-# here says a larger ubatch is safe on 24 GB cards.
+# ⚠️ The floor flag is `-fitc` / `--fit-ctx`, NOT `--fitc`: the long form does not
+# exist (llama.cpp exits `error: invalid argument: --fitc`). It is omitted because a
+# pinned -c makes the floor dead — add `-fitc <n>` only on a variant that leaves `-c`
+# unset.
+# `-ub 512`, NOT 4096 — the ubatch sizes the compute buffers, and the dominant one is
+# the logits buffer: n_ubatch × n_vocab × 4 B = 4096 × 248,320 × 4 = 4.07 GB, plus the
+# hyper-connection stream buffers (`hyper_connection.count=4` makes the residual
+# stream 8192 wide). A 4096 boot on this arch died allocating exactly that buffer
+# (`E ggml_gallocr_reserve_n_impl: failed to allocate CUDA1 buffer of size
+# 6452385280` while creating the MTP context, 2026-12-04 — the dated record is in
+# docs/UPSTREAM.md), and no measurement here says a larger ubatch is safe on 24 GB
+# cards: 512 is what every sibling dual llama.cpp compose in the catalog ships
+# (`-b 4096 -ub 512`).
 # ⚠️ There is NO `--reasoning-effort` AND NO `--reasoning` flag here, on purpose.
 # The model's template RAISES on the pair `enable_thinking=false` + any effort
 # other than `off`, and BOTH server-side dials reach it: a pinned
-# `--reasoning-effort` is injected into EVERY request (this compose first shipped
-# `high`), and `--reasoning off` reaches the template as `enable_thinking=false`.
-# Either one turned the stack's standard thinking-off switch
+# `--reasoning-effort` is injected into EVERY request, and `--reasoning off` reaches
+# the template as `enable_thinking=false`. Either one turns the stack's standard
+# thinking-off switch
 # (`chat_template_kwargs {"enable_thinking": false}`, which is what bench.sh and
 # `quality-test.sh --no-thinking` send) into an HTTP 500: "Conflicting thinking
 # settings: enable_thinking=false with reasoning_effort=high". Wire-probed
@@ -217,8 +202,8 @@ services:
       - -c
       - |
         # -- Reasoning row: resolved ONCE, appended ONCE ------------------------
-        # Replaces the old "append a second copy and let the last one win" form,
-        # which b10236 warns about:
+        # NOT the "append a second copy and let the last one win" form, which
+        # b10236 warns about:
         #   DEPRECATED: argument '--temp' specified multiple times, use
         #   comma-separated values instead (only last value will be used)
         # "comma-separated" is MULTI-VALUE syntax, so if repeats ever came to mean
@@ -228,7 +213,7 @@ services:
         # THIS COMPOSE SHIPS THINKING as the default (the model's own default: its
         # GGUF carries general.sampling.* = the thinking row and its default effort
         # is `high`). The registry `sampler_profiles` rows are the source of truth;
-        # test-compose-sampler-profiles cross-checks what this branch emits.
+        # test-compose-sampler-profiles cross-checks what this compose emits.
         # ENABLE_THINKING (club-3090's standard switch: true | false) picks the same
         # row: false selects the INSTRUCT row, true keeps the THINKING row.
         # INSTRUCT / THINKING are this compose's own names and win when
