@@ -13,7 +13,7 @@ lineage:
   source: "https://github.com/bpx03/QEngine"
   source_ref: "e836bdde4a01b9ba957234b451ad4d9ba0a3a237"
   chain: []
-  delta: "Independent C++/CUDA engines (libqengine.so for Qwen3.8-27B INT4 — RedHatAI's compressed-tensors W4A16 checkpoint and its MTP head — plus one library per model family: seven in the 1.7.1 image, of which club-3090 serves three, the 27B, Flash-Next and Inkling-2-Mini; ~44k lines in src/), tuned for RTX 3090s with tensor parallel over PCIe, with its own Python server (OpenAI- and Anthropic-compatible APIs). Pinned to the image its author publishes (ghcr.io/bpx03/qengine)"
+  delta: "Independent C++/CUDA engines (libqengine.so for Qwen3.8-27B INT4 — RedHatAI's compressed-tensors W4A16 checkpoint and its MTP head — plus one library per model family: seven in the 1.7.1 image, of which club-3090 serves four, the 27B, Flash-Next, Inkling-2-Mini and Qwen4-35B-A3B; ~44k lines in src/), tuned for RTX 3090s with tensor parallel over PCIe, with its own Python server (OpenAI- and Anthropic-compatible APIs). Pinned to the image its author publishes (ghcr.io/bpx03/qengine)"
 image_env: QENGINE_IMAGE
 install:
   method: docker_image
@@ -34,6 +34,9 @@ supported_model_families:
                           # preview: tested on one machine, no quality benchmark yet)
   - inkling2-loop-moe     # Inkling-2-Mini, the official checkpoint on its own engine (libqinkling.so, sm_86 only), a
                           # preview from 1.6.0: text only, one card, or two with GPU P2P
+  - qwen4-moe             # Qwen4-35B-A3B from 1.7.0: the Flash-Next engine built with its dimensions (libqflash_q35.so),
+                          # the author's own INT4 checkpoints (A: dense layers INT8, the default; B: dense INT4); one 24 GB
+                          # card, or two (tensor parallel decode, P2P not required); out of upstream's preview from 1.7.1
 # The card counts QEngine runs, in place of the models' valid_tp (vLLM's list: 1, 2, 4, 8). QEngine has its own tensor
 # parallel and is tuned for three cards. README "Recipes by card count" (1.3.5.7): the 27B on 3 (tuned), 2, and 1 as an
 # experiment; Flash-Next on 3 (tuned) and 2, 4 or more in tensor parallel or pipeline mode (FLASH_PAR), never on 1.
@@ -44,11 +47,14 @@ valid_tp_by_family:
   # upstream docs/models/inkling-2-mini.md (1.6.0): one card by default, two with GPU P2P (the 1.6 checks);
   # three work with an uneven head split but aren't in those checks. Only one card has a slug here.
   inkling2-loop-moe: [1, 2]
+  # upstream docs/models/qwen4-35b-a3b.md (1.7.0): one 24 GB card, or two cards (TP2 decode, D3 prefill)
+  qwen4-moe: [1, 2]
 supported_weight_formats:
   - compressed-tensors    # RedHatAI/Qwen3.8-27B-INT4 (pack-quantized W4A16, group 128, symmetric). It reads only
                           # weight_packed / weight_scale, so other INT4 formats (AutoRound's auto_gptq packing) don't load
   - qengine-int4          # bpx03/Qwen3.8-Flash-Next-QEngine: Intel's AutoRound INT4 regrouped per layer for libqflash.so,
-                          # with an INT8 n-gram table; only QEngine reads it
+                          # with an INT8 n-gram table; only QEngine reads it. From 1.7.0 also bpx03/Qwen4-35B-A3B-INT4-
+                          # DenseINT8-QEngine (GPTQ INT4 experts, INT8 dense layers) for libqflash_q35.so
   - modelopt              # thinkingmachines/Inkling-2-Mini as shipped (NVFP4 / MXFP8 experts), read by libqinkling.so,
                           # with the author's INT8 dense weights and trained drafter beside it (bpx03/Inkling-2-Mini-QEngine)
 supported_kv_formats:
@@ -125,6 +131,38 @@ effort:
         (467) with QE_REASONING_EFFORT=low, so the server reads the default
         on Inkling too. `none` reasons, as upstream documents ("the model
         still writes a short thought").
+    qwen4-35b-a3b:
+      default_when_unset: high
+      supports_none: true
+      maps: {medium: high, minimal: low, max: xhigh}
+      evidence: >-
+        QEngine's Qwen4 path (1.7.0 on; server/app.py at v1.7.0, the
+        `[qwen4-35b]` branch of prompt()) renders the checkpoint's own
+        Qwen4 template: efforts xhigh / high / low / off, and the server
+        folds medium -> high, minimal -> low, max -> xhigh before rendering,
+        drops the effort when thinking is off (the template refuses
+        enable_thinking=false with one), and turns `none` into thinking off
+        (the engine-wide rule below). The engine-wide fold of an UNKNOWN name
+        to medium does NOT hold here: any other name reaches the template,
+        which refuses it (HTTP 400). The composes pass QE_REASONING_EFFORT
+        (default high, the model card's). Wire-probed 2026-12-05 on QEngine
+        1.7.0 (qengine/qwen4-35b-a3b-single, an IPv4-validator prompt at
+        temperature 0): low and minimal 383 reasoning chars (264 completion
+        tokens); high, medium and unset 1,736-2,315 (858-1,047; greedy
+        decoding here varies run to run); xhigh and max 2,614 (1,002) with a
+        43-token prompt against 42; none, enable_thinking:false, and
+        enable_thinking:false with effort low all 0 reasoning chars;
+        reasoning_effort off with thinking on -> HTTP 400 ("Conflicting
+        thinking settings"), a bogus name -> HTTP 400 ("Unexpected reasoning
+        effort turbo. Supported efforts are xhigh, high, low and off"). With
+        QE_REASONING_EFFORT=low an unset request reasoned exactly as one
+        sending low (317 chars, 321 tokens), so the server reads the default
+        on this model too. QEngine's budget map is keyed by the rendered
+        effort (its start-up probe says the efforts are "not recognised",
+        matched as sent): a map without a `high` entry leaves high unbudgeted
+        (measured, budget_from none), so the composes set no THINKING_BUDGET
+        map. 1.7.1 changes server/app.py only in the --max-ctx help text and
+        leaves think_budget.py alone, so this holds on it (not re-probed).
   evidence: >-
     Engine-wide: the fold of an UNRECOGNISED name to medium and the `none` →
     thinking-off handling (1.3.5.5 on) are the server's own code, so they hold

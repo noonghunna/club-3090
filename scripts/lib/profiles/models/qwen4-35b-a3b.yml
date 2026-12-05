@@ -143,6 +143,20 @@ weights:
     engine: vllm
     kind: main
     verify_glob: "*.safetensors"
+  qengine-int4-denseint8:
+    path: qwen4-35b-a3b-qengine-int4-denseint8
+    local_subdir: qwen4-35b-a3b-qengine-int4-denseint8
+    # DECIMAL GB, the repo tree at this revision: 95 files, 45.932 GB (the INT8 n-gram
+    # table alone is 20.80 GB).
+    size_gb: 45.93
+    format: qengine-int4
+    status: community-experimental
+    hf_repo: bpx03/Qwen4-35B-A3B-INT4-DenseINT8-QEngine
+    revision: 4e1657809ec6988422a95d03cbc9455884a6beb8
+    engine: qengine
+    kind: main
+    verify_glob: '*.safetensors'
+    manual_note: 'bpx03''s ready-to-run folder for QEngine 1.7.0 and later ("checkpoint A", QEngine''s default for this model; pinned to the revision of 2026-12-04): routed experts, shared expert and per-layer embeddings INT4 group 128 rounded with GPTQ, the dense layers (attention, Gated DeltaNet projections) INT8, in QEngine''s own layout (base.safetensors, layer-00 … layer-39, experts-00 … experts-39), the original MTP head (mtp.safetensors / mtp-int4.safetensors), the 20.80 GB INT8 n-gram table (ngram_int8.safetensors), token_rank.bin and expert_prior.bin, and the vision tower. Upstream: next-token KL 0.088 against BF16, top-1 agreement 88.9 %. Its sibling checkpoint B (bpx03/Qwen4-35B-A3B-INT4-DenseINT4-QEngine, dense layers INT4: KL 0.131, decode +6-12 % upstream) has no slug here. Only QEngine reads it (not Transformers, vLLM or llama.cpp); the engine opens every .safetensors file in the folder, so nothing else may sit in it. The card states no licence; the base model''s is Apache-2.0.'
 default_weight_variant: unsloth-ud-q4km
 compatible_drafters:
   - qwen-mtp-builtin        # the head is embedded in this GGUF — what the shipped slug runs

@@ -151,7 +151,10 @@ MODEL_FAMILIES = [
      "maxTokens": 32768,
      "compat": {"supportsReasoningEffort": True, "qwenTemplateReasoningEffort": True}},
     # Qwen4-35B-A3B on mainline llama.cpp (llamacpp/qwen4-35b-a3b-dual-udq4km, 🧪
-    # experimental — unsloth UD-Q4_K_M, booted 2026-12-04).
+    # experimental — unsloth UD-Q4_K_M, booted 2026-12-04) and on QEngine 1.7.0
+    # (qengine/qwen4-35b-a3b-single / -dual, 🐣, 2026-12-05), whose server renders the same
+    # template variable (it folds medium/minimal/max onto high/low/xhigh first; wire-probed:
+    # engines/qengine.yml by_model evidence).
     # qwenTemplateReasoningEffort: TRUE on template evidence AND wire-probed — upstream's
     # models/templates/Qwen4-35B-A3B.jinja (llama.cpp release v1.1.1) reads `reasoning_effort` as a
     # template variable (xhigh|high|low|off, default('high'), anything else raises) alongside

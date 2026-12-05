@@ -6,7 +6,7 @@
 
 ## What it is
 
-[QEngine](https://github.com/bpx03/QEngine) (Krzysztof Jagus) is an independent C++/CUDA inference engine (`libqengine.so` for the 27B plus one library per model family — seven in the 1.7.1 image, of which we serve three; ~44k lines in `src/`) with its own Python server. Its first and main target is one model on one kind of machine: **Qwen3.8-27B INT4** (RedHatAI's compressed-tensors W4A16 checkpoint and its MTP head) on **three RTX 3090s** with tensor parallel 3 over PCIe. It isn't a fork of any engine we ship, so its lineage class is `new` ([ADDING_ENGINES.md](../ADDING_ENGINES.md)).
+[QEngine](https://github.com/bpx03/QEngine) (Krzysztof Jagus) is an independent C++/CUDA inference engine (`libqengine.so` for the 27B plus one library per model family — seven in the 1.7.1 image, of which we serve four; ~44k lines in `src/`) with its own Python server. Its first and main target is one model on one kind of machine: **Qwen3.8-27B INT4** (RedHatAI's compressed-tensors W4A16 checkpoint and its MTP head) on **three RTX 3090s** with tensor parallel 3 over PCIe. It isn't a fork of any engine we ship, so its lineage class is `new` ([ADDING_ENGINES.md](../ADDING_ENGINES.md)).
 
 What it does, from its README:
 - **INT4 weights**, repacked at load into tensor-core layouts, with an INT4 GEMV for decode and an INT4 GEMM for prefill.
@@ -140,6 +140,8 @@ The shutdown saves took 2.3–13.1 s (2.37 GB for the first conversation). After
 | `qengine/qwen38-27b-dual` | Qwen3.8-27B, `RedHatAI/Qwen3.8-27B-INT4` (`redhat-int4`) | 8197 | 16 slots (QEngine's default and, from 1.5, the README's two-card setting; `QE_MAX_SEQS=32` seats 32 on a smaller KV pool), 262K context, MTP up to 7 drafts a step |
 | `qengine/qwen38-flash-next-dual` | Qwen3.8-Flash-Next, `bpx03/Qwen3.8-Flash-Next-QEngine` (`qengine-int4`, 129 GB) | 8198 | 8 slots (QEngine's default is 16; fewer leave VRAM to the expert cache, which measured faster here, see the compose's `FLASH_MAX_SEQS` line), 262K context, MTP up to 3 drafts a step; about half the expert groups in pinned host RAM, ~130 GB of host RAM at the defaults (upstream's figure) |
 | `qengine/inkling-2-mini-single` | Inkling-2-Mini, `thinkingmachines/Inkling-2-Mini` (`nvfp4-mxfp8`, shared with the vllm-inkling slugs) + `bpx03/Inkling-2-Mini-QEngine` (`qengine-int8-dspark`, 1.29 GB) | 8231 | one card, 2 slots at 124,896 tokens each (QEngine's one-card default), DSpark drafts, bf16 KV, text only; 🐣 Incubating, QEngine 1.6.0+ |
+| `qengine/qwen4-35b-a3b-single` | Qwen4-35B-A3B, `bpx03/Qwen4-35B-A3B-INT4-DenseINT8-QEngine` (`qengine-int4-denseint8`, 45.9 GB) | 8232 | one card, 16 slots over one 262K window, MTP up to 2 drafts a step |
+| `qengine/qwen4-35b-a3b-dual` | the same weights | 8233 | two cards: TP2 decode and D3 prefill, 16 slots over a pool of 879,616 tokens, MTP up to 2 drafts a step |
 
 The 27B slug is ⚠️ Production w/ caveats from 2026-10-31: eddietheengineer's rebench on a 3090 + 3090 Ti (#1862, QEngine 1.3) passed the full gate (verify-full, verify-stress 8/8 with the ceiling ladder to 240K, both soaks, the 8-pack at 108 / 132 of 150), and its caveats are the licence and that the gate ran on other rigs, not this one. bpx03, QEngine's author, ran the same gate on 1.3.5.5 on two 3090s at stock power with our scripts at `3e395893` ([#1979](https://github.com/noonghunna/club-3090/issues/1979)): verify-full, verify-stress 8/8 with the ladder to 240,664 tokens, both soaks (0 silent, 0 MiB growth), the 8-pack at 110 / 131 of 150, all passing; bench 197.8 / 312.9 tok/s decode ([BENCHMARKS.md](../../BENCHMARKS.md)). The Flash-Next slug stays 🐣 Incubating. The 27B slug was booted and benched on 2026-10-28 on two 3090s at 230 W: 147.2 / 216.3 tok/s decode (narrative / code), 2,430 prefill @10K and 1,786 @90K, MTP acceptance length 3.4, 23.4 GB a card, verify-full 8 + 2 n/a ([BENCHMARKS.md](../../BENCHMARKS.md)). The Flash-Next slug was booted and benched the same day: 164.0 / 170.6 tok/s decode, 1,921 prefill @10K and 2,373 @90K, MTP acceptance length 2.8, 24.1 GB a card, host RAM 88 GB at ready (up to ~114 GB as the archive fills), verify-full 8 + 2 n/a. Benched again on 2026-11-02 on 1.3.4.2 with the new default weights, at the slug's 8 slots with vision on: 165.5 / 158.4 decode, 1,879 prefill @10K and 3,615 @90K, MTP acceptance length 2.9, 23.9 GB a card, host RAM 93.5 GB at ready (the header's figure is 94 from that date).
 
@@ -208,6 +210,59 @@ QEngine runs Inkling-2-Mini from 1.6.0 with an engine of its own (`build_srv/lib
 Ours are about 21–25% lower; the 230 W cap (SM median 1,305 MHz) is the obvious suspect, not traced.
 
 **Quality (upstream):** next-token KL 0.00538 against an fp32 reference with the INT8 weights; the official bf16 forward measures 0.00592.
+
+### Qwen4-35B-A3B on one or two cards (`qengine/qwen4-35b-a3b-single`, `-dual`)
+
+QEngine runs Qwen4-35B-A3B from 1.7.0 on its Flash-Next engine, built with this model's dimensions (`build/libqflash_q35.so`), so the model reads the Flash-Next settings (`FLASH_*`). 1.7.1 takes it out of upstream's preview label (its release notes; the model page at the tag is [docs/models/qwen4-35b-a3b.md](https://github.com/bpx03/QEngine/blob/v1.7.1/docs/models/qwen4-35b-a3b.md)). The composes check for the library and stop with a fix hint on an older image.
+
+**Weights:** the author's checkpoint A, `bpx03/Qwen4-35B-A3B-INT4-DenseINT8-QEngine` (45.9 GB, pinned revision `4e165780`): GPTQ INT4 experts, shared expert and per-layer embeddings, INT8 dense layers, the original MTP head, the 20.8 GB INT8 n-gram table and the vision tower. Upstream: next-token KL 0.088 against BF16, top-1 agreement 88.9 %. Checkpoint B (INT4 dense layers, KL 0.131, decode +6–12 % upstream) has no slug here.
+
+**Served (measured 2026-12-05, QEngine 1.7.1, 390 W, through `switch.sh`):**
+- **One card:** ready in 44 s, 16 slots over a KV pool of one 262,144-token window, 6,567 of 40,960 expert groups (2.7 GB) in pinned host RAM, 0.45 GiB free.
+- **Two cards:** ready in 40 s, every expert group on the cards, 16 slots over a KV pool of 1,620,992 tokens (6.2 windows). The slug runs plain tensor parallel 2 for decode and prefill (`FLASH_PAR=tp`), not QEngine's two-card default, because of the corruption below. QEngine's default (`FLASH_PAR=auto`) prefills prompts of 7,168 or more uncached tokens with D3, both cards at once before TP2 decode (`FLASH_CP_MIN_TOKENS` moves the threshold, `FLASH_CP_PRIO` keeps the others' decode at high priority meanwhile; from 1.7.1 also `FLASH_CP_SMRES`, `FLASH_CP_CKPT` and `FLASH_CP_FIT`, which the compose doesn't forward). D3's workers take 4.99 / 4.92 GB here and the pool shrinks to 879,616 tokens. `FLASH_PP_CP=0` turns D3 off but leaves a pipeline prefill in its place (layers 0-19 / 20-39, prompts of 20,480 uncached tokens or more, pool 1,236,992), not plain TP2 as upstream's model page reads. P2P was kept for decode and prefill over NVLink. `QE_REPLICAS=2` (opt-in) runs one whole engine per card instead.
+- **Host RAM:** MemAvailable fell 29.4 GB at ready on one card with the archive off (`FLASH_KV_ARCHIVE_GB=0`): the n-gram table, the host-backed expert groups, the server and the vision weights. At QEngine's defaults it fell 85.9 GB on one card and 86.1 GB on two, the 48 GB archive and 8 GB of pinned system prompts included. QEngine sizes both from MemAvailable at start, so the slugs declare 30 GB.
+- **Vision:** on demand. The weights wait in pinned host RAM and take the card only while an image is encoded. verify-full passed vision 4/4 on both slugs.
+- **Context:** 262,144 by default. From 1.7.1, `QE_EXTRA_ARGS="--max-ctx 1M"` serves up to the model's native 1,048,576 positions with no YaRN; upstream says about 512K fits one card at 16 slots, and with D3, two cards keep it up to 786,432 and run plain TP2 above (a needle found at 1,040,380 tokens, decode 236 tok/s at that depth, upstream on 2 × 3090). Not measured here.
+
+**Speed, measured here** (`bench.sh` on each slug's fresh boot, then `verify-full`, all pass):
+
+| | narrative / code tok/s | prefill 10K / 90K tok/s (first token) | decode at 10K / 90K depth | MTP acceptance |
+|---|---:|---:|---:|---:|
+| one card | 301.6 / 353.7 | 10,674 / 9,853 (0.87 / 9.5 s) | 245 / 214 | 2.03 (verify-full 2.71) |
+| two cards, plain TP2 (the slug's default) | 405.1 / 469.5 | 12,956 / 14,815 (0.77 / 5.9 s) | 278 / 266 | 2.00 (verify-full 2.67) |
+| two cards, D3 (`FLASH_PAR=auto`) | 414.9 / 467.0 | 16,397 / 16,555 (0.60 / 5.6 s) | 264 / 246 | 1.99 (verify-full 2.67) |
+
+1.7.0, earlier the same day on the same cards: 301.2 / 349.1 and, with D3, 407.9 / 474.1, prefill 10,476 / 9,839 and 16,077 / 16,981. Decode at depth is one or three requests a cell and moves the most between boots.
+
+Upstream's own figures (1.7.0 pre-release, club-3090 bench tools, power not stated): one card 301 / 355, two cards 405 / 491, first token 0.95 / 9.33 s and 0.54–0.62 / 4.71–5.20 s. verify-stress passes on one card (boundary checks 5/5, needles to 91K, the 262K ceiling ladder's six rungs to 240,277 tokens, 91 %).
+
+⚠️ **Two cards corrupt some long-prompt replies** ([bpx03/QEngine#60](https://github.com/bpx03/QEngine/issues/60), [UPSTREAM.md](../UPSTREAM.md)). Some come back as fragment text, with no log line; some come back empty, which QEngine logs as `FAULT non-finite values in the forward (prefill, …)`. Counted over every needle rung of `verify-stress` (each prompt of 9.8K tokens or more), on the ladder from 185K and on a heavier sequence (`bench.sh`, `verify-full`, a full `verify-stress`, then four 185K runs, all on one fresh boot):
+
+| QEngine | Mode | Rungs | Bad replies |
+|---|---|---:|---:|
+| 1.7.1 | 2 cards, D3 (QEngine's default) | 69 | **15**: 12 fragment text, 3 FAULT |
+| 1.7.1 | 2 cards, `FLASH_PP_CP=0` (pipeline prefill) | 62 | 2: fragment text, the same 240K request on two fresh boots |
+| 1.7.1 | 2 cards, `FLASH_PAR=tp` (plain TP2; the slug's) | 48 | 1: FAULT, slot 15 at position 240,278 |
+| 1.7.1 | 1 card, the heavier sequence | 38 | 0 |
+| 1.7.0 | 2 cards, D3 | 20 | 4: fragment text |
+| 1.7.0 | 2 cards, `FLASH_PP_CP=0` | 14 | 0 |
+
+- **Two-card-only, every mode we tried, and D3 makes it about seven times more frequent.**
+- **Deterministic per boot:** with D3, the same request sequence failed at the same requests after every fresh start, though the prompts' content differed, so state left by earlier requests sets it off.
+- **Every FAULT so far** (three D3 boots and the plain TP2 one) was slot 15 at position ~240,280.
+- **Neither KV-band lending nor a full pool explains it:** plain TP2 borrows no band and failed at about 81 % of its pool.
+- **verify-stress passes through all of this,** scoring fragment text as a quality ceiling and an empty reply as inconclusive, so count the rungs.
+
+The slug runs plain TP2: its failures were the rarest, and they come back as an empty reply a client can see, not as wrong text. Its prefill is about 20 % slower than D3's at 10K and 10 % at 90K, decode is level, and the KV pool is 84 % larger.
+
+**Effort:** the model's own template knows `xhigh`, `high`, `low` and `off`. `REASONING_EFFORT` (default `high`, the card's) reaches `QE_REASONING_EFFORT`; `off` is thinking off, so it is `ENABLE_THINKING=false`, not an effort setting.
+- QEngine folds `medium` → `high`, `minimal` → `low` and `max` → `xhigh`, and turns `none` into thinking off. Any other name reaches the template, which refuses it (HTTP 400), so the engine-wide "unknown → medium" rule doesn't hold for this model.
+- `reasoning_effort: off` with thinking on is HTTP 400 (the template's "Conflicting thinking settings"). With thinking off, the server drops the effort.
+- Measured: with `REASONING_EFFORT=low`, a request without an effort reasoned exactly as one sending `low`.
+
+**No thinking budget per effort.** QEngine keys its budget map by the effort the prompt renders, and its start-up probe doesn't recognise this template's efforts, so it matches them as sent. Our `THINKING_BUDGET_*` map has `low`, `medium` and `xhigh` entries, none for `high`, this model's default. Measured with `QE_THINKING_BUDGET=low:64,medium:64,xhigh:64`: `xhigh` took its entry, `high` ran unbounded (`budget_from: none`). So the composes set no map. `QE_THINKING_BUDGET` passes through: a single number applies to every thinking request, and a map needs a `high` entry.
+
+**Sampling:** a request that sends no sampler values gets the card's row for its mode (thinking 1.0 / 0.95 / 20 / 0; non-thinking 0.7 / 0.80 / 20 / 0 with presence 1.5), the same rows as Qwen4's card. bench.sh sends no presence penalty, so its thinking-off runs get 1.5.
 
 ## Thinking and effort
 
