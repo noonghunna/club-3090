@@ -194,3 +194,18 @@ Sections named here as "above" or "below" (Thinking and effort, Disk cache, Sett
 - **Not forwarded:** the twelve new switches. Each has an off value (upstream's notes), and Qwen4's 1M context is opt-in through `QE_EXTRA_ARGS`; no slug on this pin runs Qwen4.
 - **Interfaces:** every `QE_*` / `FLASH_*` / `INK_*` name the composes forward (86) is in the 1.7.1 build, five of them read by the entrypoint, which still maps `QE_GPUS` to `QE_DEVICES` and still reads `QE_REASONING_EFFORT`. The text image (`:1.7.1`, `sha256:781112a6…`) and the vision image carry the same server, engine libraries and entrypoint.
 - **Booted `qengine/inkling-2-mini-single`** (2026-12-05, GPU0 at 390 W), the one-slug rule's pick, though 1.7.1 doesn't change its engine: ready in 28 s, K/V pool 124,928 rows, 124,896 tokens a conversation at 2 slots. `bench.sh` on that fresh boot: 155.9 / 210.1 tok/s narrative / code (wall; decode 159.4 / 219.4), prefill 4,854 / 3,845 tok/s at 10K / 90K, decode 148 / 117 at 10K / 90K depth, peak 23,880 MiB, DSpark acceptance length 2.40. Then `verify-full` all pass (vision skipped: text only), acceptance length 4.82. That is within noise of the 1.7.0 boot on the same card and power. The 27B and Flash-Next engines weren't booted.
+
+**1.7.2** (pinned 2026-12-05) is upstream's new stable release, out the evening of 1.7.0 and 1.7.1's day; `latest` and `vision` moved to it. Its revision label is git tag `v1.7.2` (`f82b3ff0`), and its `/app/server` matches the tag byte for byte. The source diff from 1.7.1 is `src/flash/` (a new `flash_dfl.cuh`, the KV eviction rules in `kv_evict.h`) and docs: the server, the 27B and Inkling engines are 1.7.1's. The weights are unchanged.
+- **Qwen4-35B-A3B: an optional DFlash2 block drafter** ([RadixArk/Qwen4-35B-A3B-Dflash2](https://huggingface.co/RadixArk/Qwen4-35B-A3B-Dflash2), 0.23 GB a card), used when its file is in the model folder's `dflash2/` or in a sibling folder `Qwen4-35B-A3B-DFlash2`. It proposes up to 7 tokens a step against MTP's 2, and each conversation switches between the two by how many drafts are accepted, so prose mostly stays on MTP and several conversations decoding together use MTP. Upstream on 3090s, code decode: 2 cards A 491 → 593, B 519 → 659; 1 card A 355 → 452, B 395 → 510 tok/s; narrative unchanged. Output is unchanged. `FLASH_DFLASH=0` turns it off. Our weights recipe doesn't carry the file, so the slugs run MTP as on 1.7.1.
+- **Fixes:**
+  - a follow-up on a long prompt that had itself reused a cached prefix is answered from the cache again (Qwen4 and Flash-Next; upstream, a 238K conversation: 14.3 → 0.6 s to the first token);
+  - Qwen4 on 2 cards in Docker: the D3 prefill workers' memory is no longer mistaken for another process, which could move experts to host RAM for good;
+  - 2-card Qwen4 and Flash-Next: the cards agree on the prefill batch size at start, so a card with less free memory no longer stops the server.
+- **Not forwarded:** `FLASH_DFLASH`, `FLASH_DFLASH_MODEL`, `FLASH_DFLASH_STORE`, `FLASH_CP_LEND_TAILS` and `FLASH_VRAM_LOG`.
+- **Interfaces:** every `QE_*` / `FLASH_*` / `INK_*` name the composes forward (90) is in the 1.7.2 build. The text image (`:1.7.2`, `sha256:d2553340…`) and the vision image carry the same server, engine libraries and entrypoint.
+- **Booted `qengine/qwen4-35b-a3b-single`** (2026-12-05, GPU0 at 390 W), the one-slug rule's pick:
+  - ready in 44 s, KV pool 262,144, MTP drafts (no DFlash2 file);
+  - `bench.sh` on that fresh boot: 300.75 / 350.16 tok/s narrative / code (wall; decode 303.90 / 355.52), prefill 10,587 / 9,790 tok/s at 10K / 90K;
+  - then `verify-full` all pass with vision 4/4 (MTP acceptance length 2.71);
+  - 1.7.1 on the same slug, card and power: 301.6 / 353.7.
+

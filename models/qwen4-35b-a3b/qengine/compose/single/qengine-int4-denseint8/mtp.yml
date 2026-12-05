@@ -3,9 +3,9 @@
 #   Model:     Qwen4-35B-A3B — bpx03's QEngine checkpoint A (bpx03/Qwen4-35B-A3B-INT4-DenseINT8-QEngine):
 #              routed experts, shared expert and per-layer embeddings INT4 group 128 (GPTQ), the dense
 #              layers INT8, the original MTP head, the INT8 n-gram table, the vision tower (45.9 GB)
-#   Engine:    QEngine 1.7.1 (bpx03; upstream's stable release; 1.7.0 was the first with this model): its
+#   Engine:    QEngine 1.7.2 (bpx03; upstream's stable release; 1.7.0 was the first with this model): its
 #              Flash-Next engine built with Qwen4's dimensions (libqflash_q35.so), in the author's own image
-#              ghcr.io/bpx03/qengine (source e836bdde, the :vision image the engine profile pins)
+#              ghcr.io/bpx03/qengine (source f82b3ff0, the :vision image the engine profile pins)
 #   Topology:  Single 3090 (the whole model on one 24 GB card; the n-gram table in pinned host RAM)
 #   Drafter:   MTP, up to 2 drafts a step (QEngine's default for this model; SPEC_N sets the most, 0 turns
 #              MTP off) + lookup drafts from the conversation history
@@ -88,7 +88,7 @@
 #   FLASH_MAX_SEQS=2 bash scripts/switch.sh --force qengine/qwen4-35b-a3b-single
 services:
   qengine-qwen4-35b-a3b-single:
-    image: ${QENGINE_IMAGE:-ghcr.io/bpx03/qengine@sha256:7d1599489713776a0c420272b5da8dcf0c1669447a9e05155bbe749d821b285d}
+    image: ${QENGINE_IMAGE:-ghcr.io/bpx03/qengine@sha256:25e622881fc341b2446a0e4f960866830d80921c3549375ea55f5d7abe5f2117}
     # qengine- is the container prefix our tooling discovers the engine by
     container_name: "${ESTATE_CONTAINER:-qengine-qwen4-35b-a3b-single}"
     user: "0:${DOCKER_GID:-1000}"
