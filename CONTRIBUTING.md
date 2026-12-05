@@ -124,7 +124,7 @@ How to pick the `scripts/tests` guards for a change. The rule stays in AGENTS.md
 
 - **CI — [`.github/workflows/ci.yml`](.github/workflows/ci.yml) — runs on every pull request and every push to `master`.** It is informational while it burns in: no job is required to merge yet, and a direct doc commit to `master` gets its report after the push.
 
-  A pull request runs the tests its change selects (`run-tests.sh --changed` against the base branch: the tree-wide floor, the whole catalog tier for a catalog change, the `tools/` suites only when the change maps to one), the same selection as a rig's pre-merge run. A push to `master` runs every suite in full, so what a narrower PR run left out gets its verdict right after the merge.
+  A pull request runs the tests its change selects (`run-tests.sh --changed` against the base branch: the tree-wide floor, the whole catalog tier for a catalog change, the `tools/` suites only when the change maps to one). A catalog YAML whose change is prose only (comments, `status_note` / `manual_note` / `evidence` / `notes` / `description` / `delta` text, the compose header fields no code reads) selects the form guards and the tests measured to read prose instead of the catalog tier: `scripts/lib/test_selector.py` → `prose_only`, measured by `scripts/maintenance/prose-readers-probe.sh`, the same selection as a rig's pre-merge run. A push to `master` runs every suite in full, so what a narrower PR run left out gets its verdict right after the merge.
 
   | Job | What it runs |
   |---|---|
