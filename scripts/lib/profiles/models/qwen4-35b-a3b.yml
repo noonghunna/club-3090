@@ -4,7 +4,7 @@
 #   config.json   the FP8 checkpoint's (Qwen/Qwen4-35B-A3B-FP8)
 #   GGUF metadata the shipped quant's (unsloth/Qwen4-35B-A3B-GGUF UD-Q4_K_M,
 #                 2 files: 911 + 1 tensors, 70 + 3 kv pairs, general.architecture
-#                 = qwen4exp) — and cross-checked against ggml-org's Q6_K GGUF.
+#                 = qwen4exp).
 schema_version: 1
 id: qwen4-35b-a3b
 display_name: Qwen4 35B A3B (MoE, hyper-connections, QSA indexer, PLE n-gram table)
@@ -74,35 +74,33 @@ effort:
   levels: [low, high, xhigh]
   evidence: >-
     The model's OWN chat template — upstream's
-    models/templates/Qwen4-35B-A3B.jinja (read in the llama.cpp checkout at tag
-    b12973, the build that carries the arch): `enable_thinking` is a template
-    variable (true | false | none, anything else raises), `reasoning_effort` is
-    accepted as xhigh | high | low | off with default('high'), and the template
-    RAISES on a conflicting pair (enable_thinking=true with reasoning_effort=off,
-    or enable_thinking=false with any other effort). So both switches are real and
-    template-level, and `off` is a template value, not only an engine spelling.
+    models/templates/Qwen4-35B-A3B.jinja (read in the llama.cpp checkout — the
+    shipped GGUF embeds the same template natively, `--jinja`): `enable_thinking`
+    is a template variable (true | false | none, anything else raises),
+    `reasoning_effort` is accepted as xhigh | high | low | off with default('high'),
+    and the template RAISES on a conflicting pair (enable_thinking=true with
+    reasoning_effort=off, or enable_thinking=false with any other effort). So both
+    switches are real and template-level, and `off` is a template value, not only
+    an engine spelling.
     The ladder here stays low|high|xhigh: thinking-off is the stack-standard
     ENABLE_THINKING=false, and exposing `off` as an omp-selectable rung would let a
     request send effort=off while thinking is on — exactly the pair the template
     rejects. The model card (Qwen/Qwen4-35B-A3B README.md) agrees: reasoning_effort
     ∈ off | low | high (default) | xhigh, thinking ON by default, and the two
     sampler rows (thinking 1.0/0.95/20; non-thinking 0.7/0.80/20/1.5) — the same
-    pair qwen3.8-flash-next uses. WIRE-PROBED on this rig 2026-12-04 at b12973
-    (`llamacpp/qwen4-35b-a3b-dual-q6k`, 262144 ctx): a thinking-on request and an
-    `enable_thinking=false` one both answer 200, `reasoning_effort` arrives both as
-    a top-level request field and as a chat_template_kwarg, and the genuine conflict
-    pair (`enable_thinking=false` + effort=low) still raises — the template's
-    validation is live, not merely documented. ⚠️ The trap that probe found: a
-    SERVER-side `--reasoning-effort <level>` is injected into EVERY request, and
+    pair qwen3.8-flash-next uses. WIRE-PROBED on this rig 2026-12-04 on the shipped
+    slug (`llamacpp/qwen4-35b-a3b-dual-udq4km`, unsloth UD-Q4_K_M, 262144 ctx) at
+    pin v1.1.1 (b12977): `enable_thinking: false` alone → 200 with no reasoning
+    content, the same plus `reasoning_effort` → the template's 500 (its own
+    raise_exception — live validation, not merely documented), an effort with
+    thinking on → 200, and `reasoning_effort` arrives both as a top-level request
+    field and as a chat_template_kwarg. ⚠️ The trap this shapes the compose around:
+    a SERVER-side `--reasoning-effort <level>` is injected into EVERY request, and
     `--reasoning off` reaches the template as `enable_thinking=false`, so EITHER
-    one (the compose first shipped `--reasoning-effort high`) turned the stack's
-    thinking-off switch into an HTTP 500. The compose now passes NEITHER — thinking
-    on/off and effort are both PER-REQUEST (`enable_thinking` / `reasoning_effort`),
-    and the deployment-wide effort default is the engine pair's `default_when_unset`.
-    RE-PROBED 2026-12-04 on the replacement slug (`llamacpp/qwen4-35b-a3b-dual-udq4km`,
-    unsloth UD-Q4_K_M) at pin v1.1.1 (b12977), same three outcomes: `enable_thinking:
-    false` alone → 200 with no reasoning content, the same plus `reasoning_effort` →
-    the template's 500, an effort with thinking on → 200.
+    one would turn the stack's thinking-off switch into an HTTP 500. The compose
+    passes NEITHER — thinking on/off and effort are both PER-REQUEST
+    (`enable_thinking` / `reasoning_effort`), and the deployment-wide effort
+    default is the engine pair's `default_when_unset`.
 weights:
   unsloth-ud-q4km:
     path: qwen4-35b-a3b-gguf/unsloth-ud-q4km/UD-Q4_K_M

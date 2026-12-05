@@ -32,34 +32,30 @@
 #   Caveats:   🧪 first boot 2026-12-04 on pin v1.1.1 (b12977): verify-full 10/10
 #              (MTP accept 0.601, vision 4/4), bench 122.06 narr / 148.49 code TPS
 #              (CV 1.9% / 0.9%), prefill 4072@10k / 3637@90k, 16.7 / 14.1 GiB per
-#              card. ⚠️ Thinking OFF + a per-request `reasoning_effort` is an HTTP
-#              500 FROM THE MODEL'S TEMPLATE (it raises on that pair) — send
+#              card; verify-stress 8/8 (NIAH ceiling ladder clean to 240,280 tok =
+#              91% of n_ctx). ⚠️ Thinking OFF + a per-request `reasoning_effort` is
+#              an HTTP 500 FROM THE MODEL'S TEMPLATE (it raises on that pair) — send
 #              `enable_thinking: false` alone, or an effort with thinking on.
 #              ⚠️ `bench.sh`'s TTFT scrape mis-attributes one run per phase on this
 #              engine (a 9.9 s / 12.7 s outlier against 82 ms clean runs), so no
-#              TTFT is recorded for it. Owed before a promotion gate: soak,
-#              `quality-test.sh --quick`, a NIAH ladder and a BENCHMARKS.md row.
-#   Quality:   not run (`quality-test.sh` is owed before ✅ Production; the
-#              predecessor slug's 8-pack numbers belong to a DIFFERENT quant and
-#              are not carried over).
+#              TTFT is recorded for it. Owed before a promotion gate: soak-continuous,
+#              `quality-test.sh --quick` and a BENCHMARKS.md row.
+#   Quality:   not run (`quality-test.sh` is owed before ✅ Production).
 #   Engine-profile: llama-cpp-local
 #   Best for:  the catalog's only Qwen4-35B-A3B serving slot — a dual-card MoE that
 #              reasons by default and still answers cleanly with thinking OFF.
 # ---------------------------------------------------------------------------
 # Qwen4-35B-A3B on llama.cpp — dual 3090, unsloth UD-Q4_K_M, embedded MTP, vision.
 #
-# Why this file and not ggml-org's Q6_K: the arch is `Qwen4MoeForConditionalGeneration`
+# Why unsloth UD-Q4_K_M: the arch is `Qwen4MoeForConditionalGeneration`
 # (56.82B params, bf16 113.68 GB). vLLM cannot run it at all today — the repo's
 # `vllm-stable` pin (v0.34.0) knows `Qwen4Exp*` (Qwen3.8-Flash-Next), not
 # `Qwen4Moe*`; upstream vllm#71659 "[Model] Add Qwen4 MoE" is open (docs/UPSTREAM.md).
-# So llama.cpp + GGUF is the only servable route. The slug that opened the arch
-# (2026-12-04) ran ggml-org's Q6_K, and that quant is GONE from ggml-org's repo —
-# its tree today is Q2_K / Q4_K / Q4_K_M / Q8_0 only (probed 2026-12-04), so the
-# weights entry pointed at a deleted file. unsloth's UD-Q4_K_M replaces it: 36.1 GB
-# for the whole artifact against Q6_K's 53.9 GB, the MTP head is INSIDE the main
-# file (no sidecar to fetch), and the n-gram table is IQ4_NL instead of Q8_0 —
-# unsloth's own table ladder puts that table at relative RMSE 0.0758 vs BF16
-# (Q8_0 0.0053), the price of the smaller footprint.
+# So llama.cpp + GGUF is the only servable route. unsloth bakes the MTP head INTO
+# the main file (no sidecar to fetch — ggml-org's quants need one), and publishes
+# the n-gram table at IQ4_NL: 36.1 GB for the whole artifact, with unsloth's own
+# table ladder putting that table at relative RMSE 0.0758 vs BF16 (Q8_0 0.0053) —
+# the price of the smaller footprint.
 #
 # The artifact is TWO files and llama.cpp needs both. `split.count = 2` in each
 # header, `split.no` 0 and 1, `split.tensors.count = 912`: file 1 carries 911
