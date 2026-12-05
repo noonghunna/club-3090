@@ -803,20 +803,23 @@ baselines:
     # (8-pack via rebench-full.sh --with-8pack-thinking=both, i.e. quality-test.sh under the orchestrator, #2228).
     submissions:
       2x3090-pcie:
-        # 2026-12-05 — rebench-full.sh --with-8pack-thinking=both on this rig (3090 + 3090 Ti,
-        # 260/240 W, NVLink bridge inactive): bench n=5 decode 368.86/431.79 (CV 1.1%/1.4%),
-        # verify-full ✓, verify-stress 8/8 (ceiling ladder 6/6 to 240,282 tok), 8-pack OFF
-        # 112/150 · ON 122/150 (engine-default effort) / 130/150 (xhigh), soak fresh-mode
-        # PASS (0/50 silent, p50 414.07). Source: issue #2228. soak-continuous still owed.
-        narr_tps: 368.86
-        code_tps: 431.79
-        ttft_ms: 33
+        # 2026-12-05 — rebench-full.sh on this rig (3090 + 3090 Ti, 260/240 W, NVLink bridge
+        # inactive). Latest: QEngine 1.7.2 + DFlash2 drafter (commit ba3dd2c4,
+        # --with-8pack-thinking=on): bench n=5 decode 363.62/550.03 (CV 2.1%/4.4%), verify-full ✓
+        # (acceptance 5.11, vision 4/4), verify-stress 8/8 (ceiling ladder 6/6 to 240,281 tok),
+        # 8-pack ON@xhigh 128/150, soak fresh-mode PASS (0/50 silent, p50 465.86, retention 99.3%).
+        # Prior: QEngine 1.7.1 + MTP (commit 4aa8b02f, --with-8pack-thinking=both): decode
+        # 368.86/431.79, 8-pack OFF 112/150 · ON 122/150 (engine-default) / 130/150 (xhigh),
+        # soak p50 414.07. Source: issue #2228. soak-continuous still owed.
+        narr_tps: 363.62
+        code_tps: 550.03
+        ttft_ms: 35
         quality_8pk: "112/150"
-        quality_8pk_think_on: "122/150"
-        quality_env: { harness: "rebench-full.sh --with-8pack-thinking=both (2026-12-05, commit 4aa8b02f, QEngine 1.7.1); ON re-run at reasoning_effort=xhigh: 130/150; per-pack OFF: TC 13/15 IF 10/15 SO 13/15 DE 12/15 RM 13/15 BF 14/15 HA 12/20 CLI 25/40; https://github.com/noonghunna/club-3090/issues/2228" }
-        ctx_validated: { tokens: 240282, niah: "clean@240K" }
+        quality_8pk_think_on: "128/150"
+        quality_env: { harness: "rebench-full.sh (2026-12-05, commit ba3dd2c4, QEngine 1.7.2 + DFlash2, --with-8pack-thinking=on, reasoning_effort=xhigh): 128/150; per-pack ON@xhigh: TC 13/15 IF 14/15 SO 14/15 DE 13/15 RM 14/15 BF 15/15 HA 13/20 CLI 32/40. Prior 1.7.1+MTP (commit 4aa8b02f, --with-8pack-thinking=both): OFF 112/150, ON 122/150 (engine-default), ON 130/150 (xhigh); per-pack OFF: TC 13/15 IF 10/15 SO 13/15 DE 12/15 RM 13/15 BF 14/15 HA 12/20 CLI 25/40; https://github.com/noonghunna/club-3090/issues/2228" }
+        ctx_validated: { tokens: 240281, niah: "clean@240K" }
         date: 2026-12-05
-        engine_pin: "ghcr.io/bpx03/qengine@sha256:7d1599489713776a0c420272b5da8dcf0c1669447a9e05155bbe749d821b285d"
+        engine_pin: "ghcr.io/bpx03/qengine@sha256:25e622881fc341b2446a0e4f960866830d80921c3549375ea55f5d7abe5f2117"
         rig: "2x3090-pcie"
         power_cap_w: [260, 240]
         source: "https://github.com/noonghunna/club-3090/issues/2228"

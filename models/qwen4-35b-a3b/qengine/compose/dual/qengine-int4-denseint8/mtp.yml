@@ -54,11 +54,13 @@
 #              469.3, so code +25 %, prose level), prefill 14,250 / 14,807; verify-full all pass with vision 4/4
 #              (acceptance length 5.11); verify-stress all pass, every rung recalled to 240,279 tokens, no fault
 #              logged.
-#              Community (#2228, eddietheengineer, 2026-12-05): QEngine 1.7.1, plain TP2, no drafter, a 3090 + 3090 Ti
-#              over PCIe at 260 / 240 W: soak (fresh mode, 10×5) PASS, 0/50 silent-empty; 8-pack OFF 112/150, ON
-#              122/150 at engine-default effort (the Quality line below), ON 130/150 at xhigh. Still owed before
-#              promotion: soak-continuous and an upstream answer on bpx03/QEngine#60.
-#   Quality:   toolcall-15 13/15 (87%) · instructfollow-15 12/15 (80%) · structoutput-15 12/15 (80%) · dataextract-15 13/15 (87%) · reasonmath-15 14/15 (93%) · bugfind-15 14/15 (93%) · hermesagent-20 14/20 (70%) · cli-40 30/40 (75%) (--full, thinking ON, sampling=server, validity=valid, packs tc1.0.1·if2.0.0·so2.1.0·de1.2.0·rm1.1.0·bf1.0.1·hm1.0.0·cli1.0.2, 2026-12-05)
+#              Community (#2228, eddietheengineer, 2026-12-05): a 3090 + 3090 Ti over PCIe at 260 / 240 W.
+#              QEngine 1.7.1, plain TP2, no drafter: soak (fresh mode, 10×5) PASS, 0/50 silent-empty; 8-pack OFF
+#              112/150, ON 122/150 at engine-default effort, ON 130/150 at xhigh. QEngine 1.7.2 + DFlash2 drafter
+#              (this compose's defaults): bench 363.62 / 550.03 decode (code +27 % vs 1.7.1+MTP), soak PASS p50
+#              465.86, 8-pack ON@xhigh 128/150 (the Quality line below). Still owed before promotion:
+#              soak-continuous and an upstream answer on bpx03/QEngine#60.
+#   Quality:   toolcall-15 13/15 (87%) · instructfollow-15 14/15 (93%) · structoutput-15 14/15 (93%) · dataextract-15 13/15 (87%) · reasonmath-15 14/15 (93%) · bugfind-15 15/15 (100%) · hermesagent-20 13/20 (65%) · cli-40 32/40 (80%) (--full, thinking ON, sampling=server, validity=valid, packs tc1.0.1·if2.0.0·so2.1.0·de1.2.0·rm1.1.0·bf1.0.1·hm1.0.0·cli1.0.2, 2026-12-05)
 #   Best for:  Qwen4-35B-A3B on two 3090s at QEngine's decode speed, with a 1.57M-token KV pool for many conversations
 # ---------------------------------------------------------------------------
 # CPU-Offload-Host-RAM-GB: 30
