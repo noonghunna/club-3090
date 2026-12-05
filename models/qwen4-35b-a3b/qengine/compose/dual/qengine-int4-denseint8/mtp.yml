@@ -47,13 +47,18 @@
 #              on the same sequence. 1.7.0: D3 on 4 of 20, FLASH_PP_CP=0 0 of 14. 1.7.2 (2026-12-05): D3 5 of 23 at
 #              the same requests, plain TP2 0 of 38 (403.0 / 469.3 tok/s, prefill 14,602 / 14,803, verify-full all
 #              pass with vision 4/4). verify-stress passes regardless (it scores fragment text as a quality ceiling
-#              and an empty reply as inconclusive), so count the rungs. No soak or 8-pack yet.
+#              and an empty reply as inconclusive), so count the rungs.
 #              MEASURED 2026-12-05 on QEngine 1.7.2 with the DFlash2 drafter mounted (this compose's defaults, plain
 #              TP2, 390 W): ready 40 s, drafter 0.27 GB a card, KV pool 1,572,864 tokens (1,620,992 without it).
 #              bench.sh on that fresh boot 403.7 / 588.3 tok/s narrative / code (wall; without the drafter: 403.0 /
 #              469.3, so code +25 %, prose level), prefill 14,250 / 14,807; verify-full all pass with vision 4/4
 #              (acceptance length 5.11); verify-stress all pass, every rung recalled to 240,279 tokens, no fault
 #              logged.
+#              Community (#2228, eddietheengineer, 2026-12-05): QEngine 1.7.1, plain TP2, no drafter, a 3090 + 3090 Ti
+#              over PCIe at 260 / 240 W: soak (fresh mode, 10×5) PASS, 0/50 silent-empty; 8-pack OFF 112/150, ON
+#              122/150 at engine-default effort (the Quality line below), ON 130/150 at xhigh. Still owed before
+#              promotion: soak-continuous and an upstream answer on bpx03/QEngine#60.
+#   Quality:   toolcall-15 13/15 (87%) · instructfollow-15 12/15 (80%) · structoutput-15 12/15 (80%) · dataextract-15 13/15 (87%) · reasonmath-15 14/15 (93%) · bugfind-15 14/15 (93%) · hermesagent-20 14/20 (70%) · cli-40 30/40 (75%) (--full, thinking ON, sampling=server, validity=valid, packs tc1.0.1·if2.0.0·so2.1.0·de1.2.0·rm1.1.0·bf1.0.1·hm1.0.0·cli1.0.2, 2026-12-05)
 #   Best for:  Qwen4-35B-A3B on two 3090s at QEngine's decode speed, with a 1.57M-token KV pool for many conversations
 # ---------------------------------------------------------------------------
 # CPU-Offload-Host-RAM-GB: 30
