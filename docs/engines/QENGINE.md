@@ -18,7 +18,7 @@ What it does, from its README:
 
 **Cards:** three are the tuned configuration. The author has measured two (72–85% of the three-card throughput, full 262K context). From 1.5 the README serves 16 slots on two cards, as on three, with `QE_MAX_SEQS=32` opt-in; up to 1.3.6 it ran two cards at 32. One card is experimental: `QE_MAX_SEQS` takes 1–32 (default 16, lowered at start to what fits); 1–4 keeps long context.
 
-**Models:** Qwen3.8-27B, RedHatAI's INT4 only. It reads `weight_packed` / `weight_scale` (compressed-tensors `pack-quantized`), so other INT4 checkpoints don't load, including our AutoRound one (`auto_gptq` packing: `qweight` / `qzeros` / `scales`). That one has the same scheme (int4, symmetric, group 128, the same layers) but a different file layout and different rounding. Its 1.3 release adds a second engine for **Qwen3.8-Flash-Next** (`libqflash.so`), which reads only the author's own INT4 layout ([bpx03/Qwen3.8-Flash-Next-QEngine](https://huggingface.co/bpx03/Qwen3.8-Flash-Next-QEngine), converted from Intel's AutoRound checkpoint). Upstream calls it a preview: tested on one machine, no quality benchmark yet. 1.3-rc4 fixes that engine's INT8 MoE prefill kernel, which now and then gave a few tokens wrong activations, mostly on two GPUs.
+**Models:** Qwen3.8-27B, RedHatAI's INT4 only. It reads `weight_packed` / `weight_scale` (compressed-tensors `pack-quantized`), so other INT4 checkpoints don't load, including our AutoRound one (`auto_gptq` packing: `qweight` / `qzeros` / `scales`). That one has the same scheme (int4, symmetric, group 128, the same layers) but a different file layout and different rounding. Its 1.3 release adds a second engine for **Qwen3.8-Flash-Next** (`libqflash.so`), which reads only the author's own INT4 layout ([bpx03/Qwen3.8-Flash-Next-QEngine](https://huggingface.co/bpx03/Qwen3.8-Flash-Next-QEngine), converted from Intel's AutoRound checkpoint). Upstream called it a preview until its docs dropped the label; its model page now links quality results. 1.3-rc4 fixes that engine's INT8 MoE prefill kernel, which now and then gave a few tokens wrong activations, mostly on two GPUs.
 
 ## Image
 
@@ -167,7 +167,7 @@ QEngine itself starts on smaller cards, fitting fewer slots or a smaller context
 
 ### Inkling-2-Mini on one card (`qengine/inkling-2-mini-single`)
 
-QEngine runs Inkling-2-Mini from 1.6.0 with an engine of its own (`build_srv/libqinkling.so`, sm_86 only), as an upstream **preview** ([docs/models/inkling-2-mini.md](https://github.com/bpx03/QEngine/blob/v1.6.2/docs/models/inkling-2-mini.md)).
+QEngine runs Inkling-2-Mini from 1.6.0 with an engine of its own (`build_srv/libqinkling.so`, sm_86 only), labelled an upstream preview until 1.7.1 dropped the label ([docs/models/inkling-2-mini.md](https://github.com/bpx03/QEngine/blob/v1.7.2/docs/models/inkling-2-mini.md)). The limits below are still upstream's.
 
 **Weights: two folders, both read-only.**
 - `Inkling-2-Mini/` is Thinking Machines' official checkpoint as shipped (NVFP4 / MXFP8 experts), the folder the vllm-inkling slugs read. Upstream tested revision `b85c3cfa`; our pinned `ed40e7da` differs from it only in `README.md`.
@@ -184,7 +184,7 @@ QEngine runs Inkling-2-Mini from 1.6.0 with an engine of its own (`build_srv/lib
 - `INK_SLOTS=1` leaves room for 145,376 tokens (measured on one RTX 3090, 2026-11-27; upstream says about 137K): ask for it with `QE_EXTRA_ARGS="--max-ctx <n>"`. `INK_DENSE8=0`, the original weights, gives about 117K.
 - K / V is bf16 (`src/inkling/ink.cu`).
 
-**Limits (upstream's preview list):**
+**Limits (upstream's model page, 1.7.2):**
 - text only;
 - no structured output and no logprobs (HTTP 400);
 - `tool_choice` `required` / named decode as auto (`none` works);

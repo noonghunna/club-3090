@@ -4,31 +4,31 @@
 #              shipped, read as it is), plus QEngine's two files for it (bpx03/Inkling-2-Mini-QEngine):
 #              the dense attention weights in GPTQ INT8 (dense8.safetensors) and the model's DSpark drafter
 #              fine-tuned on its own outputs (mtp_qe.safetensors)
-#   Engine:    QEngine 1.7.2 (bpx03; upstream's stable release; Inkling-2-Mini is a preview from 1.6.0): its
-#              own Inkling engine (libqinkling.so, sm_86 only) and server, the author's own image
-#              ghcr.io/bpx03/qengine (source f82b3ff0, the :vision image the engine profile pins; Inkling
-#              runs text only)
+#   Engine:    QEngine 1.7.2 (bpx03; upstream's stable release; Inkling-2-Mini from 1.6.0, no longer a preview from
+#              1.7.1): its own Inkling engine (libqinkling.so, sm_86 only) and server, the author's own image
+#              ghcr.io/bpx03/qengine (source f82b3ff0, the :vision image the engine profile pins; Inkling runs text
+#              only)
 #   Topology:  Single 3090 (one card; QEngine's two-card Inkling needs GPU P2P and isn't a slug here)
 #   Drafter:   DSpark, up to 7 drafts a step, from mtp_qe.safetensors (INK_DRAFTER_FILE); exact for greedy
 #              and sampled replies (top_k / top_p / min_p on the GPU), so drafts never change the text
 #   KV:        bf16 (QEngine's Inkling K / V cache: AppState's bf16 K / V, src/inkling/ink.cu), one pool
 #              shared by the slots; sliding-window applications keep a 1,024-row ring
-#   Vision:    no (QEngine's Inkling preview is text only: an image part is answered with
+#   Vision:    no (QEngine's Inkling engine is text only: an image part is answered with
 #              "[image omitted: this server runs without vision]")
 #   Max ctx:   124896 (MEASURED 2026-11-27: what the pool of 124,928 rows QEngine fits on one card holds at 2
 #              slots; the compose asks for exactly that. INK_SLOTS=1 leaves room for ~137K: raise it with
 #              QE_EXTRA_ARGS="--max-ctx <n>", up to the maintainer's 262144 cap; the engine serves what fits)
 #   Genesis:   N/A — Genesis is Qwen3-Next-specific
 #   Status:    🐣 Incubating
-#   Caveats:   QEngine's Inkling-2-Mini is an upstream PREVIEW (1.6.0): text only; no structured output
-#              and no logprobs (HTTP 400); tool_choice `required` / named decode as auto (`none` works);
-#              the thinking budget is ignored, so max_tokens can end inside the reasoning; with
-#              reasoning_effort none the model still writes a short thought (MEASURED: 782 reasoning chars
-#              on an IPv4-validator prompt at temperature 0), so there is no off switch. RTX 3090-class
-#              cards (sm_86) only. Booted here 2026-11-27 through switch.sh (230 W): ready 31 s, verify-full
-#              all pass (vision skipped: text only), DSpark acceptance length 4.31. Bench on its own boot
-#              (bench.sh, GPU0 at 230 W): 127.6 / 167.1 tok/s narrative / code, prefill 3,805 / 3,105 @10K / 90K
-#              (BENCHMARKS.md, Inkling-2-Mini K17). No verify-stress, soak or 8-pack yet.
+#   Caveats:   QEngine's Inkling-2-Mini (from 1.6.0; upstream dropped the preview label in 1.7.1) is still text only;
+#              no structured output and no logprobs (HTTP 400); tool_choice `required` / named decode as auto (`none`
+#              works); the thinking budget is ignored, so max_tokens can end inside the reasoning; with
+#              reasoning_effort none the model still writes a short thought (MEASURED: 782 reasoning chars on an
+#              IPv4-validator prompt at temperature 0), so there is no off switch. RTX 3090-class cards (sm_86) only.
+#              Booted here 2026-11-27 through switch.sh (230 W): ready 31 s, verify-full all pass (vision skipped:
+#              text only), DSpark acceptance length 4.31. Bench on its own boot (bench.sh, GPU0 at 230 W): 127.6 /
+#              167.1 tok/s narrative / code, prefill 3,805 / 3,105 @10K / 90K (BENCHMARKS.md, Inkling-2-Mini K17). No
+#              verify-stress, soak or 8-pack yet.
 #   Best for:  Inkling-2-Mini on one 3090 with fast drafted decode, 2 conversations at ~125K each
 # ---------------------------------------------------------------------------
 # Requires-min-vram-gb: 24
