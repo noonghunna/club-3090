@@ -801,7 +801,7 @@ baselines:
     submitted_by: "noonghunna"
     tier: local
     # Owed before a promotion gate: soak-continuous and an upstream answer on bpx03/QEngine#60
-    # (quality-test.sh 8-pack now measured on the 2x3090-pcie submission, #2228).
+    # (8-pack via rebench-full.sh --with-8pack-thinking=both, i.e. quality-test.sh under the orchestrator, #2228).
     submissions:
       2x3090-pcie:
         # 2026-12-05 — rebench-full.sh --with-8pack-thinking=both on this rig (3090 + 3090 Ti,
