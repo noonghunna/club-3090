@@ -179,3 +179,18 @@ no v0.34.0 path either: Marlin's int8 code is gone (#65542).
 So the compose keeps its v0.33.0 form and pins `image: vllm/vllm-openai:v0.33.0` as a literal, which
 the launchers' `VLLM_IMAGE` injection does not reach. It still boots with `switch.sh --force` on the
 image it was last checked against, overlays and W4A8 opt-in included.
+
+## 2026-12-05 — QEngine 1.7.1 for the `qengine/qwen38-flash-next-*` slugs
+
+The `qengine` pin moves from 1.6.2 to 1.7.1 (`1.7.1-vision`, `sha256:7d159948…`), which carries 1.7.0
+(out the same day). Flash-Next changes in 1.7.0: idle conversation slots lend their recurrent-state
+memory to the expert cache (`FLASH_SS_LEND`), batched decode of 17-32 rows splits the router and the
+DeltaNet a/b projections over more blocks (upstream on 3 cards: 8 sequences 25.6 -> 23.6 ms a step),
+`FLASH_COMM=ce` now gives P2P's output on long prompts (`FLASH_QPF_CE`, bpx03/QEngine#50 / #51), and
+`--mtp-k 0` (our `SPEC_N=0`) batches several conversations again. Single-conversation output is 1.6.2's;
+batched decode can differ in the last digits of the logits. In 1.7.1, five kernels on by default with
+bit-identical results (`FLASH_DNCONVF`, `FLASH_XLL`, `FLASH_XLLQ3`, `FLASH_DNF`, `FLASH_RQ_MB`): upstream
+measured +4 % single stream and +8.7 % with 8 agents on 3 cards. The composes change only their image
+pin: the new settings are off switches in upstream's `docs/advanced.md` and aren't forwarded. Not booted
+on this bump (the one-slug rule boots `qengine/inkling-2-mini-single`), so the speedup isn't measured
+here. Notes: `docs/engines/changelogs/QENGINE.md`.
