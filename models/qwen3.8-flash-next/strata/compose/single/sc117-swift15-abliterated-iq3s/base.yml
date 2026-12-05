@@ -65,7 +65,7 @@
 #   cache; switch.sh's generation probe (one token) is the real gate.
 services:
   strata:
-    image: ${STRATA_IMAGE:-ghcr.io/niko1221/strata@sha256:153358bd243c0a794ccf412b608e08443925cb46cf7c6dea8b30663ba81bac08}
+    image: ${STRATA_IMAGE:-ghcr.io/niko1221/strata@sha256:b6dd088e08ccf41c6332e5b7e07dbc2789e49813eedd9d7b748e1ee5cff3e42b}
     container_name: ${ESTATE_CONTAINER:-strata-qwen38-flash-next-swift15-abl-iq3s-single}
     restart: ${CLUB3090_RESTART:-unless-stopped}
     # root, with the launcher's group: what Strata writes to the data volume stays
