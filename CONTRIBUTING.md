@@ -124,11 +124,13 @@ How to pick the `scripts/tests` guards for a change. The rule stays in AGENTS.md
 
 - **CI — [`.github/workflows/ci.yml`](.github/workflows/ci.yml) — runs on every pull request and every push to `master`.** It is informational while it burns in: no job is required to merge yet, and a direct doc commit to `master` gets its report after the push.
 
+  A pull request runs the tests its change selects (`run-tests.sh --changed` against the base branch: the tree-wide floor, the whole catalog tier for a catalog change, the `tools/` suites only when the change maps to one), the same selection as a rig's pre-merge run. A push to `master` runs every suite in full, so what a narrower PR run left out gets its verdict right after the merge.
+
   | Job | What it runs |
   |---|---|
-  | `guards-offline` | `run-tests.sh --offline` on Python 3.12, through `scripts/ci/expected_failures.py`. A failure, or a test that checked nothing (it skipped), that isn't in [`scripts/tests/ci-expected-failures.txt`](scripts/tests/ci-expected-failures.txt) fails it, and so does a listed test that passes: delete its line in the PR that fixed it. |
-  | `community-env-matrix` | A: the launcher table path on a python3 without PyYAML · B: `test-locale-utf8` on a real `en_US.ISO-8859-1` locale · C: the offline suite on Python 3.10 (`scripts/` only; `tools/` needs 3.11), against the same list plus `ci-expected-failures-py310.txt` for failures seen only there |
-  | `tools-tests` | the three `tools/` suites in a clean venv, and `test-compose-facts-shared` on both import paths |
+  | `guards-offline` | `run-tests.sh --offline` on Python 3.12 (`--changed origin/<base> --offline` on a pull request), through `scripts/ci/expected_failures.py`. A failure, or a test that checked nothing (it skipped), that isn't in [`scripts/tests/ci-expected-failures.txt`](scripts/tests/ci-expected-failures.txt) fails it, and so does a listed test that passes: delete its line in the PR that fixed it. |
+  | `community-env-matrix` | A: the launcher table path on a python3 without PyYAML · B: `test-locale-utf8` on a real `en_US.ISO-8859-1` locale · C: the offline suite on Python 3.10 (`scripts/` only; `tools/` needs 3.11; on a pull request, the same selection as `guards-offline`), against the same list plus `ci-expected-failures-py310.txt` for failures seen only there |
+  | `tools-tests` | the three `tools/` suites in a clean venv (on a pull request only when its change selects one), and `test-compose-facts-shared` on both import paths |
   | `lint-changed` | pinned `ruff` and `shellcheck --severity=error` on the changed `.py` / `.sh` files; it fails only on findings the change adds |
   | `catalog-network-check` | pull requests only, never required: `catalog_rules.py --network` on the curated slugs and engines the change touches |
 
