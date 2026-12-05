@@ -98,14 +98,25 @@ if [[ -n "$only" ]]; then
         ( cd "$mut" && bash "$t" ) >"$tmp/mutated-$(basename "$t").log" 2>&1 || failed+=("$t")
     done
 else
-    ( cd "$mut" && bash scripts/run-tests.sh --offline -j "$jobs" ) >"$log" 2>&1 || true
-    tail -1 "$log"
-    mapfile -t failed < <(awk '$1 == "FAIL" && $3 ~ /^scripts\/tests\// {print $3}' "$log" | sort -u)
+    ( cd "$mut" && bash scripts/run-tests.sh --offline -j "$jobs" --log-dir "$tmp/runs" ) >"$log" 2>&1 || true
+    # A test whose input is scrambled may end on a "skipped" line and exit 0, or leave no
+    # result: either would read as "doesn't read prose". Neither may pass unnoticed.
+    command grep -E '^== run-tests' "$log" \
+        || { echo "[probe] FAIL: run-tests printed no summary (see $log)" >&2; keep=1; exit 1; }
+    results=("$tmp"/runs/*/*.result)
+    want="$(cd "$mut" && bash scripts/run-tests.sh --offline --list 2>/dev/null | command grep -c .)"
+    if [[ "${#results[@]}" != "$want" ]]; then
+        echo "[probe] FAIL: ${#results[@]} results for $want selected tests: a test left no result" >&2
+        keep=1; exit 1
+    fi
+    mapfile -t failed < <(awk -F'\t' '$1 == "FAIL" || ($1 == "PASS" && $5 == "says skipped") {print $4}' \
+        "${results[@]}" | sort -u)
 fi
-echo "[probe] ${#failed[@]} red on the mutated tree; re-running each on the clean one"
+echo "[probe] ${#failed[@]} red (or skipped) on the mutated tree; re-running each on the clean one"
 readers=()
 for t in "${failed[@]}"; do
-    if ( cd "$clean" && bash "$t" ) >"$tmp/clean-$(basename "$t").log" 2>&1; then
+    if ( cd "$clean" && bash "$t" ) >"$tmp/clean-$(basename "$t").log" 2>&1 \
+        && ! tail -n 1 "$tmp/clean-$(basename "$t").log" | command grep -qiE '(^|[^a-z])skipped([^a-z]|$)'; then
         readers+=("$t")
     else
         echo "[probe]   also red on the clean tree (not a prose reader): $t"
