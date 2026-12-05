@@ -176,7 +176,7 @@
    "THINKING_BUDGETS": true
   },
   "qwen4-35b-a3b": {
-   "evidence": "upstream models/templates/Qwen4-35B-A3B.jinja (read in the llama.cpp checkout at tag b12973, the build that carries the arch): enable_thinking true|false|none (else raise), reasoning_effort xhigh|high|low|off with default('high'), and the template raises on a conflicting pair (thinking true + effort off, thinking false + any other effort)",
+   "evidence": "upstream models/templates/Qwen4-35B-A3B.jinja (read in the llama.cpp checkout — the shipped GGUF embeds the same template natively): enable_thinking true|false|none (else raise), reasoning_effort xhigh|high|low|off with default('high'), and the template raises on a conflicting pair (thinking true + effort off, thinking false + any other effort)",
    "ENABLE_THINKING": true,
    "REASONING_EFFORT": "the template's reasoning_effort is real and per-request (wire-probed 2026-12-04: a top-level field and a chat_template_kwarg both reach it), but it does not apply as a LAUNCH knob here: llama.cpp injects a server-side --reasoning-effort into EVERY request, and this template RAISES on enable_thinking=false paired with any other effort, so a compose-level default turns the stack's thinking-off switch into an HTTP 500. The compose carries no such flag; the deployment default is the engine pair's default_when_unset (engines/llama-cpp-local.yml).",
    "THINKING_BUDGETS": "the per-effort budget knobs are effort_budget.py's (Qwen3.8's levels), which only the vLLM / SGLang composes run; llama.cpp takes one --reasoning-budget for every level"

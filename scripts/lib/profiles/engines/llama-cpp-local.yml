@@ -54,9 +54,7 @@ supported_model_families:
                           # catalog keeps them apart (naming follows qwen3-next-moe / deepseek4-moe).
                           # ⚠️ ARCH-gated, and the pin above satisfies it: the arch needs a
                           # build ≥ b12969 (ggml-org#33626, merged 2026-12-03, tip of tag b12969).
-                          # The pin is release v1.1.1 = b12977, which carries it — the
-                          # digest-pinned nightly b12973 that briefly stood in for it (the only
-                          # published image in that window) is gone from the pin. So
+                          # The pin is release v1.1.1 = b12977, which carries it. So
                           # `llamacpp/qwen4-35b-a3b-dual-udq4km` is 🧪 experimental, not ⏸️: it
                           # can boot, and it has (2026-12-04). docs/UPSTREAM.md carries the bump row.
 features: {}
@@ -84,18 +82,17 @@ effort:
     qwen4-35b-a3b:
       default_when_unset: high
       evidence: >-
-        Wire-probed 2026-12-04 on `llamacpp/qwen4-35b-a3b-dual-q6k` at pin b12973
-        (the slug is now `llamacpp/qwen4-35b-a3b-dual-udq4km` on unsloth's UD-Q4_K_M).
-        The pin has since moved to v1.1.1 (b12977) and this pair WAS re-probed on that
-        binary the same day: `enable_thinking:false` alone returns 200 with no reasoning
-        content, `enable_thinking:false` + `reasoning_effort` returns the template's 500,
-        and an effort with thinking on returns 200. The model's own GGUF template defaults
-        reasoning_effort to `high` and RAISES on `enable_thinking=false` paired with any other
-        effort, so this engine's compose for it carries NO `--reasoning-effort`
-        flag: a server-side level is injected into EVERY request and would turn
-        the off_switch below into an HTTP 500. The template's own default is
-        what the render advertises, and it is recorded here because the compose
-        sets no knob of its own.
+        Wire-probed 2026-12-04 on the shipped slug
+        (`llamacpp/qwen4-35b-a3b-dual-udq4km`, unsloth UD-Q4_K_M) at pin v1.1.1
+        (b12977): `enable_thinking:false` alone returns 200 with no reasoning
+        content, `enable_thinking:false` + `reasoning_effort` returns the
+        template's 500, and an effort with thinking on returns 200. The model's
+        own GGUF template defaults reasoning_effort to `high` and RAISES on
+        `enable_thinking=false` paired with any other effort, so this engine's
+        compose for it carries NO `--reasoning-effort` flag: a server-side level
+        is injected into EVERY request and would turn the off_switch below into
+        an HTTP 500. The template's own default is what the render advertises,
+        and it is recorded here because the compose sets no knob of its own.
   evidence: >-
     Measured 2026-11-29 on the then-current pin, v1.1.0 (b12774, digest
     207146b5…, `llama-server --version` 1.1.0-dev build 12774 commit
@@ -112,7 +109,7 @@ effort:
     v1.1.0's #32763 (`none` passed to templates that support it) and #32332
     (a 400 for the levels a template rejects) change nothing on this
     template (docs/UPSTREAM.md, the v1.1.0 pin row). RE-MEASURED 2026-12-04 on
-    the current pin, b12973 (digest aeea46f3…, `llama-server --version`
+    the then-current pin, b12973 (digest aeea46f3…, `llama-server --version`
     1.1.0-dev build 12973 commit 59b716523), on llamacpp/qwen38-27b-swift15-iq3s-mtp
     (the swift15 Qwen3.8 GGUF template, a sibling of the qwen38 one): the three
     claims above hold unchanged — top-level `none` returns 200 rendering as the
@@ -124,8 +121,8 @@ effort:
     e401af28…): the three claims above were measured on `server-cuda-b12973`
     and have NOT been re-probed on the release image — re-measure on a qwen38
     llama.cpp boot (qwen38-27b-single-iq4xs or the swift15 slug) before
-    extending them. The Qwen4 pair's own `by_model` evidence carries the same
-    staleness note.
+    extending them. The Qwen4 pair's own `by_model` evidence is the
+    exception — it was re-probed on b12977 the same day.
     supports_none stays undeclared: since #32763 whether `none`
     reaches the template depends on the template, so an engine-wide claim
     would cover models never measured here. off_switch has no wire consumer
