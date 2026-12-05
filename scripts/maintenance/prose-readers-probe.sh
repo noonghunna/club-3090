@@ -116,7 +116,8 @@ echo "[probe] ${#failed[@]} red (or skipped) on the mutated tree; re-running eac
 readers=()
 for t in "${failed[@]}"; do
     if ( cd "$clean" && bash "$t" ) >"$tmp/clean-$(basename "$t").log" 2>&1 \
-        && ! tail -n 1 "$tmp/clean-$(basename "$t").log" | command grep -qiE '(^|[^a-z])skipped([^a-z]|$)'; then
+        && last="$(tail -n 1 "$tmp/clean-$(basename "$t").log")" \
+        && ! command grep -qiE '(^|[^a-z])skipped([^a-z]|$)' <<<"$last"; then
         readers+=("$t")
     else
         echo "[probe]   also red on the clean tree (not a prose reader): $t"
