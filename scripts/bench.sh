@@ -1667,7 +1667,7 @@ def run_prefill_probe():
     for _di, target in enumerate(depths):
         n = _runs_for(_di)
         label = f"prefill-{target // 1000}k"
-        _clamp_to = 0   # request words this depth was actually sent at, if the clamp moved it
+        _clamp_to = 0   # request tokens this depth was actually sent at, if the clamp moved it
         print(
             f"\n========== {label.upper()} (target={target} prompt tokens, "
             f"{_mt_label}, cache-busted: fresh haystack per run) =========="
@@ -1684,18 +1684,28 @@ def run_prefill_probe():
         # and where the probe lands below 1.0 tok/word (a tokenizer that counts under one
         # token per word — the Inkling shape) it UNDER-sizes, so the warm-up is what
         # leaves the window and the depth dies before it is ever calibrated.
-        _warm_words = target
+        #
+        # ★ THE CAP IS IN TOKENS — THE SAME UNIT prefill_prompt() TAKES. The first cut
+        # divided it by token_ratio() to "turn tokens into words"; prefill_prompt() already
+        # divides by that ratio (its argument is a TOKEN target), so on a tokenizer counting
+        # under one token per word the warm-up was capped twice and STILL left the window —
+        # the very run this ceiling exists to keep inside it (#2168 review, point 1).
+        _warm_req = target
         if _served_ctx > 0:
             _warm_cap = int((_served_ctx - _warm_mt - 16) * (1 - _CTX_TOL))   # counted tokens
-            _warm_words = min(target, max(200, int(_warm_cap / token_ratio())))
+            _warm_req = min(target, max(200, _warm_cap))
         try:
-            w, t, _k, ptoks = run_once(prefill_prompt(_warm_words, salt()), PP_MAX_TOKENS)
+            w, t, _k, ptoks = run_once(prefill_prompt(_warm_req, salt()), PP_MAX_TOKENS)
             _pp, _t, line = fmt_pp("warm-1", w, t, ptoks)
             if not QUIET:
                 print(line)
             if ptoks > 0:
-                request_tokens = max(200, int(target * target / ptoks))
-                print(f"  [calibrated: {ptoks} tok at request={target} → measured runs request {request_tokens}]")
+                # ★ CALIBRATE AGAINST THE REQUEST THE WARM-UP ACTUALLY SENT. When the
+                # ceiling capped it, dividing by `target` invents a request that was never
+                # made and prints it as if it had been (#2168 review, point 2). Uncapped,
+                # _warm_req == target and this is the line it always was.
+                request_tokens = max(200, int(target * _warm_req / ptoks))
+                print(f"  [calibrated: {ptoks} tok at request={_warm_req} → measured runs request {request_tokens}]")
                 # ★ The clamp, sized from THIS warm-up's own ratio rather than a constant:
                 # an engine that counts >1 token per request word (every llama.cpp build
                 # tested: 1.006-1.07) must keep its depths, and one that counts <1 (the
@@ -1703,12 +1713,12 @@ def run_prefill_probe():
                 # Say so on the card when it bites — a depth label that quietly became
                 # another number is the class of defect #1942 and #2164 were fixed for.
                 if _served_ctx > 0:
-                    _r_warm = (ptoks / target) if target > 0 else 1.0
+                    _r_warm = (ptoks / _warm_req) if _warm_req > 0 else 1.0
                     _budget = int((_served_ctx - _gen_cap - 16) / max(_r_warm, 1.0)
                                   * (1 - _CTX_TOL))
                     if request_tokens > _budget:
-                        print(f"  [clamped: {request_tokens} → {_budget} request words — served ctx "
-                              f"{_served_ctx}, warm-up counted {ptoks} at request {target} "
+                        print(f"  [clamped: {request_tokens} → {_budget} request tokens — served ctx "
+                              f"{_served_ctx}, warm-up counted {ptoks} at request {_warm_req} "
                               f"({_r_warm:.3f} tok/word), {int(_CTX_TOL * 100)} % tolerance, "
                               f"{_gen_cap} gen tokens; the depth label stays {target}]")
                         request_tokens = _budget
@@ -1778,13 +1788,13 @@ def run_prefill_probe():
         mark_phase("prefill", phase_t0)
         if pps:
             print(f"\n=== summary [{label}] (n={len(pps)}) ==="
-                  + (f"  (clamped to {_clamp_to} words)" if _clamp_to else ""))
+                  + (f"  (clamped to {_clamp_to} tokens)" if _clamp_to else ""))
             if _clamp_to:
                 # The card reader never sees the log above, so the mark belongs on the
                 # summary: a depth label that quietly became another number is the class
                 # #1942 and #2164 were fixed for. The label stays the INTENT (it is the
                 # key of shapes{}); this line says what was actually sent.
-                print(f"  ⚠ request clamped to {_clamp_to} words for this served context "
+                print(f"  ⚠ request clamped to {_clamp_to} tokens for this served context "
                       f"(SERVED_CTX={_served_ctx}); {label} is the intent, not the measured prompt size")
             # prompt_tokens/TTFT = the CLIENT-OBSERVED rate (includes
             # tokenization + transfer + scheduling) — the user-truth number.
