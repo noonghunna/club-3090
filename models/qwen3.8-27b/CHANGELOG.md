@@ -2,6 +2,15 @@
 
 Dated history for Qwen3.8-27B configs in this repo. Append-only — add a new entry, don't rewrite past ones.
 
+## 2026-12-05 — QEngine 1.7.1 for the `qengine/qwen38-27b-*` slugs
+
+The `qengine` pin moves from 1.6.2 to 1.7.1 (`1.7.1-vision`, `sha256:7d159948…`), which carries 1.7.0
+(out the same day). For the 27B, 1.7.0 adds load-time checks of every `weight_packed` / `weight_scale`
+tensor (dtype, shape, byte size: a checkpoint in another layout now stops the start with the tensor's
+name) and `tools/import_checkpoint.py` for AutoRound / GPTQ / compressed-tensors 27B exports; 1.7.1
+doesn't touch the 27B engine. Upstream: the 27B gives 1.6.2's tokens. The composes change only their
+image pin; nothing new is forwarded. Notes: `docs/engines/changelogs/QENGINE.md`.
+
 ## 2026-11-17 — vLLM v0.34.0: W4A8 moves to humming, KV sized the v0.33.0 way
 
 `vllm-stable` moves to v0.34.0. That release removed Marlin's 8-bit activations (#65542), so every
