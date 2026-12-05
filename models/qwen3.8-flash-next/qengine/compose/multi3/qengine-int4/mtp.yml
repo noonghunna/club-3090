@@ -23,7 +23,7 @@
 #              PolyForm Noncommercial 1.0.0. The weights keep their own licences.
 #              Not booted here: the reference rig has two cards, so this slug is community-validated
 #              by design. It is the three-card copy of qengine/qwen38-flash-next-dual and 🐣 like it:
-#              upstream calls this engine a preview (tested on one machine, no quality benchmark yet).
+#              upstream no longer calls this engine a preview, and three cards are its tuned setup.
 #              The two-card slug's findings and the release history are in its compose and
 #              docs/engines/QENGINE.md. Its measurements don't carry over: on three cards far fewer
 #              expert groups stay in host RAM.

@@ -21,10 +21,10 @@
 #   Caveats:   QEngine is MIT-licensed from 1.3.5.8; the rollback images (1.3.5.7 and older) are
 #              PolyForm Noncommercial 1.0.0. The weights keep their own licences.
 #              Not booted here: the reference rig has two cards, so this slug is community-validated
-#              by design. It is the four-card copy of qengine/qwen38-flash-next-dual and 🐣 like it:
-#              upstream calls this engine a preview, and has no four-card machine ("Reports from 4-card
-#              machines are welcome"). Its four-card rules rest on one community rig, four RTX 5080
-#              16 GB behind one PCIe switch (sm_120, their own containers; #1942, #1952, #1966):
+#              by design. It is the four-card copy of qengine/qwen38-flash-next-dual and 🐣 like it: upstream has no
+#              four-card machine (docs/hardware.md: "I have no 4-card machine"; the 4-way split was tested as 4
+#              pipeline stages on its 3 cards). Its four-card rules rest on one community rig, four RTX 5080 16 GB
+#              behind one PCIe switch (sm_120, their own containers; #1942, #1952, #1966):
 #              - On exactly 4 equal cards FLASH_PAR=auto runs tensor parallel only when peer access
 #                between all four passes the start-up data check and tp fits the free VRAM; otherwise
 #                a 4-stage pipeline (pp), which decoded one 1,000-token stream at 145.4 tok/s against
