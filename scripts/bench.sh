@@ -697,6 +697,14 @@ if [[ "$CAPTURE" == "1" && -f "${ROOT_DIR}/scripts/lib/capture.sh" ]]; then
   echo "  GPUs measured  : ${BENCH_GPUS:-all} (${CAP_NGPU} card(s); ${CAP_GPUS_SOURCE:-BENCH_GPUS})"
   _v="$(cap_props_get "default_generation_settings.n_ctx" || true)"
   _s="$(cap_props_get "total_slots" || true)"
+  # ★ 2026-11-28 — the served context is not only a fingerprint LINE. The prefill probe's
+  # token calibrator inflates its request from one warm-up sample and had no ceiling to
+  # inflate against, so a depth that fits the window can be measured at a request that
+  # does not (see run_prefill_probe). Bind the value where it is already read. An engine
+  # with no /props (vLLM; the Strata/Maya of #1915) yields empty, and the probe fails
+  # open: no value, no clamp, today's behaviour unchanged.
+  SERVED_CTX="$_v"
+  export SERVED_CTX
   [[ -n "$_v" ]] && echo "  served ctx     : ${_v}${_s:+  (slots=${_s})}"
   _v="$(cap_props_get "model_ftype" || true)"
   [[ -n "$_v" ]] && echo "  weights ftype  : ${_v}"
@@ -1596,6 +1604,50 @@ def run_prefill_probe():
     except ValueError:
         _depth_toks = 128
     _gen_cap = _depth_toks if _depth_toks > 0 else PP_MAX_TOKENS
+    # ★ THE WINDOW THE CALIBRATOR IS NOT ALLOWED TO LEAVE (reproducer: a 2-card QEngine
+    # boot, served ctx 92 128 from /props, 92 119 admitted by its own 400). The warm-up
+    # asked for 90 000 words and the engine counted 88 457, so the probe scaled its
+    # measured request UP to 91 569 — and the engine then counted 93 097: HTTP 400, and
+    # the depth printed a FAIL line and no summary at all.
+    # The calibrator infers tokens-per-request-word from ONE sample, and that sample does
+    # not hold for the runs it calibrates. Four depths, three engines, this estate:
+    #   Inkling-2-Mini 90 k  warm 0.983 tok/word → measured run counted 1.017  (+3.4 %)
+    #   Inkling-2-Mini 10 k  warm 0.984          → counted 1.019               (+3.6 %)
+    #   Qwen3.5-2B     3 k   warm 1.020          → counted 0.984               (-3.5 %)
+    #   llama-3.2-3B   6 k   warm 1.063          → counted 1.102               (+3.7 %)
+    # So the sample is good to about +-4 % and the dangerous direction is the one where the
+    # warm-up UNDER-counts: the request is then inflated and the depth is lost. Hence a
+    # ceiling derived from the warm-up's OWN ratio (not a constant), plus a 5 % tolerance
+    # that covers the swing observed above. This is a ceiling, not a repair of the
+    # calibration's accuracy — a depth the window can hold is measured exactly as before,
+    # and one it cannot is named on the card instead of failing silently.
+    try:
+        _served_ctx = int(os.environ.get("SERVED_CTX", "") or 0)
+    except ValueError:
+        _served_ctx = 0
+    _CTX_TOL = 0.05   # covers the +-4 % counted-per-word swing in the four rows above
+    # ★ WHICH 400s ARE THE WINDOW AND WHICH ARE THE REQUEST. A 400 by itself says only
+    # "the server rejected this body" — a wrong field, a bad sampler, an engine that
+    # refuses a bias all read the same on the status line, and all three are a real
+    # failure the run must carry in the server's own words (test-bench-capture case 24
+    # pins exactly that). So the classification is by the REASON, never by the status,
+    # and the phrases are the shape of the engine's over-context answer:
+    #   llama.cpp  "the request exceeds the available context size, try increasing it"
+    #              (+ exceed_context_size_error, n_ctx, llama_state_size in the body)
+    #   vLLM       "...max_model_len...maximum context length..."
+    #   QEngine    "request of N tokens exceeds the context window of M tokens"
+    # An engine whose over-context wording names none of these behaves as it did before
+    # this PR: the depth prints a FAIL with its reason. That is never worse than master;
+    # where /props exists the clamp above should have kept the request inside the window
+    # in the first place.
+    _CTX_PHRASES = ("maximum context", "max_model_len", "context length", "context window",
+                    "available context", "context size", "exceed_context_size",
+                    "llama_state_size", "n_ctx")
+
+    def _is_ctx_overflow(msg):
+        """True only when the server's own reason names the context window."""
+        return any(x in msg for x in _CTX_PHRASES)
+
     _warm_mt = FORCE if FORCE > 0 else PP_MAX_TOKENS
     _meas_mt = FORCE if FORCE > 0 else _gen_cap
     _mt_label = (f"max_tokens={_meas_mt}" if _warm_mt == _meas_mt
@@ -1615,6 +1667,7 @@ def run_prefill_probe():
     for _di, target in enumerate(depths):
         n = _runs_for(_di)
         label = f"prefill-{target // 1000}k"
+        _clamp_to = 0   # request tokens this depth was actually sent at, if the clamp moved it
         print(
             f"\n========== {label.upper()} (target={target} prompt tokens, "
             f"{_mt_label}, cache-busted: fresh haystack per run) =========="
@@ -1625,20 +1678,59 @@ def run_prefill_probe():
         # runs scale their request by the warmup's actual/target ratio — the
         # depth label stays honest to within a few percent.
         request_tokens = target
+        # The WARM-UP needs the ceiling too, on the same terms as the measured runs:
+        # its request must fit the window together with ITS generation allowance
+        # (_warm_mt), not the measured one. It sizes its haystack from the ratio probe,
+        # and where the probe lands below 1.0 tok/word (a tokenizer that counts under one
+        # token per word — the Inkling shape) it UNDER-sizes, so the warm-up is what
+        # leaves the window and the depth dies before it is ever calibrated.
+        #
+        # ★ THE CAP IS IN TOKENS — THE SAME UNIT prefill_prompt() TAKES. The first cut
+        # divided it by token_ratio() to "turn tokens into words"; prefill_prompt() already
+        # divides by that ratio (its argument is a TOKEN target), so on a tokenizer counting
+        # under one token per word the warm-up was capped twice and STILL left the window —
+        # the very run this ceiling exists to keep inside it (#2168 review, point 1).
+        _warm_req = target
+        if _served_ctx > 0:
+            _warm_cap = int((_served_ctx - _warm_mt - 16) * (1 - _CTX_TOL))   # counted tokens
+            _warm_req = min(target, max(200, _warm_cap))
         try:
-            w, t, _k, ptoks = run_once(prefill_prompt(target, salt()), PP_MAX_TOKENS)
+            w, t, _k, ptoks = run_once(prefill_prompt(_warm_req, salt()), PP_MAX_TOKENS)
             _pp, _t, line = fmt_pp("warm-1", w, t, ptoks)
             if not QUIET:
                 print(line)
             if ptoks > 0:
-                request_tokens = max(200, int(target * target / ptoks))
-                print(f"  [calibrated: {ptoks} tok at request={target} → measured runs request {request_tokens}]")
+                # ★ CALIBRATE AGAINST THE REQUEST THE WARM-UP ACTUALLY SENT. When the
+                # ceiling capped it, dividing by `target` invents a request that was never
+                # made and prints it as if it had been (#2168 review, point 2). Uncapped,
+                # _warm_req == target and this is the line it always was.
+                request_tokens = max(200, int(target * _warm_req / ptoks))
+                print(f"  [calibrated: {ptoks} tok at request={_warm_req} → measured runs request {request_tokens}]")
+                # ★ The clamp, sized from THIS warm-up's own ratio rather than a constant:
+                # an engine that counts >1 token per request word (every llama.cpp build
+                # tested: 1.006-1.07) must keep its depths, and one that counts <1 (the
+                # Inkling engine above) is the only one that can inflate out of its window.
+                # Say so on the card when it bites — a depth label that quietly became
+                # another number is the class of defect #1942 and #2164 were fixed for.
+                if _served_ctx > 0:
+                    _r_warm = (ptoks / _warm_req) if _warm_req > 0 else 1.0
+                    _budget = int((_served_ctx - _gen_cap - 16) / max(_r_warm, 1.0)
+                                  * (1 - _CTX_TOL))
+                    if request_tokens > _budget:
+                        print(f"  [clamped: {request_tokens} → {_budget} request tokens — served ctx "
+                              f"{_served_ctx}, warm-up counted {ptoks} at request {_warm_req} "
+                              f"({_r_warm:.3f} tok/word), {int(_CTX_TOL * 100)} % tolerance, "
+                              f"{_gen_cap} gen tokens; the depth label stays {target}]")
+                        request_tokens = _budget
+                        _clamp_to = _budget
         except Exception as e:
             msg = str(e)
-            # The STATUS, not the digits: "400" anywhere in the reason read a 422 that named
-            # a position ("at position 14003") as a context overflow. _open_stream raises
-            # "HTTP <code>: <reason>"; llama.cpp's over-context 400 names no phrase below.
-            if msg.startswith("HTTP 400") or any(x in msg for x in ("maximum context", "max_model_len", "context length", "context window")):
+            # The REASON, not the status: "400" anywhere in the reason read a 422 that
+            # named a position ("at position 14003") as a context overflow, and every 400
+            # that was NOT the window (case 24's `unsupported request field`) as a depth
+            # that did not fit. _open_stream raises "HTTP <code>: <reason>", so the phrase
+            # test runs on the server's own words.
+            if _is_ctx_overflow(msg):
                 print(f"  SKIP: {target} tokens exceeds the served context ({msg[:100]})")
                 continue
             print(f"  warm-1     FAIL: {e}")
@@ -1679,11 +1771,31 @@ def run_prefill_probe():
                 ttfts.append(ttft)
                 ptoks_seen.append(ptoks)
             except Exception as e:
+                # A window overflow here is the harness's request, not the engine's fault —
+                # and on an engine that publishes no /props there is no clamp to prevent it.
+                # Say which it was, and stop spending runs at a depth this window cannot hold
+                # (the runs that did land still get their summary). Only the server's own
+                # context words qualify: any other 400 stays a FAIL with its reason.
+                _m = str(e)
+                if _is_ctx_overflow(_m):
+                    print(f"  run-{i+1}    SKIP: request {request_tokens} does not fit this served "
+                          f"context ({_m[:100]}) — remaining runs at {label} skipped")
+                    progress(f"[bench] {label} run {i+1}/{n}: SKIP: served context overflow at request "
+                             f"{request_tokens}")
+                    break
                 print(f"  run-{i+1}    FAIL: {e}")
                 progress(f"[bench] {label} run {i+1}/{n}: FAIL: {e}")
         mark_phase("prefill", phase_t0)
         if pps:
-            print(f"\n=== summary [{label}] (n={len(pps)}) ===")
+            print(f"\n=== summary [{label}] (n={len(pps)}) ==="
+                  + (f"  (clamped to {_clamp_to} tokens)" if _clamp_to else ""))
+            if _clamp_to:
+                # The card reader never sees the log above, so the mark belongs on the
+                # summary: a depth label that quietly became another number is the class
+                # #1942 and #2164 were fixed for. The label stays the INTENT (it is the
+                # key of shapes{}); this line says what was actually sent.
+                print(f"  ⚠ request clamped to {_clamp_to} tokens for this served context "
+                      f"(SERVED_CTX={_served_ctx}); {label} is the intent, not the measured prompt size")
             # prompt_tokens/TTFT = the CLIENT-OBSERVED rate (includes
             # tokenization + transfer + scheduling) — the user-truth number.
             print(stats("prefill tok/s", pps))
@@ -1743,6 +1855,7 @@ def run_prefill_probe():
                 "ttft_mean_ms": s.mean(ttfts) * 1000,
                 "decode_at_depth_tps_mean": (s.mean(dtps) if dtps else None),
                 "decode_at_depth_n": len(dtps),
+                "clamped_to": (_clamp_to or None),
             }
 
 announce_sampler()

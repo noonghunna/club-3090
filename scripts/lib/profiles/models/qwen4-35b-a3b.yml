@@ -157,6 +157,23 @@ weights:
     kind: main
     verify_glob: '*.safetensors'
     manual_note: 'bpx03''s ready-to-run folder for QEngine 1.7.0 and later ("checkpoint A", QEngine''s default for this model; pinned to the revision of 2026-12-04): routed experts, shared expert and per-layer embeddings INT4 group 128 rounded with GPTQ, the dense layers (attention, Gated DeltaNet projections) INT8, in QEngine''s own layout (base.safetensors, layer-00 … layer-39, experts-00 … experts-39), the original MTP head (mtp.safetensors / mtp-int4.safetensors), the 20.80 GB INT8 n-gram table (ngram_int8.safetensors), token_rank.bin and expert_prior.bin, and the vision tower. Upstream: next-token KL 0.088 against BF16, top-1 agreement 88.9 %. Its sibling checkpoint B (bpx03/Qwen4-35B-A3B-INT4-DenseINT4-QEngine, dense layers INT4: KL 0.131, decode +6-12 % upstream) has no slug here. Only QEngine reads it (not Transformers, vLLM or llama.cpp); the engine opens every .safetensors file in the folder, so nothing else may sit in it. The card states no licence; the base model''s is Apache-2.0.'
+  radixark-dflash2:
+    path: qwen4-35b-a3b-dflash2
+    local_subdir: qwen4-35b-a3b-dflash2
+    size_gb: 0.79
+    format: safetensors
+    status: incubating
+    hf_repo: RadixArk/Qwen4-35B-A3B-Dflash2
+    # sha256 of model.safetensors 50dd263e…3dc9d (= the repo's LFS digest, checked here 2026-12-05).
+    revision: cb9d9b21871526620506c9a6fb4d3f5ffff1bdc7
+    engine: qengine
+    kind: draft
+    files:
+      - config.json
+      - model.safetensors
+      - README.md
+    verify_glob: "*.safetensors"
+    manual_note: "RadixArk's DFlash2 block drafter for Qwen4-35B-A3B (BF16, 5 layers, block size 8; 0.79 GB on disk, about 0.23 GB a card in QEngine). QEngine 1.7.2 and later read it from a sibling folder of the checkpoint, Qwen4-35B-A3B-DFlash2, where the qengine composes mount it read-only, and draft up to 7 tokens a step, switching each conversation between it and the MTP head by how many drafts are accepted. The repository states no licence."
 default_weight_variant: unsloth-ud-q4km
 compatible_drafters:
   - qwen-mtp-builtin        # the head is embedded in this GGUF — what the shipped slug runs

@@ -3,13 +3,15 @@
 #   Model:     Qwen4-35B-A3B — bpx03's QEngine checkpoint A (bpx03/Qwen4-35B-A3B-INT4-DenseINT8-QEngine):
 #              routed experts, shared expert and per-layer embeddings INT4 group 128 (GPTQ), the dense
 #              layers INT8, the original MTP head, the INT8 n-gram table, the vision tower (45.9 GB)
-#   Engine:    QEngine 1.7.1 (bpx03; upstream's stable release; 1.7.0 was the first with this model): its
+#   Engine:    QEngine 1.7.2 (bpx03; upstream's stable release; 1.7.0 was the first with this model): its
 #              Flash-Next engine built with Qwen4's dimensions (libqflash_q35.so), in the author's own image
-#              ghcr.io/bpx03/qengine (source e836bdde, the :vision image the engine profile pins)
+#              ghcr.io/bpx03/qengine (source f82b3ff0, the :vision image the engine profile pins)
 #   Topology:  Dual 3090 (plain tensor parallel, FLASH_PAR=tp: decode and prefill over the two cards, GPU-to-GPU
 #              P2P when the driver grants it, else a host path; QEngine's D3 and pipeline prefill are off here)
-#   Drafter:   MTP, up to 2 drafts a step (QEngine's default for this model; SPEC_N sets the most, 0 turns
-#              MTP off) + lookup drafts from the conversation history
+#   Drafter:   DFlash2 (RadixArk's block drafter, up to 7 drafts a step) and MTP (up to 2; SPEC_N sets the most,
+#              0 turns MTP off): QEngine 1.7.2+ switches each conversation between them by how many drafts are
+#              accepted, so code mostly drafts with DFlash2 and prose and concurrent conversations with MTP.
+#              FLASH_DFLASH=0 keeps MTP only. Plus lookup drafts from the conversation history
 #   KV:        fp8_e4m3 (QEngine's attention KV; 10 of the 40 layers grow KV)
 #   Vision:    yes (VISION=0 turns it off): the vision weights wait in pinned host RAM and use the card
 #              only while an image is encoded
@@ -42,14 +44,22 @@
 #              every verify-stress needle rung (9.8K tokens and up) on 1.7.1: D3 on 15 of 69 bad (at the same requests
 #              after each fresh start), FLASH_PP_CP=0 (pipeline prefill) 2 of 62 (fragment text, the same 240K request
 #              on two starts), FLASH_PAR=tp 1 of 48 (one FAULT at slot 15, position 240,278); the single slug 0 of 38
-#              on the same sequence. 1.7.0: D3 on 4 of 20, FLASH_PP_CP=0 0 of 14. verify-stress passes regardless (it
-#              scores fragment text as a quality ceiling and an empty reply as inconclusive), so count the rungs.
-#              Soak (fresh mode, 10×5) PASS 0/50 silent-empty + 8-pack measured 2026-12-05 (#2228): OFF 112/150,
-#              ON 122/150 at engine-default effort, ON 130/150 at xhigh. Still owed before promotion: soak-continuous
-#              and an upstream answer on bpx03/QEngine#60.
-#              (engine-default effort; the xhigh re-run scored 130/150 — see caveats above)
+#              on the same sequence. 1.7.0: D3 on 4 of 20, FLASH_PP_CP=0 0 of 14. 1.7.2 (2026-12-05): D3 5 of 23 at
+#              the same requests, plain TP2 0 of 38 (403.0 / 469.3 tok/s, prefill 14,602 / 14,803, verify-full all
+#              pass with vision 4/4). verify-stress passes regardless (it scores fragment text as a quality ceiling
+#              and an empty reply as inconclusive), so count the rungs.
+#              MEASURED 2026-12-05 on QEngine 1.7.2 with the DFlash2 drafter mounted (this compose's defaults, plain
+#              TP2, 390 W): ready 40 s, drafter 0.27 GB a card, KV pool 1,572,864 tokens (1,620,992 without it).
+#              bench.sh on that fresh boot 403.7 / 588.3 tok/s narrative / code (wall; without the drafter: 403.0 /
+#              469.3, so code +25 %, prose level), prefill 14,250 / 14,807; verify-full all pass with vision 4/4
+#              (acceptance length 5.11); verify-stress all pass, every rung recalled to 240,279 tokens, no fault
+#              logged.
+#              Community (#2228, eddietheengineer, 2026-12-05): QEngine 1.7.1, plain TP2, no drafter, a 3090 + 3090 Ti
+#              over PCIe at 260 / 240 W: soak (fresh mode, 10×5) PASS, 0/50 silent-empty; 8-pack OFF 112/150, ON
+#              122/150 at engine-default effort (the Quality line below), ON 130/150 at xhigh. Still owed before
+#              promotion: soak-continuous and an upstream answer on bpx03/QEngine#60.
 #   Quality:   toolcall-15 13/15 (87%) · instructfollow-15 12/15 (80%) · structoutput-15 12/15 (80%) · dataextract-15 13/15 (87%) · reasonmath-15 14/15 (93%) · bugfind-15 14/15 (93%) · hermesagent-20 14/20 (70%) · cli-40 30/40 (75%) (--full, thinking ON, sampling=server, validity=valid, packs tc1.0.1·if2.0.0·so2.1.0·de1.2.0·rm1.1.0·bf1.0.1·hm1.0.0·cli1.0.2, 2026-12-05)
-#   Best for:  Qwen4-35B-A3B on two 3090s at QEngine's decode speed, with a 1.62M-token KV pool for many conversations
+#   Best for:  Qwen4-35B-A3B on two 3090s at QEngine's decode speed, with a 1.57M-token KV pool for many conversations
 # ---------------------------------------------------------------------------
 # CPU-Offload-Host-RAM-GB: 30
 #   ⤷ MEASURED 2026-12-05 on two 3090s (decimal GB): MemAvailable fell 86.1 GB at ready at QEngine's defaults, the
@@ -89,7 +99,7 @@
 # QEngine's own settings, passed through when set (its defaults otherwise; upstream docs/models/
 # qwen3.8-flash-next.md and qwen4-35b-a3b.md: this model runs the Flash-Next engine and reads its FLASH_*
 # names). docs/engines/QENGINE.md has what each one does:
-#   FLASH_MAX_SEQS, FLASH_KV_ARCHIVE_GB, FLASH_KV_BITS, FLASH_NGRAM_PIN, FLASH_EC_MARGIN_MB, FLASH_LOOKUP,
+#   FLASH_MAX_SEQS, FLASH_KV_ARCHIVE_GB, FLASH_KV_BITS, FLASH_NGRAM_PIN, FLASH_EC_MARGIN_MB, FLASH_LOOKUP, FLASH_DFLASH,
 #   FLASH_KV, FLASH_KV_RAM_TOKENS, FLASH_PFB_BIG, FLASH_EC_RECLAIM_S, FLASH_EC_RECLAIM_ABOVE_S,
 #   FLASH_MAX_PREFILLS, FLASH_GUARD_MAX, FLASH_PFB_ALIAS, FLASH_PREFIX_GB, FLASH_YARN, FLASH_RUN_TIMEOUT_S,
 #   FLASH_GRAPH_MB, FLASH_PFGRAPH_WINDOW, FLASH_ATTN_DMIN, FLASH_VRAM_ADAPT, FLASH_VRAM_LOW_MB,
@@ -119,7 +129,7 @@
 #   FLASH_PAR=auto bash scripts/switch.sh --force qengine/qwen4-35b-a3b-dual   # QEngine's default, D3 (see Caveats)
 services:
   qengine-qwen4-35b-a3b-dual:
-    image: ${QENGINE_IMAGE:-ghcr.io/bpx03/qengine@sha256:7d1599489713776a0c420272b5da8dcf0c1669447a9e05155bbe749d821b285d}
+    image: ${QENGINE_IMAGE:-ghcr.io/bpx03/qengine@sha256:25e622881fc341b2446a0e4f960866830d80921c3549375ea55f5d7abe5f2117}
     # qengine- is the container prefix our tooling discovers the engine by
     container_name: "${ESTATE_CONTAINER:-qengine-qwen4-35b-a3b-dual}"
     user: "0:${DOCKER_GID:-1000}"
@@ -142,6 +152,10 @@ services:
     volumes:
       # bpx03/Qwen4-35B-A3B-INT4-DenseINT8-QEngine, the ready-to-run folder (no conversion step)
       - ${MODEL_DIR:-../../../../../../models-cache}/qwen4-35b-a3b-qengine-int4-denseint8:/app/models/Qwen4-35B-A3B-QE:ro
+      # RadixArk/Qwen4-35B-A3B-Dflash2 (weights variant radixark-dflash2): QEngine 1.7.2+ reads the DFlash2 drafter
+      # from this sibling of the checkpoint. A folder that isn't downloaded is empty here, and QEngine then
+      # drafts with the MTP head only (its start-up line says so)
+      - ${MODEL_DIR:-../../../../../../models-cache}/qwen4-35b-a3b-dflash2:/app/models/Qwen4-35B-A3B-DFlash2:ro
       # ~/.cache/qengine: tune tables, stats, logs and the one-engine-per-GPU locks
       - ${CLUB3090_ENGINE_CACHE_DIR:-../../../cache}/qengine:/root/.cache/qengine
     environment:
@@ -155,6 +169,7 @@ services:
       - FLASH_NGRAM_PIN
       - FLASH_EC_MARGIN_MB
       - FLASH_LOOKUP
+      - FLASH_DFLASH
       - FLASH_KV
       - FLASH_KV_RAM_TOKENS
       - FLASH_PFB_BIG

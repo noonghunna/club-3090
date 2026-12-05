@@ -3,12 +3,14 @@
 #   Model:     Qwen4-35B-A3B — bpx03's QEngine checkpoint A (bpx03/Qwen4-35B-A3B-INT4-DenseINT8-QEngine):
 #              routed experts, shared expert and per-layer embeddings INT4 group 128 (GPTQ), the dense
 #              layers INT8, the original MTP head, the INT8 n-gram table, the vision tower (45.9 GB)
-#   Engine:    QEngine 1.7.1 (bpx03; upstream's stable release; 1.7.0 was the first with this model): its
+#   Engine:    QEngine 1.7.2 (bpx03; upstream's stable release; 1.7.0 was the first with this model): its
 #              Flash-Next engine built with Qwen4's dimensions (libqflash_q35.so), in the author's own image
-#              ghcr.io/bpx03/qengine (source e836bdde, the :vision image the engine profile pins)
+#              ghcr.io/bpx03/qengine (source f82b3ff0, the :vision image the engine profile pins)
 #   Topology:  Single 3090 (the whole model on one 24 GB card; the n-gram table in pinned host RAM)
-#   Drafter:   MTP, up to 2 drafts a step (QEngine's default for this model; SPEC_N sets the most, 0 turns
-#              MTP off) + lookup drafts from the conversation history
+#   Drafter:   DFlash2 (RadixArk's block drafter, up to 7 drafts a step) and MTP (up to 2; SPEC_N sets the most,
+#              0 turns MTP off): QEngine 1.7.2+ switches each conversation between them by how many drafts are
+#              accepted, so code mostly drafts with DFlash2 and prose and concurrent conversations with MTP.
+#              FLASH_DFLASH=0 keeps MTP only. Plus lookup drafts from the conversation history
 #   KV:        fp8_e4m3 (QEngine's attention KV; 10 of the 40 layers grow KV)
 #   Vision:    yes (VISION=0 turns it off): the vision weights wait in pinned host RAM and use the card
 #              only while an image is encoded
@@ -17,8 +19,8 @@
 #   Genesis:   N/A — Genesis is Qwen3-Next-specific
 #   Status:    🐣 Incubating
 #   Caveats:   New in QEngine 1.7.0 (2026-12-05); 1.7.1, the same day, drops upstream's preview label. Only
-#              QEngine reads this checkpoint. Quality (upstream): next-token KL 0.088 against BF16, top-1 agreement 88.9 %;
-#              not measured here. Effort follows the model's own template:
+#              QEngine reads this checkpoint. Quality (upstream): next-token KL 0.088 against BF16, top-1
+#              agreement 88.9 %; not measured here. Effort follows the model's own template:
 #              low | high | xhigh, plus off as thinking off; QEngine maps medium -> high, minimal -> low,
 #              max -> xhigh and none -> thinking off, and any other name reaches the template, which
 #              refuses it. No thinking budget per effort: QEngine keys its budget map by the effort the prompt
@@ -36,6 +38,12 @@
 #              (301.2 / 349.1, prefill 10,476 / 9,839, ladder to 240,284). On the heavier sequence that exposes the
 #              dual's corruption (bpx03/QEngine#60: bench, verify-full, full verify-stress, four 185K ladders on one
 #              boot), every one of 38 rungs recalled and QEngine logged no fault. No soak or 8-pack yet.
+#              MEASURED 2026-12-05 on QEngine 1.7.2 with the DFlash2 drafter mounted (this compose's default; GPU0 at
+#              390 W): ready 44 s, drafter 0.23 GB on the card plus 0.25 GB of codebooks in pinned host RAM, 5 drafts
+#              a step; 7,204 expert groups (2.9 GB) host-backed against 6,567 without it. bench.sh on that fresh boot
+#              298.6 / 449.0 tok/s narrative / code (wall; without the drafter on 1.7.2: 300.8 / 350.2, so code +28 %,
+#              prose level), prefill 10,340 / 9,787 @10K / 90K; verify-full all pass with vision 4/4 (acceptance
+#              length 5.11); verify-stress all pass, every rung recalled to 240,280 tokens, no fault logged.
 #   Best for:  Qwen4-35B-A3B on one 3090 at QEngine's decode speed
 # ---------------------------------------------------------------------------
 # CPU-Offload-Host-RAM-GB: 30
@@ -70,7 +78,7 @@
 # qwen3.8-flash-next.md and qwen4-35b-a3b.md: this model runs the Flash-Next engine and reads its FLASH_*
 # names). docs/engines/QENGINE.md has what each one does:
 #   FLASH_MAX_SEQS, FLASH_KV_ARCHIVE_GB, FLASH_KV_BITS, FLASH_NGRAM_PIN, FLASH_EC_MARGIN_MB, FLASH_LOOKUP,
-#   FLASH_KV, FLASH_KV_RAM_TOKENS, FLASH_PFB_BIG, FLASH_EC_RECLAIM_S, FLASH_EC_RECLAIM_ABOVE_S,
+#   FLASH_DFLASH, FLASH_KV, FLASH_KV_RAM_TOKENS, FLASH_PFB_BIG, FLASH_EC_RECLAIM_S, FLASH_EC_RECLAIM_ABOVE_S,
 #   FLASH_MAX_PREFILLS, FLASH_GUARD_MAX, FLASH_PFB_ALIAS, FLASH_PREFIX_GB, FLASH_YARN, FLASH_RUN_TIMEOUT_S,
 #   FLASH_GRAPH_MB, FLASH_PFGRAPH_WINDOW, FLASH_ATTN_DMIN, FLASH_VRAM_ADAPT, FLASH_VRAM_LOW_MB,
 #   FLASH_VRAM_TARGET_MB, FLASH_CTX_FIT, FLASH_PRELOAD, FLASH_ATTN_CHUNK, QE_HANG_S, QE_THINKING_BUDGET,
@@ -88,7 +96,7 @@
 #   FLASH_MAX_SEQS=2 bash scripts/switch.sh --force qengine/qwen4-35b-a3b-single
 services:
   qengine-qwen4-35b-a3b-single:
-    image: ${QENGINE_IMAGE:-ghcr.io/bpx03/qengine@sha256:7d1599489713776a0c420272b5da8dcf0c1669447a9e05155bbe749d821b285d}
+    image: ${QENGINE_IMAGE:-ghcr.io/bpx03/qengine@sha256:25e622881fc341b2446a0e4f960866830d80921c3549375ea55f5d7abe5f2117}
     # qengine- is the container prefix our tooling discovers the engine by
     container_name: "${ESTATE_CONTAINER:-qengine-qwen4-35b-a3b-single}"
     user: "0:${DOCKER_GID:-1000}"
@@ -111,6 +119,10 @@ services:
     volumes:
       # bpx03/Qwen4-35B-A3B-INT4-DenseINT8-QEngine, the ready-to-run folder (no conversion step)
       - ${MODEL_DIR:-../../../../../../models-cache}/qwen4-35b-a3b-qengine-int4-denseint8:/app/models/Qwen4-35B-A3B-QE:ro
+      # RadixArk/Qwen4-35B-A3B-Dflash2 (weights variant radixark-dflash2): QEngine 1.7.2+ reads the DFlash2 drafter
+      # from this sibling of the checkpoint. A folder that isn't downloaded is empty here, and QEngine then
+      # drafts with the MTP head only (its start-up line says so)
+      - ${MODEL_DIR:-../../../../../../models-cache}/qwen4-35b-a3b-dflash2:/app/models/Qwen4-35B-A3B-DFlash2:ro
       # ~/.cache/qengine: tune tables, stats, logs and the one-engine-per-GPU locks
       - ${CLUB3090_ENGINE_CACHE_DIR:-../../../cache}/qengine:/root/.cache/qengine
     environment:
@@ -124,6 +136,7 @@ services:
       - FLASH_NGRAM_PIN
       - FLASH_EC_MARGIN_MB
       - FLASH_LOOKUP
+      - FLASH_DFLASH
       - FLASH_KV
       - FLASH_KV_RAM_TOKENS
       - FLASH_PFB_BIG

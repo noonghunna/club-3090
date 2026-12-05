@@ -4,6 +4,40 @@ What each Strata pin changes for the catalog's slugs. The engine page, [STRATA.m
 state: the pin and its rollback, the settings, the caveats. Pins before 0.2.24 are listed in the engine profile's
 `# pin-earlier:` line (`scripts/lib/profiles/engines/strata.yml`); their notes are in their pin PRs.
 
+## 0.2.27 (pinned 2026-12-05; rollback 0.2.24)
+
+`ghcr.io/niko1221/strata:0.2.27-cuda13` at `sha256:b6dd088e…` (upstream `117c554a`). Its Terminal and Control are 0.1.74.4 (`strata --version`), so it already has 0.2.27's "Update, Dec 5" fixes. The engines it bundles:
+- `strata` 0.1.73: Flash-Next;
+- `strata-inkling` 0.1.73;
+- `strata-q4-lite` 0.1.74: Qwen4.
+
+0.2.25 and 0.2.26 published no `-cuda13` image, so they are folded in here. 0.2.28 (2026-12-05) has no image either: upstream's image workflow last ran on 2026-12-04 at 23:18Z.
+
+**What reaches our slugs:**
+- **Inkling-2-Mini (0.2.25):**
+  - It now starts with a 128K context on every card unless one is asked for. Our slug asks for 262144, and the engine's command line shows `--max-context 262144`.
+  - A conversation that leaves memory is now kept on disk (`--conversation-cache-gb 8`, one file per chat, on by default on NVIDIA). In our container it is written to the data volume, `/data/state/strata/conversations/`, so allow up to 8 GB there.
+  - The elastic K/V cache and the video-memory guard now also work for a single request slot.
+  - Upstream measured decode unchanged on a 3090 (SQ-20 80.8 → 81.0 tok/s) and greedy answers identical to 0.2.24.
+- **Qwen3.8-Flash-Next:** the Qwen engine stays 0.1.73. Upstream reports identical greedy answers on NVIDIA; the changes are for Intel Arc and AMD.
+- **New in the image, not catalogued here yet:**
+  - **Qwen4-35B-A3B (0.2.26)** on its own engine, `strata-q4-lite`: Strata's `.strata` Compact / Balanced / Ultra builds on one card, or Unsloth's GGUFs, which can also split layers over several cards.
+  - **Ling-3.2-Air (0.2.25).**
+  - Qwen4's support is one day old, and upstream has 30 or more open Qwen4 issues, several on the path our composes would take, with your own model files: the tokenizer isn't fetched (Niko1221/Strata#8090), the PLE table gets re-planned (Niko1221/Strata#8196), and the GGUF packer fails (Niko1221/Strata#8043, on Windows). So no Qwen4 slug comes with this pin.
+- **0.2.26-0.2.27 Control fixes** (installs, the Models page, agent configs, Windows): nothing our launcher uses changed.
+
+**Checked:**
+- `strata launch --kv` still offers every format our launcher uses (new: `fp8`, `k8v8`).
+- `strata-inkling --kv` still takes fp16, fp8, k8v8 and k8v4, and `--spec` still says setup writes 4.
+- The entrypoint still reads the nine settings the launcher sets, and the image reads all 12 settings keys.
+
+**Boot**, on the reference rig with a fresh data volume, GPU0 at 390 W:
+- **The slug:** `strata/inkling-2-mini-sq20-single` (the one-slug rule's pick).
+- **Start:** ready in 88 s. The engine ran `--max-context 262144 --kv fp8 --chunk 1024 --draft dflash2`, so the DFlash 2 drafter was on.
+- **`bench.sh`:** 90.34 / 112.46 tok/s narrative / code (wall; decode 90.51 / 113.04), prefill 2,291 / 1,601 tok/s at 10K / 90K.
+- **`verify-full`** on the same boot: 9 ✓ / 0 ✗.
+- **Against 0.2.24:** that boot's 75.15 / 92.40 ran at a power cap that wasn't recorded (the rig ran at 230 W that morning), so the two aren't comparable.
+
 ## 0.2.24 (pinned 2026-12-04; rollback 0.2.23)
 
 `ghcr.io/niko1221/strata:0.2.24-cuda13` at `sha256:153358bd…` (upstream `70ac2f24`; Control and every engine 0.1.72).
