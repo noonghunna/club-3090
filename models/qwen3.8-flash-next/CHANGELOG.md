@@ -194,3 +194,13 @@ measured +4 % single stream and +8.7 % with 8 agents on 3 cards. The composes ch
 pin: the new settings are off switches in upstream's `docs/advanced.md` and aren't forwarded. Not booted
 on this bump (the one-slug rule boots `qengine/inkling-2-mini-single`), so the speedup isn't measured
 here. Notes: `docs/engines/changelogs/QENGINE.md`.
+
+## 2026-12-05 — QEngine 1.7.2 for the `qengine/qwen38-flash-next-*` slugs
+
+The `qengine` pin moves from 1.7.1 to 1.7.2 (`1.7.2-vision`, `sha256:25e62288…`) the same day. For Flash-Next:
+a follow-up on a long prompt that had itself reused a cached prefix is answered from the cache again
+(upstream, 238K: 14.3 -> 0.6 s to the first token), and on 2 cards the cards agree on the prefill batch size
+at start, so a card with less free memory no longer stops the server. The KV eviction rules (`kv_evict.h`)
+changed with the first. The composes change only their image pin; the new switches aren't forwarded. Not
+booted on this bump (the one-slug rule boots `qengine/qwen4-35b-a3b-single`). Notes:
+`docs/engines/changelogs/QENGINE.md`.

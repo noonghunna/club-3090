@@ -2,6 +2,12 @@
 
 Dated history for Qwen3.8-27B configs in this repo. Append-only — add a new entry, don't rewrite past ones.
 
+## 2026-12-05 — QEngine 1.7.2 for the `qengine/qwen38-27b-*` slugs
+
+The `qengine` pin moves from 1.7.1 to 1.7.2 (`1.7.2-vision`, `sha256:25e62288…`) the same day. 1.7.2 changes
+only the Flash-Next family's engine code (`src/flash/`) and docs, so the 27B engine and the server are 1.7.1's.
+The composes change only their image pin. Notes: `docs/engines/changelogs/QENGINE.md`.
+
 ## 2026-12-05 — QEngine 1.7.1 for the `qengine/qwen38-27b-*` slugs
 
 The `qengine` pin moves from 1.6.2 to 1.7.1 (`1.7.1-vision`, `sha256:7d159948…`), which carries 1.7.0
