@@ -1,4 +1,5 @@
 #!/usr/bin/env bash
+# c3-test-tier: unit
 #
 # Guard for scripts/deep-context-probe.sh (club-3090#1259).
 #

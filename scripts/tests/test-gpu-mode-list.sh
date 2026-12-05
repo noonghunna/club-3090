@@ -1,4 +1,5 @@
 #!/usr/bin/env bash
+# c3-test-tier: unit
 # Serve-cockpit — gpu-mode --list-modes scene-catalog emitter.
 #
 # `gpu-mode --list-modes` prints a human scene catalog; `--list-modes --json`

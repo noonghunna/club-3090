@@ -1,4 +1,5 @@
 #!/usr/bin/env bash
+# c3-test-tier: tree-wide
 # test-compose-sglang-sleep-on-idle — every compose that launches an SGLang server
 # passes --sleep-on-idle.
 #

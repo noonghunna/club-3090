@@ -3892,6 +3892,8 @@ class CockpitData:
         try:
             p = (self.repo_root / "scripts" / "lib" / "profiles"
                  / "engines" / f"{engine}.yml")
+            if not p.is_file():   # a retired engine: engines/_archived/
+                p = p.parent / "_archived" / f"{engine}.yml"
             grab = False
             for ln in p.read_text(encoding="utf-8").splitlines():
                 if ln.strip().startswith(f"{key}:"):

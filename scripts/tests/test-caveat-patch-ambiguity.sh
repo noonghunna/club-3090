@@ -1,4 +1,5 @@
 #!/usr/bin/env bash
+# c3-test-tier: catalog
 # Guard for #1147 — a compose caveat that promises an upstream fix, while the
 # compose ships OUR OWN patch in the same fault thread.
 #

@@ -616,8 +616,10 @@ sys.exit(0 if walk(obj) else 1)
   if [[ -n "${CONTAINER:-}" && "${CONTAINER:-}" != "none" ]] \
      && command -v docker >/dev/null 2>&1 \
      && docker inspect "$CONTAINER" >/dev/null 2>&1; then
-    docker inspect "$CONTAINER" 2>/dev/null \
-      | command grep -Eq -- '(--reasoning[= ]+on|"--reasoning"[[:space:]]*,[[:space:]]*"on")' && return 0
+    local inspect_json
+    if inspect_json="$(docker inspect "$CONTAINER" 2>/dev/null)"; then
+      command grep -Eq -- '(--reasoning[= ]+on|"--reasoning"[[:space:]]*,[[:space:]]*"on")' <<<"$inspect_json" && return 0
+    fi
   fi
   return 1
 }

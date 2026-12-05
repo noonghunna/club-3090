@@ -1,20 +1,21 @@
 #!/usr/bin/env bash
+# c3-test-tier: catalog
 # Guard: `export_pr.py --apply --into <checkout>` puts a bundle into another
 # club-3090 checkout the way a maintainer would by hand, and leaves the target as
 # it was when it can't.
 #
 #   1. the weights snippet goes into every curated model profile as TEXT: the
 #      result parses to the old profile plus the variant (and valid_tp), and no
-#      comment is lost; a variant the profile already has is refused; the disk
-#      counts are left alone when the target's are already off
+#      comment is lost; a variant the profile already has is refused
 #   2. refusals, target untouched: no gate, this same checkout, a directory that
 #      isn't the top of a checkout, uncommitted changes, a file already there, a
 #      target that doesn't ship the model, and the flag combinations argparse owns
 #   3. --dry-run lists the changes and writes nothing (no gate needed)
 #   4. a real apply: the compose added at its core path, the entry merged as a
-#      core entry, the variant added with the profile's comments intact, the
-#      disk counts raised, registry.yaml canonical, nothing else touched; the
-#      header `register` wrote agrees with the entry, so test-compose-status-drift
+#      core entry, the variant added with the profile's comments intact,
+#      registry.yaml canonical, nothing else touched (the disk guard pins no
+#      counts, so it is not edited); the header `register` wrote agrees with
+#      the entry, so test-compose-status-drift
 #      stays green (it went red here until register made the header say incubating)
 #   5. a guard already red before the apply is reported as such, not as new
 #   6. a failed check after the write puts the target back exactly
@@ -38,7 +39,7 @@ python3 - <<'PY' || rc=1
 import sys
 from pathlib import Path
 sys.path.insert(0, ".")
-from scripts.lib.profiles.export_pr import Refusal, bump_disk_counts, insert_weights
+from scripts.lib.profiles.export_pr import Refusal, insert_weights
 import yaml
 
 variant = {"zz-apply-test": {"path": "x", "hf_repo": "org/x", "engine": "vllm",
@@ -68,11 +69,6 @@ try:
     bad.append("clash"); print("  FAIL a variant the profile already has was not refused")
 except Refusal:
     print("  ok   a variant the profile already has is refused")
-disk = Path("scripts/tests/test-compose-registry-disk.sh").read_text(encoding="utf-8")
-if bump_disk_counts(disk, (1, 2), (1, 1)) is None:
-    print("  ok   disk counts left alone when the target's are already off")
-else:
-    bad.append("bump"); print("  FAIL disk counts bumped although they didn't match")
 sys.exit(1 if bad else 0)
 PY
 
@@ -149,7 +145,7 @@ python3 scripts/lib/profiles/export_pr.py --spec-file "$TMP/spec.json" --root "$
 # 3. --dry-run
 out="$(C3_ALLOW_CORE_PROMOTE= apply_ "$T" --dry-run)"; code=$?
 [[ $code -eq 0 && "$out" == *"add    $COMPOSE"* && "$out" == *"merge  scripts/lib/profiles/registry.yaml: $SLUG"* \
-   && "$out" == *"edit   $PROFILE"* && "$out" == *"edit   scripts/tests/test-compose-registry-disk.sh"* \
+   && "$out" == *"edit   $PROFILE"* && "$out" != *"test-compose-registry-disk.sh"* \
    && "$out" == *"regen  the card pages' slug tables"* \
    && "$out" == *"dry-run — nothing written"* ]] && untouched "$T" \
   && ok "--dry-run lists every change, needs no gate, writes nothing" || fail "dry-run (rc=$code): $out"
@@ -170,21 +166,11 @@ import sys
 old = sys.argv[1].splitlines(); new = open(sys.argv[2], encoding="utf-8").read().splitlines()
 it = iter(new); sys.exit(0 if all(ln in it for ln in old) else 1)
 PY
-# The counts are whatever the target's base (HEAD) had, plus one: read from that guard, not
-# written in here, because every slug that lands on master moves them (#1668 did).
-base_guard="$(git show HEAD:scripts/tests/test-compose-registry-disk.sh)"
-base_reg="$(sed -nE 's/.*len\(COMPOSE_REGISTRY\) == ([0-9]+).*/\1/p' <<<"$base_guard")"
-base_disk="$(sed -nE 's/.*len\(disk_paths\) == ([0-9]+).*/\1/p' <<<"$base_guard")"
-[[ -n "$base_reg" && -n "$base_disk" ]] \
-  && command grep -q "== $((base_reg + 1)), f\"registry expects $((base_reg + 1)) entries" "$T/scripts/tests/test-compose-registry-disk.sh" \
-  && command grep -q "== $((base_disk + 1)), f\"disk expects $((base_disk + 1)) compose files" "$T/scripts/tests/test-compose-registry-disk.sh" \
-  && ok "disk counts raised by one entry and one compose (${base_reg}→$((base_reg + 1)), ${base_disk}→$((base_disk + 1)))" \
-  || fail "disk counts not raised (base ${base_reg:-?} / ${base_disk:-?})"
 (cd "$T" && python3 scripts/lib/profiles/migrate_registry_to_yaml.py --check >/dev/null 2>&1) \
   && ok "the target's registry.yaml is canonical" || fail "registry not canonical"
 changed="$(git -C "$T" status --porcelain --untracked-files=all | sort | tr '\n' '|')"
-want="$(printf '%s\n' " M $PROFILE" " M scripts/lib/profiles/registry.yaml" " M scripts/tests/test-compose-registry-disk.sh" " M docs/DUAL_CARD.md" "?? $COMPOSE" | sort | tr '\n' '|')"
-[[ "$changed" == "$want" ]] && ok "exactly those five paths changed (the dual card page's slug table among them)" || fail "changed: $changed"
+want="$(printf '%s\n' " M $PROFILE" " M scripts/lib/profiles/registry.yaml" " M docs/DUAL_CARD.md" "?? $COMPOSE" | sort | tr '\n' '|')"
+[[ "$changed" == "$want" ]] && ok "exactly those four paths changed (the dual card page's slug table among them)" || fail "changed: $changed"
 [[ "$out" == *"slug tables regenerated in docs/DUAL_CARD.md"* ]] && command grep -qF "\`$SLUG\`" "$T/docs/DUAL_CARD.md" \
   && ok "the new slug has a row in the regenerated dual table" || fail "slug table: $out"
 [[ "$out" == *"ok   test-compose-registry-disk"* && "$out" == *"ok   test-model-weights-registry"* \

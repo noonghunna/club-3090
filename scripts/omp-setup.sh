@@ -150,6 +150,25 @@ MODEL_FAMILIES = [
     {"models": ["inkling-2-mini"],
      "maxTokens": 32768,
      "compat": {"supportsReasoningEffort": True, "qwenTemplateReasoningEffort": True}},
+    # Qwen4-35B-A3B on mainline llama.cpp (llamacpp/qwen4-35b-a3b-dual-udq4km, 🧪
+    # experimental — unsloth UD-Q4_K_M, booted 2026-12-04) and on QEngine 1.7.0
+    # (qengine/qwen4-35b-a3b-single / -dual, 🐣, 2026-12-05), whose server renders the same
+    # template variable (it folds medium/minimal/max onto high/low/xhigh first; wire-probed:
+    # engines/qengine.yml by_model evidence).
+    # qwenTemplateReasoningEffort: TRUE on template evidence AND wire-probed — upstream's
+    # models/templates/Qwen4-35B-A3B.jinja (llama.cpp release v1.1.1) reads `reasoning_effort` as a
+    # template variable (xhigh|high|low|off, default('high'), anything else raises) alongside
+    # `enable_thinking`, and a wire probe on the booted slug confirmed the kwargs form reaches
+    # the template (top-level and chat_template_kwargs both).
+    # supportsReasoningSummary: false is the conservative side of an unprobed claim: llama.cpp
+    # ships no /v1/responses, so LiteLLM's Responses bridge would forward omp's whole
+    # {effort, summary} object as reasoning_effort. No
+    # thinking_token_budget: llama.cpp's budget is the server flag --reasoning-budget, one cap
+    # for every level, not a wire field.
+    {"models": ["qwen4-35b-a3b"],
+     "maxTokens": 32768,
+     "compat": {"supportsReasoningEffort": True, "qwenTemplateReasoningEffort": True,
+                "supportsReasoningSummary": False}},
 ]
 
 # MODEL_FAMILIES is the one hand-maintained input left, and the renderer below INDEXES

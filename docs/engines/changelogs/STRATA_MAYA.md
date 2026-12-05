@@ -1,0 +1,85 @@
+# Project Maya release notes
+
+The notes of the Project Maya pins from v1.1.54 to v1.1.70, oldest first, moved here verbatim from the engine page, [STRATA_MAYA.md](../STRATA_MAYA.md) ("What club-3090 adds"). That page keeps the current state: the image and how it is pinned, the slugs, the settings and the known gaps. The current pin is the `# pin-current:` line of the engine profile, [strata-maya.yml](../../../scripts/lib/profiles/engines/strata-maya.yml). A bump adds its release's notes at the end of this file ([the bump runbook](../../NIGHTLY_BUMP_RUNBOOK.md#6-land-the-bump), step 6).
+
+Sections named here (the Hy4-Flash section's tensor-parallel bullet, the settings table) are sections of [STRATA_MAYA.md](../STRATA_MAYA.md). The parts of these notes that document a setting the composes forward stayed there, under "Settings forwarded since v1.1.54": v1.1.54 to v1.1.56's `MAYA_GLM_P2P`, and v1.1.66 and v1.1.67's idle sleeps and GLM diagnostics.
+
+- **v1.1.54 to v1.1.56 (pinned 2026-11-07), what reaches these slugs:**
+  - **GLM on two cards:** v1.1.56 fixes the drafting decode that since v1.1.52 could crash ("illegal memory access") or slow to a crawl on some two-GPU PCs. A two-GPU split drafts as in v1.1.51 again (mw00/project-maya#860).
+  - **GLM KV:** from v1.1.55 the attention's latent cache is INT8 by default (`MAYA_GLM_KV_INT8`, which Maya's own setup already wrote for new installs): half the cache's VRAM. Upstream checked it against the full model: the same quality as 16 bits, and no looping. With `KV` unset the GLM slugs now run INT8; `KV=fp16` keeps 16 bits.
+  - **GLM sampling:** a sampled request without a `seed` gets a fresh random seed (v1.1.56, #845), so asking again gives a different answer. A `seed` in the request still repeats exactly.
+  - **DeepSeek:** the loop guard now also catches DeepSeek's repeated tool calls; before, it never fired there (#844).
+  - **The server, every model:**
+    - `/v1/responses` accepts what Codex CLI sends (v1.1.55, #726): grouped tools, built-in tools Maya can't run left out, `reasoning.summary`, encrypted reasoning.
+    - Files arrive as text through OpenAI `file` / Responses `input_file` parts and Anthropic `document` blocks (v1.1.56, #837).
+    - Web-chat answers run to the end and are kept for a day in `answers/` next to the config, on the data volume (v1.1.55).
+    - A re-sent conversation is prepared by increment, with the same token ids (`MAYA_PROMPT_MEMO`, on).
+  - **Packs:** from v1.1.56 the pack tool keeps GLM's expert selection bias in F32 (#861) for packs built from then on. A pack already on the data volume keeps the rounded bias until `REPACK=1`.
+  - **Not forwarded:**
+    - AMD-only, EXL3-only and Pascal-only switches, which don't reach these GGUF slugs on NVIDIA.
+    - DeepSeek's new prompt and loading defaults (`DS4_AI_RUN`, `MAYA_DS4_AR2`, `MAYA_DS4_LOAD_INTERLEAVE`): speed only, the same answers.
+    - `MAYA_PROMPT_MEMO`: the same token ids.
+- **v1.1.57 (pinned 2026-11-09), what reaches these slugs:**
+  - **The server, every model:** a SIGTERM or Ctrl+C right as the server was waiting could hang it for good; it now stops. `docker stop`, which the slugs' teardown runs, sends SIGTERM.
+  - **Maya's own model API** (`/api/chat`, `/api/generate`): `"think": false` now turns thinking off; before, thinking stayed on for every model. The OpenAI, Responses and Anthropic APIs weren't affected.
+  - **DeepSeek:** a video in a request gets a clear 400 ("reads pictures, not videos") instead of an encoder error, or being dropped beside a picture.
+  - **Prompt path:** the release also changes headers the GLM prompt path shares (`moe_mmq.hpp`, `glm_kv_stream.hpp`), so the bump ran a long-prompt needle: 72,139 tokens on the dual Maya-L slug, found.
+  - **Not forwarded:** the release's new settings (`MAYA_GLM_IDX_FP16`, `MAYA_GLM_DSA_GRAPHS`, `MAYA_GLM_LANE_ROW4`, `MAYA_GLM_NGRAM_DRAFT` / `_MIN` / `_MAX`, `MAYA_GLM_PROMPT_CACHE_*`, `MAYA_GLM_SPLIT_CARDS`) are GLM-5.3 (744B)'s own, in upstream's `docs/SETTINGS.md`. No slug serves that model: its UD-IQ2_M files are 238.6 GB, and upstream recommends about 256 GB of VRAM and RAM together.
+- **v1.1.58 to v1.1.61 (pinned 2026-11-13), what reaches these slugs:**
+  - **GLM-5.3-Flash drafting (v1.1.58):** Q5_K weights take the fast multi-token path (the same answers), and answers in Chinese, Japanese, Korean and other scripts are drafted again.
+  - **The server, every model:**
+    - The loop guard no longer keeps a finished short answer going, and an answer it does keep continues on a new paragraph (v1.1.58, #921).
+    - Responses API pictures with any `detail` value are accepted (v1.1.58, #914).
+    - With `--parallel` and fair slices, one waiting request pauses one running answer, not all of them (v1.1.59). It doesn't reach these slugs: the launcher writes no `--parallel` (one conversation at a time).
+  - **MiniMax (v1.1.61):** on one GPU the prompt lookup is on by default: where an answer repeats earlier text (code edits, tool-call arguments, quotes), the tokens that followed it are checked in one step. Upstream measured code and tool calls about 6% faster with DSpark on. It reaches the single MiniMax slug, which this bump didn't boot. On two GPUs it stays opt-in (`--suffix-draft 3`), which the dual slug doesn't set.
+  - **DeepSeek:**
+    - On NVIDIA tensor-parallel pairs, the prompt all-reduce goes GPU to GPU again, as in v1.1.54 (v1.1.59). Our DeepSeek slugs run a layer split unless `MAYA_TP=2` is set, and `MAYA_DS4_HIP_PEER_AR` isn't forwarded.
+    - A failed `DS4_LENT_RAM_GB` copy no longer makes every request fail with HTTP 400 (v1.1.59, #884).
+  - **Packs:** v1.1.58 keeps the 744B GLM-5.3's Q8_0 attention weights in Q8_0. That is `tools/strata/glm_dsa_pack.py`; GLM-5.3-Flash's packer (`tools/iq_pack.py`) is unchanged, so a Flash pack on the data volume is reused (the bump's boot logged `pack up to date`).
+  - **The API key variable:** the server's `--api-key` now defaults to `$MAYA_API_KEY` (it was `$STRATA_API_KEY`). Our launcher passes neither, so the slugs stay keyless as before.
+  - **Not forwarded:**
+    - The release's new settings:
+      - `MAYA_GLM_PREFILL_STABLE`: GLM prompts that don't depend on what the expert cache holds, for A/B checks; opt-in, about 2-5% slower prompts.
+      - `MAYA_GLM_ROUTE_AFFINITY`: Turbo's routing on the 744B GLM-5.3; it changes the answers.
+      - `MAYA_GLM_PIN_ROOM_MB`: Windows only.
+      - `MAYA_DS4_LOOKUP_TRUST` / `MAYA_MM3_LOOKUP_TRUST`: on by default, and they apply only with `--suffix-draft`.
+      - `DS4_STREAM_ONE_WARM`: DeepSeek's one-GPU path, on by default.
+    - DeepSeek's opt-in fast prompt reading (`--fast-prefill on`; the answers can shift).
+    - The opt-in refusal ablation.
+    - The AMD-only and EXL3-only changes, and v1.1.60 as a whole (AMD, an EXL3 quant, DFlash2 for the 744B GLM-5.3).
+- **v1.1.66 and v1.1.67 (pinned 2026-11-18), what reaches these slugs:**
+  - **GLM correctness fix (v1.1.67):** on a PC where part of GLM's experts sit in RAM, an expert moved into VRAM twice at the same moment could later be looked up in a RAM slot that by then held another expert, and computed with that one's weights. There was no error, only slightly wrong answers, more often the larger the share kept in RAM. On 3090s every GLM slug here keeps experts in RAM: the smallest quant, Maya-S24, is 94.7 GB, as much as four 3090s' VRAM, and Maya-L is 156.3 GB. Upstream says answers can differ from v1.1.66 because they are now correct, at the same speed.
+  - **DeepSeek (v1.1.66):** the drafter's experts now count in the expert profile (mw00/project-maya#501), so which experts sit in VRAM can change as the profile fills, and answers can differ slightly from v1.1.65.
+  - **Not forwarded:**
+    - `MAYA_PAR_MAX` (v1.1.66): it lowers a config's `--parallel` before the engine starts, and the launchers write no `--parallel` (one conversation at a time), so it would change nothing.
+    - `MAYA_GLM_HELPER_WARM` (v1.1.67) and v1.1.66's faster decode on the AMD APU + NVIDIA pair: both need Maya's expert helper on a second, integrated GPU (`MAYA_GLM_EXPERT_HELPER`), which these composes don't start.
+    - Setup and Windows changes (the fit estimate before a download, the model menu, the long-path unpack fix): Maya's own setup, which the launcher doesn't use.
+- **v1.1.70 (pinned 2026-11-20), what reaches these slugs:**
+  - **Hy4-Flash on three or more cards:** `--tp auto` chooses differently. It now tries one card fewer before giving up on tensor parallel (mw00/project-maya#1078), then tensor parallel with the CPU lane (mw00/project-maya#1068); on four or five cards each expert stays whole on one card (mw00/project-maya#1062). The order is in the Hy4-Flash section's tensor-parallel bullet. Two cards keep the layer split; the dual pin boot took it.
+  - **Hy4-Flash's CPU lane:** new rows for IQ2_XXS / IQ2_S / IQ3_XXS / IQ4_XS experts. Upstream says the answers are the same; not benched here. The 4-bit expert copies' verdict is now remembered, but only after the timed turns, and on the reference rig the start probe rejects the copies (0.45 against 0.57 ms a call), so nothing is timed or written.
+  - **DeepSeek:** no hang right after the load on two GPUs (mw00/project-maya#1006); a restart after a failed peer all-reduce (mw00/project-maya#1059); restore points for prompts with pictures (mw00/project-maya#1007); faster IQ2 / IQ3 CPU-lane rows. The RAM arena asks for transparent huge pages only with `MAYA_DS4_ARENA_THP=1`, not forwarded: with THP `always` and defrag `defer`, as on the reference rig, nothing changes.
+  - **The server, every model:** `/metrics` counts every engine call after a tool call or a resumed answer (mw00/project-maya#1058), and an engine that aborts is no longer reported as out of RAM.
+  - **Forwarded, unset by default:** `HY4_TP_LANE`, `HY4_TP_DOWN` and `HY4_TP_EXPERTS` on the multi3 / multi4 Hy4-Flash composes, `HY4_TP_LANE` on the dual ones (the Hy4-Flash section's tensor-parallel bullet).
+  - **Not forwarded:** `--fast-drafting` and the Windows VRAM measure, which are Maya's own setup.
+- **v1.1.93 (pinned 2026-12-04; v1.1.89 to v1.1.92 not pinned), what reaches these slugs:**
+  - **GLM-5.3-Flash:**
+    - On RTX 30/40/50 cards the DSA indexer reads a prompt in one pass (v1.1.93, mw00/project-maya#1485).
+    - Two fixes for a stopped request's saved state (v1.1.92): a prompt stopped while it was still being read no longer corrupts the previous conversation's state (mw00/project-maya#1335), and an answer stopped inside a drafting step keeps its state (mw00/project-maya#1475).
+    - Decode steps are leaner, with faster GEMV and fetch kernels (mw00/project-maya#1445). The one-graph DFlash2 steps (mw00/project-maya#1443) don't apply: these slugs draft with GLM's own MTP block.
+  - **Inkling-2-Mini:**
+    - Once the engine has learned from the first answers, it sizes each drafting step from the drafter's confidence (v1.1.91; `IK2_DRAFT_CONF=0` keeps the old rule).
+    - With thinking off, an answer's first words show as soon as they're written (v1.1.91).
+    - Faster decode on cards that can't hold the whole model (v1.1.89); our one-card slug holds it, so this doesn't apply.
+  - **DeepSeek-V4.1-Flash:**
+    - On PCs with several NUMA nodes, prompt readers run on the GPU's own node (mw00/project-maya#1477).
+    - Expert copies reuse their staging buffer in a safer order (mw00/project-maya#1382).
+  - **The server, every model:** requests sent at the same moment right after the server starts no longer fail with HTTP 500 (v1.1.92, mw00/project-maya#1466).
+  - **Not forwarded:**
+    - The opt-in switches of v1.1.89 to v1.1.93: `IK2_*` tuning, the new `MAYA_GLM_*` and `MAYA_DS4_*` decode and prompt switches, and `MAYA_EXL3_*`.
+    - Intel Arc and AMD support.
+    - Ling-3.2-Air, a model the catalog doesn't carry.
+    - The web page's Token usage view, which the launcher doesn't use.
+  - **Boot**, on the reference rig:
+    - the slug: `strata-maya/inkling-2-mini-single-ud-q4kxl` on GPU0 (the one-slug rule's pick);
+    - ready in 36 s; `bench.sh` 107.41 / 144.31 tok/s (narrative / code), then `verify-full` 8 ✓ / 0 ✗;
+    - on the same card, v1.1.84 benched 101.07 / 126.76.

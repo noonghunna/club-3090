@@ -1,4 +1,5 @@
 #!/usr/bin/env bash
+# c3-test-tier: tree-wide
 # test-compose-nparallel-knob.sh — `-np` must be operator-settable, not hardcoded.
 #
 # WHY: llama.cpp's `-np` sets the server's slot count. Shipped composes passed a

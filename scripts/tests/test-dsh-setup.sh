@@ -1,4 +1,5 @@
 #!/usr/bin/env bash
+# c3-test-tier: catalog
 # test-dsh-setup — scripts/dsh-setup.sh manages ONE marked `club` block in each dsh
 # profile's cordis.patch.yml, plus one key line in $DSH_HOME/.env, and never
 # touches anything else.
@@ -253,7 +254,7 @@ else
   export DSH_HOME="$T/real"; rm -rf "$DSH_HOME"
   PATH="$REAL_PATH" bash "$ROOT/scripts/dsh-setup.sh" --gateway "$STUB" --profile headless >/dev/null 2>&1 || bad "a run with the real dsh failed"
   dump="$(cd "$T" && timeout 120 dsh --profile headless --dump-config 2>&1 </dev/null)"
-  echo "$dump" | command grep -q "club" && echo "$dump" | command grep -q "qwen3.8-27b" \
+  command grep -q "club" <<<"$dump" && command grep -q "qwen3.8-27b" <<<"$dump" \
     || bad "dsh must compose the club provider from the generated file: $(echo "$dump" | tail -3)"
 fi
 

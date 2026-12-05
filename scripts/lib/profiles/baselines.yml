@@ -50,6 +50,22 @@
 #                         slug's default bar (consumers show them rig-labeled);
 #                         a slug MAY carry submissions with no primary row
 #                         (measured on hardware we don't have).
+#   boot_verified         OPTIONAL lightweight entry: the slug BOOTED and passed
+#                         verify-full, with no bench numbers yet. Fields: date,
+#                         engine_pin, rig (rig class), verify_full (the result,
+#                         e.g. "9/9 PASS"), source (PR / discussion link or the
+#                         results/ path), tier: local (the reference rig, the
+#                         default) | submitted (a contributor's rig, e.g. a
+#                         multi-card slug the reference rig can't boot).
+#                         Optional submitted_by. Not a bar: consumers show no TPS
+#                         for it. export_pr.py emits one per new slug with
+#                         FILL-ME placeholders; test-baselines.sh refuses an
+#                         entry that still carries one.
+#
+# NEW curated slugs (registered after the 2026-12-02 cutover) need an entry
+# here — a primary row, submissions:, or boot_verified: — unless deprecated or
+# upstream-gated (scripts/tests/test-new-slug-baseline.sh; slugs that predate
+# it sit in a shrinking allowlist there). Pin-staleness stays a WARN.
 #
 # SEED WAVE 1 (2026-07-04): rows with airtight traceability only — a rebench
 # tag on disk or an unambiguous decode-class BENCHMARKS.md row. Slugs still
@@ -726,6 +742,65 @@ baselines:
     source_tag: "thinkingcap-27b-20260721-0758"
     submitted_by: "noonghunna"
     tier: local
+
+  llamacpp/qwen4-35b-a3b-dual-udq4km:
+    # 2026-12-04 — bench.sh + verify-full.sh on the slug's FIRST boot, pin v1.1.1 (b12977);
+    # verify-stress.sh (NIAH ceiling ladder, 8/8) on a re-boot of the same compose.
+    narr_tps: 122.06
+    code_tps: 148.49
+    # ttft_ms deliberately ABSENT: bench.sh's TTFT scrape mis-attributes ONE run per phase
+    # on this engine. This run's narrative mean was 5686 ms carried by a single 9879 ms
+    # outlier and the code mean 4088 ms by a 12651 ms one, against 82 ms clean code runs;
+    # the decode_TPS means are unaffected (CV 1.9% / 0.9%).
+    prefill_tps: { 10k: 4072, 90k: 3637 }
+    ctx_validated: { tokens: 240280, niah: "clean@240K" }
+    date: 2026-12-04
+    engine_pin: "ghcr.io/ggml-org/llama.cpp@sha256:e401af28fa80f68225d6190cec7e7d4c2743bb14cbfa0ec201a36abf12a4a620"
+    rig: "2x3090-pcie"
+    power_cap_w: [260, 240]
+    submitted_by: "joshua"
+    tier: local
+    # No ttft_ms recorded: bench.sh's TTFT scrape mis-attributes one run per phase on
+    # this engine (a 9.9 s / 12.7 s outlier against 82 ms clean runs).
+    # Owed before a promotion gate: a full soak-continuous run (the 2026-12-04 run was
+    # interrupted at session 9/20), quality-test.sh --quick and a BENCHMARKS.md row.
+
+  qengine/qwen4-35b-a3b-single:
+    # 2026-12-05 — bench.sh then verify-full.sh on a fresh boot through switch.sh (QEngine 1.7.1, GPU0);
+    # verify-stress.sh (8/8 incl. the 262K NIAH ceiling ladder, all six rungs) on a re-boot of the same
+    # compose. Source: /opt/ai BENCHMARKS.md Qwen4 section (decode-class means; wall 301.56 / 353.72).
+    # QEngine 1.7.0 the same day: 304.43 / 354.40, prefill 10,476 / 9,839, ladder to 240,284.
+    narr_tps: 304.75
+    code_tps: 359.40
+    ttft_ms: 34
+    prefill_tps: { 10k: 10674, 90k: 9853 }
+    ctx_validated: { tokens: 240277, niah: "clean@240K" }
+    date: 2026-12-05
+    engine_pin: "ghcr.io/bpx03/qengine@sha256:7d1599489713776a0c420272b5da8dcf0c1669447a9e05155bbe749d821b285d"
+    rig: "1x3090-pcie"
+    power_cap_w: [390]
+    submitted_by: "noonghunna"
+    tier: local
+    # Owed before a promotion gate: soak-continuous and quality-test.sh.
+
+  qengine/qwen4-35b-a3b-dual:
+    # 2026-12-05 — bench.sh, verify-full.sh and verify-stress.sh on a fresh boot through switch.sh (QEngine 1.7.1,
+    # two 3090s with an NVLink bridge, P2P kept, plain TP2: FLASH_PAR=tp, this compose's default). Source: /opt/ai
+    # BENCHMARKS.md Qwen4 section (decode-class means; wall 405.14 / 469.48). With QEngine's default D3 (own boot):
+    # 419.42 / 474.39, prefill 16,397 / 16,555. ctx_validated is this boot's ladder; over the heavier sequence
+    # FLASH_PAR=tp still returned 1 bad reply in 48 rungs (bpx03/QEngine#60, QENGINE.md).
+    narr_tps: 409.46
+    code_tps: 476.97
+    ttft_ms: 26
+    prefill_tps: { 10k: 12956, 90k: 14815 }
+    ctx_validated: { tokens: 240281, niah: "clean@240K this boot; 1 of 48 rungs bad over the heavier sequence (QEngine#60)" }
+    date: 2026-12-05
+    engine_pin: "ghcr.io/bpx03/qengine@sha256:7d1599489713776a0c420272b5da8dcf0c1669447a9e05155bbe749d821b285d"
+    rig: "2x3090-pcie"
+    power_cap_w: [390, 390]
+    submitted_by: "noonghunna"
+    tier: local
+    # Owed before a promotion gate: soak-continuous and quality-test.sh, and an upstream answer on bpx03/QEngine#60.
 
 # ───────────────────────────────────────────────────────────────────────────
 # KNOWN GAPS — wave-2 dispositions (2026-07-04): each slug below has NO row

@@ -165,9 +165,9 @@ p2p_qengine_transport() {
     dec="decode collectives $(printf '%s\n' "$res" | sed -E 's/^\[comm\] decode collectives \([^)]*\): ([^(]*[^( ]) \((QE_DECODE_COMM=[a-z]+).*/\1 (\2)/')"
   elif [ -n "$res" ] && [[ "$res" =~ (P2P\ SM\ stores|pinned\ host\ memory) ]]; then
     dec="decode collectives ${BASH_REMATCH[1]} (QE_DECODE_COMM=auto, not timed)"
-  elif printf '%s\n' "$log" | command grep -qE '^P2P: decode all-reduce GPU to GPU'; then
+  elif command grep -qE '^P2P: decode all-reduce GPU to GPU' <<<"$log"; then
     dec="decode all-reduce GPU to GPU (peer access)"
-  elif printf '%s\n' "$log" | command grep -qE 'no peer access'; then
+  elif command grep -qE 'no peer access' <<<"$log"; then
     dec="no peer access: collectives through pinned host memory"
   fi
   pre="$(printf '%s\n' "$log" | command grep -E '^\[comm\] prefill transfers: ' | tail -n 1 \

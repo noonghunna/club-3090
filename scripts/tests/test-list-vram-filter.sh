@@ -1,4 +1,5 @@
 #!/usr/bin/env bash
+# c3-test-tier: catalog
 # `switch.sh --list` card-size filter.
 #
 # A compose whose header declares `Requires-min-vram-gb` above the smallest card

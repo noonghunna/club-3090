@@ -1,4 +1,5 @@
 #!/usr/bin/env bash
+# c3-test-tier: unit
 # test-artifact-inventory — the deriver's stage-1 INSPECT for the Bring funnel
 # (bring-funnel design §2/§2b: artifact_inventory + inspect_repo).
 #

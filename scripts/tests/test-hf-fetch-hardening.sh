@@ -1,4 +1,5 @@
 #!/usr/bin/env bash
+# c3-test-tier: unit
 # The hardened hf() wrapper (services/comfyui/comfyui-paths.sh) — #715 gap 2 + #726.
 #
 # Three failure classes, each reproduced with a PATH-shimmed `hf`:
@@ -74,6 +75,6 @@ grep -q "retry 1/" <<<"$out" || fail "case 2: no retry after the kill: $out"
 # --- 3. false DONE (rc=0 + leftover .incomplete) is retried ------------------
 out="$(run_wrapped falsedone-then-ok)" || fail "case 3: wrapper failed: $out"
 grep -q "false DONE" <<<"$out" || fail "case 3: false-DONE not detected: $out"
-find "$TMP/dest" -name '*.incomplete' | grep -q . && fail "case 3: .incomplete still present after retry"
+{ _incomplete="$(find "$TMP/dest" -name '*.incomplete')" && command grep -q . <<<"$_incomplete"; } && fail "case 3: .incomplete still present after retry"
 
 echo "test-hf-fetch-hardening: ok"

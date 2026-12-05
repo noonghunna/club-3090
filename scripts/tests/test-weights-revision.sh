@@ -1,4 +1,5 @@
 #!/usr/bin/env bash
+# c3-test-tier: unit
 # #319: weights-fetch schema should support an optional `revision:` pin
 # (commit SHA / tag) per weights variant, round-tripping through weights.py as
 # WEIGHT_REVISION. Unset must stay empty (track HEAD = today's behavior).

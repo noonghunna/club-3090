@@ -1,4 +1,5 @@
 #!/usr/bin/env bash
+# c3-test-tier: catalog
 #
 export PYTHONUTF8="${PYTHONUTF8:-1}"
 # test-engine-auth — scripts/lib/engine-auth.sh sends an engine's API key with our requests, and only
@@ -108,7 +109,8 @@ pass "after enable: curl sends exactly the key (subshells too); children get CLU
 got="$(bash -c 'source scripts/lib/engine-auth.sh; club_engine_auth_enable vllm-keyed; printf "%s|%s" "$(type -t curl)" "$(curl -s "$1")"' _ "$U")"
 [[ "$got" == "file|none" ]] || fail "with no key, curl must stay the real curl and send nothing ($got)"
 pass "with no key (a vLLM container): curl untouched, no header"
-bash -c 'source scripts/lib/engine-auth.sh; club_engine_auth_enable strata-new; declare -f curl' | command grep -q -F '@<(printf' \
+{ _curl_fn="$(bash -c 'source scripts/lib/engine-auth.sh; club_engine_auth_enable strata-new; declare -f curl')" \
+  && command grep -q -F '@<(printf' <<<"$_curl_fn"; } \
   || fail "the header must come from a process substitution, never the command line"
 pass "the key reaches curl through a process substitution, not its command line"
 

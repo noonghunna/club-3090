@@ -1,4 +1,5 @@
 #!/usr/bin/env bash
+# c3-test-tier: catalog
 # test-thinking-pin.sh — the persisted per-model THINKING pin (#1014 follow-up).
 #
 # Contract:

@@ -1,4 +1,5 @@
 #!/usr/bin/env bash
+# c3-test-tier: catalog
 # test-preflight-cpu-offload.sh — guards the CPU-offload preflight checks.
 #
 # WHY THIS EARNS ITS KEEP: these guards only ever fire on configs we DON'T ship.
@@ -464,6 +465,8 @@ while IFS='|' read -r slug reg_gb; do
     qengine/qwen38-flash-next-dual) f="models/qwen3.8-flash-next/qengine/compose/dual/qengine-int4/mtp.yml" ;;   # before the glob below, which it also matches
     qengine/qwen38-flash-next-multi3) f="models/qwen3.8-flash-next/qengine/compose/multi3/qengine-int4/mtp.yml" ;;
     qengine/qwen38-flash-next-multi4) f="models/qwen3.8-flash-next/qengine/compose/multi4/qengine-int4/mtp.yml" ;;
+    qengine/qwen4-35b-a3b-single) f="models/qwen4-35b-a3b/qengine/compose/single/qengine-int4-denseint8/mtp.yml" ;;
+    qengine/qwen4-35b-a3b-dual) f="models/qwen4-35b-a3b/qengine/compose/dual/qengine-int4-denseint8/mtp.yml" ;;
     *qwen38-flash-next-dual) f="models/qwen3.8-flash-next/vllm/compose/dual/albucino-autoround-int4-fp8ple/mtp.yml" ;;
     *qwen3.8-flash-next-swift15-dual) f="models/qwen3.8-flash-next/bucko-vllm/compose/dual/ukisai-swift15-autoround-int4/base.yml" ;;
     *qwen3.8-flash-next-swift15-abliterated-iq3s-multi4) f="models/qwen3.8-flash-next/strata/compose/multi4/sc117-swift15-abliterated-iq3s/base.yml" ;;
@@ -726,7 +729,7 @@ fi
 # ⚠️ Strip comments first: the fix's own comment QUOTES the old expression to
 # explain what changed, and a naive grep scores that as the bug still being
 # present — a gate failing on its own documentation.
-if command grep -vE '^\s*#' <<<"$_fn" | command grep -q 'kb / 1024 / 1024'; then
+if { _fn_code="$(command grep -vE '^\s*#' <<<"$_fn")" && command grep -q 'kb / 1024 / 1024' <<<"$_fn_code"; }; then
   bad "preflight_cpu_offload_ram still has a GiB expression in CODE" "none" "kb / 1024 / 1024"
 else
   ok "no GiB expression remains in the -GB comparison path (comments excluded)"

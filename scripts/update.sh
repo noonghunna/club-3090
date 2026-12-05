@@ -147,7 +147,7 @@ fi
 _ps_fmt=$'{{.Names}}\t{{.Label "club3090.slug"}}'
 _club_re="$(club_container_re)"
 running_rows=$(docker ps --format "$_ps_fmt" 2>/dev/null | while IFS=$'\t' read -r _n _s; do
-  printf '%s\n' "$_n" | command grep -qE "$_club_re" && printf '%s\t%s\n' "$_n" "$_s"
+  command grep -qE "$_club_re" <<<"$_n" && printf '%s\t%s\n' "$_n" "$_s"
 done || true)
 running_slugs=$(printf '%s\n' "$running_rows" | awk -F'\t' 'NF>1 && $2!="" {print $2}' | sort -u)
 unlabelled=$(printf '%s\n' "$running_rows" | awk -F'\t' '$1!="" && $2=="" {print $1}')

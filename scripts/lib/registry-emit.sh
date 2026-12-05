@@ -1028,6 +1028,8 @@ def _engine(e):
         "supported_weight_formats": list(e.supported_weight_formats),
         "supported_drafters": list(e.supported_drafters),
         "supported_model_families": list(e.supported_model_families),
+        # engines/_archived/: retired, kept so deprecated slugs still resolve
+        "archived": e.archived,
     }
 
 

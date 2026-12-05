@@ -1,4 +1,5 @@
 #!/usr/bin/env bash
+# c3-test-tier: catalog
 # test-measurement-record-resolve — which slug a measurement record is attributed to (#1477).
 #
 # Every producer of a per-rig measurement record (bench.sh, verify-full.sh, soak-test.sh,
@@ -168,7 +169,7 @@ awk "/<<'PY_RECORD'/{f=1; next} /^PY_RECORD\$/{f=0} f" "$S/scripts/rebench-full.
 export MOCK_PS="$CNAME|;club3090-small|$LSLUG" MOCK_PORTS="$CNAME=8142;club3090-small=20250"
 out="$(cd "$S" && env -u HF_TOKEN -u LITELLM_MASTER_KEY PATH="$T/bin:$PATH" HOME="$T/home" OUT_DIR="$T/out" TAG=probe URL=http://localhost:20250 python3 "$T/record.py" 2>&1)"
 [[ "$out" == *"(slug $LSLUG)"* ]] && ok "a rebench of the pod is recorded under the pod's slug, not the other one up" || bad "rebench record: $(printf '%s' "$out" | head -3)"
-ls "$S/results/measurement-records/" 2>/dev/null | command grep -q "^${LSLUG//\//-}__" && ok "…in the pod slug's corpus file" || bad "no record file for $LSLUG: $(ls "$S/results/measurement-records/" 2>/dev/null | tr '\n' ' ')"
+{ _recs="$(ls "$S/results/measurement-records/" 2>/dev/null)" && command grep -q "^${LSLUG//\//-}__" <<<"$_recs"; } && ok "…in the pod slug's corpus file" || bad "no record file for $LSLUG: $(ls "$S/results/measurement-records/" 2>/dev/null | tr '\n' ' ')"
 out="$(cd "$S" && env -u HF_TOKEN -u LITELLM_MASTER_KEY PATH="$T/bin:$PATH" HOME="$T/home" OUT_DIR="$T/out" TAG=probe URL=http://localhost:9999 python3 "$T/record.py" 2>&1)"
 [[ "$out" == *"record:      skipped — no running container serving this URL"* ]] && ok "a URL nothing up publishes: skipped, not guessed" || bad "rebench skip: $(printf '%s' "$out" | head -3)"
 

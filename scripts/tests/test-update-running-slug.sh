@@ -1,4 +1,5 @@
 #!/usr/bin/env bash
+# c3-test-tier: unit
 # Gate for #2050: with no argument, update.sh re-checks the weights the rig is
 # actually serving, never a model it may not run.
 #

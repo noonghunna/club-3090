@@ -1,4 +1,5 @@
 #!/usr/bin/env bash
+# c3-test-tier: catalog
 # The sglang engine profile's install.spec is NOT injected by the launchers
 # (launch.sh::export_variant_engine_pin handles vllm/* and beellama/* only), so the
 # compose's own ${SGLANG_IMAGE:-...} default is what actually serves. That makes the

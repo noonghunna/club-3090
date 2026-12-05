@@ -1,0 +1,163 @@
+# qwen4-35b-a3b — Qwen4 MoE (the arch vLLM does not have yet; llama.cpp does since
+# b12969). Every arch number below was READ from the downloaded artifacts, not from
+# a card or a model page:
+#   config.json   the FP8 checkpoint's (Qwen/Qwen4-35B-A3B-FP8)
+#   GGUF metadata the shipped quant's (unsloth/Qwen4-35B-A3B-GGUF UD-Q4_K_M,
+#                 2 files: 911 + 1 tensors, 70 + 3 kv pairs, general.architecture
+#                 = qwen4exp).
+schema_version: 1
+id: qwen4-35b-a3b
+display_name: Qwen4 35B A3B (MoE, hyper-connections, QSA indexer, PLE n-gram table)
+description: >-
+  Qwen4MoeForConditionalGeneration — 56.82B params bf16 (113.68 GB, 33 shards),
+  35B total / ~3B active PLUS a 20B-parameter n-gram PLE table (160,003,584 rows ×
+  128: 21.8 GB at Q8_0, 11.5 GB at IQ4_NL — the shipped unsloth UD-Q4_K_M carries
+  the IQ4_NL one, read on demand, not resident). Hybrid: 30 GDN layers + 10 full
+  attention (full_attention_interval=4), 4 hyper-connection streams (low-rank 256),
+  QSA indexer (4 heads, k=128, top_k 2048, compress_ratio 4), PLE on layer 2.
+  Native ctx 1048576. NOT servable on vLLM: the `vllm-stable` pin (v0.34.0) knows
+  Qwen4Exp* (Qwen3.8-Flash-Next), not Qwen4Moe* — upstream vllm#71659 is open
+  (docs/UPSTREAM.md). llama.cpp gained the arch 2026-12-03 (ggml-org#33626, tip of
+  tag b12969); the catalog serves it on unsloth's UD-Q4_K_M GGUF, 🧪 experimental —
+  booted and measured 2026-12-04
+  (models/qwen4-35b-a3b/llama-cpp/compose/dual/unsloth-ud-q4km/base.yml).
+# `qwen4-moe`, NOT `qwen4exp`: llama.cpp's GGUF arch STRING is `qwen4exp` for both this
+# model and Qwen3.8-Flash-Next (conversion/qwen4exp.py registers Qwen4Moe* alongside
+# Qwen4Exp*), but they are different models — different MoE geometry, no shared PLE
+# table, different effort ladder — so the catalog keeps the families apart. Naming
+# follows qwen3-next-moe / deepseek4-moe.
+family: qwen4-moe
+hidden_size: 2048
+num_hidden_layers: 40
+# Hybrid split, read from GGUF qwen4exp.attention.recurrent_layers (30 True /
+# 10 False) + config.json full_attention_interval=4: full attention at indices
+# 3,7,11,…,39. ⭐ KV GROWS ON 10 OF 40 LAYERS — sizing KV off num_hidden_layers
+# over-predicts 4x.
+num_gdn_layers: 30
+num_attn_layers: 10
+num_attn_heads: 16
+num_kv_heads: 2
+head_dim_attn: 256
+# ⚠️ The GDN state is PER-SLOT, not per-token, and its k/v sides are NOT symmetric
+# the way qwen3-next's are: the K side is n_groups(16) × head_k_dim(128) = 2048 ==
+# hidden_size, the V side n_v_heads(32) × head_v_dim(128) = 4096. Per layer the
+# recurrent state is n_v_heads × head_k_dim × head_v_dim = 524,288 elements and the
+# conv state is conv_kernel(4) × (2048 + 4096) = 24,576. Per-token KV grows only on
+# the 10 full-attention layers: K and V each num_kv_heads(2) × head_dim_attn(256) = 512, so 1,024 elements per layer per token.
+linear_num_v_heads: 32
+linear_num_k_heads: 16
+linear_v_head_dim: 128
+linear_k_head_dim: 128
+linear_conv_kernel_dim: 4
+max_ctx_supported: 1048576
+attention_k_eq_v: false
+# C12 / kv-calc: the projection is vLLM-shaped (per-token KV over all layers); this
+# hybrid's cost is the per-slot GDN state, so the projection would price the wrong
+# thing. Same declaration the other hybrid / MoE profiles make.
+kv_calc_supported: false
+# C2 in fits(): the registry's tp counts GPUs, so the dual slug's llama.cpp layer
+# split (-sm layer -ts 1,1) is tp=2. tp=1 is valid on one card at Q4_K_M only.
+valid_tp: [1, 2]
+# MoE (GGUF expert_count / expert_used_count / expert_feed_forward_length)
+num_experts: 256
+num_experts_per_tok: 8
+moe_intermediate_size: 512
+shared_expert_intermediate_size: 512
+active_params_b: 3.0
+# MTP: 1 head. unsloth BAKES IT INTO THE QUANT (`blk.40.nextn.*` in the first file,
+# `block_count = 41` = 40 layers + the head), so the drafter is the built-in kind:
+# `--spec-type draft-mtp` with NO `--spec-draft-model`. ggml-org ships the same head
+# as a separate sidecar (mtp-Qwen4-35B-A3B-<quant>.gguf) for its own quants, which is
+# the other form (ggml-org-mtp-gguf).
+vision_capable: true
+effort:
+  levels: [low, high, xhigh]
+  evidence: >-
+    The model's OWN chat template — upstream's
+    models/templates/Qwen4-35B-A3B.jinja (read in the llama.cpp checkout — the
+    shipped GGUF embeds the same template natively, `--jinja`): `enable_thinking`
+    is a template variable (true | false | none, anything else raises),
+    `reasoning_effort` is accepted as xhigh | high | low | off with default('high'),
+    and the template RAISES on a conflicting pair (enable_thinking=true with
+    reasoning_effort=off, or enable_thinking=false with any other effort). So both
+    switches are real and template-level, and `off` is a template value, not only
+    an engine spelling.
+    The ladder here stays low|high|xhigh: thinking-off is the stack-standard
+    ENABLE_THINKING=false, and exposing `off` as an omp-selectable rung would let a
+    request send effort=off while thinking is on — exactly the pair the template
+    rejects. The model card (Qwen/Qwen4-35B-A3B README.md) agrees: reasoning_effort
+    ∈ off | low | high (default) | xhigh, thinking ON by default, and the two
+    sampler rows (thinking 1.0/0.95/20; non-thinking 0.7/0.80/20/1.5) — the same
+    pair qwen3.8-flash-next uses. WIRE-PROBED on this rig 2026-12-04 on the shipped
+    slug (`llamacpp/qwen4-35b-a3b-dual-udq4km`, unsloth UD-Q4_K_M, 262144 ctx) at
+    pin v1.1.1 (b12977): `enable_thinking: false` alone → 200 with no reasoning
+    content, the same plus `reasoning_effort` → the template's 500 (its own
+    raise_exception — live validation, not merely documented), an effort with
+    thinking on → 200 (probed at `low` and `xhigh`; `high` is the template's
+    default), and `reasoning_effort` arrives both as a top-level request
+    field and as a chat_template_kwarg. ⚠️ The trap this shapes the compose around:
+    a SERVER-side `--reasoning-effort <level>` is injected into EVERY request, and
+    `--reasoning off` reaches the template as `enable_thinking=false`, so EITHER
+    one would turn the stack's thinking-off switch into an HTTP 500. The compose
+    passes NEITHER — thinking on/off and effort are both PER-REQUEST
+    (`enable_thinking` / `reasoning_effort`), and the deployment-wide effort
+    default is the engine pair's `default_when_unset`.
+weights:
+  unsloth-ud-q4km:
+    path: qwen4-35b-a3b-gguf/unsloth-ud-q4km/UD-Q4_K_M
+    local_subdir: qwen4-35b-a3b-gguf/unsloth-ud-q4km
+    # DECIMAL GB, read from the repo tree: 23.664328800 + 11.520258240 (the n-gram
+    # table file) + 0.902822144 (mmproj) = 36.09.
+    size_gb: 36.1
+    format: gguf
+    status: experimental
+    hf_repo: unsloth/Qwen4-35B-A3B-GGUF
+    shards: 2
+    # ⚠️ MULTI-QUANT BUCKET, bigger than ggml-org's: BF16 + Q8_0 + 20 UD quants + a
+    # `MTP/` sidecar + an `engram/` folder of swappable n-gram tables + three mmproj
+    # precisions (~500 GB total). `files:` is what keeps a fetch from pulling it.
+    # ⚠️ llama.cpp REQUIRES both files: file 2 (`-00002-of-00002`) holds ONLY
+    # `per_layer_token_embd.weight` (IQ4_NL, 128 × 160,003,584) and llama.cpp checks
+    # `split.no`/`split.count` in each header. Pointing `-m` at file 1 is correct —
+    # it loads the pair.
+    files:
+      - UD-Q4_K_M/Qwen4-35B-A3B-UD-Q4_K_M-00001-of-00002.gguf
+      - UD-Q4_K_M/Qwen4-35B-A3B-UD-Q4_K_M-00002-of-00002.gguf
+      - mmproj-BF16.gguf
+    # Globbed relative to `local_subdir`, so it carries the quant-folder prefix; each
+    # match is also a valid REPO path for the hash check. The mmproj sits at the BUCKET
+    # root (shared by every quant in the repo), so it is fetched but not in this glob.
+    verify_glob: "UD-Q4_K_M/*.gguf"
+    engine: llama-cpp-local
+    kind: main
+  fp8:
+    path: qwen4-35b-a3b-fp8
+    local_subdir: qwen4-35b-a3b-fp8
+    # Qwen's own FP8 checkpoint: 33 shards, 60.20 GB decimal (measured on disk).
+    # Held as the vLLM-ready weights for when vllm#71659 lands — no engine in this
+    # repo runs Qwen4Moe* today, so it is NOT servable here.
+    size_gb: 60.2
+    format: fp8
+    status: incubating
+    hf_repo: Qwen/Qwen4-35B-A3B-FP8
+    engine: vllm
+    kind: main
+    verify_glob: "*.safetensors"
+  qengine-int4-denseint8:
+    path: qwen4-35b-a3b-qengine-int4-denseint8
+    local_subdir: qwen4-35b-a3b-qengine-int4-denseint8
+    # DECIMAL GB, the repo tree at this revision: 95 files, 45.932 GB (the INT8 n-gram
+    # table alone is 20.80 GB).
+    size_gb: 45.93
+    format: qengine-int4
+    status: community-experimental
+    hf_repo: bpx03/Qwen4-35B-A3B-INT4-DenseINT8-QEngine
+    revision: 4e1657809ec6988422a95d03cbc9455884a6beb8
+    engine: qengine
+    kind: main
+    verify_glob: '*.safetensors'
+    manual_note: 'bpx03''s ready-to-run folder for QEngine 1.7.0 and later ("checkpoint A", QEngine''s default for this model; pinned to the revision of 2026-12-04): routed experts, shared expert and per-layer embeddings INT4 group 128 rounded with GPTQ, the dense layers (attention, Gated DeltaNet projections) INT8, in QEngine''s own layout (base.safetensors, layer-00 … layer-39, experts-00 … experts-39), the original MTP head (mtp.safetensors / mtp-int4.safetensors), the 20.80 GB INT8 n-gram table (ngram_int8.safetensors), token_rank.bin and expert_prior.bin, and the vision tower. Upstream: next-token KL 0.088 against BF16, top-1 agreement 88.9 %. Its sibling checkpoint B (bpx03/Qwen4-35B-A3B-INT4-DenseINT4-QEngine, dense layers INT4: KL 0.131, decode +6-12 % upstream) has no slug here. Only QEngine reads it (not Transformers, vLLM or llama.cpp); the engine opens every .safetensors file in the folder, so nothing else may sit in it. The card states no licence; the base model''s is Apache-2.0.'
+default_weight_variant: unsloth-ud-q4km
+compatible_drafters:
+  - qwen-mtp-builtin        # the head is embedded in this GGUF — what the shipped slug runs
+  - ggml-org-mtp-gguf       # the sidecar form, for ggml-org's own quants; no shipped slug uses it

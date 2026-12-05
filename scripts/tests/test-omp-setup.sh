@@ -1,4 +1,5 @@
 #!/usr/bin/env bash
+# c3-test-tier: catalog
 # test-omp-setup — scripts/omp-setup.sh manages ONE marked `club` provider block in
 # omp's models.yml and never touches anything else in that file.
 #
@@ -148,12 +149,21 @@ PER_ID = {
     # template's default, but Strata's Inkling dialect serves every name as none (engines/strata.yml
     # by_model evidence): the names reach the server and change nothing there.
     "inkling-2-mini-sq-20": (["minimal", "low", "medium", "high", "xhigh"], "low", "inkling"),
+    # qwen4-35b-a3b: mainline llama.cpp (🧪 experimental, booted 2026-12-04 on pin v1.1.1) and
+    # QEngine 1.7.0 (qengine/qwen4-35b-a3b-single / -dual, 🐣, 2026-12-05). The ladder is the model
+    # profile's evidenced levels; the default is high on both: llama.cpp's engine pair
+    # `by_model.default_when_unset` (that compose carries no effort knob by design) and the QEngine
+    # composes' REASONING_EFFORT; `off` is an engine spelling, not a rung.
+    "qwen4-35b-a3b": (["low", "high", "xhigh"], "high", "llamacpp"),
 }
 # The client families, not the routes: which sit behind LiteLLM's Responses -> chat
 # bridge (omp adds `summary: "auto"` to the reasoning object and the bridge forwards the
 # whole {effort, summary} as reasoning_effort, which those engines reject), and which
 # take the chat-completions thinking budget.
-SUMMARY_FALSE = {"flashnext", "glm"}
+# 2026-12-04: "llamacpp" joins for Qwen4-35B-A3B — mainline llama.cpp ships no /v1/responses, so
+# the same bridge would forward omp's whole {effort, summary} object as reasoning_effort. Same
+# reason class as flashnext/glm; unprobed on this slug.
+SUMMARY_FALSE = {"flashnext", "glm", "llamacpp"}
 BUDGET = {"qwen38", "flashnext"}
 
 # Which engines' rows answer to each route id. The ladder and the default can stay equal
@@ -183,6 +193,7 @@ PER_ID_ENGINES = {
     "hy4-flash": {"strata-maya"},
     "inkling-2-mini": {"qengine", "strata-maya", "vllm-inkling"},
     "inkling-2-mini-sq-20": {"strata"},
+    "qwen4-35b-a3b": {"llama-cpp-local", "qengine"},
 }
 
 def group(name):
@@ -233,7 +244,7 @@ def after_flags(tokens):
 served = set()
 by_file = {}
 for model_dir in ("qwen3.8-27b", "thinkingcap-qwen3.8-27b", "qwen3.8-flash-next",
-                  "glm-5.3-flash", "hy4-flash", "inkling-2-mini"):
+                  "glm-5.3-flash", "hy4-flash", "inkling-2-mini", "qwen4-35b-a3b"):
     for f in sorted(glob.glob(os.path.join(root, "models", model_dir, "*", "compose",
                                            "*", "*", "*.yml"))):
         doc = yaml.safe_load(open(f, encoding="utf-8")) or {}
@@ -280,7 +291,7 @@ for model_dir in ("qwen3.8-27b", "thinkingcap-qwen3.8-27b", "qwen3.8-flash-next"
 # generator's rule is "the compose's names, or the registry name when it declares none",
 # so the expected set here needs the same fallback.
 COVERED = {"qwen3.8-27b", "thinkingcap-qwen3.8-27b", "qwen3.8-flash-next", "glm-5.3-flash",
-           "hy4-flash", "inkling-2-mini"}
+           "hy4-flash", "inkling-2-mini", "qwen4-35b-a3b"}
 sys.path.insert(0, os.path.join(root, "scripts", "lib"))     # the registry reader only
 from litellm_sync import registry_variants
 for _v in registry_variants(root):
@@ -413,8 +424,11 @@ bash "$ROOT/scripts/omp-setup.sh" --auto-switching --gateway http://127.0.0.1:41
   || bad "--auto-switching wrote config.yml — the roles stay the user's"
 [[ "$(stat -c '%a' "$PI_CODING_AGENT_DIR/extensions/club-live.json")" == "600" ]] \
   || bad "club-live.json holds the gateway key and must be mode 600"
-bash "$ROOT/scripts/omp-setup.sh" --auto-switching --gateway http://127.0.0.1:4100/v1 2>&1 \
-  | grep -q 'club-live/live:medium' || bad "--auto-switching must print the modelRoles block to paste"
+# Capture, then grep: `... | grep -q` under pipefail failed whenever omp was not on PATH, because
+# omp-setup.sh then echoes an install hint after the matched line and takes the SIGPIPE.
+auto_out="$(bash "$ROOT/scripts/omp-setup.sh" --auto-switching --gateway http://127.0.0.1:4100/v1 2>&1)" \
+  || bad "--auto-switching (second run) failed: $auto_out"
+command grep -qF 'club-live/live:medium' <<<"$auto_out" || bad "--auto-switching must print the modelRoles block to paste"
 python3 - "$PI_CODING_AGENT_DIR/extensions/club-live.json" "$PI_CODING_AGENT_DIR/models.yml" <<'PY' || bad "--auto-switching settings drifted from models.yml or are malformed"
 import io, json, subprocess, sys, yaml
 j = json.load(io.open(sys.argv[1], encoding="utf-8"))
@@ -499,7 +513,7 @@ export PI_CODING_AGENT_DIR="$T/agent-remote"
 if out="$(bash "$ROOT/scripts/omp-setup.sh" --auto-switching --gateway http://192.0.2.1:4000/v1 2>&1)"; then
   bad "--auto-switching must refuse a gateway on another machine"
 fi
-printf '%s\n' "$out" | grep -q 'not on this machine' \
+command grep -q 'not on this machine' <<<"$out" \
   || bad "--auto-switching must say why it refused a gateway on another machine"
 [ ! -e "$PI_CODING_AGENT_DIR/models.yml" ] && [ ! -e "$PI_CODING_AGENT_DIR/extensions" ] \
   || bad "--auto-switching with a gateway on another machine must write nothing"
@@ -523,7 +537,7 @@ mkdir -p "$T/stub"
 printf '#!/usr/bin/env bash\nexit 1\n' > "$T/stub/docker"; chmod +x "$T/stub/docker"
 out="$(PATH="$T/stub:$PATH" bash "$ROOT/scripts/omp-setup.sh" --auto-switching 2>&1)" \
   || bad "--auto-switching must still install when no litellm container runs here"
-printf '%s\n' "$out" | grep -q 'no litellm container runs on this machine' \
+command grep -q 'no litellm container runs on this machine' <<<"$out" \
   || bad "--auto-switching must warn when no litellm container runs here"
 python3 - "$PI_CODING_AGENT_DIR/extensions/club-live.json" "$ROOT/services/litellm/config.runtime.yaml" <<'PY' \
   || bad "without a litellm container, renderedCfg must be this checkout's rendered view"

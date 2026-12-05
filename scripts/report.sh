@@ -997,7 +997,7 @@ if have python3 && [[ -f tools/kv-calc.py ]]; then
     # this model's verdict then -- that is a clean-looking result for a model
     # nothing was checked against. Reported by foureight84.
     calib_no_section=0
-    if echo "$calib_output" | command grep -q "__CALIB_NO_SECTION__"; then
+    if command grep -q "__CALIB_NO_SECTION__" <<<"$calib_output"; then
       calib_no_section=1
       calib_output=$(echo "$calib_output" | command grep -v "__CALIB_NO_SECTION__")
     fi
@@ -1810,14 +1810,15 @@ stage_label() {
 # Resolve the engine endpoint the same way preflight.sh / soak-test.sh do: by
 # the container's ENGINE-INTERNAL port mapping (vLLM 8000 / llama.cpp 8080 /
 # sglang 30000 / TabbyAPI 5000), never a model-name allowlist. Mirrors, rather than sources,
-# preflight.sh — that file executes checks at source time.
+# preflight.sh — that file executes checks at source time. The port set is the shared
+# CLUB_ENGINE_PORTS_ANY (club-containers.sh), probed in its order.
 resolve_stage_endpoint() {
   if [[ -n "${URL:-}" ]]; then printf '%s\n' "${URL%/}"; return 0; fi
   if [[ -n "${ENDPOINT:-}" ]]; then printf '%s\n' "${ENDPOINT%/}"; return 0; fi
   have docker || return 0
   [[ -n "$CONTAINER" ]] || return 0
   local internal mapped port
-  for internal in 8000 8080 30000 5000; do   # 5000 = TabbyAPI (exllamav3), #1360
+  for internal in ${CLUB_ENGINE_PORTS_ANY//|/ }; do
     mapped="$(docker port "$CONTAINER" "${internal}/tcp" 2>/dev/null | head -1 || true)"
     if [[ -n "$mapped" ]]; then
       port="${mapped##*:}"
@@ -2003,7 +2004,8 @@ if [[ $DO_STUDIO -eq 1 ]]; then
   _studio_found=0
   # ComfyUI first (the generation engine — longest tail), then the studio sidecars.
   for c in comfyui studio-director studio-orchestrator studio-image-shim studio-tts studio-step-voice studio-gallery; do
-    if docker ps -a --format '{{.Names}}' 2>/dev/null | command grep -qx "$c"; then
+    if { _studio_names="$(docker ps -a --format '{{.Names}}' 2>/dev/null)" \
+         && command grep -qx "$c" <<<"$_studio_names"; }; then
       _studio_found=1
       _tail=200; [[ "$c" == comfyui ]] && _tail=400
       _running=$(docker ps --filter "name=^${c}$" --format '{{.Status}}' 2>/dev/null | head -1)

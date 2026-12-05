@@ -1,0 +1,18 @@
+# GGUF-only model profiles that check-model-facts.py --strict lets through with a WARN
+# ("facts unverified") instead of failing: none of their weights repos ships a
+# config.json, and they predate the check. Shrink only — delete a line when its profile
+# declares facts_source: {hf_repo: <base repo with config.json>} (the follow-up for all
+# of these). test-check-model-facts.sh fails a line whose profile declares
+# facts_source:, resolves to a repo with a config.json, or is gone, and any id not in
+# model-facts-unchecked-frozen.txt: a new GGUF-only model declares facts_source:.
+deepseek-v4-flash-0731
+deepseek-v4-flash-vision-exp
+deepseek-v4.1-flash-1017
+glm-5.3-flash
+hy4-flash
+inkling-small
+mimo-v2.6-9b
+minimax-m3.1-flash
+ornith-1.0-35b
+ornith-1.0-9b
+qwen3.6-40b-deckard

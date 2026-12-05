@@ -72,7 +72,9 @@ the whole.
 |---|---|
 | [`ARCHITECTURE.md`](ARCHITECTURE.md) | Repo/stack architecture overview. |
 | [`UPSTREAM.md`](UPSTREAM.md) | Upstream PR / issue tracker for this stack. |
-| [`NIGHTLY_BUMP_RUNBOOK.md`](NIGHTLY_BUMP_RUNBOOK.md) | Procedure for bumping the vLLM nightly pin. |
+| [`UPSTREAM_ARCHIVE.md`](UPSTREAM_ARCHIVE.md) | Closed rows moved out of `UPSTREAM.md`: history. `deprecate-slug.sh` and `engine-pin-bump.sh` search it too. |
+| [`INCIDENTS.md`](INCIDENTS.md) | Dated stories behind rules in AGENTS.md: what happened, and where the rule it produced lives. |
+| [`NIGHTLY_BUMP_RUNBOOK.md`](NIGHTLY_BUMP_RUNBOOK.md) | Procedure for bumping an engine's image pin: one slug booted, `bench.sh` then `verify-full`, per-engine notes. |
 | [`CONTAINER_RUNTIMES.md`](CONTAINER_RUNTIMES.md) | Docker / container runtime notes. |
 
 ---
@@ -90,7 +92,7 @@ These are cross-cutting references both tracks reach for.
 | [`CLIFFS.md`](CLIFFS.md) | The accumulated-context / prefill failure modes (Cliff 2, Cliff 2b) and how to detect them. |
 | [`QUANTIZATION.md`](QUANTIZATION.md) | **Quant field guide** — GGUF ladder, the vLLM/safetensors schemes, KLD-by-fidelity (§4a), and the **fast/balanced/max tier trade-space** (§4b). The conceptual home the dtype/kernel matrices support. |
 | [`DTYPE_MATRIX.md`](DTYPE_MATRIX.md) | Supported dtype × model × engine matrix. |
-| [`KERNEL_MATRIX.md`](KERNEL_MATRIX.md) | Quant-kernel availability and alignment constraints. |
+| [`TUNING_PLAYBOOK.md`](TUNING_PLAYBOOK.md) | **Symptom-driven tuning** — symptom → probe → root cause → fix for vLLM / SGLang bring-up on sm_86, CPU-offload MoE hosts, multi-GPU interconnect, and spec-decode / sampling / effort traps, each fix citing its evidence. Replaces `KERNEL_MATRIX.md`. |
 | [`QUALITY_TEST.md`](QUALITY_TEST.md) | The quality-test harness and what it measures. |
 | [`OFFLOAD_MATRIX.md`](OFFLOAD_MATRIX.md) | Sweeping **CPU-offloaded MoE** serving configs (llama.cpp forks only) — the 8 dimensions, the order to tune them in, and the traps that produce plausible wrong numbers. |
 | [`BENCH_CARD.md`](BENCH_CARD.md) | The per-run `bench.sh` card — Snapshot (first numbers) and A/B (config change) templates, with the integrity checklist that catches plausible-but-wrong measurements. Also: which card fields `bench.sh` now auto-fills, and its capture knobs (`SERVER_LOG`, `ENDPOINT`, `STREAM_CALIB`). |

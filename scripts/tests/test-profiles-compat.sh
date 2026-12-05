@@ -1,4 +1,5 @@
 #!/usr/bin/env bash
+# c3-test-tier: catalog
 set -euo pipefail
 export CLUB3090_CONFIG_DIR=/nonexistent/club-3090-test-config   # tests never read your real settings (#1466)
 
@@ -40,17 +41,19 @@ def census(profiles_root, local_root):
     declare, plus the local layer's models.d / engines.d. Derived from the tree, not hand-kept. A
     `len(p.<group>) == N` per group made every PR that adds a profile edit the same adjacent lines, so
     two such PRs always conflicted. Two files declaring one id fail here (the loader keeps only one)."""
-    def ids(d, key="id"):
-        files = sorted(pathlib.Path(d).glob("*.yml")) if pathlib.Path(d).is_dir() else []
+    def ids(*dirs, key="id"):
+        # several dirs are one namespace: engines/ and engines/_archived/ (the loader refuses an id in both)
+        files = [f for d in dirs if pathlib.Path(d).is_dir() for f in sorted(pathlib.Path(d).glob("*.yml"))]
         got = [yaml.safe_load(f.read_text(encoding="utf-8"))[key] for f in files]
         dup = sorted({x for x in got if got.count(x) > 1})
-        assert not dup, f"{d}: two files declare the same {key}: {dup}"
+        assert not dup, f"{', '.join(map(str, dirs))}: two files declare the same {key}: {dup}"
         return set(got)
     want = {
         "hardware": ids(f"{profiles_root}/hardware"),
         "models": ids(f"{profiles_root}/models") | ids(f"{local_root}/models.d"),
         "workloads": ids(f"{profiles_root}/workloads"),
-        "engines": ids(f"{profiles_root}/engines") | ids(f"{local_root}/engines.d"),
+        "engines": ids(f"{profiles_root}/engines", f"{profiles_root}/engines/_archived")
+                   | ids(f"{local_root}/engines.d"),
         "drafters": ids(f"{profiles_root}/drafters"),
         "calibration": ids(f"{profiles_root}/calibration", key="model"),
     }
@@ -191,7 +194,7 @@ run_test "C2 engine TP list: QEngine runs three cards, vLLM still may not" <<'PY
 from scripts.lib.profiles.compat import load_profiles, fits
 p = load_profiles()
 qe = p.engines["qengine"]
-assert qe.valid_tp_by_family == {"qwen35-dense": (1, 2, 3, 4), "qwen4exp": (2, 3, 4), "inkling2-loop-moe": (1, 2)}, qe.valid_tp_by_family
+assert qe.valid_tp_by_family == {"qwen35-dense": (1, 2, 3, 4), "qwen4exp": (2, 3, 4), "inkling2-loop-moe": (1, 2), "qwen4-moe": (1, 2)}, qe.valid_tp_by_family
 hw3 = [p.hardware["rtx-3090"]] * 3
 wl = p.workloads["multi-stream-tenant"]
 def c2(model, engine, tp, hw):
@@ -208,6 +211,11 @@ assert bad and "valid_tp_by_family.qwen4exp" in bad[0], bad
 assert not c2("inkling-2-mini", "qengine", 1, [p.hardware["rtx-3090"]]), c2("inkling-2-mini", "qengine", 1, [p.hardware["rtx-3090"]])
 bad = c2("inkling-2-mini", "qengine", 3, hw3)
 assert bad and "valid_tp_by_family.inkling2-loop-moe" in bad[0], bad
+# Qwen4-35B-A3B on QEngine: one and two cards pass, three (outside its list) are refused
+assert not c2("qwen4-35b-a3b", "qengine", 1, [p.hardware["rtx-3090"]]), c2("qwen4-35b-a3b", "qengine", 1, [p.hardware["rtx-3090"]])
+assert not c2("qwen4-35b-a3b", "qengine", 2, hw3[:2]), c2("qwen4-35b-a3b", "qengine", 2, hw3[:2])
+bad = c2("qwen4-35b-a3b", "qengine", 3, hw3)
+assert bad and "valid_tp_by_family.qwen4-moe" in bad[0], bad
 # an engine with no list keeps the model's: vLLM at tp=2 passes C2
 assert not c2("qwen3.8-27b", "vllm-stable", 2, hw3[:2])
 PY
@@ -309,6 +317,19 @@ p = load_profiles()
 # AutoRound W4A16, TP=2, vLLM v0.32.0 logged "Using FLASHINFER attention backend", verify-full pass.
 r = fits([p.hardware["rtx-3090"], p.hardware["rtx-3090"]], p.models["nanbeige4.3-33b"], p.workloads["long-ctx-single"], p.engines["vllm-stable"], kv_format="fp8_e4m3", tp=2, weights_variant="autoround-int4", project_vram=False)
 assert "C5" not in r.diagnostics["constraints_failed"], r.reasons
+PY
+
+run_test "C5 hardware KV support: Ampere ALLOWS fp8_e4m3 for Qwen4-35B-A3B on QEngine only" <<'PY'
+from scripts.lib.profiles.compat import load_profiles, fits
+p = load_profiles()
+# QEngine's own kernels keep Qwen4-35B-A3B's attention KV in E4M3 bytes on sm_86 (1.7.0, libqflash_q35.so),
+# validated 2026-12-05 on both qengine/qwen4-35b-a3b-* slugs. The allowance is keyed on the engine AND the
+# family, so another engine with this family's fp8_e4m3 KV stays refused on the 3090.
+hw1 = [p.hardware["rtx-3090"]]
+r = fits(hw1, p.models["qwen4-35b-a3b"], p.workloads["long-ctx-single"], p.engines["qengine"], kv_format="fp8_e4m3", tp=1, weights_variant="qengine-int4-denseint8", project_vram=False)
+assert "C5" not in r.diagnostics["constraints_failed"], r.reasons
+r = fits(hw1, p.models["qwen4-35b-a3b"], p.workloads["long-ctx-single"], p.engines["llama-cpp-local"], kv_format="fp8_e4m3", tp=1, weights_variant="unsloth-ud-q4km", project_vram=False)
+assert "C5" in r.diagnostics["constraints_failed"], r.reasons
 PY
 
 run_test "C6 Genesis one-way: TQ3 KV on non-Genesis engine rejected (via C15)" <<'PY'
@@ -432,6 +453,8 @@ from scripts.lib.profiles.compat import load_profiles, compatible_engines, compa
 p = load_profiles()
 hw = [p.hardware["rtx-3090"], p.hardware["rtx-3090"]]
 engines = [e.id for e in compatible_engines(hw, p.models["qwen3.6-27b"], profiles=p)]
+assert "vllm-stable" in engines and "vllm-nightly-mtp" not in engines   # archived: left out by default
+engines = [e.id for e in compatible_engines(hw, p.models["qwen3.6-27b"], profiles=p, include_archived=True)]
 assert "vllm-nightly-mtp" in engines
 drafters = [d.id for d in compatible_drafters(p.models["qwen3.6-27b"], p.engines["vllm-nightly-mtp"], profiles=p)]
 assert drafters == ["qwen-mtp-builtin"]
@@ -743,5 +766,172 @@ except UnknownProfileKeyError as e:
 else:
     raise AssertionError("typo'd setup subkey loaded silently")
 PY
+run_test "engine schema: the nested checks inspect every curated engine (positive control)" <<'PY'
+# The counts are derived from the YAML here, never written down: a pinned count
+# makes every PR that adds an engine edit this test.
+import pathlib, yaml
+from scripts.lib.profiles import compat
+files = sorted(pathlib.Path("scripts/lib/profiles/engines").glob("*.yml"))
+docs = [yaml.safe_load(f.read_text(encoding="utf-8")) for f in files]
+want = {
+    "install": sum(isinstance(d.get("install"), dict) for d in docs),
+    "vendored_overlays": sum(isinstance(e, dict) for d in docs for e in d.get("vendored_overlays") or []),
+    "feature_provenance": sum(isinstance(v, dict) for d in docs
+                              for v in (d.get("feature_provenance") or {}).values()),
+}
+scalar_provenance = sum(isinstance(v, str) for d in docs for v in (d.get("feature_provenance") or {}).values())
+seen = {k: 0 for k in want}
+real = compat._check_profile_keys
+def spy(path, data, allowed, nested=None):
+    if path.parent.name == "engines":
+        for label, (block, _allowed) in (nested or {}).items():
+            kind = label.split("[")[0].split(".")[0]
+            if kind in seen and isinstance(block, dict):
+                seen[kind] += 1
+    return real(path, data, allowed, nested)
+compat._check_profile_keys = spy
+try:
+    p = compat.load_profiles()
+finally:
+    compat._check_profile_keys = real
+print(f"  {len(files)} engine profiles; nested blocks checked {seen}; "
+      f"{scalar_provenance} string-form provenance entries accepted")
+assert len(files) > 0 and len([e for e in p.engines if (pathlib.Path('scripts/lib/profiles/engines') / f'{e}.yml').is_file()]) == len(files)
+assert all(n > 0 for n in want.values()), want      # the checks have real targets
+assert seen == want, (seen, want)                   # and every one of them is visited
+assert scalar_provenance > 0                         # the str form is in use and loads
+for d in docs:
+    assert d["type"] in compat.ENGINE_TYPES, d["id"]
+    assert d["stability"] in compat.VALID_ENGINE_STABILITIES, d["id"]
+PY
+
+run_test "engine schema: a curated engine's bad nested key or value fails the load" <<'PY'
+import shutil, tempfile
+from pathlib import Path
+import yaml
+from scripts.lib.profiles.compat import load_profiles, ProfileError, UnknownProfileKeyError
+
+base = Path(tempfile.mkdtemp())
+shutil.copytree("scripts/lib/profiles", base / "clean" / "profiles")
+load_profiles(base / "clean" / "profiles")   # the untouched copy loads, so each failure below is its plant
+
+overlay_engine = next(f.name for f in sorted(Path("scripts/lib/profiles/engines").glob("*.yml"))
+                      if (yaml.safe_load(f.read_text(encoding="utf-8")).get("vendored_overlays") or []))
+
+def plant(name, engine, edit):
+    root = base / name / "profiles"
+    shutil.copytree("scripts/lib/profiles", root)
+    f = root / "engines" / engine
+    d = yaml.safe_load(f.read_text(encoding="utf-8"))
+    edit(d)
+    f.write_text(yaml.safe_dump(d, sort_keys=False, allow_unicode=True), encoding="utf-8")
+    try:
+        load_profiles(root)
+    except ProfileError as exc:
+        return exc
+    raise AssertionError(f"{name}: planted violation in {engine} loaded silently")
+
+e = plant("sepc", "vllm-stable.yml", lambda d: d["install"].update(sepc="x"))
+assert isinstance(e, UnknownProfileKeyError), type(e)
+assert "engines/vllm-stable.yml" in str(e) and "install: unknown key `sepc`" in str(e) and "`spec`" in str(e), e
+
+e = plant("overlay", overlay_engine, lambda d: d["vendored_overlays"][0].update(purpse="x"))
+assert isinstance(e, UnknownProfileKeyError), type(e)
+assert f"engines/{overlay_engine}" in str(e) and "vendored_overlays[0]: unknown key `purpse`" in str(e), e
+
+e = plant("provenance", "vllm-stable.yml",
+          lambda d: d.setdefault("feature_provenance", {}).update(x={"author": "a", "statsu": "b"}))
+assert isinstance(e, UnknownProfileKeyError) and "feature_provenance.x: unknown key `statsu`" in str(e), e
+
+e = plant("type", "vllm-stable.yml", lambda d: d.update(type="vllm-typo"))
+assert type(e) is ProfileError, type(e)               # a bad value, not an unknown key
+assert "engines/vllm-stable.yml" in str(e) and "`type: vllm-typo`" in str(e), e
+
+e = plant("stability", "vllm-stable.yml", lambda d: d.update(stability="preview"))
+assert type(e) is ProfileError and "`stability: preview`" in str(e), e
+
+# Wrong shapes: a clean ProfileError, never a raw ValueError / TypeError or a silent pass.
+e = plant("stability-list", "vllm-stable.yml", lambda d: d.update(stability=["stable"]))
+assert type(e) is ProfileError and "`stability: ['stable']`" in str(e), e     # unhashable: no TypeError
+e = plant("install-shape", "vllm-stable.yml", lambda d: d.update(install="docker_image"))
+assert type(e) is ProfileError and "`install` must be a mapping, got str" in str(e), e
+e = plant("provenance-shape", "vllm-stable.yml", lambda d: d.update(feature_provenance=["x"]))
+assert type(e) is ProfileError and "`feature_provenance` must be a mapping, got list" in str(e), e
+e = plant("overlays-shape", "vllm-stable.yml", lambda d: d.update(vendored_overlays={"id": "x"}))
+assert type(e) is ProfileError and "`vendored_overlays` must be a list, got dict" in str(e), e
+e = plant("overlay-entry-shape", overlay_engine, lambda d: d["vendored_overlays"].append("bare-id"))
+assert type(e) is ProfileError and "must be a mapping, got str" in str(e), e
+shutil.rmtree(base)
+PY
+
+run_test "engine schema: a local engine's bad nested key or value only warns (warn-first)" <<'PY'
+import os, shutil, subprocess, sys, tempfile
+from pathlib import Path
+tmp = Path(tempfile.mkdtemp())
+shutil.copytree("scripts/lib/profiles", tmp / "profiles")
+local = tmp / "profiles-local" / "engines.d"
+local.mkdir(parents=True)
+(local / "my-local-engine.yml").write_text("""schema_version: 1
+id: my-local-engine
+display_name: My local engine
+type: llama-cpp
+stability: preview
+min_sm: 8.6
+install:
+  method: docker_image
+  spec: example/image:tag
+  sepc: typo
+vendored_overlays:
+  - id: my-patch
+    purpse: typo
+feature_provenance:
+  my_feature:
+    author: someone
+    statsu: typo
+""", encoding="utf-8")
+code = (
+    "import sys\n"
+    "from scripts.lib.profiles.compat import load_profiles\n"
+    "for _ in range(2):\n"
+    "    p = load_profiles(__import__('pathlib').Path(sys.argv[1]))\n"
+    "print('LOADED', 'my-local-engine' in p.engines, p.engines['my-local-engine'].type)\n")
+res = subprocess.run([sys.executable, "-c", code, str(tmp / "profiles")], capture_output=True,
+                     text=True, encoding="utf-8", env=dict(os.environ, CLUB3090_LOG_LEVEL="INFO"))
+assert res.returncode == 0, res.stderr[-2000:]
+assert res.stdout.strip().splitlines()[-1] == "LOADED True llama-cpp", res.stdout
+warn = [ln for ln in res.stderr.splitlines() if "WARNING" in ln]
+expect = ["`type: llama-cpp`", "(use `llama.cpp`)", "`stability: preview`",
+          "install: unknown key `sepc`", "vendored_overlays[0]: unknown key `purpse`",
+          "feature_provenance.my_feature: unknown key `statsu`"]
+for frag in expect:
+    hits = [ln for ln in warn if frag in ln]
+    assert len(hits) == 1, (frag, warn)           # warned, and once although loaded twice
+    assert "my-local-engine.yml" in hits[0] and "next minor release" in hits[0], hits[0]
+assert all(ln.startswith("[compat] ") for ln in warn), warn   # one line each: grep -v '^\[compat\]' drops them
+
+# The launchers load at CLUB3090_LOG_LEVEL=ERROR, so the loader's warning never shows
+# there; switch.sh prints them through this subcommand instead, outside its capture.
+res = subprocess.run([sys.executable, "scripts/lib/profiles/launch_compat.py", "local-engine-warnings",
+                      "--profiles-root", str(tmp / "profiles")], capture_output=True, text=True,
+                     encoding="utf-8", env=dict(os.environ, CLUB3090_LOG_LEVEL="ERROR"))
+assert res.returncode == 0 and res.stdout == "", (res.returncode, res.stdout)
+launch_warn = res.stderr.splitlines()
+for frag in expect:
+    assert sum(frag in ln for ln in launch_warn) == 1, (frag, launch_warn)
+assert all(ln.startswith("[launch] WARNING ") for ln in launch_warn), launch_warn
+import re
+up = open("scripts/switch.sh", encoding="utf-8").read().split("\nup_variant() {", 1)[1]
+call = up.index('python3 "$LAUNCH_PROFILE" local-engine-warnings')
+assert call < up.index('export_variant_engine_pin "$v"'), "switch.sh: warnings after the pin export"
+assert not re.search(r'\$\([^)]*local-engine-warnings', up), "switch.sh: warnings inside a capture"
+
+# diagnose-profile prints the same as ⚠ lines for the engine it diagnoses.
+from scripts.lib.profiles.diagnose_profile_cli import local_engine_warning_lines
+lines = local_engine_warning_lines("my-local-engine", tmp / "profiles")
+assert len(lines) == len(expect) - 1 and all(ln.startswith("  ⚠ local engine profile my-local-engine.yml") for ln in lines), lines
+assert local_engine_warning_lines("vllm-stable", tmp / "profiles") == []
+shutil.rmtree(tmp)
+PY
+
 echo ""
 echo "test-profiles-compat: ok"

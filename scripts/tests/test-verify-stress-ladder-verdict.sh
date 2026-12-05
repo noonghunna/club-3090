@@ -1,4 +1,5 @@
 #!/usr/bin/env bash
+# c3-test-tier: unit
 # Guard: the ceiling-ladder verdict chain in verify-stress.sh must classify every
 # combination of ladder outcomes, and must NOT fall through to the "engine may
 # have crashed early" catch-all for cases the ladder body deliberately produces.

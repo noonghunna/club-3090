@@ -327,11 +327,11 @@ _spec_fp() {
   if [[ -n "$s" ]]; then echo "$s"; return; fi
   cmd="$(_container_cmd)"
   if [[ -z "$cmd" ]]; then echo "spec ?"; return; fi
-  if printf '%s' "$cmd" | command grep -qiE 'dflash|spec-dflash'; then echo "DFlash"; return; fi
-  if printf '%s' "$cmd" | command grep -qiE 'num-speculative|speculative-config|--speculative'; then echo "MTP"; return; fi
-  if printf '%s' "$cmd" | command grep -qiE 'ngram'; then echo "ngram"; return; fi
+  if command grep -qiE 'dflash|spec-dflash' <<<"$cmd"; then echo "DFlash"; return; fi
+  if command grep -qiE 'num-speculative|speculative-config|--speculative' <<<"$cmd"; then echo "MTP"; return; fi
+  if command grep -qiE 'ngram' <<<"$cmd"; then echo "ngram"; return; fi
   ep="$(docker inspect "$CONTAINER" --format '{{join .Config.Entrypoint " "}}' 2>/dev/null || true)"
-  if printf '%s' "$ep" | command grep -qiE 'speculative|dflash|ngram|model-draft'; then echo "spec ?"; return; fi
+  if command grep -qiE 'speculative|dflash|ngram|model-draft' <<<"$ep"; then echo "spec ?"; return; fi
   echo "spec off"
 }
 

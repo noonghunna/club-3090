@@ -610,8 +610,8 @@ P2P-off baseline is lower here (1,731 vs 2,520 at 10K) while P2P-on lands close 
   proven the temporary load, not the install.
 
 ⚠️ **vLLM on a newly granted rig turns its custom all-reduce ON.** Our composes enable it on a P2P grant
-(§0c, §6). The reference rig keeps `DISABLE_CUSTOM_ALL_REDUCE=1` in its saved settings until that kernel is tested on
-its own — it is the half behind the wrong-output and hard-reset reports (§7a).
+(§0c, §6). The reference rig keeps `DISABLE_CUSTOM_ALL_REDUCE=1` in its saved settings by the maintainer's choice; that
+kernel is the half behind the wrong-output and hard-reset reports (§7a).
 
 ### ⚠️ THE GRANT-CLEARER — `x-nv-gpudirect-clique` (config-only; clears `CNS`, does NOT prove delivery)
 

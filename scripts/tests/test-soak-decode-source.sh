@@ -1,4 +1,5 @@
 #!/usr/bin/env bash
+# c3-test-tier: unit
 # test-soak-decode-source — decode-figure provenance + engine counters.
 #
 # Covers the pair #1267 (an unmeasurable turn and a genuine silent-empty turn

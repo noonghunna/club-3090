@@ -19,8 +19,8 @@ lineage:
 install:
   method: docker_image
   # syv-ai's official image, built on every main push by their .github/workflows/docker-image.yml
-  # and tagged ghcr.io/syv-ai/hyperqwen:sha-<7>. This is :sha-6ab9bd0 (commit 6ab9bd05, 2026-11-03),
-  # the OCI index digest; it pulls without credentials. syv-ai publishes no versioned releases,
+  # and tagged ghcr.io/syv-ai/hyperqwen:sha-<7>. `spec` below is the OCI index digest of the `pin-current` tag;
+  # it pulls without credentials. syv-ai publishes no versioned releases,
   # so a bump moves to a newer :sha-<7> digest after a rig boot and verify-full.
   # The pin's record: pin-current is what spec pins now; pin-earlier lists earlier pins, newest first (the first
   # is the rollback). docs/UPSTREAM.md's Pinned images table holds why it's pinned, not these.

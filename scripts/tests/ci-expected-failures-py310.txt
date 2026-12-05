@@ -1,0 +1,5 @@
+# Offline tests that fail ONLY in community-env-matrix's Python 3.10 leg (ubuntu-22.04's python),
+# read there on top of ci-expected-failures.txt. Same format and rules: `<test path> <reason>`,
+# one per line; a listed test that passes fails CI as stale; never list a flaky test.
+# Empty: the one 3.10-only failure found so far (test-fa2-artifact's patched pathlib.Path) was
+# fixed in the test instead.

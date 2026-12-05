@@ -1,4 +1,5 @@
 #!/usr/bin/env bash
+# c3-test-tier: unit
 set -euo pipefail
 export CLUB3090_CONFIG_DIR=/nonexistent/club-3090-test-config   # tests never read your real settings (#1466)
 
@@ -1053,27 +1054,48 @@ with tempfile.TemporaryDirectory() as td:
 # REAL on-disk `.pull-captures/<slug>/<utc-ts>/manifest.json` corpus carries
 # a correctly-serialized `topology_summary_canonical`: a `[(name, vram), …]`
 # list that is byte-identical to a DETERMINISTIC re-serialization of its own
-# sorted `(gpu_name, vram_mib)` tuples (the §6.2 stability property). This
-# is a VERIFICATION ASSERTION over whatever real corpus EXISTS — NOT new
-# production code, and NOT a precondition. `.pull-captures/` is gitignored
-# runtime state: populated only after a real on-rig pull, ALWAYS absent on
-# a fresh clone / in CI / after cleanup. The G1 invariant is the topology
-# SERIALIZATION FORMAT of any captures present, not that the runtime corpus
-# is populated — so this SKIPS (never fails) when absent, and asserts the
-# format on each manifest that IS present (on-rig).
+# sorted `(gpu_name, vram_mib)` tuples (the §6.2 stability property).
+#
+# It runs on a capture corpus of ITS OWN: manifests this block writes through
+# the real emit_capture() / emit_gate_capture() into a temp dir. It used to
+# read the checkout's `.pull-captures/`, which other tests also write into
+# (test-hwdetect's fixtures-hwdetect-*): its verdict then depended on which ran
+# first, and on a runner without nvidia-smi those manifests carry no topology
+# (failed on the reference rig's GPU-less simulation, passed on GitHub's runner
+# where pullemit happened to run first, 2026-12-02). A real on-rig corpus can
+# still be checked on purpose: C3_G1_CAPTURES_DIR=<repo>/.pull-captures.
+import os as _os_g1
 import re as _re_g1
 
-REPO = Path(sys.argv[1] if len(sys.argv) > 1 else ".")
-_cap_root = REPO / ".pull-captures"
-_manifests = sorted(_cap_root.glob("*/*/manifest.json")) if \
-    _cap_root.is_dir() else []
-if _manifests:
-    print(f"G1: verifying topology serialization on {len(_manifests)} "
-          f"on-disk capture manifest(s) under {_cap_root}")
-else:
-    print(f"G1: SKIP — no on-disk capture corpus under {_cap_root} "
-          f"(gitignored runtime state; expected absent in CI / fresh "
-          f"clone). Format assertions run only on present manifests.")
+_g1_td = tempfile.TemporaryDirectory()
+_g1_root = Path(_g1_td.name)
+C.emit_capture(
+    ei, confidence=SimpleNamespace(name="EXACT"),
+    raw_verdict="fits-clean", profile_like="vllm/x",
+    download_result=dl, boot_result=res, smoke_result=sm,
+    compose_meta=compose_meta, kv_calc_version="kvcalc-v7",
+    repo_root=_g1_root, ts="20260518T110000Z",
+)
+C.emit_gate_capture(
+    slug="org/G1-Model", profile_like="vllm/minimal",
+    abort_reason="engine-support-unknown/no-arch-row",
+    confidence=SimpleNamespace(name="ESTIMATED_LOWER_BOUND"), raw_verdict=None,
+    detail="[C0] engine-support-unknown/no-arch-row",
+    der=SimpleNamespace(profile={"arch": "ExoticForCausalLM", "weight_format": "bfloat16"}),
+    hardware_sm=8.6,
+    # two cards, given in NON-sorted order: the serialization must sort them
+    gpu_topology=(2, [24576, 12288], ["NVIDIA GeForce RTX 3090", "NVIDIA GeForce RTX 3060"]),
+    club3090_commit="deadbeef", repo_root=_g1_root, ts="20260518T110100Z",
+)
+_g1_dirs = [_g1_root / ".pull-captures"]
+if _os_g1.environ.get("C3_G1_CAPTURES_DIR"):
+    _g1_dirs.append(Path(_os_g1.environ["C3_G1_CAPTURES_DIR"]))
+_manifests = sorted(m for d in _g1_dirs if d.is_dir() for m in d.glob("*/*/manifest.json"))
+check(len([m for m in _manifests if _g1_root in m.parents]) >= 2,
+      f"G1: positive control — both fixture captures wrote a manifest under {_g1_root} "
+      f"(got {_manifests})")
+print(f"G1: verifying topology serialization on {len(_manifests)} capture manifest(s) "
+      f"under {', '.join(str(d) for d in _g1_dirs)}")
 
 # Parse "[(NAME, VRAM), (NAME, VRAM), ...]" -> [(name:str, vram:int), ...]
 _TUP = _re_g1.compile(r"\(([^,]+),\s*(\d+)\)")
@@ -1091,25 +1113,35 @@ def _reserialize(tuples):
     return "[" + ", ".join(f"({n}, {v})" for n, v in t) + "]"
 
 
+def _g1_problems(name, raw):
+    """The G1 format assertions for one manifest's topology_summary_canonical."""
+    out = []
+    tuples = _parse_topo(raw)
+    if not (tuples is not None and len(tuples) >= 1):
+        return [f"G1: {name} topology_summary_canonical parses to a "
+                f"non-empty (name, vram) list (got {raw!r})"]
+    # Deterministic-sorted-serialization property: the on-disk string
+    # equals a re-serialization of its OWN sorted tuples (stable across
+    # runs/rigs for the consensus key — §6.2 verbatim).
+    if raw != _reserialize(tuples):
+        out.append(f"G1: {name} topology_summary_canonical is the "
+                   f"deterministic sorted (gpu_name, vram_mib) serialization "
+                   f"(got {raw!r}, expected {_reserialize(tuples)!r})")
+    if not all(isinstance(n, str) and n and isinstance(v, int) and v > 0 for n, v in tuples):
+        out.append(f"G1: {name} each tuple is (non-empty gpu_name, positive vram_mib)")
+    return out
+
+
+# Negative controls: the assertions must reject an empty topology and an unsorted one.
+check(_g1_problems("planted-empty", None), "G1: negative control — a null topology must fail")
+check(_g1_problems("planted-unsorted",
+                   "[(NVIDIA GeForce RTX 3090, 24576), (NVIDIA GeForce RTX 3060, 12288)]"),
+      "G1: negative control — an unsorted serialization must fail")
 for _mf in _manifests:
     _man = json.loads(_mf.read_text())
-    _raw = _man.get("topology_summary_canonical")
-    _tuples = _parse_topo(_raw)
-    check(_tuples is not None and len(_tuples) >= 1,
-          f"G1: {_mf.parent.name} topology_summary_canonical parses to a "
-          f"non-empty (name, vram) list (got {_raw!r})")
-    if _tuples:
-        # Deterministic-sorted-serialization property: the on-disk string
-        # equals a re-serialization of its OWN sorted tuples (stable across
-        # runs/rigs for the consensus key — §6.2 verbatim).
-        check(_raw == _reserialize(_tuples),
-              f"G1: {_mf.parent.name} topology_summary_canonical is the "
-              f"deterministic sorted (gpu_name, vram_mib) serialization "
-              f"(got {_raw!r}, expected {_reserialize(_tuples)!r})")
-        check(all(isinstance(n, str) and n and isinstance(v, int) and v > 0
-                  for n, v in _tuples),
-              f"G1: {_mf.parent.name} each tuple is (non-empty gpu_name, "
-              f"positive vram_mib)")
+    for _msg in _g1_problems(_mf.parent.name, _man.get("topology_summary_canonical")):
+        check(False, _msg)
+_g1_td.cleanup()
 
 if failures:
     print(f"\n{len(failures)} assertion(s) failed.", file=sys.stderr)

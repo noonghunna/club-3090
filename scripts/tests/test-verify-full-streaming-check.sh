@@ -1,4 +1,5 @@
 #!/usr/bin/env bash
+# c3-test-tier: unit
 # test-verify-full-streaming-check.sh — verify-full [5/10] counts a live stream's
 # reasoning chunks too, and still fails a stream that really is buffered or empty.
 #

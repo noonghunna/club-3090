@@ -101,6 +101,8 @@ Two things that are **not** hardware gating but look like it: the `SPEC_N`/`SPEC
 
 Engine pins in play: `vllm-stable` = `v0.33.0` (63 slugs), `vllm-gemma-stable` = `v0.22.0` (1: `vllm/gemma-26ba4b-single`), `vllm-gemma4-unified` = `vllm/vllm-openai:gemma4-unified` (2: `vllm/gemma-12b-single-int8-mtp`, `vllm/gemma-12b-qat-w4a16-single`), `vllm-lmcache` = `lmcache/vllm-openai@sha256:663f9b2f…` (1: `vllm/qwen-27b-dual-lmcache`). `vllm-diffusion-gemma` now has only a deprecated slug; the 4 `vllm-nightly-*` ids and `vllm-pip-baseline`/`vllm-stable-next` have **zero** registry users. HyperQwen and bucko-vllm are vLLM derivatives with their own launchers — §8. **Only v0.33.0 is local**, so the 4 slugs on the other three pins were checked against `[vllm-help 0.33]`, a different version: their rows are `UNVERIFIED (pinned image not local)` wherever the answer could differ. Every flag below is present in `[vllm-help 0.33]` except where noted.
 
+**Machine-checked flag sets.** Whether a vLLM pin accepts a flag is no longer this page's call: [`scripts/lib/profiles/engine-flags/`](../scripts/lib/profiles/engine-flags/) holds one file per vLLM engine with a live compose, either a snapshot of `vllm serve --help=all` from its pinned image or the reason it has none (launcher-delegated, excluded, pending-image). `scripts/tests/test-engine-flags-snapshot.sh` fails when a live compose passes a `--flag` its pin's snapshot doesn't list, or when a snapshot was recorded on another pin than the engine profile's. Where this page and a snapshot disagree, the snapshot is right. After a pin bump: `python3 scripts/lib/profiles/engine_flags.py record <engine-id>` (the rules are in that file's docstring).
+
 **Headline findings for this engine**
 
 - **`--mamba-cache-mode` is a deprecated no-op on v0.33.0.** `[vllm-help 0.33]`: "*--mamba-cache-mode is deprecated and will be removed in v0.33.0. It has no effect: Mamba prefix caching follows --enable-prefix-caching.*" (v0.32.0 still documented `align`/`none` as live strategies). 16 `vllm-stable` slugs pass `${MAMBA_CACHE_MODE:-align}`, so `MAMBA_CACHE_MODE` no longer does anything there — and when upstream finishes the removal the flag would likely become a parse error on all 16. **Dropped from those 16 composes 2026-11-17** (v0.32.0 picks align itself with prefix caching on, so the rollback pin is unaffected; `docs/UPSTREAM.md`, mamba-align row). (The lmcache slug passes `LIT align` on its own image — `UNVERIFIED (pinned image not local)`; HyperQwen's launcher passes it too, §8a.)
@@ -260,7 +262,7 @@ Both `🐣 Incubating` (`exllamav3/qwen38-flash-next-dual-exl3-305-cpumoe`, `-40
 
 | Sub-engine | Slugs | Engine id(s) | Image | Help source |
 |---|---|---|---|---|
-| mainline | 9 (`llamacpp/*`) | `llama-cpp-local` | `ghcr.io/ggml-org/llama.cpp@sha256:207146b5…` (v1.1.0, b12774) | `[lcpp-help b12774]` |
+| mainline | 9 (`llamacpp/*`) | `llama-cpp-local` | `ghcr.io/ggml-org/llama.cpp@sha256:e401af28…` (v1.1.1, b12977) | `[lcpp-help b12774]` (§7; the b12774 → b12977 window moved no flag any compose reads — `docs/engines/changelogs/LLAMA_CPP.md`) |
 | club3090 (moe-cache) | 28 (`llamacpp-club3090/*`) | `llamacpp-club3090-v1.5` (5), `-v1.6` (23); `llamacpp-club3090`, `-v1.1` have 0 users | `ghcr.io/noonghunna/llamacpp-club3090@sha256:1c228a52…` / `@sha256:69b833ee…` | `[c3090-help v1.5]` / `[c3090-help v1.6]` |
 | prism | 2 (`llama-cpp-prism/*`) | `llama-cpp-prism` | `ghcr.io/noonghunna/llamacpp-prism@sha256:c68dd5a7…` (b12128-d7b2896) | `[prism-help b12128]` |
 
@@ -406,6 +408,7 @@ Not hardware, but the same "we pass it — does the pinned engine still take it?
 | TabbyAPI | `--reasoning` default False → True; reasoning tokens and `--tool-format` default to auto (we pass all explicitly) | §5 |
 | llama.cpp b10920 → b12359 | `--port` default 8080 → 9931 (we pass 8080); mainline `--moe-cache-mib` / `--moe-cache-cpu-share` added (unused); `--no-mmap` users 1 → 0 | §6 |
 | llama.cpp b12359 → b12774 | no flag or env we pass removed, renamed or re-defaulted; `--spec-type` gained `draft-dflash2` / `draft-lilicorr`, and `--ui-agent` / `--ui-mcp-proxy-allow-private-urls` were added (all unused) | §6 |
+| llama.cpp b12774 → b12977 (release v1.1.1) | no flag or env we pass removed, renamed or re-defaulted (the Qwen4 arch landed in this window; `docs/engines/changelogs/LLAMA_CPP.md`) | §6 |
 | Strata 0.2.12 → 0.2.13, Maya v1.1.61 → v1.1.65, QEngine 1.3.5.9 → 1.3.6 | no flag or env we pass was removed or renamed | §§9–11 |
 | Maya v1.1.65 → v1.1.67 | help byte-identical (server + 3 engines); no env read removed; 10 new upstream env reads, none set by our composes (`MAYA_PAR_MAX` caps a `--parallel` our launchers never write) | §10 |
 | Maya | GLM `MAYA_PCIE_SHARE` / `MAYA_CPU_LANE` exported under `STRATA_GLM_*` names the engine reads only through a legacy alias (the launcher exports `MAYA_GLM_*` since 2026-11-17) | §10 |

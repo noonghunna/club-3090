@@ -1,4 +1,5 @@
 #!/usr/bin/env bash
+# c3-test-tier: unit
 # test-kv-offload-probe — scripts/kv-offload-probe.py must keep recognising each engine's offload counters.
 #
 # WHY THIS TEST EXISTS

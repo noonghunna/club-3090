@@ -48,6 +48,14 @@ layer, `export_pr.py --network` runs the same rules and records them in the PR b
 
 **Case 3** is the rest of this page: the ModelProfile contract, kv-calc and calibration, and the full checklist. Also run `CLUB3090_CHECK_HF_REPOS=1 bash scripts/tests/test-hf-repos-resolve.sh`: it confirms every `hf_repo` exists, and it's opt-in, so the normal sweep skips it. A new model starts at 🐣 Incubating. Send one model per PR ([CONTRIBUTING.md](../CONTRIBUTING.md)), and add the model's family to each engine profile its slugs use.
 
+## Which registry: local layer, PR bundle or core
+
+Three destinations, not interchangeable; AGENTS.md → "Adding a model" has an agent ask which one first.
+
+- **This rig only** — the default, and right for nearly all BYOM. `python3 scripts/lib/profiles/promote.py --spec-file <spec>` writes the **gitignored** `scripts/lib/profiles-local/` layer (`models.d/<id>.yml` + `composes/<id>/…` + `registry.local.json`; slugs are `<engine>/<name>` like curated ones, marked local by their `origin` field — the old `local/` prefix was removed in #1202). Nothing tracked is touched, so `git pull` and branch switches can never conflict with it. `get_registry()` merges it into the catalog every launcher reads, and a local entry can never become a curated default.
+- **Into the club catalog** — promote LOCAL first, validate on the rig, then `python3 scripts/lib/profiles/export_pr.py --spec-file <spec> --network --out <dir>` emits the ready-to-commit bundle, writing only under `--out`. The spec is `{"model_id": …}` for a new model (case 3: `models/<id>.yml` + core-layout composes + `registry-entry.yaml`) or for slugs attached to a curated model via `extends.d` (cases 1–2: composes + entries + a weights snippet), or `{"engine_id": …}` for an engine (its profile + first slugs). Every bundle carries a filled `PR_BODY.md` from the repo's own PR template. It **refuses (exit 3)** on what a maintainer would bounce a PR for — required profile/registry fields, the required catalog rules (`scripts/lib/profiles/catalog_rules.py`), and with `--network` the Hugging Face download and the anonymous image pull; `--check` validates and writes nothing. Walkthrough: [`docs/BRING_YOUR_OWN.md`](BRING_YOUR_OWN.md) §5. **The local layer is the staging ground for a contribution, not a dead end.**
+- **Maintainer, on the canonical rig** — `promote.py --layer core`, gated on **both** `--layer core` and `C3_ALLOW_CORE_PROMOTE=1`. That gate is a plain setting: `promote.py` reads it from the shell or, failing that, from the saved settings (`~/.config/club-3090/`, then a legacy repo `.env`) through the one loader, and prints where it came from when a file set it. `export` it or pass it per-invocation; a saved `C3_ALLOW_CORE_PROMOTE=1` leaves the gate open for every run from every checkout. `promote.py --layer core` writes a NEW model from a spec (and regenerates the card pages' slug tables, refusing first if they are already stale); to land work already validated in a local layer (slugs on a curated model, an engine, or a model) use `export_pr.py --spec-file <spec> --apply --into <checkout>` under the same gate. The target is a separate checkout on the PR branch (a worktree): it adds the files, merges the entries with the bundle's own command, adds the weights snippet to the model profile as text, regenerates the card pages' slug tables, and runs the fast catalog guards there, comparing them with how they stood before. **The curated-catalog steps below are this row only.**
+
 ## Run a local GGUF without the catalog
 
 Want to serve a GGUF you grabbed yourself (a community quant, your own conversion) on llama.cpp or ik-llama, *without* the full catalog workflow? Three steps:
@@ -261,7 +269,63 @@ One compose per validated config at `models/<id>/<engine>/compose/<topology>/<qu
 - **Serving filename** = the feature delta from a plain boot (`base.yml`, `fp8.yml`, `mtp.yml`, `fp8-mtp-vision.yml`; drafter→KV→vision order). Never `docker-compose.yml` / `default.yml` — defaults are registry pointers. Workload tunings keep descriptive names (`long-text.yml`). Grandfathered names stay.
 - **Relative mounts need one more `../` than flat layouts** (6× for `single/<quant>/`) — `test-compose-mounts-resolve` catches wrong depth.
 - **Env hooks mandatory**: `${ESTATE_GPUS:-…}`, `${ESTATE_PORT:-${PORT:-NNNN}}`, `${ESTATE_CONTAINER:-…}` with single-mode fallbacks — estate mode breaks without them.
-- **Profile header mandatory**: the `# Profile (at-a-glance):` block with `Status:` — exactly one of ✅ Production · ⚠️ Production w/ caveats · 🧪 Experimental · 🐣 Incubating · 👁️ Preview · ⏸️ Upstream-gated · 🗑️ Deprecated, plus a `Caveats:` line whenever non-✅. **New models start at 🐣 Incubating** (`status="incubating"`, hidden from `--list`, launch needs `--force`) and graduate up as they clear gates. `test-compose-status-drift` fails CI on header↔registry mismatch.
+- **Profile header mandatory**: the `# Profile (at-a-glance):` block with `Status:` — exactly one of ✅ Production · ⚠️ Production w/ caveats · 🧪 Experimental · 🐣 Incubating · 👁️ Preview · ⏸️ Upstream-gated · 🗑️ Deprecated, plus a `Caveats:` line unless it is ✅ or 🧪. **New models start at 🐣 Incubating** (`status="incubating"`, hidden from `--list`, launch needs `--force`) and graduate up as they clear gates. `test-compose-status-drift` fails CI on header↔registry mismatch.
+
+**Why this enum exists**: the previous "Status optional, only when not production" convention left readers guessing whether absence-of-status meant "validated production" or "author forgot to fill it in." Making Status required + enumerated removes that ambiguity. Users picking a config can scan to one field and know the lifecycle stage instantly; new contributors must consciously declare it when authoring.
+
+## Compose layout reference
+
+The compose layout in full. The summary stays in AGENTS.md → "Compose layout".
+
+The directory hierarchy encodes model, engine, topology, and the weights artifact. The filename encodes only the serving stack. No level repeats information from another.
+
+| Path level | Encodes | Examples |
+|---|---|---|
+| `models/<model>/` | Model | `qwen3.6-27b` · `gemma-4-31b` |
+| `models/<model>/<engine>/` | Inference engine | `vllm` · `llama-cpp` · `sglang` |
+| `compose/<topology>/` | Hardware topology | `single` · `dual` · `multi3` · `multi4` · `multi8` |
+| `<quant>/` | Weights artifact / `weights_variant` slug | `autoround-int4` · `ubergarm-iq4ks` · `awq` |
+| `<serving>.yml` (filename) | Serving stack | `fp8-mtp.yml` · `turbo.yml` · `dflash.yml` · `int8.yml` |
+
+**Topology rule**: `single` (TP=1) and `dual` (TP=2) have no count ambiguity. `multi<N>` requires the count because N varies (3 / 4 / 5 / 6 / 8). Aligns with `docs/SINGLE_CARD.md` / `DUAL_CARD.md` / `MULTI_CARD.md` doc framing.
+
+**Default rule**: there is no filesystem default and no `default.yml`. Defaults live in `scripts/lib/profiles/registry.yaml` (`defaults:`; flattened to the `DEFAULTS` map by the `compose_registry.py` loader) and are selected by registry tag (`scripts/launch.sh`, `scripts/switch.sh`, estate planner). Direct Docker use must pass `-f <path>`.
+
+**Feature suffix order** (when stacking): interconnect → drafter → KV → vision modifier. Examples:
+- `dual/autoround-int4/turbo.yml` — TP=2 + AutoRound INT4 weights + TurboQuant KV
+- `dual/autoround-int4/dflash.yml` — TP=2 + AutoRound INT4 weights + DFlash drafter
+- _(the `nvlink-` interconnect prefix is reserved but currently unused — NVLink is auto-detected at boot via `NVLINK_MODE`, not encoded in the filename)_
+- `dual/autoround-int4/int8.yml` — TP=2 + AutoRound INT4 weights + INT8 PTH KV
+- `dual/awq/bf16-mtp.yml` — TP=2 + AWQ weights + BF16 KV + MTP
+- `multi4/autoround-int4/dflash.yml` — TP=4 + DFlash
+
+**Plain / default cases**: a compose with the engine-**default** KV and no drafter is `base.yml` — do NOT name the default KV (no `bf16.yml` when bf16 is the default; that's `base.yml`); name only a **non-default** KV (`int8.yml`, `fp8.yml`, `tq3.yml`). **Workload-tuned** variants (use-case ctx/sampling, not a feature delta) keep a descriptive name (`long-text.yml`, `tools-text.yml`, `bounded-thinking.yml`, `minimal.yml`). Names predating this are grandfathered — don't rename (it re-paths the registry `compose_path`). Full filename + registry-slug conventions: [`docs/ADDING_MODELS.md`](ADDING_MODELS.md) → "CONTRACT — compose layout & header".
+
+Concrete examples (checked against the tree 2026-09-28 — `switch.sh --list` is the live list):
+- `models/qwen3.6-27b/vllm/compose/single/autoround-int4/minimal.yml` — Qwen single-card default (`vllm/minimal`)
+- `models/qwen3.6-27b/vllm/compose/dual/autoround-int4/fp8-mtp.yml` — Qwen dual default (`vllm/dual`, fp8 KV + MTP)
+- `models/qwen3.6-27b/vllm/compose/dual/fp8/mtp.yml` — Qwen dual, FP8 weights + MTP
+- `models/qwen3.6-27b/vllm/compose/multi4/autoround-int4/mtp.yml` — Qwen 4-card + MTP
+- `models/gemma-4-31b/vllm/compose/dual/qat-awq-int4/base.yml` — Gemma dual default (`vllm/gemma-31b-dual`)
+- `models/gemma-4-31b/vllm/compose/dual/autoround-int4/int8.yml` — Gemma dual + INT8 PTH KV
+
+Filename collisions across topology and quant dirs (e.g. `dual/autoround-int4/dflash.yml` vs `multi4/autoround-int4/dflash.yml`) are fine — the path disambiguates. Registry tags in `scripts/switch.sh` decouple from filesystem paths; rename only the file path in the registry / VARIANTS map and keep tags backward-compatible.
+
+**Fine-tune convention**: model-specific fine-tunes that share the canonical model's compose directory get their own quant slug (for example a `dual/<finetune>-bf16mtp/bf16-mtp.yml` under `models/qwen3.6-27b/`, as the Carnice and Qwopus fine-tunes once had). Long-term those fine-tunes can graduate to their own model directories (`models/carnice-v2-27b/`, `models/qwopus3.6-27b/`) when their variant set warrants it.
+
+When testing a new model, create the directory hierarchy from the start: `models/<new-model>/<engine>/compose/<topology>/<quant-slug>/<serving>.yml`. The quant slug must match the `weights_variant` key in `scripts/lib/profiles/models/<model>.yml` and `scripts/lib/profiles/weights.py`. When the model isn't Qwen3-Next, write `Genesis: N/A — Genesis is Qwen3-Next-specific` in the profile schema so readers don't expect Genesis-style perf folds where they don't apply.
+
+### Patches and caches stay engine-level (NOT under a topology)
+
+`<model>/<engine>/patches/` and `<model>/<engine>/cache/` sit parallel to `compose/`, not under any topology subdirectory (`cache/` is now only the raw-compose fallback — see 3). Three reasons:
+
+1. **Patches are reused across topologies and quant variants.** `vllm-marlin-pad/` is mounted by dual and multi-card AutoRound composes. Putting it under one topology or quant dir would force the others to symlink or duplicate.
+2. **Patches are scoped by (model, engine), not by topology.** A vLLM source override doesn't change based on TP=1 vs TP=4; it's an in-container engine-internal patch that applies the same way regardless of mount layout.
+3. **Caches (`torch_compile/`, `triton/`) warm-start across composes** — and since #1466 phase 4 they no longer live in the checkout. The launchers (`switch.sh`/`launch.sh`, `gpu-mode`, the estate planner, c3's generated-compose serve) mount them from `${CLUB3090_CACHE_DIR:-${XDG_CACHE_HOME:-~/.cache}/club-3090}/<engine image key>/`, shared by every checkout and every model on that image; `<engine>/cache/` is only what a raw `docker compose up` with nothing set falls back to. Write a cache mount as `${CLUB3090_ENGINE_CACHE_DIR:-../../../cache}/<subdir>:<container path>` (with `user: "0:${DOCKER_GID:-1000}"` and `umask 0002` at the top of the entrypoint), and the KV disk tier as `${KV_OFFLOAD_DIR:-${CLUB3090_DATA_DIR:-../../../../../..}/kv-offload}:/kv-offload`; `test-compose-cache-ownership` holds every compose to both. Why the launcher and not the compose: the key is the image ID, which compose can't compute, and a missing bind-mount source is created by docker as root:root, so the launcher creates each mounted dir as the user first. Mechanism, key format and fallbacks: `scripts/lib/engine_cache.py`.
+
+Relative paths from a compose to its sibling patches/caches: `../../../patches/...` and `../../../cache/...` (one `..` from `<quant>/` to `<topology>/`, second to `compose/`, third to the engine dir, then `patches/` or `cache/` — for caches, as the fallback inside `${CLUB3090_ENGINE_CACHE_DIR:-…}`). Repo-root mounts such as `scripts/` and `models-cache/` need one extra `../` for the quant layer too.
+
+**If a future patch is genuinely topology-specific** (e.g., a kernel rewrite that only applies to TP=2), keep it at `<engine>/patches/<patch-name>/` and document the topology constraint in the patch's README. Discoverability ("one `patches/` per engine, search there") trumps the marginal benefit of a topology partition.
 
 ## CONTRACT — `compose_registry._entry` kwargs reference
 
@@ -296,6 +360,25 @@ One compose per validated config at `models/<id>/<engine>/compose/<topology>/<qu
 
 Policy maps live beside the entries and are **core-only**: `DEFAULTS` (one functional row per `(model, engine, topology)` you want `<model>/default` to resolve), `ENGINE_PREFERENCE`, `RECOMMENDED_DEFAULT_MODELS`. Local-layer entries can never appear in them.
 
+### Default-resolver knobs
+
+**Default-resolver knobs** (maintainer-owned, in `registry.yaml`'s `defaults:` / `engine_preference:` / `recommended_default_models:` sections):
+- `DEFAULTS[(model, engine, topology)] → slug` — the `<engine>/default` map (club-3090's recommended config per engine; reason can evolve, edited by PR).
+- `ENGINE_PREFERENCE[topology] → [engine, …]` — the curated `<model>/default` policy. The resolver walks this list and picks the first engine with a **functional** (`status ∉ {experimental, preview, upstream-gated, deprecated}`) `DEFAULTS` entry. **Reorder a row to change a recommendation — no code change, any topology.** single = `[llamacpp, vllm]`; dual/multi = `[vllm, llamacpp]`. **`beellama` was removed from every walk 2026-07-27** (engine retired: Anbeeld #98 won't-fix; all 10 slugs `deprecated`, launchable by name with `--force`), and **`ik-llama` later** (its `qwen3.6-27b` slugs are `deprecated`). The single-card default for `qwen3.6-27b` is `vllm/minimal` (the only `DEFAULTS` entry the single walk finds); **`gemma-4-31b` single-card has NO functional default** (resolver honestly degrades to "pick explicitly") until a mainline Gemma single compose lands — see the retire plan in the stack tracker.
+- `RECOMMENDED_DEFAULT_MODELS` — a **short opt-in shortlist** (today `["gemma-4-31b"]`; read `recommended_default_models:` in `registry.yaml` rather than trusting this line) of models eligible to be the *bare-`launch.sh`* default (first installed → its `<model>/default`). **NOT** an exhaustive ranking; absent models are runnable by name but never auto-default; **new models are NOT auto-added** — promote one explicitly.
+- The shared resolver `model_default_target(root, model, topology)` (in `registry-emit.sh`) is the single injection point for both launchers. Precedence: `--variant` → user pin (`CLUB3090_DEFAULT_<MODELID, non-alnum→_>`, read from the environment the settings loader filled: shell > `~/.config/club-3090/club3090.env` > `secrets.env` > legacy repo `.env`) → community seam (`community_default_target` → `None` today) → curated walk → degradation (nearest-lower topology, else "pick explicitly"). `X/default` dispatch: `X ∈ engine-set` → engine rec; `X ∈ model-set` → model default; else error. Users pin/clear via `switch.sh --set-default <slug>` / `--clear-default <model>` (saved in `club3090.env`; clear also drops a legacy copy from the repo `.env`).
+
+**Check a `defaults:` / `engine_preference:` change** from the checkout, in a shell where no `CLUB3090_DEFAULT_<MODEL>` is exported (an exported pin wins, and you want the curated result):
+
+```bash
+source scripts/lib/registry-emit.sh
+model_default_target "$PWD" <model> <topology>                   # <model>/default: the curated walk
+x_default_dispatch   "$PWD" <engine>/default <topology> <model>  # <engine>/default: the defaults: row as written
+x_default_dispatch   "$PWD" <model>/default <topology> <model>   # the token as the launchers parse it
+```
+
+`<engine>/default` returns the `defaults:` row whatever the slug's status (`registry_default_target` in `scripts/lib/registry-emit.sh` reads `DEFAULTS` directly); only the `<model>/default` walk skips non-functional slugs. So a row left pointing at a deprecated slug still hands users that dead config through `<engine>/default`: repoint it to a functional sibling (`deprecate-slug.sh --repoint`) or remove it (`--drop-default`). Where no functional default exists, both calls exit 1: the `<model>/default` walk says "pick a config explicitly", and `<engine>/default` says "no default for model=…" and lists the available defaults. Guards: `test-model-default-resolver`, `test-default-resolver`.
+
 ## CONTRACT — moe-cache / CPU-offload models (extra gates)
 
 Applies to any model served with `-ot …ffn_(gate|up|down)_exps\.weight=CPU` on the
@@ -324,11 +407,75 @@ finding nothing is **not** evidence of a broken download.
 `n_copies`/TurboPrefill are unavailable. Do not plan prefill-overlap work on the assumption they
 exist; it was closed NO-GO. This is an engine property, not a per-model defect.
 
+## CONTRACT — per-engine onboarding gates
+
+The moe-cache gates above cover llama.cpp CPU-offload slugs. The four tables below do the same
+for the engines that have traps of their own. Every slug, on any engine, also clears the
+[GATES](#gates--which-guard-proves-what) table, gets an entry in `scripts/lib/profiles/baselines.yml`
+(a measured row, a `submissions:` row or a `boot_verified:` entry:
+[`test-new-slug-baseline`](../scripts/tests/test-new-slug-baseline.sh)), and adds BENCHMARKS rows that
+pass the structural lint ([`test-benchmarks-new-rows`](../scripts/tests/test-benchmarks-new-rows.sh)).
+
+In the **Kind** column, *guard* is a test in `scripts/tests/` that fails when the gate isn't met,
+*script* is a command you run that fails the same way, and *manual* is a check a person makes, as
+the row says.
+
+### G-vLLM — vLLM and its derivatives
+
+Slugs on a vLLM-type engine: `vllm-stable`, the other `vllm-*` profiles and `bucko-vllm`.
+
+| # | Gate | Checked by | Kind |
+|---|---|---|---|
+| GV1 | The model YAML's architecture facts match the checkpoint | [`scripts/check-model-facts.py`](../scripts/check-model-facts.py) `--strict` compares them with the `config.json` on Hugging Face; `preflight-add-model.sh` runs it ([`test-check-model-facts`](../scripts/tests/test-check-model-facts.sh)). A `!` line (facts unverified: Hugging Face unreachable, exit 3) is not a pass | script |
+| GV2 | kv-calc's split of the architecture is right, and its anchors are measured | `kvcalc_key` `"<model>:<profile>"` on each entry, anchors in [`scripts/lib/profiles/calibration/`](../scripts/lib/profiles/calibration/). `python3 tools/kv-calc.py --calibration` exits 0 whatever its accuracy, so preflight records it as a pass: read its `Overall:` line yourself (≥80% within ±1.5 GB for a new model). The guard is [`test-kv-calc-llama`](../scripts/tests/test-kv-calc-llama.sh), which fails when the matrix drops below 100%. The growing-layer split, K=V tying and head dims are judgment calls ([MANUAL](#manual-judgment-calls--no-test-decides-these)), and the anchors need ≥4 measured boots | guard + manual |
+| GV3 | Every flag the compose passes to `vllm serve` exists in the pinned image | [`engine_flags.py`](../scripts/lib/profiles/engine_flags.py) `check` ([`test-engine-flags-snapshot`](../scripts/tests/test-engine-flags-snapshot.sh)) reads `scripts/lib/profiles/engine-flags/<engine-id>.json`, which every vLLM-type engine with a live compose needs. Only a `snapshot` file compares the flags with the image; `engine_flags.py record <engine-id>`, with the image local, writes one ([ENGINE_FLAGS.md](ENGINE_FLAGS.md)). The other modes list their live composes, so a new slug on one fails until its compose is added there: `launcher-delegated` (bucko-vllm, vllm-hyperqwen: the image's own launcher builds the command line, so check its tokens by hand), `pending-image` (the image wasn't local when the snapshots were recorded) and `excluded` (vllm-lmcache) | guard (snapshot) + manual (other modes) |
+| GV4 | The chat template and every patch the compose mounts are attributed, and the patches still apply | the registry `chat_template`; a `patches.yml` entry for each vendored template or patch, whose `load_bearing_when` names the slug ([`test-patch-attribution`](../scripts/tests/test-patch-attribution.sh): no patch file without an entry, each listed slug really mounts it, a template carries its `.jinja` and a behavioural drift guard). With the pinned image local, [`check-patches-on-image.py`](../scripts/check-patches-on-image.py) `<engine-id>` runs each code patch against it; `SKIPPED (needs GPU)` is not a pass | guard + script |
+| GV5 | The effort ladder is probed on this engine, not copied | the model's [`effort:` block](#contract--the-effort-block-thinking-models--1951) ([`test-effort-profiles`](../scripts/tests/test-effort-profiles.sh); the `effort-block` catalog rule). The probe itself (each rung plus `none`, the M10 shape) is run by hand | guard + manual |
+| GV6 | The sampler defaults come from the model card's per-mode rows | registry `sampler_profiles`, which the composes derive from ([`test-compose-sampler-profiles`](../scripts/tests/test-compose-sampler-profiles.sh)). The guard checks the field once it is declared: declaring it is by hand, and nothing fails a slug that omits it | guard + manual |
+
+### G-StrataMaya — Strata and Project Maya
+
+Slugs on `strata` or `strata-maya`. Both run a launcher of ours that writes the engine's own
+config, and both keep model weights in host RAM.
+
+| # | Gate | Checked by | Kind |
+|---|---|---|---|
+| GS1 | Every file the compose mounts besides the main weights (a drafter, an n-gram table, a vision file) downloads with the slug | `weights_companions` on the registry entry: `setup.sh <slug>` queues each one ([`test-setup-slug-companions`](../scripts/tests/test-setup-slug-companions.sh)), and `catalog_rules.py --slug <slug> --network` checks that each resolves on Hugging Face. Both check the field once it is declared: declaring it is by hand, and nothing compares the compose's mounts with it, so nothing fails a slug that omits one | guard + script + manual |
+| GS2 | Every key a setting writes into the engine's config is one the pinned engine reads | an entry in [`engine-config-reads.json`](../scripts/lib/profiles/engine-config-reads.json) for the launcher (a second launcher on the same engine gets its own, such as `strata-maya:ds4`). `engine_config_reads.py check` ([`test-engine-config-reads-check`](../scripts/tests/test-engine-config-reads-check.sh)) fails a key with no evidence, and a launcher listed in `launch_knobs.MOUNTED_READERS` with no entry; `engine_config_reads.py verify <engine> --record` reads the evidence out of the image | guard + script |
+| GS3 | The host has the RAM the slug needs | the compose header `CPU-Offload-Host-RAM-GB` (the worst case: `preflight_cpu_offload_ram` in `scripts/preflight.sh` refuses a host with less) and the registry `host_ram_gb` (the figure shown, never above the header). [`test-preflight-cpu-offload`](../scripts/tests/test-preflight-cpu-offload.sh) fails a slug with `host_ram_gb` and no compose mapping in the test. Strata only: the `Strata-PLE-Table-GB` and `Strata-PLE-Setup-Pins-From-GiB` headers (the n-gram table's share, and the RAM at which setup locks it in RAM). The same test checks them only on Flash-Next's Strata composes (it globs `models/qwen3.8-flash-next/strata/compose/`), so a new model whose Strata compose loads an n-gram table must add its path to that test; `STRATA_PLE_AUTO_RAM` is in [STRATA.md](engines/STRATA.md). Writing the figures is manual: a compose with no header gets no RAM check at all | guard + manual |
+| GS4 | Host transparent hugepages (`ShmemHugePages ÷ Shmem`) | Not a gate on these engines yet. Preflight's THP hint looks for llama.cpp's offload flags (`-ot …=CPU`, `--cpu-moe`), which no Strata or Maya compose passes, so it never fires for them, and M11's first-token figure was measured on the moe-cache engine. Whether these engines' host weights count as Shmem at all hasn't been measured; `bash scripts/hugepages.sh` reads the coverage with the model serving | manual |
+| GS5 | The effort contract is probed on this engine, for this model | an `effort.by_model.<model_id>` entry in `engines/strata.yml` or `engines/strata-maya.yml`, with its own `evidence:` (the loader refuses one without; [`test-effort-profiles`](../scripts/tests/test-effort-profiles.sh)). Each launcher sets its own default and folds, so probe each rung plus `none` on this engine; a model with no entry gets no fold facts | guard + manual |
+
+### G-QEngine
+
+Slugs on `qengine`.
+
+| # | Gate | Checked by | Kind |
+|---|---|---|---|
+| GQ1 | The API is on container port 8080 and the dashboard on 9393 | the compose publishes 8080 under a `qengine-` container name. 8080 counts as an engine port only with that evidence: the `discoverable` and `container-family` catalog rules, [`test-engine-port-set-drift`](../scripts/tests/test-engine-port-set-drift.sh), [`test-catalog-detectability`](../scripts/tests/test-catalog-detectability.sh). 9393 stays unpublished unless `QE_METRICS_PORT` is set, and then only on 127.0.0.1 ([`test-qengine-metrics-port`](../scripts/tests/test-qengine-metrics-port.sh)) | guard |
+| GQ2 | The weights are a layout QEngine reads | the weights entry's `format` is in `supported_weight_formats` of `engines/qengine.yml` (compat check C14: [`test-profiles-compat`](../scripts/tests/test-profiles-compat.sh), `diagnose-profile.sh <slug>`). The tag is coarse: `compressed-tensors` covers several schemes, and the 27B engine reads only `pack-quantized` W4A16 (`weight_packed` / `weight_scale`), while Flash-Next reads only the author's own layout. Check the checkpoint's tensor names, then boot | guard + manual |
+| GQ3 | QEngine runs this model on this many cards | `valid_tp_by_family.<family>` in `engines/qengine.yml`, which replaces the model's `valid_tp` (compat check C2: [`test-profiles-compat`](../scripts/tests/test-profiles-compat.sh)) | guard |
+| GQ4 | The slot count and the host-RAM archive fit the cards and the host | `QE_MAX_SEQS` (16 by default, up to 32; one card starts only at 1–4) and the host-RAM archive in the compose: `QE_KV_ARCHIVE_GB` for the 27B ([QENGINE.md → Settings](engines/QENGINE.md#settings)), `FLASH_KV_ARCHIVE_GB` for Flash-Next (documented in the header of [its QEngine compose](../models/qwen3.8-flash-next/qengine/compose/dual/qengine-int4/mtp.yml) and in [ENGINE_FLAGS.md](ENGINE_FLAGS.md)'s QEngine section). No guard sizes them (`scripts/lib/served-slots.sh` only reads the slot count back for the benches); read the slot count and KV pool in the start-up log | manual |
+
+### G-CustomImage — an image we build
+
+Only for an [image-provenance exception](ADDING_ENGINES.md#contract--image-provenance): an engine
+whose image we build and push ourselves. A new engine pins the image its own maintainer publishes,
+and none of this applies to it.
+
+| # | Gate | Checked by | Kind |
+|---|---|---|---|
+| GI1 | The exception is recorded, with its reason | a bullet under "Images we build ourselves are exceptions" in [ADDING_ENGINES.md](ADDING_ENGINES.md#contract--image-provenance) and the engine's row in its image-pinning table. It is the maintainer's decision | manual |
+| GI2 | A pushed image's labels name the code that built it | the recipe (`models/<model>/<engine>/image/build.sh`) sources [`scripts/lib/image-push-guard.sh`](../scripts/lib/image-push-guard.sh) and has the `IMAGE_PUSH_GUARD_ONLY` test seam. [`test-image-push-guard`](../scripts/tests/test-image-push-guard.sh) runs every recipe and fails one without the seam; an image folder with no `build.sh` must be a listed exemption | guard |
+| GI3 | The image carries sm_86 code | the recipe's own checks on the built image, before the push: [vllm-inkling's `build.sh`](../models/inkling-2-mini/vllm-inkling/image/build.sh) runs `cuobjdump --list-elf` on each op library it rebuilds, and [Maya's](../models/glm-5.3-flash/strata-maya/image/build.sh) checks the arch list the engine was configured with. No guard requires a recipe to have such a check | manual |
+| GI4 | The engine's lineage names its source and commit | `lineage:` in the engine profile ([`test-engine-lineage`](../scripts/tests/test-engine-lineage.sh)) | guard |
+| GI5 | A retirement trigger is written down, and retirement leaves nothing live on the engine | the engine's row in [UPSTREAM.md → Pinned images](UPSTREAM.md#pinned-images) says when the pin can retire. When it does, the profile moves to `scripts/lib/profiles/engines/_archived/` and every slug on it is deprecated: [`test-archived-engines`](../scripts/tests/test-archived-engines.sh) fails a live slug on an archived engine, and `engine-pin-bump.sh` refuses to bump one | manual + guard |
+
 ## GATES — which guard proves what
 
 | Guard | Proves |
 |---|---|
-| `test-compose-registry-disk` | every compose_path exists · descriptive filenames · quant-slug ↔ weights_variant · catalog count |
+| `test-compose-registry-disk` | every compose_path exists · descriptive filenames · quant-slug ↔ weights_variant · no unregistered compose on disk beyond the allowlist, and no stale allowlist entry |
 | `test-compose-mounts-resolve` | relative mount depth resolves |
 | `test-model-weights-registry` | every weights_variant has a profile entry · files:/verify_glob contract |
 | `test-switch-registry-parity` · `test-launch-registry-parity` | variant launchable from both launchers · default_port parity |
@@ -341,9 +488,9 @@ exist; it was closed NO-GO. This is an engine property, not a per-model defect.
 | `test-compose-sampler-profiles` | shipped sampler defaults == instruct row; THINKING render == thinking row |
 | `test-litellm-generate` · `test-litellm-ports-resolve` | gateway block ≡ registry derivation; ports resolve |
 | `test-preflight-shards` | absent shards refuse before boot |
-| `python3 tools/kv-calc.py --calibration` | VRAM predictions ≥80% within ±1.5 GB |
+| `python3 tools/kv-calc.py --calibration` | VRAM predictions ≥80% within ±1.5 GB — read its `Overall:` line: it exits 0 at any percentage. `test-kv-calc-llama` fails when the matrix drops below 100% |
 
-Run the scoped triage via `bash scripts/preflight-add-model.sh <slug>` (it includes the catalog rules, required for a curated slug, without the network checks); the FULL `for t in scripts/tests/*.sh; do bash "$t"; done` stays authoritative before any commit.
+Run the scoped triage via `bash scripts/preflight-add-model.sh <slug>` (it includes the catalog rules, required for a curated slug, without their network checks; it also runs `scripts/check-model-facts.py --strict`, which reads the model's `config.json` from Hugging Face and warns "facts unverified" when HF can't be reached); the FULL `for t in scripts/tests/*.sh; do bash "$t"; done` stays authoritative before any commit.
 
 ## MANUAL judgment calls — no test decides these
 
@@ -363,8 +510,10 @@ Run the scoped triage via `bash scripts/preflight-add-model.sh <slug>` (it inclu
 3. ☐ First compose under `models/<id>/<engine>/compose/...` with ESTATE hooks + honest Status header
 4. ☐ Registry `_entry(...)` (+ `DEFAULTS` row per engine×topology ONLY when promoting a default)
 5. ☐ `bash scripts/preflight-add-model.sh <slug>` → GREEN
-5b. ☐ **moe-cache models only:** gates M1-M10 above cleared, and the pool census captured at
+5b. ☐ **moe-cache models only:** gates M1-M11 above cleared, and the pool census captured at
     `LLAMA_ARG_LOG_VERBOSITY=4` with slots summed per device (record it in the `status_note`)
+5c. ☐ **vLLM, Strata, Project Maya or QEngine slugs, or an image we build:** the engine's table in
+    [per-engine onboarding gates](#contract--per-engine-onboarding-gates) cleared
 6. ☐ Run `bash scripts/setup.sh <id>` FOR REAL (hand-placed weights don't count)
 7. ☐ Boot via `launch.sh --variant` → `verify-full.sh` → capture boot log → compare vs prediction
 7b. ☐ **Gateway and agent clients.** The live gateway needs nothing: `litellm-sync.sh` renders a route for
@@ -383,7 +532,39 @@ Run the scoped triage via `bash scripts/preflight-add-model.sh <slug>` (it inclu
 10. ☐ `rebench-full --with-8pack-thinking=both` → BENCHMARKS row + `learnings/<id>.md`
 11. ☐ CLAUDE.md / ARCHITECTURE.md cross-references
 
+**No `models/<id>/CHANGELOG.md` for a new model.** A model's history is its commit messages: say
+what changed and why, with the numbers, in the commit body. git-cliff builds the root
+`CHANGELOG.md` from the commits on every tag, so don't edit that file by hand. The models that
+already have a `models/<id>/CHANGELOG.md` keep it as append-only history, and a change to one of
+them adds a dated entry there.
+
 **Or do steps 2–5 from the c3 app:** Bring & Validate lane → ⑤ Promote writes the scaffold for real and chains diagnose + preflight automatically.
+
+### Catalog steps the compose alone doesn't cover
+
+- **Catalog steps the compose alone doesn't cover:** (1) `scripts/lib/profiles/models/<id>.yml` — `weights:` is a **map keyed by quant-slug**, not a list; (2) a `scripts/lib/profiles/registry.yaml` entry under `entries:` (`weights_variant`=slug · `kvcalc_key` — vLLM `"<model>:<profile>"`, ik/llama `"SKIP"` · `default_port` == the compose's `${PORT:-NNNN}`); (3) launchers **auto-derive** from the registry — never edit `launch.sh`/`switch.sh`; promote a default via the `defaults:` map. After any hand edit run `python3 scripts/lib/profiles/migrate_registry_to_yaml.py --check`.
+- **Profile-catalog compatibility (easy to miss — hotfix #236):** the new `(model, engine, KV-format)` combo must validate or `test-profiles-compat` / `diagnose-profile` go red. Add the model's `family` to the engine's `supported_model_families` (`scripts/lib/profiles/engines/*.yml`), the KV format to the hardware profiles' `supported_kv_formats` (`scripts/lib/profiles/hardware/*.yml`); register any vendored chat-template in `scripts/lib/profiles/patches.yml` (with the symmetric-protocol `drift_guard`).
+
+## Experimental, incubating and retired composes
+
+**Same directory as shipped composes, tracked in git and registered from its first commit.** Don't create a separate `experimental/` subdirectory — the relative paths to `../patches/...` and `../cache/...` are calibrated to the compose dir, and promoting an experiment from a sub-folder would require re-pathing every mount. The `Status:` line says how far a compose has been validated, not whether git tracks it: every experimental and incubating slug is tracked, and `test-compose-registry-disk` fails on a compose that is on disk but not registered.
+
+Workflow:
+
+1. **Author the compose** in `models/<model>/<engine>/compose/<topology>/<quant-slug>/<serving>.yml` with the standard profile schema header. Mark `Status: 🧪 Experimental` (`🐣 Incubating` for a new model's first slugs, `👁️ Preview` if quality issues are known), the same value as its registry entry's `status`: `test-compose-status-drift` holds the two together, and it reads any `⚠️` header as `caveats`.
+2. **Commit it with its registry entry**, on a branch, once it meets the checklist in [`docs/ADDING_MODELS.md`](ADDING_MODELS.md). An experiment you aren't ready to commit stays in the gitignored local layer ([`docs/BRING_YOUR_OWN.md`](BRING_YOUR_OWN.md)), not as an untracked file under `models/`.
+3. **Validation gates** before promoting: `verify-full.sh` and `verify-stress.sh` with no failures (or documented failures with rationale; a check that doesn't apply skips), `bench.sh` (numbers added to BENCHMARKS.md), `soak-test.sh SOAK_MODE=continuous` (catches Cliff 2b), `quality-test.sh --quick` (no major regression on ToolCall / InstructFollow). For new quants, run `quality-test.sh --medium` and add the result line to the compose's `Quality:` schema field. (A pin bump runs `bench.sh`, then `verify-full.sh`, on one slug: [`docs/NIGHTLY_BUMP_RUNBOOK.md`](NIGHTLY_BUMP_RUNBOOK.md).)
+4. **Promote**: update `Status:` to `✅ Production` or `⚠️ Production w/ caveats` (never drop `Status:` — `test-compose-status-drift` requires it; `⚠️` also needs its `Caveats:` line) and the registry entry's `status` in the same commit. Cross-rig validation can come later via the `numbers-from-your-rig` issue template.
+
+For **entirely new models** under validation (e.g. "let's try MiniMax-M2.7"): stage them in the local layer until at least one compose boots, then land them as `🐣 Incubating`. Avoid pushing `models/<new-model>/README.md` etc. before there's a working compose to back it up — empty model directories on master signal capability we don't actually have.
+
+**Retired composes → `compose/_archive/`.** A compose that's fully superseded but still referenced by history (CHANGELOG entries, learnings, old discussions) moves to `models/<model>/<engine>/compose/_archive/<topology>/...` instead of being deleted: it keeps old links resolving while staying **out of the registry** (no slug, not launchable, invisible to `switch.sh --list`). This is one step beyond `🗑️ Deprecated` (which keeps the registry entry — see the Status enum): deprecate when users may still reference the slug; archive when nothing but history points at it.
+
+## Deprecating a curated slug
+
+**Deprecating a curated slug:** `bash scripts/deprecate-slug.sh <slug> --reason "<why>"` (maintainer-gated, `C3_ALLOW_CORE_PROMOTE=1`; `--dry-run` shows the diff without it). It changes the compose header (Status + Caveats), the registry entry (status + a dated note; the entry and its hardware fields stay) and, when they apply, the `defaults:` row (`--repoint <functional sibling>` or `--drop-default`) and the gateway route (`--keep-gateway` / `--drop-gateway`), all together, regenerates the card pages' slug tables, and puts every file back if the catalog no longer checks out. Slugs that run the same compose share its one Status line, so they go together (`--with-aliases`). What it can't change it lists: hand-written mentions of the slug in launcher hints, docs and tests, the `docs/UPSTREAM.md` row, and a dated entry in the model's own CHANGELOG when it has one (a model without one needs none: the commit message is the record).
+
+Then check what `<engine>/default` and `<model>/default` resolve to: [Default-resolver knobs](#default-resolver-knobs).
 
 ## Common pitfalls (each shipped a real gap)
 

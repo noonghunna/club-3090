@@ -1,4 +1,5 @@
 #!/usr/bin/env bash
+# c3-test-tier: catalog
 # Drift-guard for the mixed-architecture TP refusal (#762, #783).
 #
 # `scripts/preflight.sh` reads `# Requires-homogeneous-arch: true` from the

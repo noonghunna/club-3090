@@ -1,4 +1,5 @@
 #!/usr/bin/env bash
+# c3-test-tier: unit
 # Gate: setup.sh's weight download must survive ONE transient network stall
 # (club-3090#1305).
 #

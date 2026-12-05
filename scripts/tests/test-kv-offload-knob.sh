@@ -1,4 +1,5 @@
 #!/usr/bin/env bash
+# c3-test-tier: tree-wide
 # test-kv-offload-knob — the Qwen3.8-family dual MTP vLLM composes must expose a WORKING, off-by-default
 # KV-offload knob, and only those composes may carry it.
 #
@@ -99,7 +100,7 @@ assert c["engine_id"].startswith("club3090-")' 2>/dev/null \
   # #1503: refuse a tier larger than the FREE host /dev/shm, with the numbers; pass one that fits. The check
   # sits after the offload block, guarded by KV_OFFLOAD_GB, so an unset knob never reaches it.
   [[ "$(command grep -cF 'needs %g GiB in /dev/shm' "$f")" == 1 ]] || fail "$f: the #1503 /dev/shm check is missing (or doubled)"
-  command grep -B1 -F 'needs %g GiB in /dev/shm' "$f" | head -1 | command grep -qF 'if [ -n "$${KV_OFFLOAD_GB:-}" ]; then' \
+  command grep -qF 'if [ -n "$${KV_OFFLOAD_GB:-}" ]; then' <<<"$(command grep -B1 -F 'needs %g GiB in /dev/shm' "$f" | head -1)" \
     || fail "$f: the /dev/shm check is not guarded by KV_OFFLOAD_GB"
   out="$(shm_check "$f" 64 63:62.8)"
   [[ "$out" == *"rc=1"* && "$out" == *"KV_OFFLOAD_GB=64 needs 64 GiB in /dev/shm"* && "$out" == *"62.8 of 63.0 GiB free"* ]] \
@@ -121,10 +122,16 @@ assert c["engine_id"].startswith("club3090-")' 2>/dev/null \
 done
 
 # Scope: the knob belongs to the dual MTP composes only. DFlash is measured write-only on v0.30.0.
-while IFS= read -r f; do
-  printf '%s\n' "${FILES[@]}" | command grep -qxF "$f" && continue
+# Engine-wide: every vLLM-family compose in the registry, picked by engine kind, not by the vllm/
+# directory, so one under vllm-inkling, vllm-lmcache, bucko-vllm, ... is held to it as well.
+vscope="$(python3 scripts/tests/lib_registry_composes.py --kind vllm)" || fail "lib_registry_composes.py --kind vllm failed (cannot check the knob's scope)"
+mapfile -t VSCOPE <<< "$vscope"
+[[ ${#VSCOPE[@]} -gt 0 && -n "${VSCOPE[0]}" ]] || fail "no vLLM-family compose in the registry — the scope check would pass over nothing"
+for f in "${VSCOPE[@]}"; do
+  [[ -n "$f" ]] && command grep -qF 'OFFLOAD_ARGS' "$f" || continue
+  [[ " ${FILES[*]} " == *" $f "* ]] && continue
   fail "$f: carries OFFLOAD_ARGS — only the dual MTP composes may (DFlash stores but never serves hits on v0.30.0)"
-done < <(command grep -rlF 'OFFLOAD_ARGS' models/*/vllm/compose --include=*.yml | command grep -v _archive | sort)
+done
 
 # ---------------------------------------------------------------------------------------------------
 # SGLang (2026-09-25): the same KV_OFFLOAD_* knob on the dual MTP composes, mapped onto HiCache. Stock
@@ -187,7 +194,7 @@ for f in models/qwen3.8-27b/sglang/compose/dual/autoround-int4/mtp.yml models/th
   command grep -qF '"$${KCAP[@]}"' "$f" || fail "$f: launch line does not pass KCAP"
 done
 while IFS= read -r f; do
-  printf '%s\n' "${SFILES[@]}" | command grep -qxF "$f" && continue
+  command grep -qxF "$f" <<<"$(printf '%s\n' "${SFILES[@]}")" && continue
   fail "$f: carries OFFLOAD_ARGS — on SGLang only the 4 probed dual MTP composes may (DFlash2 / multi-N not probed)"
 done < <(command grep -rlF 'OFFLOAD_ARGS' models/*/sglang/compose --include=*.yml | command grep -v _archive | sort)
 
@@ -211,4 +218,4 @@ if [[ "$fails" -gt 0 ]]; then
   echo "test-kv-offload-knob: $fails failure(s) across ${#FILES[@]} composes" >&2
   exit 1
 fi
-echo "test-kv-offload-knob: ok (${#FILES[@]} vLLM + ${#SFILES[@]} SGLang dual MTP composes: off by default, RAM and RAM+disk resolve, bad inputs refused, K seam, registry kv_offload in sync)"
+echo "test-kv-offload-knob: ok (${#FILES[@]} vLLM + ${#SFILES[@]} SGLang dual MTP composes: off by default, RAM and RAM+disk resolve, bad inputs refused, K seam, registry kv_offload in sync; vLLM knob scope checked over ${#VSCOPE[@]} vLLM-family composes)"

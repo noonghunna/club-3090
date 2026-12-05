@@ -1,4 +1,5 @@
 #!/usr/bin/env bash
+# c3-test-tier: catalog
 # Every array expansion in a compose entrypoint must be wrapped in UNESCAPED
 # double quotes: "${NAME[@]}" — never \"${NAME[@]}\".
 #

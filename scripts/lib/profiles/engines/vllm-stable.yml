@@ -9,9 +9,9 @@ stability: stable
 lineage:
   relation: "stock"
   base: "vllm"
-  base_version: "0.32.0"
+  base_version: "0.34.0"
   source: "https://github.com/vllm-project/vllm"
-  source_ref: "5df63a7203cdb9328d824a27b682e77c7b9928be"
+  source_ref: "62d4bc3c7e33b1b6c906e233e6af2d3506c482ca"
   chain: []
   delta: null
 install:
@@ -35,10 +35,11 @@ supported_model_families:
                      # 2026-07-11 (62.4 tok/s TP=2, forensics-week boots; slug
                      # vllm/tess-dual-nvfp4). Family also covers Deckard-40B if a
                      # vLLM path is ever added there.
-  - qwen4exp              # Qwen3.8-Flash-Next (Qwen4Exp), loads on stock v0.31.0 and v0.32.0.
-                          # Its one slug, vllm/qwen38-flash-next-dual, runs PP=2 on 64 GB cards and mounts
-                          # model-specific overlays from its compose (patches.yml, qwen4exp-* rows); the
-                          # engine stays overlay-free (#1736).
+  - qwen4exp              # Qwen3.8-Flash-Next (Qwen4Exp), loaded on stock v0.31.0 to v0.33.0.
+                          # Its one slug, vllm/qwen38-flash-next-dual, is DEPRECATED (2026-11-17: its
+                          # overlays refuse v0.34.0) and held on v0.33.0 by a literal image line; it ran
+                          # PP=2 on 64 GB cards with model-specific overlays from its compose (patches.yml,
+                          # qwen4exp-* rows); the engine stays overlay-free (#1736).
   - nemotron-h-puzzle-moe   # Nemotron-3 Puzzle 75B-A9B (NemotronHPuzzleForCausalLM, hybrid
                             # Mamba2+attn MoE) — arch aliases to the NemotronH loader (registered
                             # in v0.24.0 + v0.25.0; NVIDIA card tested v0.20.0). UNVERIFIED on-rig
@@ -66,9 +67,9 @@ supported_kv_formats:
 supported_drafters:
   - mtp
   - mtp_assistant
-  # dflash: external DFlash/DFlash2 block-drafters (spec_method=dflash). Provided
-  # by the vendored vLLM PR#52816 backport (patches.yml: vllm-dflash2-backport),
-  # mounted on the qwen3.8 *-ultrafast composes; not in the stock image.
+  # dflash: external DFlash/DFlash2 block-drafters (spec_method=dflash). Native in
+  # stock vLLM since v0.28.0 (vllm#52816; in this pin since v0.29.0, when the
+  # vendored vllm-dflash2-backport row was retired); used by the qwen3.8 DFlash2 composes.
   - dflash
 supported_weight_formats:
   - bf16
@@ -168,4 +169,4 @@ effort:
     can appear; test-effort-profiles check 5d enforces the pair entry and its
     none claim (#1951 review r6 + r8, #2055 review it9-7).
 
-notes: "Overlay-free stable vLLM — the broad engine for Qwen3-Next (hybrid 27B + MoE 35B-A3B), generic `dense` transformers, and uncurated derived-emission bases. 24 slugs route here. ⚠️ DO NOT restate the image tag in this note: the VERSION lives ONLY in install.spec (display_name mirrors it for humans). Bump install.spec on the next stable; the engine NAME never changes ('keep the tag, change the number'; #254 2026-06-05). This paragraph said 'docker vllm/vllm-openai:v0.22.0' until 2026-07-26 while install.spec had moved on TWICE (v0.24.0, then v0.25.1 in #682) — a duplicated version string is a drift generator, so it is deliberately gone. Read install.spec, and cross-check a RUNNING container with `docker inspect <c> --format '{{.Config.Image}}'` (the launchers inject the engine-profile image over the compose default, #254, and vllm.__version__ can lag its own docker tag). OVERLAY-FREE IS A CONTRACT, not an accident (CONTRACT-5): it is what makes this engine usable as a derived-emission base, and it is why the #682 pin bump needed no patch re-validation — the step that normally dominates an engine bump. Gemma 4 paths therefore stay on `vllm-gemma-stable`, which carries the #40391 per-head-KV + #42006 tool-parser overlays; DiffusionGemma stays on `vllm-diffusion-gemma`, which carries the gemma-image-fixes mount. An overlay-carrying engine cannot be a derived base, so those must remain separate — and note 'we went overlay-free on vLLM' is true of THIS engine only, not of the vLLM family. The pip `dense` lower-bound is `vllm-pip-baseline`. HISTORY: originally the successor to `vllm-nightly-clean` (image nightly-bf610c2f purged from Docker Hub); that migration COMPLETED — nightly-clean has zero registry users and was deprecated 2026-06-06 (#326), closing out the nightly-engine cleanup. Validation on the current pin is partial by maintainer decision: #682 waived the arm-first hold and moved slug-level gates post-merge (single-card 27B autoround live-boot + bench parity vs v0.24.0 at merge; dual `dual.yml` and the fast-vs-max 262K A/B have since landed in BENCHMARKS). MoE boot, and per-slug verify/stress/soak for the long tail, remain deferred — do not read 'shipped on this pin' as 'gated on this pin'. ⚠️ A `VLLM_IMAGE` env override works ONLY for a direct `docker compose -f <compose> up` — switch.sh and launch.sh re-resolve the image from install.spec (resolve-variant-pin) and export it OVER any user-set VLLM_IMAGE. To trial a different image through the launchers, bump install.spec (in a worktree), then assert `docker inspect <c> --format '{{.Config.Image}}'` AND the boot log's `LLM engine (vX)` line. The v0.30.0 exploration (2026-09-23) lost a whole A/B round to this: every 'v0.30.0' arm ran v0.29.0."
+notes: "Overlay-free stable vLLM — the broad engine for Qwen3-Next (hybrid 27B + MoE 35B-A3B), generic `dense` transformers, and uncurated derived-emission bases. Its slugs are the registry entries with `engine: vllm-stable` (62 non-deprecated on 2026-12-03; count them there, don't restate). ⚠️ DO NOT restate the image tag in this note: the VERSION lives ONLY in install.spec (display_name mirrors it for humans). Bump install.spec on the next stable; the engine NAME never changes ('keep the tag, change the number'; #254 2026-06-05). This paragraph said 'docker vllm/vllm-openai:v0.22.0' until 2026-07-26 while install.spec had moved on TWICE (v0.24.0, then v0.25.1 in #682) — a duplicated version string is a drift generator, so it is deliberately gone. Read install.spec, and cross-check a RUNNING container with `docker inspect <c> --format '{{.Config.Image}}'` (the launchers inject the engine-profile image over the compose default, #254, and vllm.__version__ can lag its own docker tag). OVERLAY-FREE IS A CONTRACT, not an accident (CONTRACT-5): it is what makes this engine usable as a derived-emission base, and it is why the #682 pin bump needed no patch re-validation — the step that normally dominates an engine bump. Gemma 4 paths therefore stay on `vllm-gemma-stable`, which carries the #40391 per-head-KV + #42006 tool-parser overlays; DiffusionGemma stays on `vllm-diffusion-gemma`, which carries the gemma-image-fixes mount. An overlay-carrying engine cannot be a derived base, so those must remain separate — and note 'we went overlay-free on vLLM' is true of THIS engine only, not of the vLLM family. The pip `dense` lower-bound is `vllm-pip-baseline`. HISTORY: originally the successor to `vllm-nightly-clean` (image nightly-bf610c2f purged from Docker Hub); that migration COMPLETED — nightly-clean has zero registry users and was deprecated 2026-06-06 (#326), closing out the nightly-engine cleanup. Validation on the current pin is partial by maintainer decision: #682 waived the arm-first hold and moved slug-level gates post-merge (single-card 27B autoround live-boot + bench parity vs v0.24.0 at merge; dual `dual.yml` and the fast-vs-max 262K A/B have since landed in BENCHMARKS). MoE boot, and per-slug verify/stress/soak for the long tail, remain deferred — do not read 'shipped on this pin' as 'gated on this pin'. ⚠️ A `VLLM_IMAGE` env override works ONLY for a direct `docker compose -f <compose> up` — switch.sh and launch.sh re-resolve the image from install.spec (resolve-variant-pin) and export it OVER any user-set VLLM_IMAGE. To trial a different image through the launchers, bump install.spec (in a worktree), then assert `docker inspect <c> --format '{{.Config.Image}}'` AND the boot log's `LLM engine (vX)` line. The v0.30.0 exploration (2026-09-23) lost a whole A/B round to this: every 'v0.30.0' arm ran v0.29.0."

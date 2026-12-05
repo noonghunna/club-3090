@@ -1,4 +1,5 @@
 #!/usr/bin/env bash
+# c3-test-tier: unit
 # test-estate-boot-crashloop.sh — `pod.sh up` (estate_cli boot) must stop
 # waiting once the container is crash-looping or has stopped (#1936).
 #

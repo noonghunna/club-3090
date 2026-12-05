@@ -1,4 +1,5 @@
 #!/usr/bin/env bash
+# c3-test-tier: unit
 # test-served-slots — guards for scripts/lib/served-slots.sh, the ONE served-slot-count
 # detector (#1577), and for how a run that could not read it is reported.
 #
@@ -72,7 +73,7 @@ start_stub BAD  "{\"/get_server_info\":{\"max_running_requests\":true},\"/props\
 for p in "${PIDS[@]}"; do kill -0 "$p" 2>/dev/null || fail "recorded stub PID $p is not running"; done
 
 # Positive control on the stubs: if they don't answer, every "empty" result below is vacuous.
-curl -s -m 3 "$SGL/get_server_info" | command grep -q '"max_running_requests": 4' \
+{ _sgl_info="$(curl -s -m 3 "$SGL/get_server_info")" && command grep -q '"max_running_requests": 4' <<<"$_sgl_info"; } \
   || fail "stub self-test: SGLang stub does not answer /get_server_info"
 echo "  ✓ stub endpoints up (self-test)"
 

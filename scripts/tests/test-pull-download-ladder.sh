@@ -1,4 +1,5 @@
 #!/usr/bin/env bash
+# c3-test-tier: unit
 # test-pull-download-ladder.sh — the #804 download resilience ladder.
 #
 # The ladder exists because huggingface_hub CLIENT-SIDE refuses the classic

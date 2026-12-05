@@ -1,4 +1,5 @@
 #!/usr/bin/env bash
+# c3-test-tier: catalog
 # test-engine-cache — compile caches and the KV disk tier live in per-user directories,
 # keyed by engine image, on every launch path (club-3090#1466, phases 4a/4b).
 #

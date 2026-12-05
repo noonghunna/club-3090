@@ -138,6 +138,16 @@ def _cache_mounts(service: dict) -> list[str]:
     return vols
 
 
+_UMASK = re.compile(r"(?m)^[^#\n]*umask 0002")
+
+
+def _sets_umask(text: str) -> bool:
+    """`umask 0002` with no `#` before it on its line. A comment naming it sets nothing,
+    whole-line or trailing (`user: "0:..."   # the entrypoint sets umask 0002`);
+    test-compose-cache-ownership reads it the same way."""
+    return bool(_UMASK.search(text))
+
+
 # ── profiles and the tooling's own helpers ───────────────────────────────────
 
 def _yaml_files(*dirs: Path):
@@ -148,16 +158,18 @@ def _yaml_files(*dirs: Path):
 
 def _engine_index(root: Path) -> dict[str, tuple[dict, Path, bool]]:
     """id → (profile, path, is_core); core first, then the local layer, the loader's
-    precedence (the first file to declare an id keeps it)."""
+    precedence (the first file to declare an id keeps it). The retired engines in
+    engines/_archived/ are core: the loader prefers them over a local id too."""
     core = root / "scripts/lib/profiles/engines"
+    archived = core / "_archived"
     local = root / "scripts/lib/profiles-local/engines.d"
     index: dict[str, tuple[dict, Path, bool]] = {}
-    for path in _yaml_files(core, local):
+    for path in _yaml_files(core, archived, local):
         try:
             data = yaml.safe_load(path.read_text(encoding="utf-8")) or {}
         except Exception:
             continue
-        index.setdefault(str(data.get("id")), (data, path, path.parent == core))
+        index.setdefault(str(data.get("id")), (data, path, path.parent in (core, archived)))
     return index
 
 
@@ -268,9 +280,12 @@ def _image_inspect(spec: str) -> tuple[str, str]:
     if not shutil.which("docker"):
         return "error", "docker is not installed here"
     with tempfile.TemporaryDirectory() as cfg:
-        out = subprocess.run(["docker", "buildx", "imagetools", "inspect", spec],
-                             capture_output=True, text=True, encoding="utf-8",
-                             env=dict(os.environ, DOCKER_CONFIG=cfg), timeout=90, check=False)
+        try:
+            out = subprocess.run(["docker", "buildx", "imagetools", "inspect", spec],
+                                 capture_output=True, text=True, encoding="utf-8",
+                                 env=dict(os.environ, DOCKER_CONFIG=cfg), timeout=90, check=False)
+        except subprocess.TimeoutExpired:  # a slow registry is unchecked, not a crash (exit 2)
+            return "error", "timed out after 90 s"
     if out.returncode == 0:
         return "ok", ""
     err = (out.stderr or out.stdout).strip().splitlines()[-1:] or [""]
@@ -396,10 +411,13 @@ def _slug_findings(root: Path, slug: str, entry: dict, inp: dict, facts: dict, *
                            "cache mount runs with the host GID (user: \"0:...\")" if user_ok else
                            "cache mount without user: \"0:${DOCKER_GID:-1000}\": its files come out "
                            "root:root in ~/.cache/club-3090", DOC_COMPOSES))
-        umask_ok = "umask 0002" in text
-        out.append(Finding("cache-umask", ADVISORY, PASS if umask_ok else FAIL,
+        umask_ok = _sets_umask(text)
+        out.append(Finding("cache-umask", REQUIRED, PASS if umask_ok else FAIL,
                            "entrypoint sets umask 0002" if umask_ok else
-                           "no `umask 0002` in the compose: cache files won't be group-writable",
+                           "no `umask 0002` in the compose outside a comment: cache files won't be "
+                           "group-writable, so ~/.cache/club-3090 needs sudo to clear. Set it at the "
+                           "top of the entrypoint; a script entrypoint complies by wrapping it: "
+                           "sh -c 'umask 0002 && exec <script> ...'",
                            DOC_COMPOSES))
 
     restart = str(svc.get("restart", ""))
@@ -591,14 +609,26 @@ def _weights_rules(root: Path, entry: dict, network: bool, hf: Callable) -> list
             out.append(Finding("weights-download", REQUIRED, UNCHECKED,
                                f"not checked: Hugging Face API unreachable for {repo}", DOC_CASES))
             continue
-        if status in (401, 403):
+        where = f"{repo}{'@' + str(rev) if rev else ''}"
+        if status == 401:
+            # Anonymous: a gated repo answers 200 on this endpoint (with `gated` set), so
+            # 401 means the repo is missing or private, and setup.sh can't download it.
+            out.append(Finding("weights-download", REQUIRED, FAIL,
+                               f"{where} does not resolve or is private on Hugging Face (HTTP 401)",
+                               DOC_CASES))
+            continue
+        if status == 403:
             out.append(Finding("weights-download", REQUIRED, UNCHECKED,
                                f"not checked: {repo} needs a token to list ({status})", DOC_CASES))
             continue
+        if status == 429 or 500 <= status <= 599:
+            out.append(Finding("weights-download", REQUIRED, UNCHECKED,
+                               f"not checked: Hugging Face rate-limited / unavailable for {repo} "
+                               f"(HTTP {status})", DOC_CASES))
+            continue
         if status != 200 or not isinstance(info, dict):
             out.append(Finding("weights-download", REQUIRED, FAIL,
-                               f"{repo}{'@' + str(rev) if rev else ''} does not resolve on Hugging Face "
-                               f"(HTTP {status})", DOC_CASES))
+                               f"{where} does not resolve on Hugging Face (HTTP {status})", DOC_CASES))
             continue
         files = [s.get("rfilename", "") for s in info.get("siblings") or []]
         patterns = w.get("files") or ["*"]

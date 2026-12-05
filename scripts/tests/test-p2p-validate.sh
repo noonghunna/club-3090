@@ -1,4 +1,5 @@
 #!/usr/bin/env bash
+# c3-test-tier: unit
 # test-p2p-validate.sh — guards scripts/p2p-validate.sh + its payload.
 #
 # WHY THIS TEST EARNS ITS KEEP: every FAILURE branch of the verdict matrix is

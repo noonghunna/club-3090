@@ -1,4 +1,5 @@
 #!/usr/bin/env bash
+# c3-test-tier: catalog
 # test-registry-yaml-roundtrip.sh — the registry-as-data migration contract:
 #
 #   1. The module's loaded state (COMPOSE_REGISTRY / DEFAULTS /

@@ -1,4 +1,5 @@
 #!/usr/bin/env bash
+# c3-test-tier: catalog
 # test-swift15-gguf-template — the vendored Swift-1.5 GGUF chat template is the GGUF's own
 # template plus the effort mapping, and the compose serves it.
 #

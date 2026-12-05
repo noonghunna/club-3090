@@ -1,4 +1,5 @@
 #!/usr/bin/env bash
+# c3-test-tier: tree-wide
 # test-compose-bind-host.sh — every compose that publishes a port MUST route the
 # host side through ${BIND_HOST:-0.0.0.0}. This is the contract already emitted by
 # scripts/lib/generate_compose.py and documented in docs/ADDING_MODELS.md; the

@@ -1,4 +1,5 @@
 #!/usr/bin/env bash
+# c3-test-tier: unit
 # test-verify-stress-reasoning-budget.sh — verify-stress widens its short reply budgets
 # for a model that cannot stop reasoning, by the same test verify-full uses.
 #

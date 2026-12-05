@@ -1,4 +1,5 @@
 #!/usr/bin/env bash
+# c3-test-tier: catalog
 # test-switch-custom-ar-warning — switch.sh warns after boot when the engine's custom
 # all-reduce setup failed and it fell back to NCCL (club-3090#1462), and stays silent
 # otherwise. Runs the real function against a docker shim; the decision itself is

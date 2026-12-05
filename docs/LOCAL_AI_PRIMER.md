@@ -52,7 +52,7 @@ An uncompressed 70B model is roughly 140 GB. To make it fit your hardware, the c
 **1. Formats based on your Engine**
 *   **GGUF (`llama.cpp`):** You **must** download `.gguf` files. `Q4_K_M` (4-bit) is the community sweet spot for size vs. smartness. `Q8_0` (8-bit) is nearly identical to the original but half the size.
 *   **Safetensors (`vLLM` / `sglang`):** You must download a standard Hugging Face repo (a folder full of `.safetensors` files). Look for **AWQ** or **GPTQ** (4-bit VRAM savers) or **FP8** (the 8-bit standard for modern NVIDIA cards).
-    > **RTX 3090 caveat:** FP8 *compute* (running FP8-weight models) requires Ada/Hopper (RTX 4090/5090, H100) — the **3090 (Ampere) cannot run FP8 weights** and will fall back or fail. On a 3090, use **AWQ/GPTQ** for 4-bit weights; FP8 is only useful here as a **KV-cache** storage format (`fp8_e5m2`, see Step 4.2), not as a weight format.
+    > **RTX 3090 caveat:** FP8 *compute* (running FP8-weight models) requires Ada/Hopper (RTX 4090/5090, H100) — the **3090 (Ampere) has no FP8 compute**: vLLM serves FP8-weight checkpoints there weight-only through Marlin (W8A16), a memory/fidelity win but not a speed win. On a 3090, use **AWQ/GPTQ** for 4-bit weights; FP8 is only useful here as a **KV-cache** storage format (`fp8_e5m2`, see Step 4.2), not as a weight format.
 *   **MLX format (`mlx-lm`):** Macs use a custom natively optimized format (usually labeled as `-mlx` on Hugging Face).
 
 **2. Tokens, Context, and KV Cache**
@@ -60,7 +60,7 @@ Models don't read words; they read **Tokens** (roughly 3/4 of a word).
 The **Context Window** is the AI's short-term memory during your conversation. If a model has an 8,000-token context window and you paste a 10,000-token PDF into it, it will literally "forget" the beginning by the time it reaches the end.
 *   **The VRAM Cost:** Your conversation history is stored in VRAM as the **KV Cache**. A 32,000-token context window can consume over 10GB of VRAM *on top* of the model weights. The KV Cache can also be quantized (e.g., `fp8_e5m2`) to squeeze massive conversations onto consumer GPUs.
 
-*(For the deep-dive on exact byte-widths, capacity costs, and kernel constraints for all dtypes on this stack, see **[DTYPE_MATRIX.md](./DTYPE_MATRIX.md)** and **[KERNEL_MATRIX.md](./KERNEL_MATRIX.md)**).*
+*(For the deep-dive on exact byte-widths, capacity costs, and kernel constraints for all dtypes on this stack, see **[DTYPE_MATRIX.md](./DTYPE_MATRIX.md)**. When a config is slow or fails, **[TUNING_PLAYBOOK.md](./TUNING_PLAYBOOK.md)** goes from the symptom to the fix.)*
 
 ---
 
