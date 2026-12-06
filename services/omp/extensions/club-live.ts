@@ -79,7 +79,8 @@
 // rendered config's (both are how test-omp-club-live.sh points the extension
 // at scratch files). Without a settings file the defaults are the documented
 // clone location, http://127.0.0.1:4000, and the public compose default key.
-import { readFileSync, watch, type FSWatcher } from "node:fs";
+import { existsSync, readFileSync, watch, type FSWatcher } from "node:fs";
+import { createHash } from "node:crypto";
 import { homedir } from "node:os";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -96,6 +97,10 @@ const DEFAULT_MAX_OUT = 32_768;
 // The compose default every install shares — the same last resort
 // scripts/omp-setup.sh uses when no key is stored.
 const PUBLIC_DEFAULT_KEY = "sk-litellm-master-key";
+// The gateway scripts/omp-setup.sh defaults to (--gateway omitted). The
+// staleness fix spells --gateway only when the install points elsewhere, so
+// following it can never reset an install made against another local gateway.
+const DEFAULT_GATEWAY = "http://127.0.0.1:4000";
 
 // Provider-level compat: every club engine reads thinking off the chat
 // template, takes the effort through chat_template_kwargs (#1690 — without
@@ -124,6 +129,12 @@ interface Settings {
 	gateway: string;
 	key: string;
 	families: Family[];
+	// Staleness stamp written by scripts/omp-setup.sh (the #1951 leftover
+	// docs/CODING_AGENTS.md flags): the checkout the install was generated
+	// from, every file that decides its content (the list is stamp_files in
+	// that script), and their hash. Absent on an install from before the
+	// stamp — the pre-stamp silence applies.
+	source?: { repo: string; files: string[]; hash: string };
 	// Set when the settings file exists but is unreadable/corrupt; an absent
 	// file is not a problem — that is the documented defaults path.
 	problem?: string;
@@ -153,9 +164,18 @@ function loadSettings(): Settings {
 		(typeof raw.renderedCfg === "string"
 			? raw.renderedCfg
 			: join(env("HOME") ?? homedir(), "club-3090", "services", "litellm", "config.runtime.yaml"));
+	// The staleness stamp: pass through only a well-formed one; anything else
+	// degrades to "no stamp" (silent, the pre-stamp behavior).
+	const src = asRecord(raw.source);
+	const source =
+		src && typeof src.repo === "string" && (src.repo as string).length > 0 &&
+		Array.isArray(src.files) && (src.files as unknown[]).every((f) => typeof f === "string") &&
+		typeof src.hash === "string"
+			? { repo: src.repo as string, files: src.files as string[], hash: src.hash as string }
+			: undefined;
 	return {
 		renderedCfg: rendered,
-		gateway: typeof raw.gateway === "string" ? raw.gateway : "http://127.0.0.1:4000",
+		gateway: typeof raw.gateway === "string" ? raw.gateway : DEFAULT_GATEWAY,
 		key: typeof raw.key === "string" && raw.key ? raw.key : PUBLIC_DEFAULT_KEY,
 		// A malformed family entry degrades like an unknown slug (registers
 		// without thinking) instead of handing the host a half-built model.
@@ -169,6 +189,7 @@ function loadSettings(): Settings {
 						!!f.compat && typeof f.compat === "object",
 				)
 			: [],
+		source,
 		problem,
 	};
 }
@@ -176,6 +197,53 @@ function loadSettings(): Settings {
 function familyFor(settings: Settings, slug: string | undefined): Family | undefined {
 	if (!slug) return undefined;
 	return settings.families.find((f) => Array.isArray(f.ids) && f.ids.includes(slug));
+}
+
+// The stale-install check (#1951 leftover). omp-setup.sh stamps club-live.json
+// with a hash over every input the install derives from — the generator, the
+// extension it installs, the registry and the readers it shells out to, every
+// model/engine profile, every compose a slug points at, and the local layer when
+// present (stamp_files in scripts/omp-setup.sh is that list) — and this
+// recomputes it against the checkout the stamp names. A mismatch means models.yml
+// and club-live.json predate a profile edit, a compose's REASONING_EFFORT or a
+// pin bump: say so, with the fix, instead of silently running old ladders.
+// Silent only when nothing is provable: no stamp (an install from before it), or
+// a checkout that moved or is gone. A listed input that no longer EXISTS is
+// drift, NOT silence — deciding "gone" by the first unreadable file would let a
+// renamed profile mute the check for good, so the checkout is probed by the
+// generator's own entry point instead. Exported for test-omp-club-live.sh.
+export function staleness(settings: Settings): string | undefined {
+	const s = settings.source;
+	if (!s) return undefined;
+	const setup = join(s.repo, "scripts", "omp-setup.sh");
+	if (!existsSync(setup)) return undefined; // the checkout moved, or is gone
+	const h = createHash("sha256");
+	const missing: string[] = [];
+	for (const rel of [...s.files].sort()) {
+		let bytes: Buffer;
+		try {
+			bytes = readFileSync(join(s.repo, ...rel.split("/")));
+		} catch {
+			missing.push(rel); // an input the checkout dropped IS the drift
+			continue;
+		}
+		h.update(rel, "utf8");
+		h.update(Buffer.from([0]));
+		h.update(bytes);
+		h.update(Buffer.from([0x0a]));
+	}
+	// The fix as a command that reproduces THIS install: absolute (the docs'
+	// relative one only works from inside the checkout), and carrying --gateway
+	// whenever the install's gateway is not the script's default.
+	const fix = `re-run bash ${setup} --auto-switching` +
+		(settings.gateway === DEFAULT_GATEWAY ? "" : ` --gateway ${settings.gateway}/v1`) +
+		" to refresh models.yml and club-live.json";
+	if (missing.length)
+		return `installed settings name ${missing.length} input${missing.length > 1 ? "s" : ""} the checkout no longer ` +
+			`has (${missing.slice(0, 3).join(", ")}${missing.length > 3 ? `, +${missing.length - 3} more` : ""}); ${fix}`;
+	const now = h.digest("hex");
+	if (now === s.hash) return undefined;
+	return `installed settings predate a profile or pin change (${s.hash.slice(0, 8)} -> ${now.slice(0, 8)}); ${fix}`;
 }
 
 // What the live route actually accepts on the wire, and what to fall back to.
@@ -412,6 +480,7 @@ export default function (pi: PiLike): void {
 	let pendingMove = false; // a change landed while busy: move at agent_end
 	let servingNow = false; // the last resolve saw a route; false = last-known-good
 	let warnedProblem = ""; // the settings problem already surfaced (warn once per change)
+	let warnedStale = ""; // the staleness message already surfaced (warn once per change)
 	let refreshInFlight = false;
 	let refreshPending = false;
 	let watcher: FSWatcher | undefined;
@@ -620,6 +689,16 @@ export default function (pi: PiLike): void {
 		boundCtx = ctx;
 		ctx.setInterval?.(() => void tick(), POLL_MS);
 		installWatcher();
+		// Stale-install check (#1951): the settings were generated from a
+		// different scripts/ state than the checkout carries now. Say so once per
+		// drift, with the fix, instead of silently running old ladders; a clean
+		// check clears the memo, so a NEW drift warns again without restarting omp.
+		const stale = staleness(settings);
+		if (!stale) warnedStale = "";
+		else if (stale !== warnedStale) {
+			warnedStale = stale;
+			boundCtx?.ui?.notify?.(`club-live: ${stale}`, "warning");
+		}
 		// Adopt the live slug shortly after start, once discovery has settled.
 		setTimeout(() => void tick(true), 2_000);
 	});
@@ -631,6 +710,15 @@ export default function (pi: PiLike): void {
 			// No agentBusy clobber: a manual /club-live during a turn defers
 			// the move to agent_end like any other change.
 			await tick(true);
+			// The same check the session start runs, but shown UNCONDITIONALLY
+			// here: /club-live is the explicit "is my install current?" command, so
+			// a stale install answers even after the session-start warning has
+			// scrolled away. A clean check clears the once-per-drift memo.
+			const stale = staleness(settings);
+			if (stale) {
+				warnedStale = stale;
+				ctx.ui?.notify?.(`club-live: ${stale}`, "warning");
+			} else warnedStale = "";
 			ctx.ui?.notify?.(
 				live
 					? servingNow

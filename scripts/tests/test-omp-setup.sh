@@ -430,7 +430,7 @@ auto_out="$(bash "$ROOT/scripts/omp-setup.sh" --auto-switching --gateway http://
   || bad "--auto-switching (second run) failed: $auto_out"
 command grep -qF 'club-live/live:medium' <<<"$auto_out" || bad "--auto-switching must print the modelRoles block to paste"
 python3 - "$PI_CODING_AGENT_DIR/extensions/club-live.json" "$PI_CODING_AGENT_DIR/models.yml" <<'PY' || bad "--auto-switching settings drifted from models.yml or are malformed"
-import io, json, sys, yaml
+import io, json, subprocess, sys, yaml
 j = json.load(io.open(sys.argv[1], encoding="utf-8"))
 ov = yaml.safe_load(io.open(sys.argv[2], encoding="utf-8"))["providers"]["club"]["modelOverrides"]
 if j["gateway"] != "http://127.0.0.1:4100":
@@ -439,6 +439,41 @@ if not j["key"]:
     print("  settings file carries no gateway key", file=sys.stderr); sys.exit(1)
 if not j["renderedCfg"].endswith("config.runtime.yaml"):
     print(f"  renderedCfg {j['renderedCfg']!r} is not the rendered view", file=sys.stderr); sys.exit(1)
+src = j.get("source") or {}
+if not (src.get("repo") and src.get("files") and src.get("hash")):
+    print("  settings file carries no staleness stamp (source)", file=sys.stderr); sys.exit(1)
+import hashlib, os
+_h = hashlib.sha256()
+for _rel in sorted(src["files"]):
+    _h.update(_rel.encode("utf-8") + b"\x00")
+    with open(os.path.join(src["repo"], *_rel.split("/")), "rb") as _fh:
+        _h.update(_fh.read())
+    _h.update(b"\n")
+if _h.hexdigest() != src["hash"]:
+    print(f"  staleness stamp {src['hash'][:8]} != the inputs it names ({_h.hexdigest()[:8]})", file=sys.stderr); sys.exit(1)
+if not any(_rel.startswith("scripts/lib/profiles/models/") for _rel in src["files"]):
+    print("  stamp file list carries no model profiles", file=sys.stderr); sys.exit(1)
+# What the list must COVER, not just that it re-hashes: the generator and the
+# readers it shells out to, the extension the install copies, and every compose
+# the registry points a slug at — a compose's REASONING_EFFORT and its served
+# names decide the families, so a stamp without them would stay silent through
+# the exact pull the check exists for.
+_need = {"scripts/omp-setup.sh", "scripts/lib/effort_families.py",
+         "scripts/lib/registry-emit.sh", "scripts/lib/litellm_sync.py",
+         "scripts/lib/profiles/compose_registry.py", "scripts/lib/profiles/registry.yaml",
+         "services/omp/extensions/club-live.ts"}
+_absent = sorted(_need - set(src["files"]))
+if _absent:
+    print(f"  stamp list omits its own inputs: {_absent}", file=sys.stderr); sys.exit(1)
+_emit = subprocess.run(["bash", os.path.join(src["repo"], "scripts", "lib", "registry-emit.sh"),
+                        "--json"], capture_output=True, text=True, encoding="utf-8")
+_cps = {v["compose_path"] for v in json.loads(_emit.stdout or "{}").get("variants", [])
+        if v.get("compose_path")}
+if not _cps:
+    print("  registry-emit produced no variants to check the stamp against", file=sys.stderr); sys.exit(1)
+_uncovered = sorted(_cps - set(src["files"]))
+if _uncovered:
+    print(f"  stamp covers no compose for {_uncovered[:3]}", file=sys.stderr); sys.exit(1)
 seen = set()
 for fam in j["families"]:
     ladder, cap = fam["ladder"], fam["maxTokens"]
@@ -917,5 +952,5 @@ if left:
 PY
 
 
-[ "$fail" -eq 0 ] && echo "test-omp-setup: ok (print-only, create, append beside other providers, idempotent refresh, refuses a hand-written club, overlay, doc block == overlay, override keys == every route the composes serve, per-route ladders and defaults, compat pins by model, auto-switching installs extension + settings and leaves config.yml alone, refuses a gateway on another machine, warns with no local litellm container, generator edge shapes: refusals, fold sources, lowest default, deterministic fold, MODEL_FAMILIES types, per-alias ladders, collisions, one-line scan, default fallback, empty registry fails closed)"
+[ "$fail" -eq 0 ] && echo "test-omp-setup: ok (print-only, create, append beside other providers, idempotent refresh, refuses a hand-written club, overlay, doc block == overlay, override keys == every route the composes serve, per-route ladders and defaults, compat pins by model, auto-switching installs extension + settings + staleness stamp and leaves config.yml alone, refuses a gateway on another machine, warns with no local litellm container, generator edge shapes: refusals, fold sources, lowest default, deterministic fold, MODEL_FAMILIES types, per-alias ladders, collisions, one-line scan, default fallback, empty registry fails closed)"
 exit "$fail"
