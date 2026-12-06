@@ -466,5 +466,73 @@ python3 -c "import json,sys; c=json.load(open(sys.argv[1])); sys.exit(0 if '--ch
   && [[ "$(run)" == "$e_before" ]] && ok "forget moves a folded --chunk out of the launch config's user_args, what it starts unchanged" \
   || bad "forget and --chunk: $(cat "$work/ink-launch.json")"
 
+echo "== 12. Qwen4-35B-A3B: its own KV formats; the settings it has no key for stop the boot; setup's arguments stay"
+CMD=(validate qwen4-35b-a3b)
+for kv in int8 fp16 k8v4 fp8 q4_0; do run KV=$kv >/dev/null && ok "Qwen4 KV=$kv passes" || bad "Qwen4 KV=$kv refused"; done
+err="$(run KV=k8v8 2>&1)"; r=$?
+[[ $r -eq 2 && "$err" == *Qwen4-35B-A3B* ]] && ok "Qwen4 KV=k8v8 refused, naming the model" || bad "Qwen4 KV=k8v8: rc=$r $err"
+for kv in fp8 q4_0; do
+  CMD=(validate qwen); err="$(run KV=$kv 2>&1)"; r=$?
+  if [[ $kv == fp8 ]]; then [[ $r -eq 2 ]] && ok "Flash-Next still refuses KV=fp8" || bad "qwen KV=fp8: rc=$r"; else [[ $r -eq 0 ]] && ok "Flash-Next still takes KV=q4_0" || bad "qwen KV=q4_0: rc=$r"; fi
+done
+CMD=(validate qwen4-35b-a3b)
+for kv in REASONING_EFFORT=high ENABLE_THINKING=false THINKING_BUDGET=1024 SPEC_N=3 ROPE_SCALING=yarn ROPE_SCALE=2 PREFILL_CHUNK=1024; do
+  err="$(run "$kv" 2>&1)"; r=$?
+  [[ $r -eq 2 && "$err" == *"${kv%%=*}"* ]] && ok "Qwen4 refuses $kv" || bad "Qwen4 $kv: rc=$r $err"
+done
+run TEMP=0.7 TOP_K=20 SERVED_NAME=qwen4 >/dev/null && ok "Qwen4 takes the sampler and SERVED_NAME" || bad "Qwen4 sampler refused"
+# setup's Qwen4 run config for the .strata build on strata-q4-lite, as Strata 0.2.28 wrote it on the reference rig
+# (/data/install/strata-qwen4-35b-a3b-balanced.json, trimmed): serve adds --mtp / --spec from the qwen4_mtp key
+cat > "$work/q4.json" <<'JSON'
+{"exe": "component:strata-q4-lite/strata-q4-lite", "arch": "qwen4exp_q4_lite", "model_name": "qwen4-35b-a3b-balanced",
+ "drafting": "off", "effort": "high", "thinking": "on", "ui_thinking_written": "on",
+ "qwen4_mtp": "/data/Strata-data/models/qwen4-35b-a3b/Qwen4-35B-A3B-MTP.strata", "qwen4_mtp_mode": "auto", "gpu": 0,
+ "args": ["--model", "/data/Strata-data/models/qwen4-35b-a3b/Qwen4-35B-A3B-Balanced.strata", "--ple-gguf",
+          "/data/Strata-data/models/qwen4-35b-a3b/Qwen4-35B-A3B-PLE-Q8_0.gguf", "--max-ctx", "262144", "--kv", "int8",
+          "--vision", "/data/Strata-data/models/qwen4-35b-a3b/Qwen4-35B-A3B-Vision.strata"],
+ "args_written": ["--model", "/data/Strata-data/models/qwen4-35b-a3b/Qwen4-35B-A3B-Balanced.strata", "--ple-gguf",
+          "/data/Strata-data/models/qwen4-35b-a3b/Qwen4-35B-A3B-PLE-Q8_0.gguf", "--max-ctx", "262144", "--kv", "int8",
+          "--vision", "/data/Strata-data/models/qwen4-35b-a3b/Qwen4-35B-A3B-Vision.strata"]}
+JSON
+CMD=(apply "$work/q4.json" "$work/q4-out.json")
+out="$(run TEMP=0.7 SERVED_NAME=qwen4)" || bad "apply failed: $out"
+python3 - "$work/q4.json" "$work/q4-out.json" <<'PY' && ok "apply on a Qwen4 run config: setup's args, args_written and effort keys stay; the sampler and alias are written" || rc=1
+import json, sys
+old, new = json.load(open(sys.argv[1])), json.load(open(sys.argv[2]))
+bad = []
+for k in ("args", "args_written", "effort", "thinking", "ui_thinking_written"):
+    if new.get(k) != old.get(k):
+        bad.append(f"{k}: {old.get(k)!r} -> {new.get(k)!r}")
+if new.get("sampling") != {"temperature": 0.7}:
+    bad.append(f"sampling {new.get('sampling')!r}")
+if new.get("aliases") != ["qwen4"]:
+    bad.append(f"aliases {new.get('aliases')!r}")
+for b in bad:
+    print("  ✗ " + b)
+sys.exit(1 if bad else 0)
+PY
+CMD=(apply "$work/q4-out.json" "$work/q4-back.json"); run >/dev/null
+same "$work/q4.json" "$work/q4-back.json" && ok "with both unset again, the run config is setup's own" || bad "unset left: $(cat "$work/q4-back.json")"
+CMD=(apply "$work/q4.json" "$work/q4-same.json"); run >/dev/null
+same "$work/q4.json" "$work/q4-same.json" && ok "nothing set: a Qwen4 run config is unchanged" || bad "nothing set changed a Qwen4 run config"
+# the GGUF build's run config on the Strata engine, as 0.2.28 wrote it for the dual (trimmed): setup's --spec 2 in args, while
+# the engine drafts with qwen4_mtp_spec (3); --prefill, --kv-resident and --max-context are setup's too
+cat > "$work/q4g.json" <<'JSON'
+{"exe": "component:strata-q4-lite", "arch": "qwen4exp_q4_lite", "model_name": "qwen4-35b-a3b-ud-q4_k_xl", "drafting": "off",
+ "effort": "high", "thinking": "on", "ui_thinking_written": "on", "qwen4_mtp": "/data/Strata-data/models/qwen4-35b-a3b/prepared/UD-Q4_K_XL/mtp-rt",
+ "qwen4_mtp_mode": "on", "qwen4_mtp_spec": 3, "own_gguf_dir": "/gguf", "gpu": 1,
+ "args": ["--pack", "/data/Strata-data/packs/qwen4-35b-a3b-ud-q4_k_xl", "--native", "/data/Strata-data/models/qwen4-35b-a3b/prepared/UD-Q4_K_XL/trunk40.gguf",
+          "--ple-gguf", "/gguf/Qwen4-35B-A3B-UD-Q4_K_XL-00002-of-00002.gguf", "--expert-cache", "auto", "--prefill", "4096",
+          "--vram-reserve-mib", "512", "--kv", "int8", "--vision", "--spec", "2", "--max-context", "262144", "--kv-resident", "32768"],
+ "args_written": ["--pack", "/data/Strata-data/packs/qwen4-35b-a3b-ud-q4_k_xl", "--native", "/data/Strata-data/models/qwen4-35b-a3b/prepared/UD-Q4_K_XL/trunk40.gguf",
+          "--ple-gguf", "/gguf/Qwen4-35B-A3B-UD-Q4_K_XL-00002-of-00002.gguf", "--expert-cache", "auto", "--prefill", "4096",
+          "--vram-reserve-mib", "512", "--kv", "int8", "--vision", "--spec", "2", "--max-context", "262144", "--kv-resident", "32768"]}
+JSON
+CMD=(apply "$work/q4g.json" "$work/q4g-same.json"); run >/dev/null
+same "$work/q4g.json" "$work/q4g-same.json" && ok "nothing set: the GGUF build's run config is unchanged" || bad "nothing set changed the GGUF run config"
+CMD=(apply "$work/q4g.json" "$work/q4g-t.json"); run TOP_P=0.9 >/dev/null
+python3 -c "import json,sys; a,b=json.load(open(sys.argv[1])),json.load(open(sys.argv[2])); b.pop('sampling'); sys.exit(0 if a==b else 1)" "$work/q4g.json" "$work/q4g-t.json" \
+  && ok "TOP_P on the GGUF build: only the sampler block is added" || bad "TOP_P changed more: $(cat "$work/q4g-t.json")"
+
 if [[ "$rc" -eq 0 ]]; then echo "test-strata-config-knobs: ok"; else echo "test-strata-config-knobs: FAILED" >&2; fi
 exit "$rc"

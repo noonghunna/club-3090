@@ -24,6 +24,8 @@ install:
 supported_model_families:
   - qwen4exp              # Qwen3.8-Flash-Next family (the Strata engine itself)
   - inkling2-loop-moe     # Inkling-2-Mini, on Strata's strata-inkling engine (shipped in the image since 0.2.19)
+  - qwen4-moe             # Qwen4-35B-A3B (0.2.26+): Strata's own .strata builds on its one-card strata-q4-lite engine,
+                          # Unsloth's GGUFs on the Strata engine at the q4_lite geometry (layer split over the cards)
 supported_weight_formats:
   - gguf                  # ISTA-DASLab GSQ-RCO i-quants (+ Unsloth UD-Q4_K_XL, experimental)
   - strata                # Strata's own .strata builds (Inkling-2-Mini SQ-20)
@@ -93,6 +95,30 @@ effort:
         dialect overwrote every request's effort with "none" (normalize_effort()
         returned "none"); measured 2026-11-23 on 0.2.20's image, verify-full's
         thinking check got no reasoning on either question.
+    qwen4-35b-a3b:
+      default_when_unset: high
+      supports_none: true
+      maps: {medium: high, max: xhigh}
+      evidence: >-
+        Strata's Qwen4 dialect (terminal/serve/qwen4_dialect.py in 0.2.28's
+        image) hands the request's effort to the template on its own words:
+        none / off / minimal / disabled / false -> thinking off
+        (enable_thinking false), low -> low, medium -> high, high -> high,
+        xhigh / max / maximum -> xhigh; any other name raises ("unknown
+        reasoning effort ... use off, low, high or xhigh"). A request that
+        names none runs at the run config's `effort`, which setup writes as
+        "high" (qwen4_family.DEFAULT_EFFORT, the template's own default); our
+        launcher writes no effort for this model. Wire-probed 2026-12-06 on
+        strata/qwen4-35b-a3b-balanced-single (0.2.28, strata-q4-lite
+        0.1.75.1), an IPv4-validator prompt at temperature 0, reasoning chars
+        (completion tokens): unset 1,381 (660) = high = medium; none, off,
+        minimal and chat_template_kwargs.enable_thinking false 0 (261); low
+        276 (272), the same as a chat_template_kwargs reasoning_effort low;
+        xhigh 1,617 (709) = max; "extreme" 400. The same probe on
+        strata/qwen4-35b-a3b-ud-q4kxl-dual (the GGUF build on the Strata
+        engine, the same server dialect), the same day: unset 1,111 (541) =
+        high = medium; none, off, minimal and enable_thinking false 0 (271);
+        low 84 (178); xhigh 1,297 (698) = max; "extreme" 400.
   evidence: >-
     Engine-wide (off_switch / supports_none): measured 2026-11-15 on
     qwen3.8-flash-next-iq3s-dual (:8018) — reasoning_effort none -> 0 chars of

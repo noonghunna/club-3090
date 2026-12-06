@@ -155,6 +155,11 @@ PER_ID = {
     # `by_model.default_when_unset` (that compose carries no effort knob by design) and the QEngine
     # composes' REASONING_EFFORT; `off` is an engine spelling, not a rung.
     "qwen4-35b-a3b": (["low", "high", "xhigh"], "high", "llamacpp"),
+    # Strata's own ids for Qwen4 (strata/qwen4-35b-a3b-balanced-single, -ud-q4kxl-dual, 🐣, 2026-12-06): the model's
+    # ladder plus the fold sources Strata's Qwen4 dialect takes (medium -> high, max -> xhigh, the engine pair's
+    # `maps`), and the run config's high when a request names none (wire-probed on both).
+    "qwen4-35b-a3b-balanced": (["low", "high", "xhigh", "max", "medium"], "high", "llamacpp"),
+    "qwen4-35b-a3b-ud-q4_k_xl": (["low", "high", "xhigh", "max", "medium"], "high", "llamacpp"),
 }
 # The client families, not the routes: which sit behind LiteLLM's Responses -> chat
 # bridge (omp adds `summary: "auto"` to the reasoning object and the bridge forwards the
@@ -194,6 +199,8 @@ PER_ID_ENGINES = {
     "inkling-2-mini": {"qengine", "strata-maya", "vllm-inkling"},
     "inkling-2-mini-sq-20": {"strata"},
     "qwen4-35b-a3b": {"llama-cpp-local", "qengine"},
+    "qwen4-35b-a3b-balanced": {"strata"},
+    "qwen4-35b-a3b-ud-q4_k_xl": {"strata"},
 }
 
 def group(name):
@@ -219,7 +226,8 @@ import glob, os, re, sys, yaml
 root, printed = sys.argv[1], sys.argv[2]
 FLAGS = {"--served-model-name", "--served-name", "--alias", "--model-name"}
 STRATA = {"qwen": "qwen3.8-flash-next", "swift": "swift-1.5",
-          "unsloth": "qwen3.8-flash-next-unsloth", "inkling-2-mini": "inkling-2-mini"}
+          "unsloth": "qwen3.8-flash-next-unsloth", "inkling-2-mini": "inkling-2-mini",
+          "qwen4-35b-a3b": "qwen4-35b-a3b"}
 NAME = re.compile(r"[A-Za-z0-9][\w.\-]*")
 def resolved(tok):
     m = re.fullmatch(r"\$\{\w+:-([^}]+)\}", tok)      # ${SERVED_NAME:-x} -> its default

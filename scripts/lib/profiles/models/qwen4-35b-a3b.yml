@@ -174,6 +174,58 @@ weights:
       - README.md
     verify_glob: "*.safetensors"
     manual_note: "RadixArk's DFlash2 block drafter for Qwen4-35B-A3B (BF16, 5 layers, block size 8; 0.79 GB on disk, about 0.23 GB a card in QEngine). QEngine 1.7.2 and later read it from a sibling folder of the checkpoint, Qwen4-35B-A3B-DFlash2, where the qengine composes mount it read-only, and draft up to 7 tokens a step, switching each conversation between it and the MTP head by how many drafts are accepted. The repository states no licence."
+  strata-balanced:
+    path: qwen4-35b-a3b-strata
+    local_subdir: qwen4-35b-a3b-strata
+    # DECIMAL GB, the repo tree at this revision: Balanced 22.636 + the Q8_0 PLE table 21.760 + MTP 0.375
+    # + Vision 0.893 + the tokenizer folder 0.018 = 45.68.
+    size_gb: 45.68
+    format: strata
+    status: incubating
+    hf_repo: strata-engine/Qwen4-35B-A3B-Strata
+    revision: e41f3637798568c4e0f7844bf14c217bbbe0f69e
+    # The repo also holds Compact, Ultra, the Q4 PLE table and the Loop file (about 51 GB more): `files:` keeps
+    # a fetch to the set the strata single slug runs, the build and table Strata's own fit rule picks for a
+    # 24 GB card on a host with at least 31.6 GiB of RAM (qwen4_fit.recommend in 0.2.28's image).
+    files:
+      - Qwen4-35B-A3B-Balanced.strata
+      - Qwen4-35B-A3B-PLE-Q8_0.gguf
+      - Qwen4-35B-A3B-MTP.strata
+      - Qwen4-35B-A3B-Vision.strata
+      - tokenizer/SHA256SUMS.txt
+      - tokenizer/chat_template.jinja
+      - tokenizer/generation_config.json
+      - tokenizer/tiktoken.model
+      - tokenizer/tokenizer.json
+      - tokenizer/tokenizer_config.json
+      - SHA256SUMS.txt
+      - README.md
+    verify_glob: "Qwen4-35B-A3B-*"
+    engine: strata
+    kind: main
+    manual_note: "🐣 Strata's own .strata build of Qwen4-35B-A3B in its Balanced tier (22.64 GB, the tier Strata picks for a 24 GB card), with the n-gram (PLE) table as a Q8_0 GGUF (21.76 GB), the MTP draft layer (0.38 GB), the picture reader (0.89 GB) and the tokenizer folder. Only Strata's strata-q4-lite engine reads .strata files, on one card. Strata's setup accepts the files by their pinned sizes in its own models folder, where the slug mounts them read-only, and reads the tokenizer from the tokenizer/ folder beside them. Strata picks the Q4 table instead on a host with less than 31.6 GiB of RAM (a 32 GB machine included), and would try to download it into the read-only folder; this slug needs the Q8_0 one. Apache-2.0, as the base model (the repository's licence field and its README; not gated)."
+  unsloth-ud-q4kxl:
+    path: qwen4-35b-a3b-gguf/unsloth-ud-q4kxl/UD-Q4_K_XL
+    local_subdir: qwen4-35b-a3b-gguf/unsloth-ud-q4kxl
+    # DECIMAL GB, read from the repo tree: 24.719106144 + 11.520258240 (the n-gram
+    # table file) + 0.902822144 (mmproj) = 37.14.
+    size_gb: 37.14
+    format: gguf
+    status: incubating
+    hf_repo: unsloth/Qwen4-35B-A3B-GGUF
+    revision: 85a51187d937d87d799be9a10fa30732ee31432c
+    shards: 2
+    # The same multi-quant bucket as unsloth-ud-q4km above (~500 GB): `files:` keeps a fetch to this quant's two
+    # files and the picture reader. Strata does not read the bucket's MTP/ sidecar: its setup builds the draft
+    # layer itself, once, from the mtp.* tensors of Qwen/Qwen4-35B-A3B (a pinned revision, by range requests).
+    files:
+      - UD-Q4_K_XL/Qwen4-35B-A3B-UD-Q4_K_XL-00001-of-00002.gguf
+      - UD-Q4_K_XL/Qwen4-35B-A3B-UD-Q4_K_XL-00002-of-00002.gguf
+      - mmproj-BF16.gguf
+    verify_glob: "UD-Q4_K_XL/*.gguf"
+    engine: strata
+    kind: main
+    manual_note: "🐣 Unsloth's UD-Q4_K_XL GGUF of Qwen4-35B-A3B (the second file holds the n-gram table) and the BF16 picture reader, which Strata's Qwen4 support checks by pinned size and hash. The strata dual slug runs it on the Strata engine with the layers split over two cards. At the first start Strata's setup writes a 24.1 GB trunk view, the expert pack and the draft layer it builds into the data volume, not into these files."
 default_weight_variant: unsloth-ud-q4km
 compatible_drafters:
   - qwen-mtp-builtin        # the head is embedded in this GGUF — what the shipped slug runs
