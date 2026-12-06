@@ -3,12 +3,12 @@
 #   Model:     Qwen4-35B-A3B — bpx03's QEngine checkpoint A (bpx03/Qwen4-35B-A3B-INT4-DenseINT8-QEngine):
 #              routed experts, shared expert and per-layer embeddings INT4 group 128 (GPTQ), the dense
 #              layers INT8, the original MTP head, the INT8 n-gram table, the vision tower (45.9 GB)
-#   Engine:    QEngine 1.7.2 (bpx03; upstream's stable release; 1.7.0 was the first with this model): its
+#   Engine:    QEngine 1.7.3 (bpx03; upstream's stable release; 1.7.0 was the first with this model): its
 #              Flash-Next engine built with Qwen4's dimensions (libqflash_q35.so), in the author's own image
-#              ghcr.io/bpx03/qengine (source f82b3ff0, the :vision image the engine profile pins)
+#              ghcr.io/bpx03/qengine (source 7058ef91, the :vision image the engine profile pins)
 #   Topology:  Dual 3090 (QEngine's default: tensor parallel decode, plus D3, both cards prefilling a prompt of
-#              7,168+ uncached tokens together; GPU-to-GPU P2P when the driver grants it, else a host path;
-#              FLASH_PAR=tp: plain TP2)
+#              6,144+ uncached tokens together, 4,097+ while another conversation decodes (1.7.3; 7,168 before);
+#              GPU-to-GPU P2P when the driver grants it, else a host path; FLASH_PAR=tp: plain TP2)
 #   Drafter:   DFlash2 (RadixArk's block drafter, up to 7 drafts a step) and MTP (up to 2; SPEC_N sets the most,
 #              0 turns MTP off): QEngine 1.7.2+ switches each conversation between them by how many drafts are
 #              accepted, so code mostly drafts with DFlash2 and prose and concurrent conversations with MTP.
@@ -90,8 +90,8 @@
 #
 # QEngine runs Qwen4-35B-A3B from 1.7.0 (upstream docs/models/qwen4-35b-a3b.md) with its Flash-Next engine
 # compiled for this model's dimensions. On two cards (the default when two are visible): tensor parallel
-# decode (TP2), and by QEngine's default D3 for long prompts: a prompt with at least 7,168 uncached tokens
-# is prefilled by both cards at once, then handed to TP2 decode. With FLASH_PP_CP=0 a pipeline prefill
+# decode (TP2), and by QEngine's default D3 for long prompts: a prompt with at least 6,144 uncached tokens
+# (4,097 while another conversation decodes; 7,168 before 1.7.3) is prefilled by both cards at once, then handed to TP2 decode. With FLASH_PP_CP=0 a pipeline prefill
 # (layers 0-19 / 20-39, prompts of 20,480 uncached tokens or more) takes D3's place; both borrow a band of
 # the KV pool. This compose runs D3 with the K / V arrays' tails off (FLASH_PFB_ALIAS_FRAC=0.05), the
 # workaround for bpx03/QEngine#60 (Caveats); FLASH_PAR=tp gives plain TP2 for every prompt. KV pool, measured
@@ -139,7 +139,9 @@
 #                        (bpx03/QEngine#60)
 #   FLASH_PFB_BIG        the largest prefill batch (QEngine's own: 8192 on two cards). With FLASH_PAR=tp the
 #                        entrypoint sets 4096, which keeps plain TP2's batches off its larger tails
-#   FLASH_CP_MIN_TOKENS  uncached tokens from which a prompt takes D3 (7168)
+#   FLASH_CP_MIN_TOKENS  uncached tokens from which a prompt takes D3 (6144 from 1.7.3; 7168 before)
+#   FLASH_CP_MIN_TOKENS_BUSY  the same while another conversation decodes (4097, from 1.7.3; 0 = FLASH_CP_MIN_TOKENS
+#                        in both cases)
 #   FLASH_CP_PRIO        decode streams at high CUDA priority during a D3 prefill (1; 0 = off). Upstream: during
 #                        a ~91K prefill the others' median gap per token ~30 ms (76 without), worst 105 ms
 #   QE_REPLICAS          0 (default) = tensor parallel over both cards; 2 / auto = one whole engine per card
@@ -152,7 +154,7 @@
 #   FLASH_PAR=tp bash scripts/switch.sh --force qengine/qwen4-35b-a3b-dual     # plain TP2, the biggest KV pool
 services:
   qengine-qwen4-35b-a3b-dual:
-    image: ${QENGINE_IMAGE:-ghcr.io/bpx03/qengine@sha256:25e622881fc341b2446a0e4f960866830d80921c3549375ea55f5d7abe5f2117}
+    image: ${QENGINE_IMAGE:-ghcr.io/bpx03/qengine@sha256:b8ac5743a33e24479c40f9ce981256e4484afca8cf6e9c7263d0ef6a0a2fa5ae}
     # qengine- is the container prefix our tooling discovers the engine by
     container_name: "${ESTATE_CONTAINER:-qengine-qwen4-35b-a3b-dual}"
     user: "0:${DOCKER_GID:-1000}"
@@ -218,6 +220,7 @@ services:
       - FLASH_PAR=${FLASH_PAR:-auto}
       - FLASH_PP_CP
       - FLASH_CP_MIN_TOKENS
+      - FLASH_CP_MIN_TOKENS_BUSY
       - FLASH_CP_PRIO
       - QE_DECODE_COMM
       - QE_COMM_CACHE
