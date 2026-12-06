@@ -1,15 +1,15 @@
-# Strata — an engine written for Qwen3.8-Flash-Next on one or two cards
+# Strata — an engine for Qwen3.8-Flash-Next, Inkling-2-Mini and Qwen4-35B-A3B on one or two cards
 
-**Engine id:** `strata` · **Slug prefix:** `strata/` · **Status of its slugs:** 🐣 Incubating · **Requires:** NVIDIA compute capability 7.5+, driver ≥ 580 (CUDA 13), an x86-64 CPU with AVX2, ~93 GB of host RAM for IQ3_S when the 28.8 GB n-gram table lands in RAM (on a rotational disk setup writes `--ple-io ram` by disk type; on an SSD the engine's free-RAM policy may lock it — `STRATA_PLE_AUTO_RAM=0` turns that second path off)
+**Engine id:** `strata` · **Slug prefix:** `strata/` · **Status of its slugs:** 🐣 Incubating · **Requires:** NVIDIA compute capability 7.5+, driver ≥ 580 (CUDA 13), an x86-64 CPU with AVX2, and host RAM by slug (each compose's `CPU-Offload-Host-RAM-GB` header): 12 GB for Inkling-2-Mini, 34 GB / 60 GB for the Qwen4-35B-A3B single / dual, ~93 GB for Flash-Next IQ3_S when the 28.8 GB n-gram table lands in RAM (on a rotational disk setup writes `--ple-io ram` by disk type; on an SSD the engine's free-RAM policy may lock it — `STRATA_PLE_AUTO_RAM=0` turns that second path off)
 
 ## What it is
 
-[Strata](https://github.com/Niko1221/Strata) (MIT, Niko1221) is its own C++/CUDA engine, written for one model, plus a Python server and a Terminal (`strata launch`) that set it up and serve it. It is not a llama.cpp or vLLM fork. It uses three pieces of llama.cpp as libraries:
+[Strata](https://github.com/Niko1221/Strata) (MIT, Niko1221) is its own C++/CUDA engine, written for Qwen3.8-Flash-Next, plus a Python server and a Terminal (`strata launch`) that set it up and serve it. It is not a llama.cpp or vLLM fork. It uses three pieces of llama.cpp as libraries:
 - ggml's CPU backend, which computes the expert rows that run on the CPU;
 - mtmd, for its image encoder;
 - gguf-py, to read the GGUF files.
 
-The scheduler, the expert cache, the CUDA kernels, the MTP draft layer and the server are its own.
+The scheduler, the expert cache, the CUDA kernels, the MTP draft layer and the server are its own. The same image carries Strata's engines for other models: `strata-inkling` for Inkling-2-Mini and the `strata-q4-lite` component for Qwen4-35B-A3B (both below).
 
 Every expert is page-locked in host RAM, and the GPU keeps a cache of the hot ones, filled from a routing profile and swapped as it runs. On two cards it splits the **layers** (`--gpus 0,1`): each card caches the experts of its own layers, with one hand-off per verify window. That needs no NCCL and no P2P. It serves an OpenAI API (chat, completions, `/v1/responses`) and an Anthropic one (`/v1/messages`) on port 8080.
 
