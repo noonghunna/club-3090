@@ -214,3 +214,12 @@ conversations are packed down the KV pool when its top reaches the big-batch are
 forwarded). The pool-bound fix for bpx03/QEngine#60 doesn't change Flash-Next, whose pool holds one context. The
 composes change only their image pin. Not booted on this bump (the one-slug rule boots
 `qengine/qwen4-35b-a3b-single`). Notes: `docs/engines/changelogs/QENGINE.md`.
+
+## 2026-12-06 — exllamav3 1.7.0 (TabbyAPI 5a9afb16) for the `exllamav3/qwen38-flash-next-*` slugs
+
+The `exllamav3` pin moves to TabbyAPI's `:cu13` image built from 5a9afb16 (`sha256:642d6f48…`), which carries
+exllamav3 1.7.0 instead of 1.6.9 (torch 2.11.0+cu130, unchanged). For these slugs: an int8 hgemm path is on by
+default, the Hadamard rotation is fused with the activation functions, and there are new GEMM / GEMV kernel shapes,
+so outputs can differ from 1.6.9 in the last bits. 1.7.0 also adds Qwen4, which no exllamav3 slug serves.
+TabbyAPI's own changes are a tool-calling docs note and a lazy torch import. The composes change only their image
+pin. Not booted: neither slug's EXL3 weights are on the reference rig.
