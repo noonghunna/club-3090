@@ -783,23 +783,24 @@ baselines:
     # Owed before a promotion gate: soak-continuous and quality-test.sh.
 
   qengine/qwen4-35b-a3b-dual:
-    # 2026-12-06 — bench.sh on a fresh boot through switch.sh, then four verify-stress runs from 185K (QEngine 1.7.2,
-    # two 3090s with an NVLink bridge, D3, the DFlash2 drafter and FLASH_PFB_ALIAS_FRAC=0.05: the compose's
-    # defaults, with the bpx03/QEngine#60 workaround). Decode-class means; wall 404.90 / 602.46. Plain TP2 with
-    # FLASH_PFB_BIG=4096 on the same pin: 403.21 / 624.68, prefill 14,043 / 14,854, 0 of 28 rungs bad; plain TP2
-    # before the workaround: 408.81 / 601.52. The rig's BENCHMARKS.md has the rows; QENGINE.md the rung counts.
-    narr_tps: 409.81
-    code_tps: 616.12
-    ttft_ms: 29
-    prefill_tps: { 10k: 16744, 90k: 17205 }
-    ctx_validated: { tokens: 240285, niah: "0 of 28 rungs bad over four 185K runs with FLASH_PFB_ALIAS_FRAC=0.05, the pool full and 240K prompts stored past the K / V tails' line (QEngine#60)" }
+    # 2026-12-06 — bench.sh on a fresh boot through switch.sh (QEngine 1.7.3, two 3090s with an NVLink bridge, D3
+    # and the DFlash2 drafter with QEngine's own big-batch settings: the compose's defaults once 1.7.3 fixed
+    # bpx03/QEngine#60). Decode-class means; wall 397.39 / 582.22. #60 re-test on the same pin, four 185K runs each
+    # with big batches on the K / V tails: D3 without the drafter 0 of 28 rungs bad (pool full), plain TP2 0 of 28
+    # (bench 406.69 / 612.10, prefill 14,233 / 14,585). On 1.7.2 with the workaround (FLASH_PFB_ALIAS_FRAC=0.05):
+    # 409.81 / 616.12, prefill 16,744 / 17,205. The rig's BENCHMARKS.md has the rows; QENGINE.md the rung counts.
+    narr_tps: 402.36
+    code_tps: 595.22
+    ttft_ms: 31
+    prefill_tps: { 10k: 15392, 90k: 16703 }
+    ctx_validated: { tokens: 240288, niah: "0 of 28 rungs bad over four 185K runs in D3 without the drafter and 0 of 28 in plain TP2, big batches on the K / V tails and the pool full (QEngine#60 re-test on 1.7.3); with the drafter D3 never uses the tails" }
     date: 2026-12-06
-    engine_pin: "ghcr.io/bpx03/qengine@sha256:25e622881fc341b2446a0e4f960866830d80921c3549375ea55f5d7abe5f2117"
+    engine_pin: "ghcr.io/bpx03/qengine@sha256:b8ac5743a33e24479c40f9ce981256e4484afca8cf6e9c7263d0ef6a0a2fa5ae"
     rig: "2x3090-pcie"
     power_cap_w: [390, 390]
     submitted_by: "noonghunna"
     tier: local
-    # Owed before a promotion gate: soak-continuous and an upstream answer on bpx03/QEngine#60
+    # Owed before a promotion gate: soak-continuous
     # (8-pack via rebench-full.sh --with-8pack-thinking=both, i.e. quality-test.sh under the orchestrator, #2228).
     submissions:
       2x3090-pcie:

@@ -204,3 +204,13 @@ at start, so a card with less free memory no longer stops the server. The KV evi
 changed with the first. The composes change only their image pin; the new switches aren't forwarded. Not
 booted on this bump (the one-slug rule boots `qengine/qwen4-35b-a3b-single`). Notes:
 `docs/engines/changelogs/QENGINE.md`.
+
+## 2026-12-06 — QEngine 1.7.3 for the `qengine/qwen38-flash-next-*` slugs
+
+The `qengine` pin moves from 1.7.2 to 1.7.3 (`1.7.3-vision`, `sha256:b8ac5743…`). Flash-Next shares the engine
+code that 1.7.3 changes for Qwen4 (`src/flash/`): a request that failed on a restored cached prefix no longer fails
+again on every retry (the bad cached copy is dropped), and before a prompt's first big prefill batch idle
+conversations are packed down the KV pool when its top reaches the big-batch area (`FLASH_PF_PACK`, on, not
+forwarded). The pool-bound fix for bpx03/QEngine#60 doesn't change Flash-Next, whose pool holds one context. The
+composes change only their image pin. Not booted on this bump (the one-slug rule boots
+`qengine/qwen4-35b-a3b-single`). Notes: `docs/engines/changelogs/QENGINE.md`.

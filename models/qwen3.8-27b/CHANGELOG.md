@@ -2,6 +2,14 @@
 
 Dated history for Qwen3.8-27B configs in this repo. Append-only — add a new entry, don't rewrite past ones.
 
+## 2026-12-06 — QEngine 1.7.3 for the `qengine/qwen38-27b-*` slugs
+
+The `qengine` pin moves from 1.7.2 to 1.7.3 (`1.7.3-vision`, `sha256:b8ac5743…`). The server is 1.7.2's. The 27B
+engine is rebuilt with the shared kernels, whose changes are reached only from the Qwen4 / Flash-Next code (an
+out-of-memory fallback and a watchdog hook for D3's worker load, NF4 lookups for a new Qwen4 checkpoint). The
+composes change only their image pin. Not booted on this bump (the one-slug rule boots
+`qengine/qwen4-35b-a3b-single`). Notes: `docs/engines/changelogs/QENGINE.md`.
+
 ## 2026-12-06 — PrismML prism-b12303-ba8becb for the `llama-cpp-prism/qwen38-27b-*` slugs
 
 The `llama-cpp-prism` pin moves from prism-b12232-f702476 to prism-b12303-ba8becb (`sha256:f52d2861…`), our
