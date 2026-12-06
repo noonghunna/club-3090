@@ -24,7 +24,8 @@
 #   8. Output quality / cascade detection — 2K-token completion, scan for
 #      <tool_call> inline cascade and repetitive degeneracy
 #   9. MTP acceptance length — parse SpecDecoding metrics from docker logs,
-#      assert mean AL >= 2.0 (sanity that spec-decode is contributing).
+#      assert mean AL >= 2.0, or >= 1.5 with one draft token (sanity that
+#      spec-decode is contributing).
 #      llama.cpp: per-request draft acceptance rate >= LLAMACPP_ACCEPT_MIN
 #      (default 0.30), judged on at least LLAMACPP_DRAFT_MIN_SAMPLE drafted
 #      tokens (default 16); skipped when llama-server runs no drafter.
@@ -747,8 +748,10 @@ run_check "output_quality" check_output_quality
 # --------------------------------------------------------------------
 # 9. MTP acceptance length — assert spec-decode is contributing.
 #    The default floor is 2.0 (target_only baseline = 1.0); production Qwen
-#    profiles see AL 3.4-3.8 with n=3. MTP_ACCEPT_MIN permits a profile-specific
-#    measured floor when a shallower drafter is independently throughput-positive.
+#    profiles see AL 3.4-3.8 with n=3. With one draft token AL cannot exceed 2.0,
+#    so a vLLM line with a single per-position rate gets 1.5 instead.
+#    MTP_ACCEPT_MIN permits a profile-specific measured floor when a shallower
+#    drafter is independently throughput-positive; it always wins.
 # --------------------------------------------------------------------
 check_mtp_acceptance() {
   echo "[9/10] MTP acceptance length threshold ..."
@@ -1034,6 +1037,17 @@ if ok(o) and ok(a):
   if [[ -z "$accept_min" && "$CONTAINER" != "none" ]] && command -v docker >/dev/null 2>&1; then
     accept_min="$(docker inspect --format '{{range .Config.Env}}{{println .}}{{end}}' "$CONTAINER" 2>/dev/null \
       | awk -F= '$1 == "MTP_ACCEPT_MIN" {print $2; exit}')"
+  fi
+  # No explicit floor: derive it from the draft length. vLLM prints one per-position
+  # rate per draft token on the same line, and AL tops out at 1 + n, so with one draft
+  # token a 2.0 floor would demand 100 % acceptance. n=1 -> 1.5 (a dead drafter sits
+  # near 1.0 and still fails); n>=2, or n unknown -> 2.0.
+  if [[ -z "$accept_min" ]]; then
+    local spec_n
+    spec_n="$(echo "$recent" | command grep -F "Per-position acceptance rate:" | tail -1 \
+              | sed -n 's/.*Per-position acceptance rate: \([0-9., ]*\).*/\1/p' \
+              | command grep -oE '[0-9]+\.[0-9]+' | wc -l || true)"
+    if [[ "$spec_n" -eq 1 ]]; then accept_min="1.5"; fi
   fi
   accept_min="${accept_min:-2.0}"
   if ! [[ "$accept_min" =~ ^[0-9]+([.][0-9]+)?$ ]]; then
