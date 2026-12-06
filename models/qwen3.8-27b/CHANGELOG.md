@@ -2,6 +2,16 @@
 
 Dated history for Qwen3.8-27B configs in this repo. Append-only — add a new entry, don't rewrite past ones.
 
+## 2026-12-06 — HyperQwen :sha-ecec722 (vLLM 0.34.0) for `vllm-hyperqwen/qwen38-27b-single-ultrafast`
+
+The `vllm-hyperqwen` pin moves from `:sha-3d6c954` (vLLM 0.33.0) to `:sha-ecec722` (`sha256:ba8e7ccc…`, commit
+ecec7220), syv-ai's port of its patch series to vLLM 0.34.0. For this slug's setup (DFlash2 at 7 tokens, `CTX=fast`)
+the launcher changes only the vLLM base and turns 0.34's extensible KV cache off by default, as our own vLLM composes
+do; 64K and 8 slots stay (syv-ai booted every launcher profile at its shipped defaults on an RTX 3090 on 0.34,
+DFlash2 at 7 tokens included). It also brings xgrammar fixes on the tool-call path (a tool call with no arguments is
+bounded). The compose changes only its image pin and Engine line. Not booted: the slug's checkpoint isn't on the
+reference rig.
+
 ## 2026-12-06 — QEngine 1.7.3 for the `qengine/qwen38-27b-*` slugs
 
 The `qengine` pin moves from 1.7.2 to 1.7.3 (`1.7.3-vision`, `sha256:b8ac5743…`). The server is 1.7.2's. The 27B
