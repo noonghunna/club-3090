@@ -11,7 +11,7 @@ lineage:
   source: "https://github.com/Niko1221/Strata"
   source_ref: "e654c31512de7dce66cd767c210ffb28d8e26fb9"
   chain: []
-  delta: "Independent C++/CUDA engine for Qwen3.8-Flash-Next (and, on its strata-inkling engine in the same image, Inkling-2-Mini) with its own Python server and Terminal; uses ggml's CPU backend and llama.cpp's mtmd/gguf-py as libraries. Pinned to the image upstream publishes (ghcr.io/niko1221/strata:<release>-cuda13, from 0.2.1 on), built from its signed engine packages"
+  delta: "Independent C++/CUDA engine for Qwen3.8-Flash-Next (and, on engines bundled in the same image, Inkling-2-Mini on strata-inkling and Qwen4-35B-A3B on the strata-q4-lite component) with its own Python server and Terminal; uses ggml's CPU backend and llama.cpp's mtmd/gguf-py as libraries. Pinned to the image upstream publishes (ghcr.io/niko1221/strata:<release>-cuda13, from 0.2.1 on), built from its signed engine packages"
 image_env: STRATA_IMAGE
 install:
   method: docker_image
@@ -128,7 +128,8 @@ effort:
     2026-11-17 correction.
 
 notes: >
-  Strata (github.com/Niko1221/Strata, MIT): its own C++/CUDA engine for Qwen3.8-Flash-Next plus a
+  Strata (github.com/Niko1221/Strata, MIT): its own C++/CUDA engine for Qwen3.8-Flash-Next (the image also
+  bundles its strata-inkling engine for Inkling-2-Mini and its strata-q4-lite component for Qwen4-35B-A3B) plus a
   Python server and a Terminal (`strata launch`), not a llama.cpp fork; it uses ggml's CPU backend
   and llama.cpp's mtmd / gguf-py as libraries. From 0.2.1 upstream publishes a Docker image per
   release (ghcr.io/niko1221/strata:<release>-<flavor>; cuda13 for RTX 20-50 with driver >= 580),
