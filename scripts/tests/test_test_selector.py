@@ -73,6 +73,7 @@ def test_index_is_the_real_suite():
 def test_static_lists_name_real_files():
     """Ratchet (also enforced, tree-wide, by test-test-tiers.sh)."""
     named = (list(ts.DOC_GUARDS) + list(ts.PIN_GUARDS) + [ts.COCKPIT_FACTS_GUARD, ts.PYTEST_RUNNER]
+             + list(ts.PROSE_GUARDS) + list(ts.PROSE_READERS)
              + [t for ts_ in ts.ROOT_DOC_READERS.values() for t in ts_]
              + [t for ts_ in ts.CODE_READERS.values() for t in ts_])
     assert [n for n in named if n not in INDEX] == []
@@ -443,3 +444,204 @@ def test_cli_exit_codes_and_tier_exclusion(tmp_path: Path):
     dropped = {line.split("\t")[1] for line in allt} - {line.split("\t")[1] for line in off}
     assert dropped and all(INDEX[t].tier in ("docker-image", "network") for t in dropped)
     assert run("--check-headers").returncode == 0
+
+
+# ── prose-only changes ──────────────────────────────────────────────────────
+ZED_COMPOSE = "models/zed-1b/vllm/compose/single/int4/base.yml"
+ZED_COMPOSE_TEXT = """\
+# ===========================================================================
+# Profile (at-a-glance):
+#   Model:     Zed-1B (INT4)
+#   Topology:  Single 3090
+#   Drafter:   MTP n=2
+#   KV:        fp8
+#   Vision:    no (text only: an image part is answered
+#              with a placeholder)
+#   Max ctx:   262K
+#   Status:    🐣 Incubating
+#   Caveats:   upstream calls this a preview: tested on
+#              one machine
+#   Best for:  testing
+# ---------------------------------------------------------------------------
+# CPU-Offload-Host-RAM-GB: 30
+# Zed-Future-Knob: 3
+#
+# Free text about the slug, wrapped
+# over two lines.
+services:
+  zed:
+    image: zzrepo/engine:v1.2.3-zz   # the pinned image
+    environment:
+      - FOO=${FOO:-1}       # what FOO does
+      # - BAR=1
+      # a note about the knobs
+    entrypoint:
+      - /bin/sh
+      - -c
+      - |
+        # a shell comment is script text
+        exec serve
+"""
+ZED_PROFILE = "scripts/lib/profiles/engines/zed.yml"
+ZED_PROFILE_TEXT = """\
+id: zed
+# A comment about zed's lineage
+families:
+  - zedfam              # the zed family, a preview upstream
+  # pin-current: v1.2.3-zz (booted 2026-01-01)
+effort:
+  evidence: >-
+    The template renders
+    reasoning_effort as given.
+  maps: {max: xhigh}
+  notes: "a one-line note"
+  status_note: null
+  description: Plain words here
+  manual_note: 2026-01-01
+  delta: 'it''s ours'
+script: |
+  # not a comment: script text
+  run
+"""
+REGISTRY = "scripts/lib/profiles/registry.yaml"
+REGISTRY_TEXT = """\
+# generated header
+entries:
+  zed/one:
+    compose_path: models/zed-1b/vllm/compose/single/int4/base.yml
+    status_note: "Zed on one card (a preview)"
+"""
+
+
+def _edit(text: str, old: str, new: str) -> str:
+    assert text.count(old) == 1, old
+    return text.replace(old, new)
+
+
+@pytest.mark.parametrize("path,text,old,new", [
+    (ZED_COMPOSE, ZED_COMPOSE_TEXT, "tested on\n#              one machine",
+     "tested on\n#              two machines, now wrapped\n#              over three lines"),
+    (ZED_COMPOSE, ZED_COMPOSE_TEXT, "upstream calls this a preview", "no longer a preview"),
+    (ZED_COMPOSE, ZED_COMPOSE_TEXT, "(text only: an image part is answered", "(text only; images are answered"),
+    (ZED_COMPOSE, ZED_COMPOSE_TEXT, "Free text about the slug", "Other free text about it"),
+    (ZED_COMPOSE, ZED_COMPOSE_TEXT, "# the pinned image", "# the pinned image, digest below"),
+    (ZED_COMPOSE, ZED_COMPOSE_TEXT, "# what FOO does", "# FOO turns on zed"),
+    (ZED_COMPOSE, ZED_COMPOSE_TEXT, "# a note about the knobs", "# another note"),
+    (ZED_COMPOSE, ZED_COMPOSE_TEXT, "# Free text about the slug, wrapped", "# Since 2026-01-01: free text"),
+    (ZED_PROFILE, ZED_PROFILE_TEXT, "# A comment about", "# Another comment about"),
+    (ZED_PROFILE, ZED_PROFILE_TEXT, "# the zed family, a preview upstream", "# the zed family"),
+    (ZED_PROFILE, ZED_PROFILE_TEXT, "    reasoning_effort as given.", "    reasoning_effort\n    as given, in two lines."),
+    (ZED_PROFILE, ZED_PROFILE_TEXT, '"a one-line note"', '"another note: with \\"quotes\\""'),
+    (ZED_PROFILE, ZED_PROFILE_TEXT, "Plain words here", "Other plain words"),
+    (ZED_PROFILE, ZED_PROFILE_TEXT, "'it''s ours'", "'it''s ours, still'"),
+    (REGISTRY, REGISTRY_TEXT, "(a preview)", "(no longer a preview)"),
+])
+def test_prose_edits_are_prose_only(path, text, old, new):
+    ch = ts.Change(path, before=text, after=_edit(text, old, new))
+    assert ts.classify(ch) == "prose"
+
+
+@pytest.mark.parametrize("path,text,old,new", [
+    (ZED_COMPOSE, ZED_COMPOSE_TEXT, "🐣 Incubating", "🧪 Experimental"),            # Status is parsed
+    (ZED_COMPOSE, ZED_COMPOSE_TEXT, "RAM-GB: 30", "RAM-GB: 32"),                    # a directive
+    (ZED_COMPOSE, ZED_COMPOSE_TEXT, "Zed-Future-Knob: 3", "Zed-Future-Knob: 4"),    # one no list names
+    (ZED_COMPOSE, ZED_COMPOSE_TEXT, "#   Caveats:", "#   Caveat:"),                  # a prose field's key
+    (ZED_COMPOSE, ZED_COMPOSE_TEXT, "MTP n=2", "MTP n=3"),                          # a field with readers
+    (ZED_COMPOSE, ZED_COMPOSE_TEXT, "# Free text about the slug, wrapped", "# Status: free text"),  # a read key
+    (ZED_COMPOSE, ZED_COMPOSE_TEXT, "Knob: 3\n#\n", "Knob: 3\n"),                   # joins free text to it
+    (ZED_COMPOSE, ZED_COMPOSE_TEXT, "# - BAR=1", "# - BAR=2"),                      # commented-out config
+    (ZED_COMPOSE, ZED_COMPOSE_TEXT, "# a shell comment is script text", "# changed"),  # block scalar text
+    (ZED_COMPOSE, ZED_COMPOSE_TEXT, "${FOO:-1}", "${FOO:-2}"),
+    (ZED_COMPOSE, ZED_COMPOSE_TEXT, "v1.2.3-zz", "v1.2.4-zz"),
+    (ZED_COMPOSE, ZED_COMPOSE_TEXT, "# -------------------------------------------"
+     "--------------------------------\n", ""),                                      # the schema's bound
+    (ZED_PROFILE, ZED_PROFILE_TEXT, "pin-current: v1.2.3-zz", "pin-current: v1.2.4-zz"),
+    (ZED_PROFILE, ZED_PROFILE_TEXT, "status_note: null", "status_note: now words"),  # null is not a string
+    (ZED_PROFILE, ZED_PROFILE_TEXT, "manual_note: 2026-01-01", "manual_note: 2026-01-02"),  # a date
+    (ZED_PROFILE, ZED_PROFILE_TEXT, "{max: xhigh}", "{max: high}"),
+    (ZED_PROFILE, ZED_PROFILE_TEXT, "# not a comment: script text", "# changed"),
+    (ZED_PROFILE, ZED_PROFILE_TEXT, "- zedfam ", "- zedfam2"),
+    (ZED_PROFILE, ZED_PROFILE_TEXT, '"a one-line note"', '"an open quote'),         # unreadable
+    (REGISTRY, REGISTRY_TEXT, "# generated header", "# edited header"),            # generated comments
+])
+def test_data_edits_are_never_prose(path, text, old, new):
+    ch = ts.Change(path, before=text, after=_edit(text, old, new))
+    assert ts.classify(ch) != "prose"
+
+
+def test_prose_needs_both_sides_and_a_catalog_path():
+    after = _edit(ZED_COMPOSE_TEXT, "# what FOO does", "# FOO turns on zed")
+    assert ts.classify(ts.Change(ZED_COMPOSE, before=None, after=after)) != "prose"      # a new file
+    assert ts.classify(ts.Change(ZED_COMPOSE, before=ZED_COMPOSE_TEXT, after=ZED_COMPOSE_TEXT)) != "prose"
+    for elsewhere in ("services/zed/docker-compose.yml", ".github/workflows/zed.yml"):
+        assert ts.classify(ts.Change(elsewhere, before=ZED_COMPOSE_TEXT, after=after)) != "prose"
+
+
+def test_prose_selection_is_bounded():
+    c = "models/qwen3.6-27b/vllm/compose/dual/autoround-int4/fp8-mtp.yml"
+    text = (REPO / c).read_text(encoding="utf-8")
+    after = ts.mutate_prose(c, text)
+    assert after is not None and after != text
+    sel = pick(ts.Change(c, before=text, after=after))
+    assert rules(sel)[c] == "prose"
+    got = set(sel.tests)
+    assert FLOOR | set(ts.PROSE_GUARDS) | set(ts.PROSE_READERS) | set(ts.DOC_GUARDS) <= got
+    assert not CATALOG <= got and len(got) < len(FLOOR | CATALOG)
+
+
+def _catalog_yaml() -> list[str]:
+    out = subprocess.run(["git", "-C", str(REPO), "ls-files", "-z", "models", "scripts/lib/profiles"],
+                         capture_output=True, text=True, encoding="utf-8", check=True).stdout
+    return [p for p in out.split("\0") if p and ts.in_prose_scope(p)]
+
+
+def _without_prose(o):
+    if isinstance(o, dict):
+        return {k: ("<prose>" if k in ts.PROSE_KEYS and isinstance(v, str) else _without_prose(v))
+                for k, v in o.items()}
+    if isinstance(o, list):
+        return [_without_prose(x) for x in o]
+    return o
+
+
+def test_mutating_every_prose_span_in_the_catalog_changes_no_data():
+    """The scanner never calls data prose: rot13 every prose span of every shipped
+    catalog YAML and the data view, the parsed YAML apart from prose keys, and the
+    registry's canonical form all stay the same."""
+    yaml = pytest.importorskip("yaml")      # CI installs PyYAML (ci.yml), so it runs there
+    files = _catalog_yaml()
+    assert len(files) > 300
+    mutated = 0
+    for p in files:
+        text = (REPO / p).read_text(encoding="utf-8")
+        new = ts.mutate_prose(p, text)
+        if new is None or new == text:
+            continue
+        mutated += 1
+        assert ts.data_view(p, new) == ts.data_view(p, text), p
+        assert _without_prose(yaml.safe_load(new)) == _without_prose(yaml.safe_load(text)), p
+        assert ts.classify(ts.Change(p, before=text, after=new)) == "prose", p
+    assert mutated > 300
+    sys.path.insert(0, str(REPO))
+    from scripts.lib.profiles import compose_registry as cr
+    new = ts.mutate_prose(REGISTRY, (REPO / REGISTRY).read_text(encoding="utf-8"))
+    assert cr.dump_registry_yaml(cr.parse_registry_text(new)) == new
+
+
+def test_git_changes_carry_both_sides_of_catalog_yaml(tmp_path: Path):
+    r = tmp_path / "r"
+    (r / "models/zed-1b/vllm/compose/single/int4").mkdir(parents=True)
+    _git(r, "init", "-q", "-b", "master")
+    _git(r, "config", "user.email", "t@example.invalid")
+    _git(r, "config", "user.name", "t")
+    (r / ZED_COMPOSE).write_text(ZED_COMPOSE_TEXT, encoding="utf-8")
+    _git(r, "add", "-A")
+    _git(r, "commit", "-qm", "base")
+    _git(r, "checkout", "-qb", "work")
+    (r / ZED_COMPOSE).write_text(_edit(ZED_COMPOSE_TEXT, "# what FOO does", "# FOO turns on zed"),
+                                 encoding="utf-8")
+    new = "models/zed-1b/vllm/compose/single/int4/mtp.yml"
+    (r / new).write_text(ZED_COMPOSE_TEXT, encoding="utf-8")            # untracked: no base side
+    got = {c.path: c for c in ts.git_changes(r, "master")}
+    assert ts.classify(got[ZED_COMPOSE]) == "prose"
+    assert got[new].before is None and ts.classify(got[new]) == "catalog-data"

@@ -262,7 +262,7 @@ Both `🐣 Incubating` (`exllamav3/qwen38-flash-next-dual-exl3-305-cpumoe`, `-40
 
 | Sub-engine | Slugs | Engine id(s) | Image | Help source |
 |---|---|---|---|---|
-| mainline | 9 (`llamacpp/*`) | `llama-cpp-local` | `ghcr.io/ggml-org/llama.cpp@sha256:207146b5…` (v1.1.0, b12774) | `[lcpp-help b12774]` |
+| mainline | 9 (`llamacpp/*`) | `llama-cpp-local` | `ghcr.io/ggml-org/llama.cpp@sha256:e401af28…` (v1.1.1, b12977) | `[lcpp-help b12774]` (§7; the b12774 → b12977 window moved no flag any compose reads — `docs/engines/changelogs/LLAMA_CPP.md`) |
 | club3090 (moe-cache) | 28 (`llamacpp-club3090/*`) | `llamacpp-club3090-v1.5` (5), `-v1.6` (23); `llamacpp-club3090`, `-v1.1` have 0 users | `ghcr.io/noonghunna/llamacpp-club3090@sha256:1c228a52…` / `@sha256:69b833ee…` | `[c3090-help v1.5]` / `[c3090-help v1.6]` |
 | prism | 2 (`llama-cpp-prism/*`) | `llama-cpp-prism` | `ghcr.io/noonghunna/llamacpp-prism@sha256:c68dd5a7…` (b12128-d7b2896) | `[prism-help b12128]` |
 
@@ -408,6 +408,7 @@ Not hardware, but the same "we pass it — does the pinned engine still take it?
 | TabbyAPI | `--reasoning` default False → True; reasoning tokens and `--tool-format` default to auto (we pass all explicitly) | §5 |
 | llama.cpp b10920 → b12359 | `--port` default 8080 → 9931 (we pass 8080); mainline `--moe-cache-mib` / `--moe-cache-cpu-share` added (unused); `--no-mmap` users 1 → 0 | §6 |
 | llama.cpp b12359 → b12774 | no flag or env we pass removed, renamed or re-defaulted; `--spec-type` gained `draft-dflash2` / `draft-lilicorr`, and `--ui-agent` / `--ui-mcp-proxy-allow-private-urls` were added (all unused) | §6 |
+| llama.cpp b12774 → b12977 (release v1.1.1) | no flag or env we pass removed, renamed or re-defaulted (the Qwen4 arch landed in this window; `docs/engines/changelogs/LLAMA_CPP.md`) | §6 |
 | Strata 0.2.12 → 0.2.13, Maya v1.1.61 → v1.1.65, QEngine 1.3.5.9 → 1.3.6 | no flag or env we pass was removed or renamed | §§9–11 |
 | Maya v1.1.65 → v1.1.67 | help byte-identical (server + 3 engines); no env read removed; 10 new upstream env reads, none set by our composes (`MAYA_PAR_MAX` caps a `--parallel` our launchers never write) | §10 |
 | Maya | GLM `MAYA_PCIE_SHARE` / `MAYA_CPU_LANE` exported under `STRATA_GLM_*` names the engine reads only through a legacy alias (the launcher exports `MAYA_GLM_*` since 2026-11-17) | §10 |

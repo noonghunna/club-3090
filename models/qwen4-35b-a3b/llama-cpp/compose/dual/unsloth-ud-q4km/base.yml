@@ -1,0 +1,326 @@
+# ===========================================================================
+# Profile (at-a-glance):
+#   Model:     Qwen4-35B-A3B (unsloth/Qwen4-35B-A3B-GGUF — UD-Q4_K_M, TWO files:
+#              23.66 GB main + 11.52 GB IQ4_NL n-gram table + mmproj-BF16 0.90 GB)
+#   Engine:    llama.cpp mainline — the shared `llama-cpp-local` pin
+#              (build = engines/llama-cpp-local.yml install.spec = release v1.1.1 = b12977,
+#              which carries this arch; the arch needs ≥ b12969). See Caveats.
+#   Topology:  Dual 3090 (layer-split -sm layer -ts 1,1; no NVLink needed)
+#   Drafter:   MTP n=3 — EMBEDDED head, no sidecar:
+#              `--spec-type draft-mtp --spec-draft-n-max 3`. unsloth bakes the head
+#              into the quant (`blk.40.nextn.*`, `block_count = 41` = 40 layers +
+#              the head). Toggle: SPEC_N=<n>; SPEC=off removes the flags.
+#   KV:        q8_0 K + q8_0 V (-fa on)
+#   Vision:    yes — mmproj BF16, encoder in HOST RAM (-mmdev none)
+#   Template:  native (GGUF-embedded Qwen4 chat template; --jinja)
+#   Thinking:  ON by default (the model's own template default effort is `high`).
+#              INSTRUCT=1 / ENABLE_THINKING=false → instruct sampler row. NO
+#              server-side --reasoning / --reasoning-effort dial — see the note
+#              below (thinking on/off is per-request).
+#   Sampling:  the card publishes TWO rows; this compose SHIPS THE THINKING ROW
+#              (registry `sampler_default_mode: thinking` — the GGUF's
+#              general.sampling.* carries the thinking row and the model is a
+#              thinking model by default).
+#     thinking (DEFAULT)  temp 1.0 · top_p 0.95 · top_k 20 · min_p 0.0 · presence 0.0
+#     instruct            temp 0.7 · top_p 0.80 · top_k 20 · min_p 0.0 · presence 1.5
+#     INSTRUCT=1 selects the instruct row; explicit TEMP / TOP_P /
+#     PRESENCE_PENALTY win in BOTH branches.
+#   Max ctx:   262144 pinned (`-c ${CTX_SIZE:-262144}`). Model ceiling is 1048576 —
+#              NOT reachable here.
+#   Genesis:   N/A — llama.cpp engine
+#   Status:    🧪 Experimental
+#   Quality:   not run (`quality-test.sh` is owed before ✅ Production).
+#   Engine-profile: llama-cpp-local
+#   Best for:  the catalog's only Qwen4-35B-A3B serving slot — a dual-card MoE that
+#              reasons by default and still answers cleanly with thinking OFF.
+# ---------------------------------------------------------------------------
+# Qwen4-35B-A3B on llama.cpp — dual 3090, unsloth UD-Q4_K_M, embedded MTP, vision.
+#
+# Why unsloth UD-Q4_K_M: the arch is `Qwen4MoeForConditionalGeneration`
+# (56.82B params, bf16 113.68 GB). vLLM cannot run it at all today — the repo's
+# `vllm-stable` pin (v0.34.0) knows `Qwen4Exp*` (Qwen3.8-Flash-Next), not
+# `Qwen4Moe*`; upstream vllm#71659 "[Model] Add Qwen4 MoE" is open (docs/UPSTREAM.md).
+# So llama.cpp + GGUF is the only servable route. unsloth bakes the MTP head INTO
+# the main file (no sidecar to fetch — ggml-org's quants need one), and publishes
+# the n-gram table at IQ4_NL: 36.1 GB for the whole artifact, with unsloth's own
+# table ladder putting that table at relative RMSE 0.0758 vs BF16 (Q8_0 0.0053) —
+# the price of the smaller footprint.
+#
+# The artifact is TWO files and llama.cpp needs both. `split.count = 2` in each
+# header, `split.no` 0 and 1, `split.tensors.count = 912`: file 1 carries 911
+# tensors (all 40 layers, the `blk.40.nextn.*` MTP head, `token_embd` Q5_K and
+# `output.weight` Q8_0), file 2 carries exactly ONE — `per_layer_token_embd.weight`
+# (128 × 160,003,584, IQ4_NL). `-m` names file 1; llama.cpp finds file 2 by name and
+# refuses the pair if the split numbers disagree. Pointing `-m` at file 2, or
+# fetching only file 1, is a boot failure, not a degraded run.
+#
+# What makes it fit at all — the n-gram (PLE / engram) table. `ple.layers=[1]`,
+# `ple.ngram_size=3`, 16 heads × ~10M vocab = 160,003,584 rows × 128 = 20.5B values.
+# At IQ4_NL that is 11.52 GB, and it is over llama.cpp's lazy threshold (>4 GiB), so
+# `--lazy-mode auto` (the default) keeps it OUT of resident memory and reads it on
+# demand. Resident weights are therefore file 1 alone: 23.66 GB over two cards.
+# ⛔ That REQUIRES mmap: `--load-mode none` (which the moe-cache slugs need)
+# disables mmap and forces the table resident. Do not copy it here.
+# unsloth also publishes the table standalone under `engram/` (BF16 / Q8_0 / Q5_1 /
+# IQ4_NL) to be swapped in with llama.cpp's `--ple` (ggml-org#31185). NOT shipped:
+# the Q8_0 table costs 21.8 GB of host RAM for a table error 14× smaller, and the
+# quant's own IQ4_NL table is what this slug is measured with.
+#
+# Per-token KV is cheap because only 10 of 40 layers carry attention at all
+# (`full_attention_interval=4`, GGUF `attention.recurrent_layers` = 30 True /
+# 10 False; `compress_ratios` = 4 on the full layers): K and V each 2 kv-heads ×
+# head_dim 256 = 512, so 1,024 elements per token per layer (2,048 B at f16,
+# ~1,088 B at q8_0). Pricing all 40 layers as attention layers over-predicts KV 4×.
+# The 30 GDN layers add NO per-token KV — they cost a fixed PER-SLOT state instead:
+# a k×v matrix per head, n_v_heads 32 × head_k_dim 128 × head_v_dim 128 = 524,288
+# elements per layer ≈ 1.05 MB bf16, ≈ 31.5 MB over the 30 layers, plus a conv
+# state of conv_kernel 4 × (k 2048 + v 4096) = 24,576 elements per layer. The k/v
+# widths are asymmetric (k = n_groups 16 × 128 = 2048 = hidden_size, v = n_v_heads
+# 32 × 128 = 4096) — that asymmetry sizes the per-slot state, NOT a per-token row.
+#
+# Context is PINNED, not fitted: `-c ${CTX_SIZE:-262144}`. `--fit on` sizes only the
+# arguments that are UNSET, so leaving `-c` unset hands the advertised context to
+# whatever VRAM happens to be free at boot — a number that moves with the weights and
+# cannot be recorded in the registry `max_ctx` (test-baselines ctx-parity requires
+# compose default == registry max_ctx). The hybrid makes 262144 cheap: per-token KV
+# grows on the 10 full-attention layers only (K+V 1,024 elements per layer per
+# token ≈ 10.9 KB/token at q8_0) → ≈ 2.85 GB over 262144 tokens,
+# plus the per-slot GDN state (~31.5 MB) and its conv state. `--fit ${FIT:-on}` stays
+# as the engine default but has nothing left to size here: -c, -ngl, -b, -ub, -np are
+# all set.
+# ⚠️ The floor flag is `-fitc` / `--fit-ctx`, NOT `--fitc`: the long form does not
+# exist (llama.cpp exits `error: invalid argument: --fitc`). It is omitted because a
+# pinned -c makes the floor dead — add `-fitc <n>` only on a variant that leaves `-c`
+# unset.
+# `-ub 512`, NOT 4096 — the ubatch sizes the compute buffers, and the dominant one is
+# the logits buffer: n_ubatch × n_vocab × 4 B = 4096 × 248,320 × 4 = 4.07 GB, plus the
+# hyper-connection stream buffers (`hyper_connection.count=4` makes the residual
+# stream 8192 wide). A 4096 boot on this arch died allocating exactly that buffer
+# (`E ggml_gallocr_reserve_n_impl: failed to allocate CUDA1 buffer of size
+# 6452385280` while creating the MTP context, 2026-12-04 — the dated record is in
+# docs/UPSTREAM.md), and no measurement here says a larger ubatch is safe on 24 GB
+# cards: 512 is what every sibling dual llama.cpp compose in the catalog ships
+# (`-b 4096 -ub 512`).
+# ⚠️ There is NO `--reasoning-effort` AND NO `--reasoning` flag here, on purpose.
+# The model's template RAISES on the pair `enable_thinking=false` + any effort
+# other than `off`, and BOTH server-side dials reach it: a pinned
+# `--reasoning-effort` is injected into EVERY request, and `--reasoning off` reaches
+# the template as `enable_thinking=false`. Either one turns the stack's standard
+# thinking-off switch
+# (`chat_template_kwargs {"enable_thinking": false}`, which is what bench.sh and
+# `quality-test.sh --no-thinking` send) into an HTTP 500: "Conflicting thinking
+# settings: enable_thinking=false with reasoning_effort=high". Wire-probed
+# 2026-12-04: a boot with ENABLE_THINKING=false 500s every request carrying
+# reasoning_effort (top-level or kwarg), while no-effort and the
+# enable_thinking:false kwarg are clean. So thinking on/off AND effort are both
+# PER-REQUEST (`enable_thinking` / `reasoning_effort`, top-level or as a
+# chat_template_kwarg — both reach the template); the deployment-wide effort
+# default is recorded as the engine pair's `default_when_unset` in
+# scripts/lib/profiles/engines/llama-cpp-local.yml, not as a compose knob.
+#
+# Knobs (all optional; precedence shell > slug settings > this default):
+#   GGUF_FILE / MMPROJ_FILE            weight paths under /models
+#   CTX_SIZE                       -c                            (default: 262144)
+#   FIT                            --fit on|off                  (default: on)
+#   NP                             parallel slots -np            (default: 1)
+#   KV_TYPE                        --cache-type-k/v              (default: q8_0)
+#   BATCH_SIZE / UBATCH_SIZE       -b / -ub                      (default: 4096 / 512)
+#   SPLIT_MODE / TENSOR_SPLIT      -sm / -ts                     (default: layer / 1,1)
+#   LAZY_MODE                      on|auto|off (n-gram table)    (default: auto)
+#   SPEC / SPEC_N / MTP_DRAFT_N_MAX drafter off / depth          (default: on / 3)
+#   THINKING / INSTRUCT / ENABLE_THINKING  (default: thinking on)
+#   TEMP / TOP_P / TOP_K / MIN_P / PRESENCE_PENALTY / REPEAT_PENALTY
+#                          explicit sampler wins over the row
+#   MMPROJ_DEVICE                  vision encoder device         (default: none)
+#   SERVED_NAME                    --alias                       (default: qwen4-35b-a3b)
+#   PORT                           host port                     (default: 8206)
+#   CUDA_VISIBLE_DEVICES           which GPUs                    (default: 0,1)
+#
+# Sampler rows (model card, README.md of Qwen/Qwen4-35B-A3B — the GGUF's
+# general.sampling.* carries only the thinking row):
+#   thinking    temp 1.0  top_p 0.95  top_k 20  presence 0.0
+#   instruct    temp 0.7  top_p 0.80  top_k 20  presence 1.5
+#
+# Quick start:
+#   1. Fetch ONLY this quant's three files — the repo is a multi-quant bucket
+#      (BF16 + Q8_0 + twenty UD quants + `MTP/` + an `engram/` folder of swappable
+#      n-gram tables + three mmproj precisions, ~500 GB), so an unscoped fetch pulls
+#      the lot:
+#        python3 scripts/lib/profiles/hf_fetch.py unsloth/Qwen4-35B-A3B-GGUF \
+#          --local-dir "$MODEL_DIR/qwen4-35b-a3b-gguf/unsloth-ud-q4km" \
+#          --include "UD-Q4_K_M/*" --include mmproj-BF16.gguf
+#      ⚠️ Both quant files are named `-00001-of-00002` / `-00002-of-00002`; a fetch
+#      that skips the second one boots nothing.
+#   2. Launch (the pin carries the arch as of 2026-12-04 — see Caveats). 🧪 The
+#      slug is experimental, so switch.sh refuses it without --force:
+#        bash scripts/switch.sh --force llamacpp/qwen4-35b-a3b-dual-udq4km
+#   3. curl http://localhost:8206/props → check n_ctx = 262144; the boot log
+#      must show `qwen4exp` / LLM_TYPE_35B_A3B and `tokenizer.ggml.pre = qwen4`.
+#   4. Confirm the drafter is REALLY on before benching (the flag can be stripped
+#      by SPEC_N=0 without any error): grep /proc/<pid>/cmdline for --spec-type.
+#   5. If the fitted n_ctx comes out too small, the escape hatch is moving the FFN
+#      experts to host RAM — add to `command:`
+#        -ot 'blk\.[0-9]+\.ffn_(gate|up|down)_exps\.weight=CPU'
+#      (the 256-expert MoE is ~21 GB of the file). NOT shipped: no measurement.
+
+services:
+  llama-cpp-qwen4-35b-a3b:
+    # Launcher-injected from engines/llama-cpp-local.yml install.spec (#1365);
+    # the default here mirrors that pin so a direct `docker compose -f` run works.
+    # ⚠️ If the pin ever falls back below b12969 the boot fails at load with
+    # `unknown model architecture: 'qwen4exp'` — a pin regression, not a compose
+    # bug; the compose is registered so a bump is a one-line change.
+    image: ${LLAMACPP_IMAGE:-ghcr.io/ggml-org/llama.cpp@sha256:e401af28fa80f68225d6190cec7e7d4c2743bb14cbfa0ec201a36abf12a4a620}
+    container_name: "${ESTATE_CONTAINER:-llama-cpp-qwen4-35b-a3b}"
+    restart: ${CLUB3090_RESTART:-unless-stopped}
+    # Reap orphaned llama-server children: a wedged server is a zombie PID 1 that
+    # docker cannot kill and that keeps holding GPU + host page cache.
+    init: true
+    ports:
+      - "${BIND_HOST:-0.0.0.0}:${ESTATE_PORT:-${PORT:-8206}}:8080"
+    volumes:
+      - "${MODEL_DIR:-../../../../../../models-cache}:/models:ro"
+    environment:
+      # Drafter toggle - docker forwards only what is declared here.
+      - SPEC_N
+      - MTP_DRAFT_N_MAX
+      - SPEC=${SPEC:-}
+      # Sampler-row switch (club-3090 standard spelling + this compose's own).
+      - THINKING
+      - INSTRUCT
+      - ENABLE_THINKING
+      # Explicit sampler overrides (win over whichever row is selected).
+      - TEMP
+      - TOP_P
+      - PRESENCE_PENALTY
+    # The image ENTRYPOINT is ["/app/llama-server"] on every llama.cpp engine we
+    # ship. This wrapper is that plus the sampler-row switch and the drafter
+    # toggle; the static flags live in `command:` below so the catalog guards can
+    # read them without running a shell.
+    entrypoint:
+      - /bin/bash
+      - -c
+      - |
+        # -- Reasoning row: resolved ONCE, appended ONCE ------------------------
+        # NOT the "append a second copy and let the last one win" form, which
+        # b10236 warns about:
+        #   DEPRECATED: argument '--temp' specified multiple times, use
+        #   comma-separated values instead (only last value will be used)
+        # "comma-separated" is MULTI-VALUE syntax, so if repeats ever came to mean
+        # "append" rather than "replace", INSTRUCT=1 would serve a BLEND of both rows
+        # - a wrong sampler with a clean boot and no error. Resolving here emits each
+        # flag exactly once. INSTRUCT wins when both are set (the old last-wins order).
+        # THIS COMPOSE SHIPS THINKING as the default (the model's own default: its
+        # GGUF carries general.sampling.* = the thinking row and its default effort
+        # is `high`). The registry `sampler_profiles` rows are the source of truth;
+        # test-compose-sampler-profiles cross-checks what this compose emits.
+        # ENABLE_THINKING (club-3090's standard switch: true | false) picks the same
+        # row: false selects the INSTRUCT row, true keeps the THINKING row.
+        # INSTRUCT / THINKING are this compose's own names and win when
+        # set; a boot note says so when they disagree.
+        case "$${ENABLE_THINKING:-}" in
+          ""|true|false) ;;
+          *) echo "[thinking] ENABLE_THINKING='$${ENABLE_THINKING}' must be true or false." >&2; exit 1 ;;
+        esac
+        if [ "$${ENABLE_THINKING:-}" = false ] && [ -z "$${INSTRUCT:-}" ]; then
+          if [ -n "$${THINKING:-}" ] && [ "$${THINKING}" != "0" ]; then
+            echo "[thinking] THINKING=$${THINKING} wins over ENABLE_THINKING=false (this compose's own name)" >&2
+          else
+            INSTRUCT=1
+          fi
+        elif [ "$${ENABLE_THINKING:-}" = true ] && [ -n "$${INSTRUCT:-}" ]; then
+          echo "[thinking] INSTRUCT=$${INSTRUCT} wins over ENABLE_THINKING=true (this compose's own name)" >&2
+        fi
+        # NO `--reasoning` flag: it is a footgun on this template. `--reasoning off`
+        # reaches the template as enable_thinking=false, and the template RAISES on
+        # that paired with any per-request effort (the same HTTP 500 the dropped
+        # `--reasoning-effort` caused, from the other side). Thinking on/off is
+        # therefore PER-REQUEST (the stack-standard chat_template_kwargs
+        # {"enable_thinking": false}); the template's own default (thinking on)
+        # governs a request that names neither. ENABLE_THINKING picks only the
+        # SAMPLER row below.
+        if [ -n "$${INSTRUCT:-}" ]; then
+          _t="$${TEMP:-0.7}"; _p="$${TOP_P:-0.80}"; _pp="$${PRESENCE_PENALTY:-1.5}"
+          echo "[sampler] INSTRUCT row: temp=$$_t top_p=$$_p presence=$$_pp" >&2
+        else
+          _t="$${TEMP:-1.0}"; _p="$${TOP_P:-0.95}"; _pp="$${PRESENCE_PENALTY:-0.0}"
+          echo "[sampler] THINKING row (default): temp=$$_t top_p=$$_p presence=$$_pp" >&2
+        fi
+        ROW=(--temp "$$_t" --top-p "$$_p" --presence-penalty "$$_pp")
+        # -- Drafter toggle: the same contract on every club-3090 compose --------
+        #   SPEC_N=<n>  drafter depth; SPEC_N=0 disables
+        #   SPEC=off    back-compat alias for SPEC_N=0
+        # Disabling REMOVES the drafter flags rather than passing n=0. At
+        # --spec-draft-n-max 0 llama.cpp sets drafting=false but still builds the
+        # draft context (server-context.cpp) — so the memory stays spent. Removing
+        # the flags is the only clean off. A non-numeric SPEC_N is a hard error, so
+        # a typo can never masquerade as a silent "drafter off". There is no
+        # --spec-draft-model to strip here: the head is inside the main GGUF.
+        _spec_n="$${SPEC_N:-$${MTP_DRAFT_N_MAX:-3}}"
+        case "$${SPEC:-}" in off|OFF|Off|false|no|0) _spec_n=0 ;; esac
+        case "$$_spec_n" in ""|*[!0-9]*)
+          echo "[spec] SPEC_N='$$_spec_n' is not a non-negative integer." >&2
+          echo "[spec] Fix: SPEC_N=<n> sets depth; SPEC_N=0 (or SPEC=off) disables." >&2
+          exit 1 ;;
+        esac
+        if [ "$$_spec_n" -gt 0 ]; then
+          echo "[spec] drafter ON (SPEC_N=$$_spec_n, embedded nextn head)" >&2
+          exec /app/llama-server "$$@" "$${ROW[@]}"
+        fi
+        ARGS=(); _skip=0
+        for _a in "$$@"; do
+          if [ "$$_skip" = 1 ]; then _skip=0; continue; fi
+          case "$$_a" in
+            --spec-type|--spec-draft-model|--spec-draft-n-max|--spec-draft-n-min|-md|--model-draft) _skip=1; continue ;;
+          esac
+          ARGS+=("$$_a")
+        done
+        echo "[spec] drafter OFF (SPEC_N=0 / SPEC=off) - drafter flags removed" >&2
+        exec /app/llama-server "$${ARGS[@]}" "$${ROW[@]}"
+      - --
+    command: >-
+      --host 0.0.0.0
+      --port 8080
+      -m /models/${GGUF_FILE:-qwen4-35b-a3b-gguf/unsloth-ud-q4km/UD-Q4_K_M/Qwen4-35B-A3B-UD-Q4_K_M-00001-of-00002.gguf}
+      --alias ${SERVED_NAME:-qwen4-35b-a3b}
+      --mmproj /models/${MMPROJ_FILE:-qwen4-35b-a3b-gguf/unsloth-ud-q4km/mmproj-BF16.gguf}
+      -mmdev ${MMPROJ_DEVICE:-none}
+      -b ${BATCH_SIZE:-4096}
+      -ub ${UBATCH_SIZE:-512}
+      -ngl 99
+      -sm ${SPLIT_MODE:-layer}
+      -ts ${TENSOR_SPLIT:-1,1}
+      -fa on
+      --cache-type-k ${KV_TYPE:-q8_0}
+      --cache-type-v ${KV_TYPE:-q8_0}
+      -np ${NP:-1}
+      -c ${CTX_SIZE:-262144}
+      --fit ${FIT:-on}
+      --lazy-mode ${LAZY_MODE:-auto}
+      --cache-prompt
+      --jinja
+      --spec-type draft-mtp
+      --spec-draft-n-max ${SPEC_N:-${MTP_DRAFT_N_MAX:-3}}
+      --top-k ${TOP_K:-20}
+      --min-p ${MIN_P:-0.0}
+      --repeat-penalty ${REPEAT_PENALTY:-1.0}
+    deploy:
+      resources:
+        reservations:
+          devices:
+            - driver: nvidia
+              count: all
+              capabilities: [gpu]
+    healthcheck:
+      # ⚠️ Probe the container's ROUTABLE address, never loopback: a localhost
+      # probe inside the container passes even when the bind address is wrong and
+      # docker's port forward has nothing to reach (club-3090#1295). $${HOSTNAME}
+      # resolves via the /etc/hosts entry docker writes to that routable address.
+      test: ["CMD-SHELL", "curl -sf \"http://$${HOSTNAME:-$$(hostname)}:8080/health\" || exit 1"]
+      interval: 30s
+      timeout: 10s
+      retries: 5
+      # 23.7 GB of weights over NVMe + the 11.5 GB n-gram table mapped lazily: the
+      # first boot is slow, and a healthcheck that fires early marks the container
+      # unhealthy while it is still loading.
+      start_period: 900s

@@ -149,12 +149,21 @@ PER_ID = {
     # template's default, but Strata's Inkling dialect serves every name as none (engines/strata.yml
     # by_model evidence): the names reach the server and change nothing there.
     "inkling-2-mini-sq-20": (["minimal", "low", "medium", "high", "xhigh"], "low", "inkling"),
+    # qwen4-35b-a3b: mainline llama.cpp (🧪 experimental, booted 2026-12-04 on pin v1.1.1) and
+    # QEngine 1.7.0 (qengine/qwen4-35b-a3b-single / -dual, 🐣, 2026-12-05). The ladder is the model
+    # profile's evidenced levels; the default is high on both: llama.cpp's engine pair
+    # `by_model.default_when_unset` (that compose carries no effort knob by design) and the QEngine
+    # composes' REASONING_EFFORT; `off` is an engine spelling, not a rung.
+    "qwen4-35b-a3b": (["low", "high", "xhigh"], "high", "llamacpp"),
 }
 # The client families, not the routes: which sit behind LiteLLM's Responses -> chat
 # bridge (omp adds `summary: "auto"` to the reasoning object and the bridge forwards the
 # whole {effort, summary} as reasoning_effort, which those engines reject), and which
 # take the chat-completions thinking budget.
-SUMMARY_FALSE = {"flashnext", "glm"}
+# 2026-12-04: "llamacpp" joins for Qwen4-35B-A3B — mainline llama.cpp ships no /v1/responses, so
+# the same bridge would forward omp's whole {effort, summary} object as reasoning_effort. Same
+# reason class as flashnext/glm; unprobed on this slug.
+SUMMARY_FALSE = {"flashnext", "glm", "llamacpp"}
 BUDGET = {"qwen38", "flashnext"}
 
 # Which engines' rows answer to each route id. The ladder and the default can stay equal
@@ -184,6 +193,7 @@ PER_ID_ENGINES = {
     "hy4-flash": {"strata-maya"},
     "inkling-2-mini": {"qengine", "strata-maya", "vllm-inkling"},
     "inkling-2-mini-sq-20": {"strata"},
+    "qwen4-35b-a3b": {"llama-cpp-local", "qengine"},
 }
 
 def group(name):
@@ -234,7 +244,7 @@ def after_flags(tokens):
 served = set()
 by_file = {}
 for model_dir in ("qwen3.8-27b", "thinkingcap-qwen3.8-27b", "qwen3.8-flash-next",
-                  "glm-5.3-flash", "hy4-flash", "inkling-2-mini"):
+                  "glm-5.3-flash", "hy4-flash", "inkling-2-mini", "qwen4-35b-a3b"):
     for f in sorted(glob.glob(os.path.join(root, "models", model_dir, "*", "compose",
                                            "*", "*", "*.yml"))):
         doc = yaml.safe_load(open(f, encoding="utf-8")) or {}
@@ -281,7 +291,7 @@ for model_dir in ("qwen3.8-27b", "thinkingcap-qwen3.8-27b", "qwen3.8-flash-next"
 # generator's rule is "the compose's names, or the registry name when it declares none",
 # so the expected set here needs the same fallback.
 COVERED = {"qwen3.8-27b", "thinkingcap-qwen3.8-27b", "qwen3.8-flash-next", "glm-5.3-flash",
-           "hy4-flash", "inkling-2-mini"}
+           "hy4-flash", "inkling-2-mini", "qwen4-35b-a3b"}
 sys.path.insert(0, os.path.join(root, "scripts", "lib"))     # the registry reader only
 from litellm_sync import registry_variants
 for _v in registry_variants(root):
@@ -420,7 +430,7 @@ auto_out="$(bash "$ROOT/scripts/omp-setup.sh" --auto-switching --gateway http://
   || bad "--auto-switching (second run) failed: $auto_out"
 command grep -qF 'club-live/live:medium' <<<"$auto_out" || bad "--auto-switching must print the modelRoles block to paste"
 python3 - "$PI_CODING_AGENT_DIR/extensions/club-live.json" "$PI_CODING_AGENT_DIR/models.yml" <<'PY' || bad "--auto-switching settings drifted from models.yml or are malformed"
-import io, json, sys, yaml
+import io, json, subprocess, sys, yaml
 j = json.load(io.open(sys.argv[1], encoding="utf-8"))
 ov = yaml.safe_load(io.open(sys.argv[2], encoding="utf-8"))["providers"]["club"]["modelOverrides"]
 if j["gateway"] != "http://127.0.0.1:4100":
@@ -429,6 +439,41 @@ if not j["key"]:
     print("  settings file carries no gateway key", file=sys.stderr); sys.exit(1)
 if not j["renderedCfg"].endswith("config.runtime.yaml"):
     print(f"  renderedCfg {j['renderedCfg']!r} is not the rendered view", file=sys.stderr); sys.exit(1)
+src = j.get("source") or {}
+if not (src.get("repo") and src.get("files") and src.get("hash")):
+    print("  settings file carries no staleness stamp (source)", file=sys.stderr); sys.exit(1)
+import hashlib, os
+_h = hashlib.sha256()
+for _rel in sorted(src["files"]):
+    _h.update(_rel.encode("utf-8") + b"\x00")
+    with open(os.path.join(src["repo"], *_rel.split("/")), "rb") as _fh:
+        _h.update(_fh.read())
+    _h.update(b"\n")
+if _h.hexdigest() != src["hash"]:
+    print(f"  staleness stamp {src['hash'][:8]} != the inputs it names ({_h.hexdigest()[:8]})", file=sys.stderr); sys.exit(1)
+if not any(_rel.startswith("scripts/lib/profiles/models/") for _rel in src["files"]):
+    print("  stamp file list carries no model profiles", file=sys.stderr); sys.exit(1)
+# What the list must COVER, not just that it re-hashes: the generator and the
+# readers it shells out to, the extension the install copies, and every compose
+# the registry points a slug at — a compose's REASONING_EFFORT and its served
+# names decide the families, so a stamp without them would stay silent through
+# the exact pull the check exists for.
+_need = {"scripts/omp-setup.sh", "scripts/lib/effort_families.py",
+         "scripts/lib/registry-emit.sh", "scripts/lib/litellm_sync.py",
+         "scripts/lib/profiles/compose_registry.py", "scripts/lib/profiles/registry.yaml",
+         "services/omp/extensions/club-live.ts"}
+_absent = sorted(_need - set(src["files"]))
+if _absent:
+    print(f"  stamp list omits its own inputs: {_absent}", file=sys.stderr); sys.exit(1)
+_emit = subprocess.run(["bash", os.path.join(src["repo"], "scripts", "lib", "registry-emit.sh"),
+                        "--json"], capture_output=True, text=True, encoding="utf-8")
+_cps = {v["compose_path"] for v in json.loads(_emit.stdout or "{}").get("variants", [])
+        if v.get("compose_path")}
+if not _cps:
+    print("  registry-emit produced no variants to check the stamp against", file=sys.stderr); sys.exit(1)
+_uncovered = sorted(_cps - set(src["files"]))
+if _uncovered:
+    print(f"  stamp covers no compose for {_uncovered[:3]}", file=sys.stderr); sys.exit(1)
 seen = set()
 for fam in j["families"]:
     ladder, cap = fam["ladder"], fam["maxTokens"]
@@ -907,5 +952,5 @@ if left:
 PY
 
 
-[ "$fail" -eq 0 ] && echo "test-omp-setup: ok (print-only, create, append beside other providers, idempotent refresh, refuses a hand-written club, overlay, doc block == overlay, override keys == every route the composes serve, per-route ladders and defaults, compat pins by model, auto-switching installs extension + settings and leaves config.yml alone, refuses a gateway on another machine, warns with no local litellm container, generator edge shapes: refusals, fold sources, lowest default, deterministic fold, MODEL_FAMILIES types, per-alias ladders, collisions, one-line scan, default fallback, empty registry fails closed)"
+[ "$fail" -eq 0 ] && echo "test-omp-setup: ok (print-only, create, append beside other providers, idempotent refresh, refuses a hand-written club, overlay, doc block == overlay, override keys == every route the composes serve, per-route ladders and defaults, compat pins by model, auto-switching installs extension + settings + staleness stamp and leaves config.yml alone, refuses a gateway on another machine, warns with no local litellm container, generator edge shapes: refusals, fold sources, lowest default, deterministic fold, MODEL_FAMILIES types, per-alias ladders, collisions, one-line scan, default fallback, empty registry fails closed)"
 exit "$fail"

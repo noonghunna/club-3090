@@ -654,7 +654,7 @@ echo "  ✓ served context from the engine (vLLM /v1/models, SGLang context_leng
 # scripts/tests/fixtures/loopback-admission-stub is ~120 lines of Python and no GPU.
 STUB="$ROOT_DIR/scripts/tests/fixtures/loopback-admission-stub"
 [[ -f "$STUB" ]] || fail "missing fixture: $STUB"
-STUB_PORT="${TEST_STUB_PORT:-18299}"
+STUB_PORT="${TEST_STUB_PORT:-$(free_port)}"
 python3 -m py_compile "$STUB" || fail "py_compile: loopback-admission-stub"
 python3 "$STUB" "$STUB_PORT" >"$SHIMDIR/stub.log" 2>&1 &
 STUB_PID=$!

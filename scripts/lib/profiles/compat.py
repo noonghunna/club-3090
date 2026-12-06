@@ -1900,6 +1900,13 @@ def fits(
     # all pass). Keyed on the engine AND the family: Strata's Qwen engine has no FP8 KV.
     _fp8w_ampere_kv = _fp8w_ampere_kv or (effective_kv == "fp8_e4m3" and engine.id == "strata"
                                           and model.family == "inkling2-loop-moe")
+    # qengine's Qwen4-35B-A3B (QEngine 1.7.0 on: libqflash_q35.so, its Flash-Next engine built with this model's
+    # dimensions) added 2026-12-05: QEngine's own CUDA kernels keep the attention KV in E4M3 bytes on sm_86, as on
+    # Flash-Next (whose family passes above for vLLM's reason), validated on a 3090 through switch.sh 2026-12-05 (both
+    # qengine/qwen4-35b-a3b-* slugs, verify-full all pass). Keyed on the engine AND the family: no other engine in the
+    # catalog claims FP8 KV for qwen4-moe.
+    _fp8w_ampere_kv = _fp8w_ampere_kv or (effective_kv == "fp8_e4m3" and engine.id == "qengine"
+                                          and model.family == "qwen4-moe")
     unsupported_hw = [
         hw.id for hw in hardware
         if effective_kv not in hw.supported_kv_formats

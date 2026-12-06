@@ -8,7 +8,7 @@ first rung the engine does not fully admit, and until that PR the RECORD of that
 The only way to drive that path is a server that admits fewer streams than it is given —
 which needs an engine parked at a depth, so in practice the stop path could only be tested
 by READING the script (test-concurrency-probe-verdict.sh). This stub removes the GPU and the
-model from the loop: ~100 lines, answers the handful of endpoints the sweep touches, and
+model from the loop: ~140 lines, answers the handful of endpoints the sweep touches, and
 holds the same ceiling through the whole round so the peaks are stable.
 
 Behaviour (all knobs are env, all defaults are the shape #2167 was written against):
@@ -24,7 +24,7 @@ Behaviour (all knobs are env, all defaults are the shape #2167 was written again
   STUB_DELAY   float, default 0.05 — seconds per chunk (a round must last long enough
                                  for the /metrics poller to see a peak, >= ~0.5 s)
 
-Used by scripts/tests/test-concurrency-probe.sh case 15. Not a product artefact: it exists
+Used by scripts/tests/test-concurrency-probe.sh case 11. Not a product artefact: it exists
 to make one record-keeping rule testable.
 """
 import json
@@ -98,7 +98,7 @@ class Handler(BaseHTTPRequestHandler):
         except Exception:
             pass
         if not self.path.startswith("/v1/chat/completions"):
-            self._send({"error": {"message": "stub: unsupported endpoint"}}, code=400)
+            self._send(json.dumps({"error": {"message": "stub: unsupported endpoint"}}), code=400)
             return
         with _lock:
             _inflight += 1
@@ -107,7 +107,7 @@ class Handler(BaseHTTPRequestHandler):
             _running += 1
         try:
             if not admitted:      # the engine's own hold got nowhere: say so like a timeout would
-                self._send({"error": {"message": "stub: no slot within STUB_SLOT_WAIT"}}, code=503)
+                self._send(json.dumps({"error": {"message": "stub: no slot within STUB_SLOT_WAIT"}}), code=503)
                 return
             self.send_response(200)
             self.send_header("Content-Type", "text/event-stream")

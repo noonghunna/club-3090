@@ -22,7 +22,8 @@ Tiers (the closed set test-test-tiers.sh enforces):
 `--changed <base>` maps each changed path to a rule (`--explain` prints
 `path -> rule -> tests`). The floor: every change that is not docs-only runs the
 whole tree-wide tier, because those guards hold conventions no single file names
-(#1341 went red on master by tripping one from a one-file diff).
+(#1341 went red on master by tripping one from a one-file diff). A catalog YAML
+changed only in prose (see prose_only) keeps the floor but not the catalog tier.
 
 Output: one `<lane>\t<path>` line per selection. Lanes: `parallel`, `serial-net`,
 `serial-tree`, `serial-results`, `tools` (path is a tools/<pkg>/tests pytest suite).
@@ -85,6 +86,22 @@ CODE_READERS = {
     ".claude/settings.json": ("scripts/tests/test-claude-hooks.sh",),
     ".gitignore": ("scripts/tests/test-claude-hooks.sh",),
 }
+# A prose-only change (see prose_only): the guards of FORM, which a prose edit can break
+# without touching data (a stray quote, a dropped schema line, a non-canonical registry).
+PROSE_GUARDS = (
+    "scripts/tests/test-registry-yaml-roundtrip.sh",   # registry.yaml stays canonical
+    "scripts/tests/test-compose-status-drift.sh",      # the header's Status still parses
+    "scripts/tests/test-compose-registry-disk.sh",
+    "scripts/tests/test-profiles-compat.sh",           # every profile still loads, strictly
+)
+# Tests that read catalog prose itself. Measured, not guessed: every prose span in the
+# catalog rot13'd (scripts/maintenance/prose-readers-probe.sh), then today's selection
+# run; these are the tests that went red. Re-run the probe when a test starts reading
+# prose. A reader missed here still runs on master, where CI runs everything.
+PROSE_READERS = (
+    "scripts/tests/test-bench-capture.sh",   # the moecache composes document LLAMA_ARG_LOG_VERBOSITY=4
+    "scripts/tests/test-catalog-attach.sh",  # a copied compose keeps its sibling's Caveats text
+)
 # An engine pin moved.
 PIN_GUARDS = (
     "scripts/tests/test-engine-lineage.sh",
@@ -137,6 +154,48 @@ GENERIC_TAGS = frozenset({"latest", "main", "master", "nightly", "stable", "dev"
 IMAGE_REF_RE = re.compile(r"[A-Za-z0-9][\w.\-]*(?:/[\w.\-]+)+(?::[\w.\-]+)?(?:@sha256:[0-9a-f]{64})?")
 DIGEST_RE = re.compile(r"sha256:[0-9a-f]{64}")
 
+# ── prose-only changes ──────────────────────────────────────────────────────
+# A catalog YAML (a compose, registry.yaml, a profile) whose every changed byte is
+# PROSE: comments, the text of the keys below, and the compose header fields no code
+# parses. prose_segments() marks those spans; data_view() is the file without them.
+# When base and head have the same data view the change is prose-only: it gets
+# PROSE_GUARDS + PROSE_READERS + the tests that name the file, not the catalog tier.
+# Whatever the scanner can't read with certainty (a quote still open at the end of a
+# line) has no view, and no view never counts as prose: today's rule applies.
+PROSE_KEYS = frozenset({"status_note", "manual_note", "evidence", "description", "notes", "delta"})
+# Compose comment lines shaped `# Key: value` (compose_header.py's field shape). Code
+# reads these keys' values (compose_registry, the report and quality tools, health.sh,
+# kv-calc.py), so their lines and the lines continuing them are DATA. So is every
+# directive: a key that is one hyphenated token (CPU-Offload-*, Requires-*, Tensor-parallel,
+# Engine-profile, Strata-PLE-*, ...), which compose-meta.sh, the preflight and the
+# offload / arch drift guards parse.
+DATA_HEADER_KEYS = frozenset({"Profile (at-a-glance)", "Status", "Quality", "Drafter", "KV", "Sampling",
+                              "Placement", "Provenance"})
+DIRECTIVE_KEY_RE = re.compile(r"^[A-Za-z][A-Za-z0-9_.]*(?:-[A-Za-z0-9_.]+)+$")
+# Schema fields whose values only people read: the key stays in the data view (so a
+# dropped or renamed field is not prose), the value is prose. Any OTHER key-shaped line
+# is a sentence holding a colon ("Since 2026-08-29: ..."), prose key and all; there are
+# hundreds. Whether a test reads one is measured, not assumed: the probe rot13s those
+# lines whole, keys included.
+PROSE_HEADER_FIELDS = frozenset({"Model", "Topology", "Vision", "Max ctx", "Genesis", "Engine",
+                                 "Caveats", "Best for"})
+HEADER_KEY_RE = re.compile(r"^#(\s{0,4})([A-Za-z][A-Za-z0-9 ._()/-]*?):(\s|$)")
+HEADER_RULE_RE = re.compile(r"^#\s*[-=]{3,}")             # `# ----` / `# ====`: the schema's bounds
+PIN_COMMENT_RE = re.compile(r"^\s*#\s*pin-(current|earlier):")   # lineage_pin.py, strata_pin_bump.py
+# An indented comment in a compose body that is commented-out config, not prose.
+COMMENTED_DATA_RE = re.compile(r"^\s+#\s*(-\s|[\w.-]+:(\s|$)|[A-Z_][A-Z0-9_]*=)")
+YAML_KEY_RE = re.compile(r"^(\s*)(?:-\s+)?([A-Za-z_][\w.-]*)\s*:(?:\s+(.*))?$")
+BLOCK_SCALAR_RE = re.compile(r"^[|>][-+0-9]*$")
+DASH_BLOCK_RE = re.compile(r"^(\s*)-\s+[|>][-+0-9]*$")
+DQ_SCALAR_RE = re.compile(r'^"(?:[^"\\]|\\.)*"$')
+SQ_SCALAR_RE = re.compile(r"^'(?:[^']|'')*'$")
+# A plain value YAML reads as something other than a string is data, even under a prose key.
+YAML_SPECIAL_RE = re.compile(r"^(?:~|null|Null|NULL|true|True|TRUE|false|False|FALSE|yes|Yes|YES|no|No|NO|"
+                             r"on|On|ON|off|Off|OFF|[-+]?(?:\.?[0-9][0-9_]*(?:\.[0-9_]*)?(?:[eE][-+]?[0-9]+)?|\.inf|\.nan))$")
+# registry.yaml is generated: its emitter writes the comments too, so editing one is a
+# change of form (migrate_registry_to_yaml.py --check fails), not prose.
+GENERATED_COMMENTS = frozenset({"scripts/lib/profiles/registry.yaml"})
+
 
 class SelectorError(Exception):
     """A selection that must not proceed (exit 2)."""
@@ -156,6 +215,8 @@ class Change:
     path: str
     diff: str = ""             # `git diff -U0` text for this path ("" = new/untracked/unknown)
     deleted: bool = False
+    before: str | None = None  # base and head text of a catalog YAML (None = absent/unknown):
+    after: str | None = None   # what prose_only() compares
 
 
 @dataclass
@@ -413,6 +474,151 @@ def pin_literal_hits(pins, c: Corpus) -> tuple[list[str], bool]:
     return hits, py
 
 
+def _comment_start(line: str) -> int | None:
+    """Column of the comment's `#` (len(line) when there is none), or None when a quote
+    is still open at the end of the line: a multi-line scalar this scanner won't read."""
+    q, i, n = None, 0, len(line)
+    while i < n:
+        ch = line[i]
+        if q == '"':
+            if ch == "\\":
+                i += 2
+                continue
+            if ch == '"':
+                q = None
+        elif q == "'":
+            if ch == "'":
+                if line[i + 1:i + 2] == "'":
+                    i += 2
+                    continue
+                q = None
+        elif ch in "\"'" and (i == 0 or line[i - 1] in " \t[{,:"):
+            q = ch
+        elif ch == "#" and (i == 0 or line[i - 1] in " \t"):
+            return i
+        i += 1
+    return None if q else n
+
+
+def prose_segments(path: str, text: str) -> list[tuple[int, int, int]] | None:
+    """(line index, start, end) of every prose span in a catalog YAML, or None when
+    the file can't be read with certainty."""
+    compose = bool(COMPOSE_RE.match(path))
+    segs: list[tuple[int, int, int]] = []
+    block_parent, block_prose = None, False   # an open block scalar: its parent's indent
+    field = None                              # compose header: None (free text) | prose | data
+    for i, line in enumerate(text.split("\n")):
+        stripped = line.strip()
+        ind = len(line) - len(line.lstrip(" "))
+        if block_parent is not None:
+            if not stripped or ind > block_parent:
+                if stripped and block_prose:
+                    segs.append((i, ind, len(line)))
+                continue
+            block_parent = None
+        if not stripped:
+            continue
+        if stripped.startswith("#"):
+            if not compose:
+                if path not in GENERATED_COMMENTS and not PIN_COMMENT_RE.match(line):
+                    segs.append((i, 0, len(line)))
+                continue
+            if line[:1] != "#":                       # indented: a comment in the YAML body
+                field = None
+                if not COMMENTED_DATA_RE.match(line):
+                    segs.append((i, 0, len(line)))
+                continue
+            if not stripped[1:].strip() or HEADER_RULE_RE.match(line):
+                field = None                          # a bare `#` or a rule ends a field
+                continue
+            m = HEADER_KEY_RE.match(line)
+            if m:
+                key = m.group(2)
+                if key in DATA_HEADER_KEYS or DIRECTIVE_KEY_RE.match(key):
+                    field = "data"
+                    continue
+                field = "prose"
+                if key not in PROSE_HEADER_FIELDS:
+                    segs.append((i, 0, len(line)))            # a sentence holding a colon
+                elif m.end() < len(line):
+                    segs.append((i, m.end(), len(line)))      # a schema field's value
+                continue
+            if field != "data":                       # a continuation, or free text
+                segs.append((i, 0, len(line)))
+            continue
+        field = None                                  # a data line ends any header field
+        cut = _comment_start(line)
+        if cut is None:
+            return None
+        if cut < len(line) and path not in GENERATED_COMMENTS:
+            segs.append((i, cut, len(line)))
+        content = line[:cut].rstrip()
+        m = YAML_KEY_RE.match(content)
+        if m:
+            key, val = m.group(2), (m.group(3) or "").strip()
+            if BLOCK_SCALAR_RE.match(val):
+                block_parent, block_prose = m.start(2), key in PROSE_KEYS
+            elif key in PROSE_KEYS and val:
+                start = m.start(3)
+                if DQ_SCALAR_RE.match(val) or SQ_SCALAR_RE.match(val):
+                    segs.append((i, start + 1, start + len(val) - 1))
+                elif (val[0].isalpha() or not val[0].isascii()) and not YAML_SPECIAL_RE.match(val):
+                    segs.append((i, start, start + len(val)))   # a one-line plain string
+            continue
+        d = DASH_BLOCK_RE.match(content)
+        if d:
+            block_parent, block_prose = len(d.group(1)), False
+    return segs
+
+
+def data_view(path: str, text: str) -> list[str] | None:
+    """The file without its prose spans, blank lines dropped; None when unreadable."""
+    segs = prose_segments(path, text)
+    if segs is None:
+        return None
+    lines = text.split("\n")
+    for i, a, b in sorted(segs, key=lambda s: (s[0], -s[1])):
+        lines[i] = lines[i][:a] + lines[i][b:]
+    return [ln.rstrip() for ln in lines if ln.strip() and ln.strip() != "#"]
+
+
+_ROT = str.maketrans("ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz",
+                     "NOPQRSTUVWXYZABCDEFGHIJKLMnopqrstuvwxyzabcdefghijklm")
+_ESCAPE_RE = re.compile(r"\\(?:x[0-9A-Fa-f]{2}|u[0-9A-Fa-f]{4}|U[0-9A-Fa-f]{8}|.)")
+
+
+def mutate_prose(path: str, text: str) -> str | None:
+    """rot13 every prose span (escapes kept, so a quoted value stays valid): what
+    scripts/maintenance/prose-readers-probe.sh applies to find the tests reading prose."""
+    segs = prose_segments(path, text)
+    if segs is None:
+        return None
+    lines = text.split("\n")
+    for i, a, b in segs:
+        span, out, k = lines[i][a:b], [], 0
+        for m in _ESCAPE_RE.finditer(span):
+            out += [span[k:m.start()].translate(_ROT), m.group(0)]
+            k = m.end()
+        lines[i] = lines[i][:a] + "".join(out) + span[k:].translate(_ROT) + lines[i][b:]
+    return "\n".join(lines)
+
+
+def prose_only(ch: Change) -> bool:
+    """Base and head differ, and only in prose (both texts known, both readable)."""
+    if ch.before is None or ch.after is None or ch.before == ch.after:
+        return False
+    if not ch.path.endswith((".yml", ".yaml")):
+        return False
+    a, b = data_view(ch.path, ch.before), data_view(ch.path, ch.after)
+    return a is not None and a == b
+
+
+def in_prose_scope(path: str) -> bool:
+    """Catalog YAML: the composes and model files under models/, the registry and the
+    profiles under scripts/lib/profiles/."""
+    return path.endswith((".yml", ".yaml")) and path.startswith(("models/", "scripts/lib/profiles/"))
+
+
 def is_doc(path: str) -> bool:
     if path.startswith(NOT_DOC_PREFIXES):
         return False
@@ -434,6 +640,8 @@ def classify(ch: Change) -> str:
     parts = p.split("/")
     if parts[0] == "tools" and len(parts) > 2 and parts[1] in TOOL_PKGS:
         return "tools-package"
+    if in_prose_scope(p) and prose_only(ch):
+        return "prose"
     if p in CATALOG_CORE:
         return "catalog-core"
     if fnmatch.fnmatch(p, ENGINE_PROFILE_GLOB):
@@ -488,6 +696,9 @@ def _select_one(ch: Change, rule: str, c: Corpus) -> tuple[str, list[str], list[
             picked += by_tiers(idx, ("catalog",))
         refs, py_r = reverse_refs(p, c)
         return rule, picked + refs, [], py or py_r
+    if rule == "prose":
+        refs, py = reverse_refs(p, c)
+        return rule, list(DOC_GUARDS) + list(PROSE_GUARDS) + list(PROSE_READERS) + refs, [], py
     if rule == "catalog-data":
         refs, py = reverse_refs(p, c)
         return rule, by_tiers(idx, ("catalog",)) + refs, [], py
@@ -587,7 +798,14 @@ def git_changes(root: Path, base: str) -> list[Change]:
     for p in paths:
         exists = (root / p).exists()
         diff = _git(root, "diff", "-U0", mb, "--", p) if (p.endswith((".yml", ".yaml", ".json"))) else ""
-        changes.append(Change(p, diff, deleted=not exists))
+        before = after = None
+        if exists and in_prose_scope(p):
+            try:                                    # a file new since the base has no before
+                before = _git(root, "show", f"{mb}:{p}")
+            except SelectorError:
+                before = None
+            after = (root / p).read_text(encoding="utf-8", errors="replace")
+        changes.append(Change(p, diff, deleted=not exists, before=before, after=after))
     return changes
 
 

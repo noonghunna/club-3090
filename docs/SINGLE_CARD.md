@@ -54,8 +54,9 @@ before you put an agent on it.
 |  | `vllm-hyperqwen/qwen38-27b-single-ultrafast` | 🐣 incubating | 65536 | [single/hyperqwen-w4a16/dflash2.yml](../models/qwen3.8-27b/vllm-hyperqwen/compose/single/hyperqwen-w4a16/dflash2.yml) | [#1700](https://github.com/noonghunna/club-3090/discussions/1700) |  |
 | **Qwen3.8-Flash-Next (MoE, Qwen)** | `strata/qwen3.8-flash-next-iq3s-single` | 🐣 incubating | 131072 | [single/ista-iq3s/base.yml](../models/qwen3.8-flash-next/strata/compose/single/ista-iq3s/base.yml) | [#1700](https://github.com/noonghunna/club-3090/discussions/1700) | host RAM ≥ 93 GB |
 |  | `strata/qwen3.8-flash-next-swift15-abliterated-iq3s-single` | 🐣 incubating | 131072 | [single/sc117-swift15-abliterated-iq3s/base.yml](../models/qwen3.8-flash-next/strata/compose/single/sc117-swift15-abliterated-iq3s/base.yml) | [#1700](https://github.com/noonghunna/club-3090/discussions/1700) | host RAM ≥ 93 GB |
+| **Qwen4 35B A3B (MoE, hyper-connections, QSA indexer, PLE n-gram table)** | `qengine/qwen4-35b-a3b-single` | 🐣 incubating | 262144 | [single/qengine-int4-denseint8/mtp.yml](../models/qwen4-35b-a3b/qengine/compose/single/qengine-int4-denseint8/mtp.yml) | — | host RAM ≥ 30 GB |
 
-32 slugs. ⭐ = the model's default for this topology (`bash scripts/switch.sh <model>/default`). Generated from the registry by `tools/docs/slug_tables.py`; don't edit by hand.
+33 slugs. ⭐ = the model's default for this topology (`bash scripts/switch.sh <model>/default`). Generated from the registry by `tools/docs/slug_tables.py`; don't edit by hand.
 <!-- END GENERATED: slug-table single -->
 
 ## Launch

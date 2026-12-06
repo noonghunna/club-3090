@@ -34,7 +34,10 @@ import sys; sys.path.insert(0,'.')
 from scripts.lib.profiles.compose_registry import COMPOSE_REGISTRY
 print(next(iter(COMPOSE_REGISTRY)))")"
 REG="$TMP/scripts/lib/profiles-local/registry.local.json"
-before_core="$(find scripts/lib/profiles -type f | sort | xargs -r md5sum | md5sum)"
+# The curated catalog's files, not Python's bytecode: on a fresh checkout the tests running beside this one
+# write __pycache__/*.pyc under scripts/lib/profiles while it runs, which read as a catalog change (CI flake).
+core_hash() { find scripts/lib/profiles -type f -not -path '*/__pycache__/*' | sort | xargs -r md5sum | md5sum; }
+before_core="$(core_hash)"
 
 chk() { # name, expect-refusal(0/1), cmd...
   local name="$1" want="$2"; shift 2
@@ -86,7 +89,7 @@ raise SystemExit(0 if r and next(iter(r.values())).get('origin') == 'local' else
 then echo "  ok   amended layer still loads, origin preserved"
 else echo "  FAIL amended layer does not load"; rc=1; fi
 
-[[ "$before_core" == "$(find scripts/lib/profiles -type f | sort | xargs -r md5sum | md5sum)" ]] \
+[[ "$before_core" == "$(core_hash)" ]] \
   || { echo "  FAIL the curated catalog changed"; rc=1; }
 
 [[ "$rc" == "0" ]] && echo "PASS: rename/update amend only the local layer" \

@@ -194,7 +194,7 @@ run_test "C2 engine TP list: QEngine runs three cards, vLLM still may not" <<'PY
 from scripts.lib.profiles.compat import load_profiles, fits
 p = load_profiles()
 qe = p.engines["qengine"]
-assert qe.valid_tp_by_family == {"qwen35-dense": (1, 2, 3, 4), "qwen4exp": (2, 3, 4), "inkling2-loop-moe": (1, 2)}, qe.valid_tp_by_family
+assert qe.valid_tp_by_family == {"qwen35-dense": (1, 2, 3, 4), "qwen4exp": (2, 3, 4), "inkling2-loop-moe": (1, 2), "qwen4-moe": (1, 2)}, qe.valid_tp_by_family
 hw3 = [p.hardware["rtx-3090"]] * 3
 wl = p.workloads["multi-stream-tenant"]
 def c2(model, engine, tp, hw):
@@ -211,6 +211,11 @@ assert bad and "valid_tp_by_family.qwen4exp" in bad[0], bad
 assert not c2("inkling-2-mini", "qengine", 1, [p.hardware["rtx-3090"]]), c2("inkling-2-mini", "qengine", 1, [p.hardware["rtx-3090"]])
 bad = c2("inkling-2-mini", "qengine", 3, hw3)
 assert bad and "valid_tp_by_family.inkling2-loop-moe" in bad[0], bad
+# Qwen4-35B-A3B on QEngine: one and two cards pass, three (outside its list) are refused
+assert not c2("qwen4-35b-a3b", "qengine", 1, [p.hardware["rtx-3090"]]), c2("qwen4-35b-a3b", "qengine", 1, [p.hardware["rtx-3090"]])
+assert not c2("qwen4-35b-a3b", "qengine", 2, hw3[:2]), c2("qwen4-35b-a3b", "qengine", 2, hw3[:2])
+bad = c2("qwen4-35b-a3b", "qengine", 3, hw3)
+assert bad and "valid_tp_by_family.qwen4-moe" in bad[0], bad
 # an engine with no list keeps the model's: vLLM at tp=2 passes C2
 assert not c2("qwen3.8-27b", "vllm-stable", 2, hw3[:2])
 PY
@@ -312,6 +317,19 @@ p = load_profiles()
 # AutoRound W4A16, TP=2, vLLM v0.32.0 logged "Using FLASHINFER attention backend", verify-full pass.
 r = fits([p.hardware["rtx-3090"], p.hardware["rtx-3090"]], p.models["nanbeige4.3-33b"], p.workloads["long-ctx-single"], p.engines["vllm-stable"], kv_format="fp8_e4m3", tp=2, weights_variant="autoround-int4", project_vram=False)
 assert "C5" not in r.diagnostics["constraints_failed"], r.reasons
+PY
+
+run_test "C5 hardware KV support: Ampere ALLOWS fp8_e4m3 for Qwen4-35B-A3B on QEngine only" <<'PY'
+from scripts.lib.profiles.compat import load_profiles, fits
+p = load_profiles()
+# QEngine's own kernels keep Qwen4-35B-A3B's attention KV in E4M3 bytes on sm_86 (1.7.0, libqflash_q35.so),
+# validated 2026-12-05 on both qengine/qwen4-35b-a3b-* slugs. The allowance is keyed on the engine AND the
+# family, so another engine with this family's fp8_e4m3 KV stays refused on the 3090.
+hw1 = [p.hardware["rtx-3090"]]
+r = fits(hw1, p.models["qwen4-35b-a3b"], p.workloads["long-ctx-single"], p.engines["qengine"], kv_format="fp8_e4m3", tp=1, weights_variant="qengine-int4-denseint8", project_vram=False)
+assert "C5" not in r.diagnostics["constraints_failed"], r.reasons
+r = fits(hw1, p.models["qwen4-35b-a3b"], p.workloads["long-ctx-single"], p.engines["llama-cpp-local"], kv_format="fp8_e4m3", tp=1, weights_variant="unsloth-ud-q4km", project_vram=False)
+assert "C5" in r.diagnostics["constraints_failed"], r.reasons
 PY
 
 run_test "C6 Genesis one-way: TQ3 KV on non-Genesis engine rejected (via C15)" <<'PY'

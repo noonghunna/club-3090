@@ -3,6 +3,12 @@
 # after the push). CONTRIBUTING.md, "Running the repo's tests", says what each job covers and
 # what only a rig can check.
 #
+# A pull request runs the tests its change selects (run-tests.sh --changed against the base
+# branch: the tree-wide floor, the whole catalog tier for a catalog change, the tools/ suites
+# only when a change maps to one; scripts/lib/test_selector.py), the selection a rig runs
+# before a merge. A push to master runs every suite in full, so whatever a narrower PR run
+# left out still gets a verdict right after the merge.
+#
 # Security: pull_request only (never pull_request_target), read-only token, no secrets,
 # third-party actions pinned to a full commit SHA. The checkout keeps no credentials.
 name: CI
@@ -25,7 +31,8 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
-  # Every offline test (tree-wide + catalog + unit tiers). The runner has no GPU, nvidia-smi,
+  # Every offline test (tree-wide + catalog + unit tiers) on a push to master; on a pull
+  # request, the offline tests its change selects. The runner has no GPU, nvidia-smi,
   # weights or omp: the tests that need one are listed with their reason in
   # scripts/tests/ci-expected-failures.txt, and the checker fails CI on any unlisted failure
   # AND on any listed test that passes (the list only shrinks).
@@ -45,7 +52,13 @@ jobs:
       - name: Install test dependencies
         run: python -m pip install --disable-pip-version-check pyyaml==6.0.3 pytest==9.1.1
       - name: Offline suite against the expected-failures list
-        run: python3 scripts/ci/expected_failures.py run --list scripts/tests/ci-expected-failures.txt -- --offline -j 4
+        env:
+          EVENT_NAME: ${{ github.event_name }}
+          BASE_REF: ${{ github.base_ref }}
+        run: |
+          if [[ "$EVENT_NAME" == pull_request ]]; then sel=(--changed "origin/$BASE_REF" --offline); else sel=(--offline); fi
+          echo "selection: run-tests.sh ${sel[*]}"
+          python3 scripts/ci/expected_failures.py run --list scripts/tests/ci-expected-failures.txt -- "${sel[@]}" -j 4
 
   # What community rigs run that this rig doesn't: a bare python3 without PyYAML, a real
   # single-byte locale, and Ubuntu 22.04's Python 3.10 (scripts/ only: tools/ needs 3.11).
@@ -108,14 +121,22 @@ jobs:
           fi
       - name: "C: offline suite on Python 3.10 (scripts/ only)"
         if: startsWith(matrix.leg, 'C ')
+        env:
+          EVENT_NAME: ${{ github.event_name }}
+          BASE_REF: ${{ github.base_ref }}
         run: |
           python3 -c 'import sys; assert sys.version_info[:2] == (3, 10), sys.version'
           python -m pip install --disable-pip-version-check pyyaml==6.0.3 pytest==9.1.1
+          # Same selection as guards-offline: what the change selects on a pull request, all of
+          # it on a push to master.
+          if [[ "$EVENT_NAME" == pull_request ]]; then sel=(--changed "origin/$BASE_REF" --offline); else sel=(--offline); fi
+          echo "selection: run-tests.sh ${sel[*]}"
           python3 scripts/ci/expected_failures.py run --list scripts/tests/ci-expected-failures.txt \
-            --list scripts/tests/ci-expected-failures-py310.txt -- --offline -j 4
+            --list scripts/tests/ci-expected-failures-py310.txt -- "${sel[@]}" -j 4
 
   # The three tools/ packages (requires-python >= 3.11) in a clean venv, at the versions the
   # reference rig's cockpit venv runs, and the cockpit identity check on both import paths.
+  # The suites run on every push to master, and on a pull request when its change selects one.
   tools-tests:
     runs-on: ubuntu-latest
     timeout-minutes: 50
@@ -138,7 +159,31 @@ jobs:
           # First on PATH too: the suites shell out to scripts (registry-emit.sh --json,
           # promote.py) that run `python3`, which must be this venv's (PyYAML), not setup-python's.
           echo "$RUNNER_TEMP/c3venv/bin" >> "$GITHUB_PATH"
+      - name: Does the change select a tools/ suite?
+        id: need
+        env:
+          EVENT_NAME: ${{ github.event_name }}
+          BASE_REF: ${{ github.base_ref }}
+        run: |
+          if [[ "$EVENT_NAME" != pull_request ]]; then echo "run=true" >> "$GITHUB_OUTPUT"; exit 0; fi
+          # A tools/ edit, or code a suite names, selects them (scripts/lib/test_selector.py).
+          # --list prints `<lane>\t<path>` per selected test on stdout (the summary goes to
+          # stderr); the tree-wide floor is always in it, so an empty list means it broke.
+          sel="$(bash scripts/run-tests.sh --changed "origin/$BASE_REF" --offline --list)"
+          if [[ -z "$(awk -F'\t' 'NF == 2' <<<"$sel")" ]]; then
+            echo "::error::run-tests.sh --changed --list selected nothing; the tree-wide floor is always in it"
+            exit 1
+          fi
+          n="$(awk -F'\t' '$1 == "tools" {n++} END {print n + 0}' <<<"$sel")"
+          echo "the change selects $n tools/ suite(s)"
+          if (( n > 0 )); then
+            echo "run=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "run=false" >> "$GITHUB_OUTPUT"
+            echo "::notice::no tools/ suite maps to this change, so they are skipped here; the push to master runs them"
+          fi
       - name: tools/ pytest suites
+        if: steps.need.outputs.run == 'true'
         run: |
           # Positive control: the python3 the suites' scripts reach is the venv's, with PyYAML.
           python3 -c 'import sys, yaml; assert sys.prefix.endswith("c3venv"), sys.prefix'

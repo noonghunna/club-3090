@@ -81,8 +81,9 @@ FAKE_SCENARIO:
                   calibrator must report it as a FAIL, not 'exceeds the served
                   context'
   ctx_400         every completion gets llama.cpp's own over-context 400
-                  (exceed_context_size_error), whose wording names none of the
-                  phrases bench.sh matches: only the status says it is context
+                  (exceed_context_size_error). Its wording is what bench.sh matches
+                  today ("available context size"); the status is NOT a criterion —
+                  a 400 for any other reason must stay a FAIL (case 24).
   probefail       the n_layer line NEVER appears, so the layer probe times out --
                   and the process IGNORES SIGTERM, the way a real server does
                   while still inside model load. Only a probe that escalates past
@@ -112,6 +113,10 @@ SLOTS = [int(s) for s in os.environ.get("FAKE_SLOTS", "742,337").split(",")]
 # heuristic bench.sh used to size haystacks with is a per-tokenizer guess, and a
 # ratio of 1.0 would hide the very overshoot item 7 exists to fix.
 TOK_PER_WORD = float(os.environ.get("FAKE_TOK_PER_WORD", "1.375"))
+# Prompt-token ceiling above which a request is refused with the engine's over-context
+# 400 (0 = never). test-bench-capture's clamp case drives a small /props window with an
+# inflating tokenizer so the calibrator's own request is what crosses it.
+OVERFLOW_TOKS = int(os.environ.get("FAKE_OVERFLOW_TOKS", "0"))
 SHORT_EOS    = int(os.environ.get("FAKE_SHORT_EOS", "6"))
 FIRE_EVERY   = int(os.environ.get("FAKE_FIRE_EVERY", "4"))   # low_fire: 1 in N
 EXPERT_KIB   = int(os.environ.get("FAKE_EXPERT_KIB", "1536"))
@@ -166,7 +171,9 @@ def opt(name, default=None):
     return argv[argv.index(name) + 1] if name in argv else default
 host = opt("--host", "127.0.0.1")
 port = int(opt("--port", "8080"))
-ctx  = int(opt("-c", "4096"))
+# FAKE_CTX lets a test set the served window without touching argv (the -c value the
+# real server's own banner/fingerprint would carry): /props answers with this.
+ctx  = int(os.environ.get("FAKE_CTX") or opt("-c", "4096"))
 
 # FAKE_PID_FILE: write our OWN pid where the caller can read it.
 # `$!` from the launching shell is NOT reliable here — the shebang plus an `env`
@@ -347,6 +354,19 @@ class H(BaseHTTPRequestHandler):
         prompt_text = req.get("prompt") if raw_completion else "".join(
             str(m.get("content", "")) for m in (req.get("messages") or []))
         want_usage = bool((req.get("stream_options") or {}).get("include_usage"))
+        # FAKE_OVERFLOW_TOKS: the shape a real over-context rejection has on a server
+        # whose window is smaller than the request — every request whose counted prompt
+        # plus requested completion exceeds it answers with the engine's over-context 400
+        # (llama.cpp's wording, which is what bench.sh matches), and nothing else changes.
+        # A calibrator that inflates its own measured request walks straight into this.
+        if OVERFLOW_TOKS > 0 and SC not in ("ctx_400", "req_errors", "engine_422"):
+            _pt = fake_tokens(str(prompt_text or ""))
+            if _pt + int(req.get("max_tokens", TOKS) or 0) > OVERFLOW_TOKS:
+                log(f"[fake] overflow: prompt {_pt} + gen {req.get('max_tokens')} > {OVERFLOW_TOKS}")
+                self._json({"error": {"code": 400, "type": "exceed_context_size_error",
+                            "message": "the request exceeds the available context size, try increasing it"}},
+                           code=400)
+                return
         try:
             gen = int(req.get("max_tokens", TOKS))
         except Exception:

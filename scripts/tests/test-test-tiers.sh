@@ -116,6 +116,7 @@ for name, why in sorted(SLOW_TREE_GREPPERS.items()):
 # (a doc edit losing its doc guard). Every entry must exist; checked here because
 # this tier runs on every change, including the one that deletes the test.
 table_files = (list(ts.DOC_GUARDS) + list(ts.PIN_GUARDS) + [ts.COCKPIT_FACTS_GUARD, ts.PYTEST_RUNNER]
+               + list(ts.PROSE_GUARDS) + list(ts.PROSE_READERS)
                + [t for v in ts.ROOT_DOC_READERS.values() for t in v] + list(ts.NOT_A_REFERENCE)
                + list(ts.ROOT_DOC_READERS) + list(ts.CATALOG_CORE)
                + list(ts.CODE_READERS) + [t for v in ts.CODE_READERS.values() for t in v])

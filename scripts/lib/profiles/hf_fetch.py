@@ -359,9 +359,16 @@ def repo_tree(repo_id: str, *, revision: str = "main",
     every file. Needed to expand `--include` globs for rung 3 (curl fetches one
     named file at a time) and to price/verify an on-disk file. Returns [] on any
     failure; the caller degrades to "no metadata to verify against" rather than
-    inventing one."""
+    inventing one.
+
+    ⚠️ NO `expand=1`: that parameter TRUNCATES the recursive listing at 50 entries
+    (measured 2026-12-04 on unsloth/Qwen4-35B-A3B-GGUF: 50 entries / 25 files with
+    it, 86 entries / 61 files without — the quant folder being fetched was simply
+    absent, so `fetch()` refused with "no file in <repo> matches [...]" for files
+    that exist). The plain listing carries the same `size` + `lfs.oid` fields
+    `tree_meta` reads, and `pagination.limit` does not lift the cap."""
     url = (f"{_HF}/api/models/{repo_id}/tree/{revision}"
-           f"?recursive=1&expand=1")
+           f"?recursive=1")
     req = urllib.request.Request(url)
     if token:
         req.add_header("Authorization", f"Bearer {token}")

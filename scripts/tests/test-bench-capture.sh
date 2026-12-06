@@ -31,7 +31,7 @@ BENCH="$ROOT_DIR/scripts/bench.sh"
 LIB="$ROOT_DIR/scripts/lib/capture.sh"
 FIX="$ROOT_DIR/scripts/tests/fixtures/offload-matrix"
 # ⚠️⚠️ FIXTURE PORTS LIVE ABOVE THE PRODUCT'S PORT SPACE, ON PURPOSE.
-# This test binds fake servers across PORT_BASE..PORT_BASE+27. The registry
+# This test binds fake servers across PORT_BASE..PORT_BASE+29. The registry
 # allocates real slug `default_port`s across 8010-8299, so a base inside that
 # span silently collides: any slug parked on one of these 28 ports makes this
 # guard fail WHENEVER THAT MODEL IS SERVING, and the failure reads as a broken
@@ -875,6 +875,10 @@ echo "  tier 1b: end-to-end bench runs (no GPU, no model)"
 
 SRV_PID=""
 SRV_LOG=""
+# Extra environment for the FAKE SERVER (not for bench.sh) — run_bench forwards this
+# array to start_server. Used where a scenario needs a knob the plain scenario name
+# does not carry (a small window, an inflating tokenizer). Set it empty again after.
+SRV_EXTRA_ENV=()
 # ⚠ TWO hermeticity traps here, both of which produced a run that measured the
 # RIG'S REAL SERVER instead of the fake:
 #   1. NEVER call this through a command substitution — `$( )` is a subshell, so
@@ -934,7 +938,7 @@ start_server() {   # $1=scenario $2=port [extra env as VAR=VAL ...]
 
 run_bench() {   # $1=scenario $2=port $3=outfile [extra bench env ...]
   local scen="$1" port="$2" out="$3"; shift 3
-  start_server "$scen" "$port"
+  start_server "$scen" "$port" ${SRV_EXTRA_ENV[@]+"${SRV_EXTRA_ENV[@]}"}
   PATH="$TMP/bin:$PATH" PREFLIGHT_NO_AUTODETECT=1 CONTAINER=none \
     SERVER_LOG="$SRV_LOG" SERVER_PID="$SRV_PID" URL="http://127.0.0.1:$port" \
     MODEL=fake-model RUNS=2 WARMUPS=1 PREFILL_PROBE=0 \
@@ -1570,5 +1574,82 @@ rf_max="$(command grep -m1 -E '^  TTFT +mean=' "$R" | sed -nE 's/.*max=([0-9]+)m
 (( rf_max < 200 )) \
   || fail "reasoning_first: TTFT must start at the first \`delta.reasoning\` chunk (~20 ms), got max=${rf_max}ms — it waited for the answer"
 echo "  ✓ reasoning streamed in vLLM's \`reasoning\` field starts the TTFT clock (max ${rf_max} ms)"
+
+# --- 26. the prefill calibrator may not push its request past the served window (#2168) ---
+# The warm-up doubles as the token calibrator: it scales every measured run by ONE
+# sample's tokens-per-word. Where the engine counts under 1 token per request word the
+# sample INFLATES the request, and on a 2-card Inkling boot that lost a 90K depth to a
+# bare `run-1 FAIL` — the harness's own request had left the 92 128 window it fitted.
+# This case builds the shape offline: a small /props window, a tokenizer that counts
+# 0.9 tok/word, and a server that refuses anything over 4 200 prompt tokens. The warm-up
+# is capped at (4100 - 16 - 16) x 0.95 = 3 864 TOKENS — one unit, not two: prefill_prompt()
+# takes a token target, so dividing the cap by token_ratio() here capped it twice (#2168
+# review, point 1). Calibration must then name the request the warm-up actually sent
+# (3 864), not the depth's target (point 2). The measured budget (4100 - 128 - 16) x 0.95
+# = 3 758 tokens bites at 4 000. Two depths ride the same server: 4 000 must be clamped
+# and still produce its summary; 2 000 fits the window and must be sent unchanged — the
+# control against a clamp that bites everywhere. Ports +29.
+SRV_EXTRA_ENV=(FAKE_CTX=4100 FAKE_TOK_PER_WORD=0.9 FAKE_OVERFLOW_TOKS=4200)
+run_bench healthy "$((PORT_BASE+29))" "$TMP/clamp.out" \
+  ONLY=narr RUNS=1 WARMUPS=0 PREFILL_PROBE=1 PREFILL_DEPTHS=4000,2000 PREFILL_RUNS=2
+SRV_EXTRA_ENV=()
+C="$TMP/clamp.out"
+command grep -q 'served ctx     : 4100' "$C" \
+  || fail "clamp: bench.sh never bound the served context from /props — the clamp cannot engage: $(command grep -m1 'served ctx' "$C")"
+command grep -qE '\[calibrated: [0-9]+ tok at request=3864 → measured runs request 39[0-9][0-9]\]' "$C" \
+  || fail "clamp: the warm-up must be capped to 3 864 tokens (one unit) and the calibration must name the request it sent: $(command grep -m1 'calibrated' "$C")"
+command grep -qE '\[clamped: 39[0-9][0-9] → 37[0-9][0-9] request tokens — served ctx 4100' "$C" \
+  || fail "clamp: the ceiling did not bite — the request would leave the window: $(command grep -m1 -E 'clamped|calibrated' "$C")"
+command grep -qE '^  run-2 +wall=' "$C" \
+  || fail "clamp: the clamped depth did not land both measured runs: $(command grep -A4 '=== measured' "$C" | tail -4)"
+command grep -q 'overflow' "$SRV_LOG" \
+  && fail "clamp: a request crossed the server's ceiling despite the clamp ($(command grep -m1 'overflow' "$SRV_LOG"))"
+command grep -qE '^=== summary \[prefill-4k\] \(n=2\) ===  \(clamped to [0-9]+ tokens\)' "$C" \
+  || fail "clamp: the summary line must carry the mark so a card reader sees the depth was moved: $(command grep -m1 '=== summary \[prefill-4k\]' "$C")"
+command grep -q 'request clamped to' "$C" \
+  || fail "clamp: the summary must say what was actually sent, not only label itself"
+command grep -qE 'FAIL: |SKIP:' "$C" \
+  && fail "clamp: a clamped depth must not read as a failure or a skip: $(command grep -m1 -E 'FAIL: |SKIP:' "$C")"
+command grep -qE '^  prefill tok/s +mean=' "$C" \
+  || fail "clamp: the leg produced no reading: $(command grep -A3 '=== summary \[prefill-4k\]' "$C")"
+# the control: the depth the window can hold keeps its own summary, unmarked
+command grep -q '^=== summary \[prefill-2k\]' "$C" \
+  || fail "clamp control: the 2k depth must still get its summary: $(command grep -m1 '=== summary' "$C")"
+ctl="$(command grep -A6 '=== summary \[prefill-2k\]' "$C")"
+command grep -q 'clamp' <<<"$ctl" \
+  && fail "clamp control: a request inside the window must be sent and reported unchanged"
+echo "  ✓ the calibrator is clamped to the served window, marked on the summary, and silent when the depth fits"
+
+# --- 27. the WARM-UP's own ceiling, on a window the depth cannot fit (#2168 review) ---
+# Case 26 leaves the warm-up uncapped in the old arithmetic (min(4000, 3864/0.9) = 4000),
+# so its warm-up change had no test. Here the window is 3 000: the warm-up alone would
+# leave it under the old code (sent at 3 999 tokens against a 3 000 ceiling), and under
+# the double-divided cap too (3 864/0.9 = 4 293 → min(4 000, 4 293) = 4 000; on a 0.9
+# tokenizer the 3 130 tokens the first cut produced still overflowed). With the cap in
+# tokens the warm-up is sent at (3000 - 16 - 16) x 0.95 = 2 819, counts ~2 819, and the
+# depth survives to be calibrated and clamped to (3000 - 128 - 16) x 0.95 = 2 713.
+# The assertions are the review's three: no overflow in the server's log, the calibration
+# naming the request it sent, and both measured runs landing with the summary marked.
+# Ports +30.
+SRV_EXTRA_ENV=(FAKE_CTX=3000 FAKE_TOK_PER_WORD=0.9 FAKE_OVERFLOW_TOKS=3000)
+run_bench healthy "$((PORT_BASE+30))" "$TMP/warmcap.out" \
+  ONLY=narr RUNS=1 WARMUPS=0 PREFILL_PROBE=1 PREFILL_DEPTHS=4000 PREFILL_RUNS=2
+SRV_EXTRA_ENV=()
+W="$TMP/warmcap.out"
+command grep -q 'served ctx     : 3000' "$W" \
+  || fail "warmcap: bench.sh never bound the 3 000-token window: $(command grep -m1 'served ctx' "$W")"
+command grep -q 'overflow' "$SRV_LOG" \
+  && fail "warmcap: the warm-up left the window the cap exists to keep it inside ($(command grep -m1 'overflow' "$SRV_LOG"))"
+command grep -qE '\[calibrated: [0-9]+ tok at request=2819 → measured runs request 39[0-9][0-9]\]' "$W" \
+  || fail "warmcap: the warm-up must be sent at 2 819 tokens and the calibration must name that request: $(command grep -m1 -E 'calibrated|warm-1 ' "$W")"
+command grep -qE '\[clamped: 39[0-9][0-9] → 27[0-9][0-9] request tokens — served ctx 3000' "$W" \
+  || fail "warmcap: the measured request must be clamped to the 2 713-token budget: $(command grep -m1 -E 'clamped|calibrated' "$W")"
+command grep -qE '^  run-2 +wall=' "$W" \
+  || fail "warmcap: both measured runs must land after a capped warm-up: $(command grep -A4 '=== measured' "$W" | tail -4)"
+command grep -qE '^=== summary \[prefill-4k\] \(n=2\) ===  \(clamped to [0-9]+ tokens\)' "$W" \
+  || fail "warmcap: the summary must carry the clamp mark: $(command grep -m1 '=== summary \[prefill-4k\]' "$W")"
+command grep -qE 'FAIL: |SKIP:' "$W" \
+  && fail "warmcap: neither run may read as a failure or a skip: $(command grep -m1 -E 'FAIL: |SKIP:' "$W")"
+echo "  ✓ the warm-up is capped in tokens, so a depth the window cannot hold still lands (clamped) instead of dying uncalibrated"
 
 echo "test-bench-capture: ok"
