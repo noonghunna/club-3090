@@ -1661,6 +1661,52 @@
        ]
       }
      ]
+    },
+    {
+     "match": {
+      "engine": [
+       "vllm"
+      ],
+      "model": [
+       "qwen4-35b-a3b"
+      ]
+     },
+     "enforced": "boot",
+     "values": [
+      "true",
+      "false"
+     ],
+     "spelling": {
+      "on": "true",
+      "off": "false"
+     },
+     "default": "true",
+     "every_consumer_contains": [
+      "case \"$${ENABLE_THINKING:-true}\" in"
+     ],
+     "source": {
+      "file": "models/qwen4-35b-a3b/vllm-qwen4/compose/single/autoround-int4-fp8ple/humming-w8-mtp.yml",
+      "what": "`case \"$${ENABLE_THINKING:-true}\" in true) ... false) ... *) exit 1`: true sends REASONING_EFFORT as the default effort and the model card's thinking sampler row, false sends reasoning_effort off and the instruct row (--override-generation-config); a request's own reasoning_effort / chat_template_kwargs win."
+     },
+     "checks": [
+      {
+       "kind": "shell",
+       "compose": "models/qwen4-35b-a3b/vllm-qwen4/compose/single/autoround-int4-fp8ple/humming-w8-mtp.yml",
+       "from": "^\\s*case \"\\$\\$\\{ENABLE_THINKING",
+       "to": "^\\s*esac\\s*$",
+       "accept": [
+        "true",
+        "false"
+       ],
+       "reject": [
+        "on",
+        "True",
+        "1",
+        "yes",
+        "off"
+       ]
+      }
+     ]
     }
    ],
    "interacts": [
@@ -2586,6 +2632,50 @@
        "compose": "models/qwen4-35b-a3b/qengine/compose/dual/qengine-int4-denseint8/mtp.yml",
        "from": "^\\s*_reff=\"\\$\\$\\{REASONING_EFFORT",
        "to": "^\\s*case \"\\$\\$_reff\" in",
+       "accept": [
+        "low",
+        "high",
+        "xhigh"
+       ],
+       "reject": [
+        "medium",
+        "none",
+        "off",
+        "HIGH",
+        "x"
+       ]
+      }
+     ]
+    },
+    {
+     "match": {
+      "engine": [
+       "vllm"
+      ],
+      "model": [
+       "qwen4-35b-a3b"
+      ]
+     },
+     "enforced": "boot",
+     "values": [
+      "low",
+      "high",
+      "xhigh"
+     ],
+     "default": "high",
+     "every_consumer_contains": [
+      "case \"$$_eff\" in xhigh|high|low) : ;;"
+     ],
+     "source": {
+      "file": "models/qwen4-35b-a3b/vllm-qwen4/compose/single/autoround-int4-fp8ple/humming-w8-mtp.yml",
+      "what": "with ENABLE_THINKING=true (the default), `case \"$$_eff\" in xhigh|high|low) : ;; *) exit 1`, then passed as --default-chat-template-kwargs {\"reasoning_effort\": ...}, which a request's own effort overrides; the image's Qwen4 renderer takes xhigh | high | low | off, and off is ENABLE_THINKING=false here (the renderer rejects a contradictory enable_thinking + effort pair). Ignored with ENABLE_THINKING=false."
+     },
+     "checks": [
+      {
+       "kind": "shell",
+       "compose": "models/qwen4-35b-a3b/vllm-qwen4/compose/single/autoround-int4-fp8ple/humming-w8-mtp.yml",
+       "from": "^\\s*_eff=\"\\$\\$\\{REASONING_EFFORT",
+       "to": "^\\s*case \"\\$\\$_eff\" in xhigh",
        "accept": [
         "low",
         "high",

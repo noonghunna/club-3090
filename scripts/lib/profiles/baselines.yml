@@ -860,6 +860,24 @@ baselines:
     tier: local
     # Owed before a promotion gate: soak-continuous and quality-test.sh.
 
+  vllm/qwen4-35b-a3b-single-fast:
+    # 2026-12-06 — bench.sh, verify-full.sh and verify-stress.sh on a fresh boot through switch.sh (vLLM's day-0 Qwen4
+    # image, engine vllm-qwen4, GPU0, the compose's defaults: W4A8 humming + the W8 overlays, FP8 KV, MTP n=2, 200,192).
+    # Decode-class means; wall 192.78 / 227.09. verify-stress: every probe passes, recall to 183,535, but 722 MB free at
+    # the ceiling (< 1,024 MB agent-safety threshold). The rig's BENCHMARKS.md has the row.
+    narr_tps: 200.77
+    code_tps: 239.92
+    ttft_ms: 190
+    prefill_tps: { 10k: 9731, 90k: 9324 }
+    ctx_validated: { tokens: 183535, niah: "clean@183K" }
+    date: 2026-12-06
+    engine_pin: "vllm/vllm-openai@sha256:63a160daa7b2c7eac713d2097c6d84d52d4ccf9a935788acdd610a563d39d286"
+    rig: "1x3090-pcie"
+    power_cap_w: [390]
+    submitted_by: "noonghunna"
+    tier: local
+    # Owed before a promotion gate: soak-continuous, quality-test.sh, and a VRAM margin >= 1,024 MB for agent load.
+
   strata-maya/deepseek41-flash-dual-maya-s:
     # Cross-rig submission only (#2010, numbers in #2009): NOT BOOTED HERE, because the reference rig's disk
     # can't hold the 339.5 GB of weights. Berberian007's layer split, the slug default, as their BENCHMARKS

@@ -2108,3 +2108,78 @@ patches:
       drop_when: "all four fixes are in the vllm-stable pin"
       criticality: "EXCEPTION CLASS (AGENTS.md upstream-first; maintainer decision 2026-10-19, #1736: kept for vllm/qwen38-flash-next-dual only). Criticality: a measured corruption. With W4A8 on, every answer is `!!!!!!!!` on stock v0.31.0 plus w4a8-int8-act. W4A8 is opt-in here (W4A8=0 by default), and the patch is a no-op without int8 activations. Bugs 1, 3 and 4 had PRs (#49039, #61405, #48926 / #59895), all closed unmerged 2026-11-04; bug 2 has none."
     status: verified
+  - id: vllm-qwen4-humming-w4a8
+    model: [qwen4-35b-a3b]
+    files:
+      - models/qwen4-35b-a3b/vllm-qwen4/patches/vllm-humming-w4a8/humming.py
+      - models/qwen4-35b-a3b/vllm-qwen4/patches/config-humming.json
+      - models/qwen4-35b-a3b/vllm-qwen4/patches/README.md
+    load_bearing_when:
+      - composes: [vllm/qwen4-35b-a3b-single-fast]
+        reason: "The slug serves our AutoRound W4A16 checkpoint as W4A8 (--quantization humming, VLLM_HUMMING_INPUT_QUANT_CONFIG int8 activations) on vLLM's day-0 Qwen4 image. The image's humming.py has the two defects vllm-humming-w4a8 fixes for Qwen3.8-27B (vllm#68194: the unquantized fallback skips __init__ and AutoRound checkpoints fail to load; vllm#68195: each humming layer keeps its checkpoint qweight), so the same three changes are applied to this image's copy and mounted over it whole. config-humming.json is the published config plus quantization_config.modules_to_not_convert [indexer.index_qk_proj], because humming ignores AutoRound's extra_config and would quantize the BF16 sparse-attention indexer."
+        evidence: "models/qwen4-35b-a3b/vllm-qwen4/patches/README.md; the compose header's MEASURED block (W4A8 humming row, 2026-12-04)"
+    delivery:
+      dockerfile_bake: false
+      entrypoint_invoke: false
+      genesis: false
+    delivery_gaps: []
+    delivery_mechanism: site_package_overlay
+    delivery_spec:
+      overlay_files:
+        - src: models/qwen4-35b-a3b/vllm-qwen4/patches/vllm-humming-w4a8/humming.py
+          dest: /usr/local/lib/python3.14/dist-packages/vllm/model_executor/layers/quantization/humming.py
+      mount_mode: ro
+      wired_at: volumes
+      note: "A whole-file copy of the pinned digest's humming.py with vllm-humming-w4a8's three changes; on any other image it would replace newer code, so it is re-derived on a re-pin (patches/README.md). config-humming.json is mounted over the checkpoint's config.json (a data file, not engine code)."
+    drift_guard:
+      kind: import-and-boot
+      check: "On the pinned vllm-qwen4 digest: the AutoRound checkpoint loads under --quantization humming, the workers log int8 activations, model loading stays at the W4A16 size, and verify-full passes."
+      on_fail: hard-refuse
+    capability: w4a8-int8-activations
+    foundational: false
+    upstream:
+      ref: "vllm-project/vllm#68194 (fix = open upstream PR vllm-project/vllm#68202) + vllm-project/vllm#68195 (filed by us, no upstream PR); the same fixes as vllm-humming-w4a8"
+      status: open
+      criticality: "EXCEPTION CLASS for the #68195 part, as vllm-humming-w4a8 (maintainer decision 2026-11-17): a measured memory defect with no upstream fix. The #68194 part is the standard path (open upstream PR #68202)."
+      drop_when: "The slug moves to vllm-stable once a vLLM release carries vllm-project/vllm#71659 (maintainer 2026-12-06); there it takes vllm-humming-w4a8's install script instead, or nothing once #68202 and a #68195 fix are in that release."
+    status: verified
+  - id: vllm-qwen4-club3090-w8
+    model: [qwen4-35b-a3b]
+    files:
+      - models/qwen4-35b-a3b/vllm-qwen4/patches/club3090-w8/club3090_w8.py
+      - models/qwen4-35b-a3b/vllm-qwen4/patches/club3090-w8/logits_processor.py
+      - models/qwen4-35b-a3b/vllm-qwen4/patches/club3090-w8/loader_utils.py
+      - models/qwen4-35b-a3b/vllm-qwen4/patches/README.md
+    load_bearing_when:
+      - composes: [vllm/qwen4-35b-a3b-single-fast]
+        reason: "Converts the BF16 LM head, the hyper-connection mixers and the shared experts to int8 per-channel weights at load (lulakien's W8 GEMM) and keeps the input embedding in pinned host memory (VLLM_QWEN4_W8=head,hc,shared, VLLM_EMBED_HOST=1). On one 24 GB card that is what makes the slug: 86,592 tokens of context on the stock image (W4A16), 92,928 with W4A8 alone, 217,536 with the int8 head and host embedding, 223,872 with hyper-connections and shared experts too (MTP n=1), and 200,192 at the compose's MTP n=2; decode 161.0 / 175.5 → 195.5 / 225.3 tok/s (2026-12-04, one boot each)."
+        evidence: "the compose header's MEASURED block; models/qwen4-35b-a3b/vllm-qwen4/patches/README.md"
+    delivery:
+      dockerfile_bake: false
+      entrypoint_invoke: false
+      genesis: false
+    delivery_gaps: []
+    delivery_mechanism: site_package_overlay
+    delivery_spec:
+      overlay_files:
+        - src: models/qwen4-35b-a3b/vllm-qwen4/patches/club3090-w8/club3090_w8.py
+          dest: /usr/local/lib/python3.14/dist-packages/vllm/model_executor/layers/club3090_w8.py
+        - src: models/qwen4-35b-a3b/vllm-qwen4/patches/club3090-w8/logits_processor.py
+          dest: /usr/local/lib/python3.14/dist-packages/vllm/model_executor/layers/logits_processor.py
+        - src: models/qwen4-35b-a3b/vllm-qwen4/patches/club3090-w8/loader_utils.py
+          dest: /usr/local/lib/python3.14/dist-packages/vllm/model_executor/model_loader/utils.py
+      mount_mode: ro
+      wired_at: volumes
+      note: "club3090_w8.py is a new module; logits_processor.py (4 lines: the int8 head) and utils.py (2 lines: the post-load hook) are whole-file copies of the pinned digest's files, re-derived on a re-pin."
+    drift_guard:
+      kind: import-and-boot
+      check: "On the pinned vllm-qwen4 digest with VLLM_QWEN4_W8=head,hc,shared: the post-load hook converts the head, hyper-connections and shared experts, the boot reaches the compose's 200,192-token context at util 0.95, and verify-full passes."
+      on_fail: hard-refuse
+    capability: int8-heads-host-embedding
+    foundational: false
+    upstream:
+      ref: "lulakien/inkling2-mini-3090-recipe patches/w8_gemm.py @9f246b3a (Apache-2.0; the W8 kernel vllm-inkling bakes into its image) + club-3090's Qwen4 hooks; no upstream vLLM PR"
+      status: local-vendored
+      criticality: "EXCEPTION CLASS (AGENTS.md upstream-first; maintainer decision 2026-12-06, catalogued with the slug): a community-authored engine patch that is a capacity gain, not a crash fix. Against W4A8 alone at the same MTP n=1 (2026-12-04, one boot each), it takes one card from 92,928 tokens of context to 223,872 (200,192 at the compose's n=2) and decode from 158.8 / 175.0 to 187.8 / 205.5 tok/s."
+      drop_when: "The slug moves to vllm-stable once a vLLM release carries vllm-project/vllm#71659 (maintainer 2026-12-06); whether the W8 hooks follow it there is decided then. Also gone if vLLM gains int8 LM-head / hyper-connection / shared-expert weights natively."
+    status: verified

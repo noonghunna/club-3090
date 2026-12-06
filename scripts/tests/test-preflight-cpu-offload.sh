@@ -479,6 +479,7 @@ while IFS='|' read -r slug reg_gb; do
     *inkling-2-mini-sq20-single) f="models/inkling-2-mini/strata/compose/single/strata-sq20/base.yml" ;;
     strata/qwen4-35b-a3b-balanced-single) f="models/qwen4-35b-a3b/strata/compose/single/strata-balanced/mtp.yml" ;;
     strata/qwen4-35b-a3b-ud-q4kxl-dual) f="models/qwen4-35b-a3b/strata/compose/dual/unsloth-ud-q4kxl/mtp.yml" ;;
+    vllm/qwen4-35b-a3b-single-fast) f="models/qwen4-35b-a3b/vllm-qwen4/compose/single/autoround-int4-fp8ple/humming-w8-mtp.yml" ;;
     *glm53-flash-dual-maya-s) f="models/glm-5.3-flash/strata-maya/compose/dual/maya-s/base.yml" ;;
     *glm53-flash-dual-maya-s24) f="models/glm-5.3-flash/strata-maya/compose/dual/maya-s24/base.yml" ;;
     *glm53-flash-single-maya-s) f="models/glm-5.3-flash/strata-maya/compose/single/maya-s/base.yml" ;;
