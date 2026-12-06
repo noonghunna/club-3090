@@ -153,7 +153,8 @@ PER_ID = {
     # QEngine 1.7.0 (qengine/qwen4-35b-a3b-single / -dual, 🐣, 2026-12-05). The ladder is the model
     # profile's evidenced levels; the default is high on both: llama.cpp's engine pair
     # `by_model.default_when_unset` (that compose carries no effort knob by design) and the QEngine
-    # composes' REASONING_EFFORT; `off` is an engine spelling, not a rung.
+    # composes' REASONING_EFFORT; `off` is an engine spelling, not a rung. vLLM's day-0 Qwen4 image
+    # (vllm/qwen4-35b-a3b-single-fast, engine vllm-qwen4, 2026-12-06) serves the same id with REASONING_EFFORT high.
     "qwen4-35b-a3b": (["low", "high", "xhigh"], "high", "llamacpp"),
     # Strata's own ids for Qwen4 (strata/qwen4-35b-a3b-balanced-single, -ud-q4kxl-dual, 🐣, 2026-12-06): the model's
     # ladder plus the fold sources Strata's Qwen4 dialect takes (medium -> high, max -> xhigh, the engine pair's
@@ -198,7 +199,7 @@ PER_ID_ENGINES = {
     "hy4-flash": {"strata-maya"},
     "inkling-2-mini": {"qengine", "strata-maya", "vllm-inkling"},
     "inkling-2-mini-sq-20": {"strata"},
-    "qwen4-35b-a3b": {"llama-cpp-local", "qengine"},
+    "qwen4-35b-a3b": {"llama-cpp-local", "qengine", "vllm-qwen4"},
     "qwen4-35b-a3b-balanced": {"strata"},
     "qwen4-35b-a3b-ud-q4_k_xl": {"strata"},
 }

@@ -226,6 +226,45 @@ weights:
     engine: strata
     kind: main
     manual_note: "🐣 Unsloth's UD-Q4_K_XL GGUF of Qwen4-35B-A3B (the second file holds the n-gram table) and the BF16 picture reader, which Strata's Qwen4 support checks by pinned size and hash. The strata dual slug runs it on the Strata engine with the layers split over two cards. At the first start Strata's setup writes a 24.1 GB trunk view, the expert pack and the draft layer it builds into the data volume, not into these files."
+  autoround-int4-fp8ple:
+    path: qwen4-35b-a3b-autoround-int4-fp8ple
+    local_subdir: qwen4-35b-a3b-autoround-int4-fp8ple
+    size_gb: 42.4
+    format: autoround
+    status: incubating
+    hf_repo: wasifb/Qwen4-35B-A3B-AutoRound-W4A16
+    revision: 5c860bf013e71e72589f3e2eae02185d07730119
+    engine: vllm-qwen4
+    kind: main
+    verify_glob: '*.safetensors'
+    files:
+      - config.json
+      - generation_config.json
+      - model.safetensors.index.json
+      - model-00001-of-00005.safetensors
+      - model-00002-of-00005.safetensors
+      - model-00003-of-00005.safetensors
+      - model-00004-of-00005.safetensors
+      - model-00005-of-00005.safetensors
+      - model_extra_tensors.safetensors
+      - model-fp8-ple-00001-of-00011.safetensors
+      - model-fp8-ple-00002-of-00011.safetensors
+      - model-fp8-ple-00003-of-00011.safetensors
+      - model-fp8-ple-00004-of-00011.safetensors
+      - model-fp8-ple-00005-of-00011.safetensors
+      - model-fp8-ple-00006-of-00011.safetensors
+      - model-fp8-ple-00007-of-00011.safetensors
+      - model-fp8-ple-00008-of-00011.safetensors
+      - model-fp8-ple-00009-of-00011.safetensors
+      - model-fp8-ple-00010-of-00011.safetensors
+      - model-fp8-ple-00011-of-00011.safetensors
+      - quantization_config.json
+      - tokenizer_config.json
+      - tiktoken.model
+      - preprocessor_config.json
+      - processor_config.json
+      - video_preprocessor_config.json
+    manual_note: "🐣 club-3090's AutoRound W4A16 of Qwen4-35B-A3B (int4 g128 symmetric, 200 iterations, 512 × 2048-token pile-10k samples; the n-gram table, PLE projections, sparse-attention indexer and hyper-connection mixers kept unquantized), with Qwen's own FP8 n-gram table (from Qwen/Qwen4-35B-A3B-FP8) in place of the BF16 one: 42.4 GB. Published at wasifb/Qwen4-35B-A3B-AutoRound-W4A16 (Apache-2.0, as the base model; not gated). The vllm-qwen4 slug serves it W4A8 through humming, with a config overlay that keeps the indexer out of humming."
 default_weight_variant: unsloth-ud-q4km
 compatible_drafters:
   - qwen-mtp-builtin        # the head is embedded in this GGUF — what the shipped slug runs

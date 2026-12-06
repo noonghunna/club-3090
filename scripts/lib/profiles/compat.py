@@ -1907,6 +1907,11 @@ def fits(
     # catalog claims FP8 KV for qwen4-moe.
     _fp8w_ampere_kv = _fp8w_ampere_kv or (effective_kv == "fp8_e4m3" and engine.id == "qengine"
                                           and model.family == "qwen4-moe")
+    # vllm-qwen4 (vLLM's day-0 Qwen4 image, vllm-project/vllm#71659) added 2026-12-06: its QSA FP8 path stores the KV
+    # as uint8 and decodes the bytes below SM89, validated on a 3090 2026-12-04 (verify-stress to 183.5K) and through
+    # switch.sh on the catalogued compose. Keyed on the engine AND the family: the image is what makes it work.
+    _fp8w_ampere_kv = _fp8w_ampere_kv or (effective_kv == "fp8_e4m3" and engine.id == "vllm-qwen4"
+                                          and model.family == "qwen4-moe")
     unsupported_hw = [
         hw.id for hw in hardware
         if effective_kv not in hw.supported_kv_formats

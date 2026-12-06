@@ -8417,6 +8417,57 @@ entries:
     gateway: false
     serve_aliases: []
     category: frontier
+  vllm/qwen4-35b-a3b-single-fast:
+    origin: core
+    model: qwen4-35b-a3b
+    weights_variant: autoround-int4-fp8ple
+    workload: long-ctx-single
+    engine: vllm-qwen4
+    drafter: null
+    spec_method: mtp
+    kv_format: fp8_e4m3
+    act_format: int8
+    act8_capable: true
+    offload: null
+    moe_cache: false
+    host_ram_gb: 8
+    kv_offload: null
+    chat_template: native
+    tp: 1
+    max_ctx: 200192
+    max_num_seqs: 4
+    mem_util: 0.95
+    compose_path: models/qwen4-35b-a3b/vllm-qwen4/compose/single/autoround-int4-fp8ple/humming-w8-mtp.yml
+    requires_nvlink: false
+    requires_homogeneous_arch: false
+    required_engine_features: []
+    default_port: 8241
+    kvcalc_key: SKIP
+    status: incubating
+    status_note: "Qwen4-35B-A3B on one card on vLLM's day-0 Qwen4 image (engine vllm-qwen4, vllm-project/vllm#71659 merged 2026-12-04 but in no release; the slug moves to vllm-stable when one carries it). club-3090's AutoRound W4A16 with Qwen's FP8 n-gram table (read from disk through the page cache), served W4A8 (humming, int8 activations) with int8 per-channel LM head / hyper-connections / shared experts and the input embedding in pinned host memory: whole-file overlays tied to the image digest (patches.yml vllm-qwen4-humming-w4a8, vllm-qwen4-club3090-w8, the latter a maintainer-approved exception 2026-12-06). FP8 KV, MTP n=2, 200,192 tokens, vision off. Validated 2026-12-06 through switch.sh on the catalogued compose (GPU0, 390 W): bench.sh 192.78 / 227.09 tok/s narrative / code (wall), prefill 9,731 / 9,324 at 10K / 90K, MTP acceptance length 2.18, peak 23,356 MiB; verify-full all pass; verify-stress every probe passes, recalled to 183,535 tokens, but 722 MB free at the ceiling (< the 1,024 MB agent-safety threshold). host_ram_gb 8 (MemAvailable fell 7.1 GB). ⚠️ Quality unmeasured (W4A8 and the int8 heads change precision)."
+    weights_companions: []
+    gateway: false
+    serve_aliases: []
+    required_sm: 8.6
+    supported_sm:
+      - 8.6
+    served_name: qwen4-35b-a3b
+    sampler_profiles:
+      instruct:
+        temperature: 0.7
+        top_p: 0.8
+        top_k: 20
+        min_p: 0.0
+        presence_penalty: 1.5
+        repetition_penalty: 1.0
+      thinking:
+        temperature: 1.0
+        top_p: 0.95
+        top_k: 20
+        min_p: 0.0
+        presence_penalty: 0.0
+        repetition_penalty: 1.0
+    sampler_default_mode: thinking
 
 defaults:
   qwen3.6-27b:
