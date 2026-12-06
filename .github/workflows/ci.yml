@@ -9,12 +9,23 @@
 # before a merge. A push to master runs every suite in full, so whatever a narrower PR run
 # left out still gets a verdict right after the merge.
 #
+# The `rig-verified` label (maintainer, 2026-12-06): on a pull request the maintainer has
+# already booted through switch.sh with verify-full passing, and run `run-tests.sh --changed`
+# green on the rig, CI doesn't repeat that run. guards-offline runs the tree-wide floor of the
+# change plus scripts/ci/rig-verified-guards.txt (the catalog guards a clean checkout can catch
+# that a rig can't: an uncommitted file, a catalog that loads only with the rig's local layer),
+# and community-env-matrix's Python 3.10 leg skips. Every other job runs as usual, and the push
+# to master after the merge runs everything. The label vouches for the head it was set on:
+# remove it before pushing a commit the rig hasn't run. Adding or removing it re-runs CI (the
+# labeled / unlabeled triggers); any other label's event runs nothing and cancels nothing.
+#
 # Security: pull_request only (never pull_request_target), read-only token, no secrets,
 # third-party actions pinned to a full commit SHA. The checkout keeps no credentials.
 name: CI
 
 on:
   pull_request:
+    types: [opened, synchronize, reopened, labeled, unlabeled]
   push:
     branches: [master]
 
@@ -27,7 +38,9 @@ concurrency:
   # master group would still cancel a queued run when a third push lands. Every master run
   # finishes, and the burn-in's count of consecutive green master runs is never broken by a
   # cancellation.
-  group: ci-${{ github.event.pull_request.number || github.run_id }}
+  # Another label's labeled / unlabeled event gets a group of its own, so the run it starts
+  # (every job skipped) can't cancel the PR's real run.
+  group: ci-${{ github.event.pull_request.number || github.run_id }}${{ (github.event.action == 'labeled' || github.event.action == 'unlabeled') && github.event.label.name != 'rig-verified' && format('-label-{0}', github.run_id) || '' }}
   cancel-in-progress: true
 
 jobs:
@@ -37,6 +50,7 @@ jobs:
   # scripts/tests/ci-expected-failures.txt, and the checker fails CI on any unlisted failure
   # AND on any listed test that passes (the list only shrinks).
   guards-offline:
+    if: (github.event.action != 'labeled' && github.event.action != 'unlabeled') || github.event.label.name == 'rig-verified'
     runs-on: ubuntu-latest
     timeout-minutes: 60
     steps:
@@ -55,8 +69,14 @@ jobs:
         env:
           EVENT_NAME: ${{ github.event_name }}
           BASE_REF: ${{ github.base_ref }}
+          RIG_VERIFIED: ${{ contains(github.event.pull_request.labels.*.name, 'rig-verified') }}
         run: |
-          if [[ "$EVENT_NAME" == pull_request ]]; then sel=(--changed "origin/$BASE_REF" --offline); else sel=(--offline); fi
+          if [[ "$EVENT_NAME" == pull_request && "$RIG_VERIFIED" == true ]]; then
+            guards="$(command grep -v -E '^[[:space:]]*(#|$)' scripts/ci/rig-verified-guards.txt | paste -sd, -)"
+            [[ -n "$guards" ]] || { echo "::error::scripts/ci/rig-verified-guards.txt names no test"; exit 1; }
+            sel=(--changed "origin/$BASE_REF" --tier0 --with "$guards")
+            echo "rig-verified: the tree-wide floor of the change + scripts/ci/rig-verified-guards.txt"
+          elif [[ "$EVENT_NAME" == pull_request ]]; then sel=(--changed "origin/$BASE_REF" --offline); else sel=(--offline); fi
           echo "selection: run-tests.sh ${sel[*]}"
           python3 scripts/ci/expected_failures.py run --list scripts/tests/ci-expected-failures.txt -- "${sel[@]}" -j 4
 
@@ -64,6 +84,7 @@ jobs:
   # single-byte locale, and Ubuntu 22.04's Python 3.10 (scripts/ only: tools/ needs 3.11).
   community-env-matrix:
     name: community-env-matrix (${{ matrix.leg }})
+    if: (github.event.action != 'labeled' && github.event.action != 'unlabeled') || github.event.label.name == 'rig-verified'
     runs-on: ubuntu-latest
     timeout-minutes: 60
     strategy:
@@ -119,8 +140,12 @@ jobs:
             echo "::error::the functional leg did not run on a real ISO-8859-1 locale"
             exit 1
           fi
+      - name: "C: skipped on a rig-verified pull request"
+        if: startsWith(matrix.leg, 'C ') && contains(github.event.pull_request.labels.*.name, 'rig-verified')
+        run: |
+          echo "rig-verified: the Python 3.10 suite runs on the push to master after the merge"
       - name: "C: offline suite on Python 3.10 (scripts/ only)"
-        if: startsWith(matrix.leg, 'C ')
+        if: startsWith(matrix.leg, 'C ') && !contains(github.event.pull_request.labels.*.name, 'rig-verified')
         env:
           EVENT_NAME: ${{ github.event_name }}
           BASE_REF: ${{ github.base_ref }}
@@ -138,6 +163,7 @@ jobs:
   # reference rig's cockpit venv runs, and the cockpit identity check on both import paths.
   # The suites run on every push to master, and on a pull request when its change selects one.
   tools-tests:
+    if: (github.event.action != 'labeled' && github.event.action != 'unlabeled') || github.event.label.name == 'rig-verified'
     runs-on: ubuntu-latest
     timeout-minutes: 50
     steps:
@@ -205,6 +231,7 @@ jobs:
   # ruff and shellcheck on the .py/.sh files the change touches: fails only on findings it
   # ADDS (per rule and message, by count). Informational until it is shown noise-free.
   lint-changed:
+    if: (github.event.action != 'labeled' && github.event.action != 'unlabeled') || github.event.label.name == 'rig-verified'
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:
@@ -244,6 +271,7 @@ jobs:
   # under a Power or VRAM header. Rows already in the file are never read for findings. The
   # range is the whole change: the PR's commits, or every commit a push brings.
   benchmarks-new-rows:
+    if: (github.event.action != 'labeled' && github.event.action != 'unlabeled') || github.event.label.name == 'rig-verified'
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
@@ -277,7 +305,7 @@ jobs:
   # warnings; a missing or private hf_repo (HTTP 401), a bad revision, a files: glob that
   # matches nothing or an image that needs credentials fails it.
   catalog-network-check:
-    if: github.event_name == 'pull_request'
+    if: github.event_name == 'pull_request' && ((github.event.action != 'labeled' && github.event.action != 'unlabeled') || github.event.label.name == 'rig-verified')
     runs-on: ubuntu-latest
     timeout-minutes: 30
     steps:
