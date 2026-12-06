@@ -249,6 +249,25 @@
   },
   {
    "knobs": [
+    "ENABLE_THINKING",
+    "SPEC_N"
+   ],
+   "match": {
+    "engine": [
+     "strata"
+    ],
+    "model": [
+     "qwen4-35b-a3b"
+    ]
+   },
+   "why": "Strata keeps Qwen4's thinking switch and effort in run-config keys of its own (effort, thinking, ui_thinking_written) and its draft window in qwen4_mtp_spec / setup's --spec, so our launcher writes none of them for this family and refuses the settings (strata_config.py); a request turns thinking off itself (reasoning_effort none, or enable_thinking false)",
+   "source": {
+    "file": "docs/engines/STRATA.md",
+    "contains": "Our launcher writes no effort for this model"
+   }
+  },
+  {
+   "knobs": [
     "SPEC_N"
    ],
    "match": {

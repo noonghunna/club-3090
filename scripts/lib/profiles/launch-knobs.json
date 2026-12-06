@@ -650,6 +650,46 @@
        "strata"
       ],
       "model": [
+       "qwen4-35b-a3b"
+      ],
+      "compose_contains": "strata-entrypoint.sh"
+     },
+     "enforced": "boot",
+     "min": 4096,
+     "source": {
+      "file": "models/qwen3.8-flash-next/strata/launcher/strata_config.py",
+      "what": "settings(): CONTEXT must be a whole number >= 4096 or the boot exits 2 (the same check for every family); for Qwen4-35B-A3B, Strata's setup writes it into the run config as --max-ctx (the .strata build on strata-q4-lite) or --max-context (the GGUF build on the Strata engine)"
+     },
+     "checks": [
+      {
+       "kind": "program",
+       "compose": "models/qwen4-35b-a3b/strata/compose/single/strata-balanced/mtp.yml",
+       "program": "models/qwen3.8-flash-next/strata/launcher/strata_config.py",
+       "args": [
+        "validate",
+        "qwen4-35b-a3b"
+       ],
+       "accept": [
+        "4096",
+        "65536",
+        "262144"
+       ],
+       "reject": [
+        "0",
+        "4095",
+        "-1",
+        "x",
+        "64K"
+       ]
+      }
+     ]
+    },
+    {
+     "match": {
+      "engine": [
+       "strata"
+      ],
+      "model": [
        "glm-5.3-flash"
       ]
      },

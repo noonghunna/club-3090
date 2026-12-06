@@ -826,6 +826,40 @@ baselines:
         source: "https://github.com/noonghunna/club-3090/issues/2228"
         submitted_by: "eddietheengineer"
         tier: submitted
+  strata/qwen4-35b-a3b-balanced-single:
+    # 2026-12-06 — bench.sh, verify-full.sh and verify-stress.sh on a fresh boot through switch.sh (Strata 0.2.28,
+    # strata-q4-lite 0.1.75.1, GPU0, the compose's defaults: Balanced .strata, the Q8_0 n-gram table, int8 KV, MTP,
+    # vision). Decode-class means; wall 128.88 / 154.09. The rig's BENCHMARKS.md has the row.
+    narr_tps: 130.60
+    code_tps: 157.21
+    ttft_ms: 21
+    prefill_tps: { 10k: 2957, 90k: 2796 }
+    ctx_validated: { tokens: 240282, niah: "clean@240K" }
+    date: 2026-12-06
+    engine_pin: "ghcr.io/niko1221/strata@sha256:f39099f531b2ee7be4f441a8db774a31dad02d5ab84b71de331f82128d402951"
+    rig: "1x3090-pcie"
+    power_cap_w: [390]
+    submitted_by: "noonghunna"
+    tier: local
+    # Owed before a promotion gate: soak-continuous and quality-test.sh.
+
+  strata/qwen4-35b-a3b-ud-q4kxl-dual:
+    # 2026-12-06 — bench.sh, verify-full.sh and verify-stress.sh on a fresh boot through switch.sh (Strata 0.2.28, the
+    # Strata engine of strata-q4-lite 0.1.75.1, two 3090s with an NVLink bridge, layer split, the compose's defaults:
+    # UD-Q4_K_XL, int8 KV, MTP, vision). Decode-class means; wall 220.56 / 252.62. The rig's BENCHMARKS.md has the row.
+    narr_tps: 221.71
+    code_tps: 254.48
+    ttft_ms: 23
+    prefill_tps: { 10k: 6406, 90k: 7852 }
+    ctx_validated: { tokens: 240282, niah: "clean@240K" }
+    date: 2026-12-06
+    engine_pin: "ghcr.io/niko1221/strata@sha256:f39099f531b2ee7be4f441a8db774a31dad02d5ab84b71de331f82128d402951"
+    rig: "2x3090-pcie"
+    power_cap_w: [390, 390]
+    submitted_by: "noonghunna"
+    tier: local
+    # Owed before a promotion gate: soak-continuous and quality-test.sh.
+
   strata-maya/deepseek41-flash-dual-maya-s:
     # Cross-rig submission only (#2010, numbers in #2009): NOT BOOTED HERE, because the reference rig's disk
     # can't hold the 339.5 GB of weights. Berberian007's layer split, the slug default, as their BENCHMARKS

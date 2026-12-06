@@ -5085,6 +5085,68 @@ entries:
     gateway: false
     serve_aliases: []
     required_sm: 8.6
+  strata/qwen4-35b-a3b-balanced-single:
+    origin: core
+    model: qwen4-35b-a3b
+    weights_variant: strata-balanced
+    workload: long-ctx-single
+    engine: strata
+    drafter: null
+    spec_method: mtp
+    kv_format: q8_0
+    act_format: 16bit
+    act8_capable: false
+    offload: engine
+    moe_cache: false
+    host_ram_gb: 34
+    kv_offload: null
+    chat_template: native
+    tp: 1
+    max_ctx: 262144
+    max_num_seqs: 1
+    mem_util: null
+    compose_path: models/qwen4-35b-a3b/strata/compose/single/strata-balanced/mtp.yml
+    requires_nvlink: false
+    requires_homogeneous_arch: false
+    required_engine_features: []
+    default_port: 8235
+    kvcalc_key: SKIP
+    status: incubating
+    status_note: "Qwen4-35B-A3B on one card on Strata's own Balanced .strata build (strata-engine/Qwen4-35B-A3B-Strata e41f3637: 22.64 GB, the tier Strata picks for 24 GB) with the Q8_0 n-gram table (21.76 GB, locked in host RAM), the MTP draft layer and the picture reader, on Strata's one-card strata-q4-lite engine (0.1.75.1 in 0.2.28's image; the launcher blocks the update feed). int8 KV, MTP (--spec 2), vision on, one request at a time at 262144. Validated 2026-12-06 through switch.sh on the pinned 0.2.28 image, GPU0 at 390 W: ready 92 s at the first start; 9,626 of 10,240 experts on the card (94%), the rest in pinned RAM. bench.sh on its own boot: 128.88 / 154.09 tok/s narrative / code (wall), prefill 2,957 / 2,796 tok/s at 10K / 90K, drafts accepted 69.6%, peak 23,728 MiB; verify-full all pass incl. vision 4/4; verify-stress all pass, recalled to 240,282 tokens. host_ram_gb 34: below 31.6 GiB of RAM Strata's setup picks the Q4 n-gram table, which the weights don't hold; MemAvailable fell 28.0 GB at its lowest. QEngine's one-card slug decodes this model 2.3x / 2.8x faster on the same card (301.84 / 439.10, 1.7.3). The effort is the request's (unset = high; none = thinking off). Strata's tool-call repair doesn't arm for Qwen4 (Niko1221/Strata#8112). Needs at least 31.6 GiB of host RAM (else setup wants the Q4 table). ⚠️ Quality unmeasured (8-pack pending)."
+    weights_companions: []
+    gateway: false
+    serve_aliases: []
+  strata/qwen4-35b-a3b-ud-q4kxl-dual:
+    origin: core
+    model: qwen4-35b-a3b
+    weights_variant: unsloth-ud-q4kxl
+    workload: long-ctx-single
+    engine: strata
+    drafter: null
+    spec_method: mtp
+    kv_format: q8_0
+    act_format: 16bit
+    act8_capable: false
+    offload: engine
+    moe_cache: false
+    host_ram_gb: 50
+    kv_offload: null
+    chat_template: native
+    tp: 2
+    max_ctx: 262144
+    max_num_seqs: 3
+    mem_util: null
+    compose_path: models/qwen4-35b-a3b/strata/compose/dual/unsloth-ud-q4kxl/mtp.yml
+    requires_nvlink: false
+    requires_homogeneous_arch: false
+    required_engine_features: []
+    default_port: 8236
+    kvcalc_key: SKIP
+    status: incubating
+    status_note: "Qwen4-35B-A3B on two cards on the Strata engine (strata-q4-lite 0.1.75.1's strata program, 0.2.28's image; the launcher blocks the update feed): Unsloth's UD-Q4_K_XL GGUF (85a51187) given as the person's own files, layers split 0-19 / 20-39 (--layer-split auto; the cards named as GPU_ROLES, the last one Main), every one of the 10,240 profiled experts cached on the cards, the n-gram table locked in host RAM, int8 KV with 32,768 cells per attention layer on the cards and the rest streamed from pinned RAM, MTP from a draft layer setup builds from Qwen/Qwen4-35B-A3B's mtp.* tensors (--spec 3), vision on the CPU, up to three requests at once (--batch 3; only a single request drafts). The first start needs Hugging Face and runs two setups: ready in 4 min 36 s on 2026-12-06 through switch.sh, both cards at 390 W. bench.sh on its own boot: 220.56 / 252.62 tok/s narrative / code (wall), prefill 6,406 / 7,852 tok/s at 10K / 90K, drafts accepted 74.7%, 33,070 MiB on the two cards; verify-full all pass incl. vision 4/4; verify-stress all pass, recalled to 240,282 tokens. host_ram_gb 50 = MemAvailable's fall at ready (49.7 GB); 59.3 GB at its lowest during verify-stress (the compose header's worst case, 60), because Strata sizes its conversation cache from the free RAM. QEngine's two-card slug decodes this model 1.8x / 2.3x faster on the same cards (402.36 / 595.22 decode, 1.7.3). The effort is the request's (unset = high; none = thinking off). Strata's tool-call repair doesn't arm for Qwen4 (Niko1221/Strata#8112). ⚠️ Quality unmeasured (8-pack pending)."
+    weights_companions: []
+    gateway: false
+    serve_aliases: []
   vllm/qwen38-27b-multi4-fast:
     origin: core
     model: qwen3.8-27b
