@@ -2,6 +2,16 @@
 
 Dated history for Qwen3.8-27B configs in this repo. Append-only — add a new entry, don't rewrite past ones.
 
+## 2026-12-06 — PrismML prism-b12303-ba8becb for the `llama-cpp-prism/qwen38-27b-*` slugs
+
+The `llama-cpp-prism` pin moves from prism-b12232-f702476 to prism-b12303-ba8becb (`sha256:f52d2861…`), our
+wrap of PrismML's own CUDA 12.8 release tarball. For the PQ2_0 weights both slugs serve on a 3090 it brings
+upstream's norm fusions (PrismML-Eng/llama.cpp#499); the rest of the release is for other weight formats, GPUs
+and backends. Greedy output on the MTP slug is byte-identical to b12232's and across SPEC_N 0 / 2 / 4. The
+composes change only their image pin. Booted `llama-cpp-prism/qwen38-27b-single-ternary-mtp` (390 W): 93.47 /
+135.35 tok/s narrative / code, then verify-full all pass with vision 4/4. Notes: the dated entry in
+`scripts/lib/profiles/engines/llama-cpp-prism.yml`.
+
 ## 2026-12-05 — QEngine 1.7.2 for the `qengine/qwen38-27b-*` slugs
 
 The `qengine` pin moves from 1.7.1 to 1.7.2 (`1.7.2-vision`, `sha256:25e62288…`) the same day. 1.7.2 changes
