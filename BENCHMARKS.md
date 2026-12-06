@@ -550,6 +550,19 @@ actually run TP=4.
 
 ---
 
+## Qwen4-35B-A3B
+
+MoE 35B-A3B — bpx03's QEngine checkpoint A (`bpx03/Qwen4-35B-A3B-INT4-DenseINT8-QEngine`): routed experts, shared expert and per-layer embeddings INT4 group-128 GPTQ, dense layers INT8, original MTP head, INT8 n-gram table, vision tower (45.9 GB). Only QEngine reads this checkpoint. Native chat template with reasoning-effort mapping (low | high | xhigh, plus off as thinking off; QEngine maps medium→high, minimal→low, max→xhigh, none→thinking off).
+
+### Dual-card (2× RTX 3090, TP=2) — QEngine
+
+| Compose | Rig | KV | Max ctx | Narr / Code TPS | PP tok/s | Peak VRAM | Date | Notes |
+| --- | --- | --- | ---: | ---: | ---: | ---: | --- | --- |
+| `qengine/compose/dual/qengine-int4-denseint8/mtp.yml` (`qengine/qwen4-35b-a3b-dual`, checkpoint A INT4-DenseINT8 + MTP up to 2 drafts) | @eddietheengineer (3090 + 3090 Ti PCIe, GPU1 at gen4 x4, 260 / 240 W, NVLink bridge inactive) | fp8 e4m3 | 262144 (16 slots) | **368.86 / 431.79** decode (CV 1.1% / 1.4%); 364.36 / 422.25 wall | — | 22,836 / 22,808 MiB | 2026-12-05 | Soak: ✓ PASS (fresh mode 10×5, 0/50 silent-empty, p50 decode 414.07 TPS; soak-continuous still owed). [#2228](https://github.com/noonghunna/club-3090/issues/2228), `rebench-full.sh --with-8pack-thinking=both`, club-3090 `4aa8b02f`, QEngine 1.7.1 (`@sha256:7d159948…`). verify-full ✓; verify-stress 8/8 incl. ceiling ladder 6/6 to 240,282 tok (91% of n_ctx). TTFT 33 / 42 ms; MTP acceptance length 2.04. 8-pack: OFF 112/150 · ON 122/150 (engine-default effort) · ON 130/150 (xhigh). ⚠ QEngine#60 two-card corruption: FLASH_PAR=tp (this compose) is the rarest mode; verify-stress passes regardless — count the rungs. |
+| `qengine/compose/dual/qengine-int4-denseint8/mtp.yml` (`qengine/qwen4-35b-a3b-dual`, checkpoint A INT4-DenseINT8 + DFlash2 drafter + MTP) — **1.7.2 + DFlash2 re-bench** | @eddietheengineer (3090 + 3090 Ti PCIe, GPU1 at gen4 x4, 260 / 240 W, NVLink bridge inactive) | fp8 e4m3 | 262144 (16 slots) | **363.62 / 550.03** decode (CV 2.1% / 4.4%); 359.07 / 533.54 wall | — | 22,738 / 22,778 MiB | 2026-12-05 | Soak: ✓ PASS (fresh mode, 0/50 silent-empty, p50 decode 465.86 TPS, retention 99.3%; soak-continuous still owed). [#2228](https://github.com/noonghunna/club-3090/issues/2228), `rebench-full.sh --with-8pack-thinking=on`, club-3090 `ba3dd2c4`, QEngine 1.7.2 (`@sha256:25e62288…`) + DFlash2 drafter. verify-full ✓ (acceptance length 5.11, vision 4/4); verify-stress 8/8 incl. ceiling ladder 6/6 to 240,281 tok (91% of n_ctx). TTFT 35 / 45 ms; accept length mean 2.50 (max 4.06). 8-pack ON@xhigh 128/150. Code decode +27% vs the 1.7.1+MTP row above. |
+
+---
+
 ## Qwen3.6-40B-Deckard
 
 Dense 40B uncensored community merge of Qwen3.6 (DavidAU Opus-Deckard). Q6_K GGUF with a BF16 MTP head injected by PiehSoft (`PiehSoft/Qwen3.6-40B-Deckard-MTP-Q6_K`). Arch is `qwen35-dense` (standard GQA, 97 layers) per the GGUF header — not a Qwen3-Next hybrid. Dual 3090 only (31 GB > 24 GB). llama.cpp mainline, immutable pin `server-cuda-b9570`.
