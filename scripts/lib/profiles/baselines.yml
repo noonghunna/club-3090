@@ -783,17 +783,17 @@ baselines:
     # Owed before a promotion gate: soak-continuous and quality-test.sh.
 
   qengine/qwen4-35b-a3b-dual:
-    # 2026-12-05 — bench.sh, verify-full.sh and verify-stress.sh on a fresh boot through switch.sh (QEngine 1.7.2,
-    # two 3090s with an NVLink bridge, plain TP2 and the DFlash2 drafter: the compose's defaults). Source: /opt/ai
-    # BENCHMARKS.md Qwen4 section (decode-class means; wall 403.65 / 588.34). Plain TP2 without the drafter on
-    # 1.7.2: 403.03 / 469.31 (wall). Over the heavier sequence, plain TP2 returned 1 bad reply in 48 rungs on 1.7.1
-    # and 0 of 38 on 1.7.2; D3 still fails (bpx03/QEngine#60, QENGINE.md).
-    narr_tps: 408.81
-    code_tps: 601.52
+    # 2026-12-06 — bench.sh on a fresh boot through switch.sh, then four verify-stress runs from 185K (QEngine 1.7.2,
+    # two 3090s with an NVLink bridge, plain TP2, the DFlash2 drafter and FLASH_PFB_BIG=4096: the compose's
+    # defaults, with the bpx03/QEngine#60 workaround). Decode-class means; wall 398.46 / 610.65. Before the
+    # workaround (2026-12-05, same pin): 408.81 / 601.52, prefill 14,250 / 14,807. Plain TP2 without the drafter on
+    # 1.7.2: 403.03 / 469.31 (wall). The rig's BENCHMARKS.md has the rows; QENGINE.md the rung counts.
+    narr_tps: 403.21
+    code_tps: 624.68
     ttft_ms: 29
-    prefill_tps: { 10k: 14250, 90k: 14807 }
-    ctx_validated: { tokens: 240279, niah: "clean@240K this boot; plain TP2 1 of 48 rungs bad on 1.7.1, 0 of 38 on 1.7.2 (QEngine#60)" }
-    date: 2026-12-05
+    prefill_tps: { 10k: 14043, 90k: 14854 }
+    ctx_validated: { tokens: 240282, niah: "0 of 28 rungs bad over four 185K runs with FLASH_PFB_BIG=4096, a 240K prompt stored up to 98.8% of the pool (QEngine#60)" }
+    date: 2026-12-06
     engine_pin: "ghcr.io/bpx03/qengine@sha256:25e622881fc341b2446a0e4f960866830d80921c3549375ea55f5d7abe5f2117"
     rig: "2x3090-pcie"
     power_cap_w: [390, 390]

@@ -94,6 +94,9 @@ ENGINE_EXACT = {"PATH", "HOME", "HOSTNAME", "LD_LIBRARY_PATH", "PWD", "IFS",
                 "FLASH_PRELOAD", "FLASH_ATTN_CHUNK",
                 # 1.7.0: Qwen4-35B-A3B's two-card prefill (D3), read by its engine (libqflash_q35.so)
                 "FLASH_PP_CP", "FLASH_CP_MIN_TOKENS", "FLASH_CP_PRIO", "FLASH_DFLASH",
+                # the share of each K / V array the big-batch tails may take (src/flash/flash.cu, env_double;
+                # 0.05 turns the tails off in D3 for bpx03/QEngine#60)
+                "FLASH_PFB_ALIAS_FRAC",
                 # 1.3.5.8: an idle conversation above every generating one leaves VRAM after this many seconds
                 # (src/flash/flash_capi.cpp, env_double)
                 "FLASH_EC_RECLAIM_ABOVE_S",

@@ -19,10 +19,14 @@
 #              QE_EXTRA_ARGS="--max-ctx 1M", per upstream; not measured here)
 #   Genesis:   N/A — Genesis is Qwen3-Next-specific
 #   Status:    🐣 Incubating
-#   Caveats:   ⚠️ On two cards QEngine 1.7.x corrupts some long-prompt replies in every mode we tried, most
-#              often with D3, its default (below; bpx03/QEngine#60, docs/UPSTREAM.md). This compose runs plain TP2
-#              (FLASH_PAR=tp; FLASH_PAR=auto restores QEngine's default), where the failures were rarest and came
-#              back as an empty reply, not wrong text. The single slug was clean on the same test.
+#   Caveats:   ⚠️ On two cards QEngine 1.7.x corrupts some long-prompt replies in every mode, most often with D3,
+#              its default (below; bpx03/QEngine#60, docs/UPSTREAM.md). Cause, found 2026-12-06: the guard that
+#              keeps prefill batches above 6,144 rows off the K / V arrays' tails caps the pool at one context
+#              (kv_bound_rows), so once a two-card pool is ~93-96 % full those batches overwrite stored KV. This
+#              compose runs plain TP2 (FLASH_PAR=tp) with FLASH_PFB_BIG=4096: 6,144-row batches, which never use
+#              the tails; measured clean and as fast (below). FLASH_PAR=auto restores QEngine's D3; there
+#              FLASH_PFB_ALIAS_FRAC=0.05 measured clean with the drafter off, and FLASH_PFB_BIG=8192 gives D3 back
+#              its own batch size (that pair untested). The single slug has no tails and was clean.
 #              New in QEngine 1.7.0 (2026-12-05); 1.7.1, the same day, drops upstream's preview label. Only
 #              QEngine reads this checkpoint. Quality (upstream): next-token KL 0.088 against BF16, top-1
 #              agreement 88.9 %; not measured here. Effort follows the model's own template:
@@ -54,6 +58,11 @@
 #              469.3, so code +25 %, prose level), prefill 14,250 / 14,807; verify-full all pass with vision 4/4
 #              (acceptance length 5.11); verify-stress all pass, every rung recalled to 240,279 tokens, no fault
 #              logged.
+#              MEASURED 2026-12-06, the #60 workaround (QEngine 1.7.2, plain TP2, DFlash2, FLASH_PFB_BIG=4096: this
+#              compose's defaults): no KV-tail alias at start; bench.sh on that fresh boot 403.2 / 624.7 tok/s
+#              narrative / code (decode means; 408.8 / 601.5 before), prefill 14,043 / 14,854 @10K / 90K; then
+#              four verify-stress runs from 185K: 0 of 28 rungs bad, no fault, one 240K prompt stored up to 98.8 %
+#              of the pool. D3 with FLASH_PFB_ALIAS_FRAC=0.05 (drafter off): 0 of 28, against 5 of 23 without it.
 #              Community (#2228, eddietheengineer, 2026-12-05): a 3090 + 3090 Ti over PCIe at 260 / 240 W.
 #              QEngine 1.7.1, plain TP2, no drafter: soak (fresh mode, 10×5) PASS, 0/50 silent-empty; 8-pack OFF
 #              112/150, ON 122/150 at engine-default effort, ON 130/150 at xhigh. QEngine 1.7.2 + DFlash2 drafter
@@ -79,7 +88,8 @@
 # is prefilled by both cards at once, then handed to TP2 decode. With FLASH_PP_CP=0 a pipeline prefill
 # (layers 0-19 / 20-39, prompts of 20,480 uncached tokens or more) takes D3's place; both borrow a band of
 # the KV pool. This compose runs plain TP2 (FLASH_PAR=tp) for every prompt instead, because both two-card
-# prefill paths corrupted more replies here (Caveats). KV pool, measured here: 879,616 tokens with D3,
+# prefill paths corrupted more replies here, with prefill batches of at most 6,144 rows (FLASH_PFB_BIG=4096),
+# the workaround for bpx03/QEngine#60 (Caveats). KV pool, measured here: 879,616 tokens with D3,
 # 1,236,992 with the pipeline prefill, 1,620,992 with plain TP2.
 # Upstream on two RTX 3090s (1.7.0 pre-release, server defaults, club-3090 bench tools, power not stated):
 # 405 / 491 tok/s narrative / code, prefill 10K / 90K first token 0.54-0.62 / 4.71-5.20 s (D3), 4 / 8 / 16
@@ -103,7 +113,8 @@
 # names). docs/engines/QENGINE.md has what each one does:
 #   FLASH_MAX_SEQS, FLASH_KV_ARCHIVE_GB, FLASH_KV_BITS, FLASH_NGRAM_PIN, FLASH_EC_MARGIN_MB, FLASH_LOOKUP, FLASH_DFLASH,
 #   FLASH_KV, FLASH_KV_RAM_TOKENS, FLASH_PFB_BIG, FLASH_EC_RECLAIM_S, FLASH_EC_RECLAIM_ABOVE_S,
-#   FLASH_MAX_PREFILLS, FLASH_GUARD_MAX, FLASH_PFB_ALIAS, FLASH_PREFIX_GB, FLASH_YARN, FLASH_RUN_TIMEOUT_S,
+#   FLASH_MAX_PREFILLS, FLASH_GUARD_MAX, FLASH_PFB_ALIAS, FLASH_PFB_ALIAS_FRAC, FLASH_PREFIX_GB, FLASH_YARN,
+#   FLASH_RUN_TIMEOUT_S,
 #   FLASH_GRAPH_MB, FLASH_PFGRAPH_WINDOW, FLASH_ATTN_DMIN, FLASH_VRAM_ADAPT, FLASH_VRAM_LOW_MB,
 #   FLASH_VRAM_TARGET_MB, FLASH_CTX_FIT, FLASH_PRELOAD, FLASH_ATTN_CHUNK, FLASH_COMM, FLASH_PAR, QE_DECODE_COMM,
 #   QE_COMM_CACHE, QE_COMM_CHECK, QE_COMM_TAX_SEVERE, QE_COMM_TAX_1NODE, QE_P2P, QE_HANG_S, QE_THINKING_BUDGET,
@@ -118,6 +129,10 @@
 #                        long-prompt replies on 1.7.0 / 1.7.1 (Caveats above)
 #   FLASH_PP_CP          only with FLASH_PAR=auto: D3, the two-card prefill of long prompts (1 on two cards);
 #                        0 leaves QEngine's pipeline prefill in its place, not plain TP2
+#   FLASH_PFB_BIG        4096 here (QEngine's two-card default 8192): the largest prefill batch. Rows past 6,144
+#                        borrow the K / V arrays' tails, which 1.7.x also fills with KV near a full pool
+#                        (bpx03/QEngine#60); 4096 keeps every batch off them
+#   FLASH_PFB_ALIAS_FRAC with FLASH_PAR=auto: 0.05 drops the tails on the TP ranks and keeps D3's band
 #   FLASH_CP_MIN_TOKENS  uncached tokens from which a prompt takes D3 (7168)
 #   FLASH_CP_PRIO        decode streams at high CUDA priority during a D3 prefill (1; 0 = off). Upstream: during
 #                        a ~91K prefill the others' median gap per token ~30 ms (76 without), worst 105 ms
@@ -174,12 +189,13 @@ services:
       - FLASH_DFLASH
       - FLASH_KV
       - FLASH_KV_RAM_TOKENS
-      - FLASH_PFB_BIG
+      - FLASH_PFB_BIG=${FLASH_PFB_BIG:-4096}
       - FLASH_EC_RECLAIM_S
       - FLASH_EC_RECLAIM_ABOVE_S
       - FLASH_MAX_PREFILLS
       - FLASH_GUARD_MAX
       - FLASH_PFB_ALIAS
+      - FLASH_PFB_ALIAS_FRAC
       - FLASH_PREFIX_GB
       - FLASH_YARN
       - FLASH_RUN_TIMEOUT_S

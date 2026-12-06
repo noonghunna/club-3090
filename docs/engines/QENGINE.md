@@ -244,6 +244,8 @@ Upstream's own figures (1.7.0 pre-release, club-3090 bench tools, power not stat
 
 | QEngine | Mode | Rungs | Bad replies |
 |---|---|---:|---:|
+| 1.7.2 | 2 cards, `FLASH_PAR=tp` with `FLASH_PFB_BIG=4096` (the slug's since 2026-12-06, with the drafter; four 185K runs on one boot) | 28 | 0 |
+| 1.7.2 | 2 cards, D3 with `FLASH_PFB_ALIAS_FRAC=0.05` (drafter off; four 185K runs on one boot) | 28 | 0 |
 | 1.7.2 | 2 cards, D3 (QEngine's default; four 185K runs on one boot) | 23 | **5**: 3 fragment text, 2 FAULT, at the same requests as on 1.7.1 |
 | 1.7.2 | 2 cards, `FLASH_PAR=tp` (plain TP2; the slug's; the heavier sequence) | 38 | 0 |
 | 1.7.1 | 2 cards, D3 (QEngine's default) | 69 | **15**: 12 fragment text, 3 FAULT |
@@ -256,10 +258,11 @@ Upstream's own figures (1.7.0 pre-release, club-3090 bench tools, power not stat
 - **Two-card-only, every mode we tried, and D3 makes it about seven times more frequent.**
 - **Deterministic per boot:** with D3, the same request sequence failed at the same requests after every fresh start, though the prompts' content differed, so state left by earlier requests sets it off.
 - **Every FAULT so far** (three D3 boots and the plain TP2 one) was slot 15 at position ~240,280.
-- **Neither KV-band lending nor a full pool explains it:** plain TP2 borrows no band and failed at about 81 % of its pool.
+- **The cause, found 2026-12-06** ([our comment on #60](https://github.com/bpx03/QEngine/issues/60#issuecomment-7448098519)): prefill batches above 6,144 rows borrow the K / V arrays' tails, and the guard that keeps them off while those rows hold KV (`al_room`) never trips. `kv_bound_rows()` caps the pool's KV bound at one context (262,144), while on two cards the pool is sized from the free VRAM (879,616 to 1,620,992 tokens). So once a two-card pool is ~93-96 % full, a big batch overwrites stored KV. One card has neither the larger pool nor the tails.
+- **The workaround, measured:** with the tails off, the same four 185K runs came back clean in D3 (`FLASH_PFB_ALIAS_FRAC=0.05`, drafter off) and in plain TP2 (`FLASH_PFB_BIG=4096`, with the drafter), 0 of 28 each, the pool filling past the tails' line. Plain TP2 with it: 403.2 / 624.7 tok/s (decode means; 408.8 / 601.5 before), prefill 14,043 / 14,854 at 10K / 90K, so level. `FLASH_PFB_ALIAS=0` is no workaround for D3: it also drops D3's band, and D3 switches off.
 - **verify-stress passes through all of this,** scoring fragment text as a quality ceiling and an empty reply as inconclusive, so count the rungs.
 
-The slug runs plain TP2: its failures were the rarest, and they come back as an empty reply a client can see, not as wrong text. Its prefill is about 20 % slower than D3's at 10K and 10 % at 90K, decode is level, and the KV pool is 84 % larger.
+The slug runs plain TP2 with `FLASH_PFB_BIG=4096`: plain TP2's failures were the rarest, and the batch cap keeps its prefill off the tails. Its prefill is about 20 % slower than D3's at 10K and 10 % at 90K, decode is level, and the KV pool is 84 % larger.
 
 **Effort:** the model's own template knows `xhigh`, `high`, `low` and `off`. `REASONING_EFFORT` (default `high`, the card's) reaches `QE_REASONING_EFFORT`; `off` is thinking off, so it is `ENABLE_THINKING=false`, not an effort setting.
 - QEngine folds `medium` → `high`, `minimal` → `low` and `max` → `xhigh`, and turns `none` into thinking off. Any other name reaches the template, which refuses it (HTTP 400), so the engine-wide "unknown → medium" rule doesn't hold for this model.
