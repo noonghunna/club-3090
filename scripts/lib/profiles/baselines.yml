@@ -825,6 +825,27 @@ baselines:
         source: "https://github.com/noonghunna/club-3090/issues/2228"
         submitted_by: "eddietheengineer"
         tier: submitted
+  strata-maya/deepseek41-flash-dual-maya-s:
+    # Cross-rig submission only (#2010, numbers in #2009): NOT BOOTED HERE, because the reference rig's disk
+    # can't hold the 339.5 GB of weights. Berberian007's layer split, the slug default, as their BENCHMARKS
+    # row reports it: three boots of a local harness compose with the slug's settings on Maya v1.1.57 (not
+    # switch.sh), THREADS=30, DSpark on (81.7 % of drafts kept), and the Engram settings EG_RANDOM=1, 16
+    # threads, a 4,096 MB row cache, which the compose now leaves at the engine's defaults. The 8-pack ran
+    # once on the MAYA_TP=2 / 262,144 settings, not this default. A switch.sh boot owes the primary row.
+    submissions:
+      2x3090ti-nvlink:
+        narr_tps: 58.7
+        code_tps: 74.8
+        prefill_tps: { 10k: 1381 }
+        quality_8pk: "119/150"
+        quality_env: { harness: "one run per leg, MAYA_TP=2 at context 262,144, effort high, server sampler 1.0 / 1.0; thinking on 131/150 stamped CONTAMINATED (#2009)" }
+        date: 2026-11-12
+        engine_pin: "ghcr.io/noonghunna/strata-maya-club3090@sha256:5a33892afd8bb428301b7285dfcca275c2adffbcd57931017cc23cc94c4b57f8"
+        rig: "2x3090ti-nvlink"
+        power_cap_w: [325, 325]
+        source: "https://github.com/noonghunna/club-3090/issues/2009"
+        submitted_by: "Berberian007"
+        tier: submitted
 
 # ───────────────────────────────────────────────────────────────────────────
 # KNOWN GAPS — wave-2 dispositions (2026-07-04): each slug below has NO row

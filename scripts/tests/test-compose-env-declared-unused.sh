@@ -52,6 +52,11 @@ ENGINE_PREFIXES = (
     "QE_",
 )
 ENGINE_EXACT = {"PATH", "HOME", "HOSTNAME", "LD_LIBRARY_PATH", "PWD", "IFS",
+                # Project Maya's maya-ds4 (DeepSeek-V4.1-Flash-1017) reads these straight from its environment
+                # (the NVLink tensor-parallel recipe of the maya-s slug, and its Engram readers: src/ds4/ds4_engram_io.hpp
+                # and src/ds4/ds4_model.cu, checked at v1.1.93, 4c85ea5b); named one by one, not as a MAYA_DS4_ prefix
+                "MAYA_DS4_TP_GGUF_UNEVEN", "MAYA_DS4_AR2_DECODE", "MAYA_DS4_Q8MV_TC",
+                "MAYA_DS4_EG_RANDOM", "DS4_ENGRAM_THREADS", "DS4_ENGRAM_CACHE_MB",
                 "DEBIAN_FRONTEND", "PYTHONUNBUFFERED", "PYTHONUTF8",
                 # QEngine's Flash-Next engine (libqflash.so) reads these; named one by one,
                 # because a FLASH_ prefix would also excuse FLASH_ATTN on the vLLM composes
