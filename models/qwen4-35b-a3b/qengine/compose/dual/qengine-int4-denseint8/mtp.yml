@@ -20,14 +20,15 @@
 #              QE_EXTRA_ARGS="--max-ctx 1M", per upstream; not measured here)
 #   Genesis:   N/A — Genesis is Qwen3-Next-specific
 #   Status:    🐣 Incubating
-#   Caveats:   ⚠️ On two cards QEngine 1.7.x corrupts some long-prompt replies in every mode, most often with D3,
-#              its default (below; bpx03/QEngine#60, docs/UPSTREAM.md). Cause, found 2026-12-06: the guard that
-#              keeps prefill batches above 6,144 rows off the K / V arrays' tails caps the pool at one context
-#              (kv_bound_rows), so once a two-card pool is ~93-96 % full those batches overwrite stored KV. This
-#              compose runs D3 with FLASH_PFB_ALIAS_FRAC=0.05, which drops the tails on the TP ranks and keeps D3's
-#              band; measured clean (below). With FLASH_PAR=tp (plain TP2, the larger pool) the entrypoint caps
-#              prefill batches at 6,144 rows instead (FLASH_PFB_BIG=4096), also measured clean. The single slug
-#              has no tails and was clean.
+#   Caveats:   QEngine 1.7.0-1.7.2 corrupted some long-prompt replies on two cards (below; bpx03/QEngine#60,
+#              docs/UPSTREAM.md): the guard that keeps prefill batches above 6,144 rows off the K / V arrays' tails
+#              capped the pool at one context (kv_bound_rows), so once a two-card pool was ~93-96 % full those
+#              batches overwrote stored KV. 1.7.3, pinned here, fixes it, and the compose runs QEngine's own
+#              big-batch settings again (the 1.7.2 workaround, FLASH_PFB_ALIAS_FRAC=0.05 and FLASH_PFB_BIG=4096 with
+#              FLASH_PAR=tp, is gone): re-tested 2026-12-06 with the tails in use and the pool full, 0 of 28 in D3
+#              without the drafter, the shape that failed 5 of 23 on 1.7.2, and 0 of 28 in plain TP2 (below). With
+#              the DFlash2 drafter loaded, D3 never uses the tails: its prefill band replaces them
+#              (FLASH_CP_LEND_TAILS, on by default; 1.7.2 too).
 #              New in QEngine 1.7.0 (2026-12-05); 1.7.1, the same day, drops upstream's preview label. Only
 #              QEngine reads this checkpoint. Quality (upstream): next-token KL 0.088 against BF16, top-1
 #              agreement 88.9 %; not measured here. Effort follows the model's own template:
@@ -44,8 +45,8 @@
 #              vision 4/4 (acceptance length 2.67), then verify-stress all pass, every needle and ladder rung recalled
 #              to 240,281 tokens (91% of the window). With QEngine's default D3 (FLASH_PAR=auto, own boot): 414.9 /
 #              467.0 tok/s, prefill 16,397 / 16,555, KV pool 879,616.
-#              ⚠️ TWO-CARD CORRUPTION (bpx03/QEngine#60): some long-prompt replies come back as fragment text with no
-#              log line, or empty, logged as "FAULT non-finite values in the forward (prefill, ...)". Counted over
+#              TWO-CARD CORRUPTION on 1.7.0-1.7.2 (bpx03/QEngine#60, fixed in 1.7.3): some long-prompt replies came back
+#              as fragment text with no log line, or empty, logged as "FAULT non-finite values in the forward (prefill, ...)". Counted over
 #              every verify-stress needle rung (9.8K tokens and up) on 1.7.1: D3 on 15 of 69 bad (at the same requests
 #              after each fresh start), FLASH_PP_CP=0 (pipeline prefill) 2 of 62 (fragment text, the same 240K request
 #              on two starts), FLASH_PAR=tp 1 of 48 (one FAULT at slot 15, position 240,278); the single slug 0 of 38
@@ -59,7 +60,7 @@
 #              469.3, so code +25 %, prose level), prefill 14,250 / 14,807; verify-full all pass with vision 4/4
 #              (acceptance length 5.11); verify-stress all pass, every rung recalled to 240,279 tokens, no fault
 #              logged.
-#              MEASURED 2026-12-06, this compose's defaults (QEngine 1.7.2, D3, DFlash2, FLASH_PFB_ALIAS_FRAC=0.05):
+#              MEASURED 2026-12-06, this compose's defaults then (QEngine 1.7.2, D3, DFlash2, FLASH_PFB_ALIAS_FRAC=0.05):
 #              no KV-tail alias at start, KV pool 831,488 tokens; bench.sh on that fresh boot 409.8 / 616.1 tok/s
 #              narrative / code (decode means), prefill 16,744 / 17,205 @10K / 90K (first token 0.64 / 5.05 s); then
 #              four verify-stress runs from 185K: 0 of 28 rungs bad, no fault, the pool full (812 of 812 periods),
@@ -74,7 +75,13 @@
 #              112/150, ON 122/150 at engine-default effort, ON 130/150 at xhigh. QEngine 1.7.2 + DFlash2 drafter
 #              (this compose's defaults): bench 363.62 / 550.03 decode (code +27 % vs 1.7.1+MTP), soak PASS p50
 #              465.86, 8-pack ON@xhigh 128/150 (the Quality line below). Still owed before promotion:
-#              soak-continuous and an upstream answer on bpx03/QEngine#60.
+#              soak-continuous.
+#              MEASURED 2026-12-06, this compose's defaults (QEngine 1.7.3, D3, DFlash2, QEngine's own big-batch
+#              settings; 390 W): KV pool 831,488 tokens; bench.sh on that fresh boot 402.4 / 595.2 tok/s narrative /
+#              code (decode means), prefill 15,392 / 16,703 @10K / 90K (first token 0.65 / 5.20 s). #60 re-test,
+#              each a fresh boot and four verify-stress runs from 185K with big batches on the K / V tails: D3 with
+#              FLASH_DFLASH=0 0 of 28 rungs bad (pool top 858 of 858 periods), FLASH_PAR=tp 0 of 28 (1,494 of 1,536;
+#              bench 406.7 / 612.1, prefill 14,233 / 14,585); no fault, no restart, rungs recalled to 240,288 tokens.
 #   Quality:   toolcall-15 13/15 (87%) · instructfollow-15 14/15 (93%) · structoutput-15 14/15 (93%) · dataextract-15 13/15 (87%) · reasonmath-15 14/15 (93%) · bugfind-15 15/15 (100%) · hermesagent-20 13/20 (65%) · cli-40 32/40 (80%) (--full, thinking ON, sampling=server, validity=valid, packs tc1.0.1·if2.0.0·so2.1.0·de1.2.0·rm1.1.0·bf1.0.1·hm1.0.0·cli1.0.2, 2026-12-05)
 #   Best for:  Qwen4-35B-A3B on two 3090s with D3's fast long-prompt prefill (FLASH_PAR=tp: a 1.57M-token KV pool)
 # ---------------------------------------------------------------------------
@@ -93,8 +100,7 @@
 # decode (TP2), and by QEngine's default D3 for long prompts: a prompt with at least 6,144 uncached tokens
 # (4,097 while another conversation decodes; 7,168 before 1.7.3) is prefilled by both cards at once, then handed to TP2 decode. With FLASH_PP_CP=0 a pipeline prefill
 # (layers 0-19 / 20-39, prompts of 20,480 uncached tokens or more) takes D3's place; both borrow a band of
-# the KV pool. This compose runs D3 with the K / V arrays' tails off (FLASH_PFB_ALIAS_FRAC=0.05), the
-# workaround for bpx03/QEngine#60 (Caveats); FLASH_PAR=tp gives plain TP2 for every prompt. KV pool, measured
+# the KV pool. This compose runs QEngine's default, D3; FLASH_PAR=tp gives plain TP2 for every prompt. KV pool, measured
 # here: 879,616 tokens with D3, 1,236,992 with the pipeline prefill, 1,620,992 with plain TP2 (with the
 # DFlash2 drafter: 831,488 with D3, 1,572,864 with plain TP2).
 # Upstream on two RTX 3090s (1.7.0 pre-release, server defaults, club-3090 bench tools, power not stated):
@@ -134,11 +140,10 @@
 #                        biggest KV pool, slower long-prompt prefill
 #   FLASH_PP_CP          only with FLASH_PAR=auto: D3, the two-card prefill of long prompts (1 on two cards);
 #                        0 leaves QEngine's pipeline prefill in its place, not plain TP2
-#   FLASH_PFB_ALIAS_FRAC 0.05 here: drops the K / V arrays' tails on the TP ranks and keeps D3's band. Prefill
-#                        rows past 6,144 borrow those tails, which 1.7.x also fills with KV near a full pool
-#                        (bpx03/QEngine#60)
-#   FLASH_PFB_BIG        the largest prefill batch (QEngine's own: 8192 on two cards). With FLASH_PAR=tp the
-#                        entrypoint sets 4096, which keeps plain TP2's batches off its larger tails
+#   FLASH_PFB_ALIAS_FRAC the share of each K / V array the big-batch tails may take (QEngine's 0.5; 0.05 drops the
+#                        tails on the TP ranks, the 1.7.2 workaround for bpx03/QEngine#60, fixed in 1.7.3)
+#   FLASH_PFB_BIG        the largest prefill batch (QEngine's own: 8192 on two cards; 4096 keeps every batch off
+#                        the tails, 1.7.2's workaround in plain TP2)
 #   FLASH_CP_MIN_TOKENS  uncached tokens from which a prompt takes D3 (6144 from 1.7.3; 7168 before)
 #   FLASH_CP_MIN_TOKENS_BUSY  the same while another conversation decodes (4097, from 1.7.3; 0 = FLASH_CP_MIN_TOKENS
 #                        in both cases)
@@ -203,7 +208,7 @@ services:
       - FLASH_MAX_PREFILLS
       - FLASH_GUARD_MAX
       - FLASH_PFB_ALIAS
-      - FLASH_PFB_ALIAS_FRAC=${FLASH_PFB_ALIAS_FRAC:-0.05}
+      - FLASH_PFB_ALIAS_FRAC
       - FLASH_PREFIX_GB
       - FLASH_YARN
       - FLASH_RUN_TIMEOUT_S
@@ -262,14 +267,11 @@ services:
           echo "[qwen4] Fix: the image engines/qengine.yml pins (QEngine 1.7.0 or later); see docs/engines/QENGINE.md." >&2
           exit 1
         fi
-        # D3 is the default here (FLASH_PAR=auto above), with the K / V tails off on the TP ranks
-        # (FLASH_PFB_ALIAS_FRAC=0.05) for bpx03/QEngine#60 (header Caveats). Plain TP2's tails are larger than
-        # that share, so with FLASH_PAR=tp the prefill batches are capped at 6,144 rows instead.
+        # D3 is QEngine's two-card default and this compose's (FLASH_PAR=auto above); FLASH_PAR=tp gives plain TP2.
         if [ "$${FLASH_PAR:-}" = tp ]; then
-          export FLASH_PFB_BIG="$${FLASH_PFB_BIG:-4096}"
-          echo "[par] plain TP2 (FLASH_PAR=tp): no D3, no pipeline prefill; prefill batches up to FLASH_PFB_BIG=$${FLASH_PFB_BIG} (#60)" >&2
+          echo "[par] plain TP2 (FLASH_PAR=tp): no D3, no pipeline prefill" >&2
         else
-          echo "[par] FLASH_PAR=$${FLASH_PAR:-}: D3 for long prompts, the K / V tails off (FLASH_PFB_ALIAS_FRAC=$${FLASH_PFB_ALIAS_FRAC:-}, #60)" >&2
+          echo "[par] FLASH_PAR=$${FLASH_PAR:-}: D3 for long prompts (QEngine's two-card default)" >&2
         fi
         _args=()
         # The model id every Qwen4-35B-A3B slug serves, so the gateway routes and omp's effort overrides
