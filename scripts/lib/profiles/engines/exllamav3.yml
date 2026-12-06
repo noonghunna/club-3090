@@ -1,6 +1,6 @@
 schema_version: 1
 id: exllamav3
-display_name: ExLlamaV3 1.6.9 + TabbyAPI (CPU-COMPUTED MoE expert offload)
+display_name: ExLlamaV3 1.7.0 + TabbyAPI (CPU-COMPUTED MoE expert offload)
 type: exllamav3
 # #1365: the compose env var this engine's image is injected as.
 image_env: EXLLAMAV3_IMAGE
@@ -11,7 +11,7 @@ lineage:
   base: null
   base_version: null
   source: "https://github.com/theroyallab/tabbyAPI"
-  source_ref: "4d49d479b280ad54fab6121104a68e16bda04e12"
+  source_ref: "5a9afb1620734c22aeb46af86cdd6642ea7fa970"
   chain: []
   delta: "TabbyAPI server over ExLlamaV3. TabbyAPI's own CI image (:cu13, from docker/Dockerfile.cu13)"
 install:
@@ -20,21 +20,21 @@ install:
   # TabbyAPI's OWN image since 2026-10-30: theroyallab's CI
   # (.github/workflows/docker-image.yml) builds docker/Dockerfile.cu13 on every push to
   # main and tags it ghcr.io/theroyallab/tabbyapi:cu13. This is the :cu13 OCI index
-  # digest built from 4d49d479 (2026-12-03, the image's org.opencontainers.image.revision
-  # label): torch 2.11.0+cu130 and exllamav3 1.6.9+cu132.torch2.11.0. It pulls without
+  # digest built from 5a9afb16 (2026-12-04, the image's org.opencontainers.image.revision
+  # label): torch 2.11.0+cu130 and exllamav3 1.7.0+cu132.torch2.11.0. It pulls without
   # credentials. Their cu12 tags (:latest) pin torch+cu128 and were NOT validated here.
   # Until then we built ghcr.io/noonghunna/tabbyapi-club3090 ourselves from the same
   # Dockerfile.cu13, from a `git archive` context (upstream's .dockerignore misses `.venv`
   # and `config-*.yml`, so a working-tree build bakes them in).
   # The pin's record: pin-current is what spec pins now; pin-earlier lists earlier pins,
   # newest first (the first is the rollback).
-  # pin-current: :cu13 · tabbyAPI 4d49d479 (2026-12-03) · exllamav3 1.6.9 · torch 2.11.0+cu130 · pinned 2026-12-04 · NOT booted here: neither exllamav3 slug's EXL3 weights are on the reference rig (pin bumps download no weights); from exllamav3 1.6.8 the MTP head's routed experts stay in VRAM unless --draft-cpu-moe-* is set (they used to follow --cpu-moe-split-experts), so the 2x24 GB split calibrated on 1.6.5 is unchecked on this pin
-  # pin-earlier: :cu13 `98575ac1…` (tabbyAPI 220bcaaa, 2026-11-28, exllamav3 1.6.7, pinned 2026-11-29; not booted here); :cu13 `4d5484ee…` (tabbyAPI 47281587, 2026-11-14, exllamav3 1.6.7, pinned 2026-11-16; not booted here); :cu13 `bce9f76f…` (tabbyAPI ea66a3fe, 2026-11-09, exllamav3 1.6.6, pinned 2026-11-10; not booted here); :cu13 `40635baf…` (tabbyAPI b1c22539, 2026-10-30, exllamav3 1.6.5, pinned 2026-10-30; booted exllamav3/qwen38-flash-next-dual-exl3-305-cpumoe, verify-full, its 2x24 GB split re-calibrated 144 → 120); ours, ghcr.io/noonghunna/tabbyapi-club3090:exl3-1.5.0-cu13 `87490d21…` (tabbyAPI 53da7919, exllamav3 1.5.0, built 2026-09-17)
+  # pin-current: :cu13 · tabbyAPI 5a9afb16 (2026-12-04) · exllamav3 1.7.0 · torch 2.11.0+cu130 · pinned 2026-12-06 · NOT booted here: neither exllamav3 slug's EXL3 weights are on the reference rig (pin bumps download no weights); exllamav3 1.7.0 switches an int8 hgemm path on by default and fuses the Hadamard rotation with the activation functions, so outputs can differ in the last bits from 1.6.9, and the 2x24 GB split calibrated on 1.6.5 is unchecked on this pin
+  # pin-earlier: :cu13 `61793993…` (tabbyAPI 4d49d479, 2026-12-03, exllamav3 1.6.9, pinned 2026-12-04; not booted here); :cu13 `98575ac1…` (tabbyAPI 220bcaaa, 2026-11-28, exllamav3 1.6.7, pinned 2026-11-29; not booted here); :cu13 `4d5484ee…` (tabbyAPI 47281587, 2026-11-14, exllamav3 1.6.7, pinned 2026-11-16; not booted here); :cu13 `bce9f76f…` (tabbyAPI ea66a3fe, 2026-11-09, exllamav3 1.6.6, pinned 2026-11-10; not booted here); :cu13 `40635baf…` (tabbyAPI b1c22539, 2026-10-30, exllamav3 1.6.5, pinned 2026-10-30; booted exllamav3/qwen38-flash-next-dual-exl3-305-cpumoe, verify-full, its 2x24 GB split re-calibrated 144 → 120); ours, ghcr.io/noonghunna/tabbyapi-club3090:exl3-1.5.0-cu13 `87490d21…` (tabbyAPI 53da7919, exllamav3 1.5.0, built 2026-09-17)
   #
   # ⚠️ NO PATCHES ARE VENDORED. This engine runs stock upstream — it is the only
   # engine on this stack serving a frontier MoE with zero deltas. Consequently the
   # pin exists for trigger (2) reproducibility only, not to protect patch hooks.
-  spec: ghcr.io/theroyallab/tabbyapi@sha256:617939933e40967d1e3ac68d06bee53608a028646477898602e5579eab0b255a
+  spec: ghcr.io/theroyallab/tabbyapi@sha256:642d6f4880f771cf66a9ad08c31c2d7e5dd562eab160a73027dfd02be1781dcc
 
 # ---------------------------------------------------------------------------
 # WHY THIS ENGINE EXISTS ON THE STACK
@@ -160,8 +160,9 @@ effort:
       default_when_unset: xhigh
       evidence: >-
         Read 2026-11-18 from source, not wire-measured; re-read 2026-12-04 at
-        4d49d479 (the current pin), where both functions below are unchanged.
-        (1) The pinned TabbyAPI image (tabbyapi@sha256:61793993…, this
+        4d49d479, where both functions below are unchanged, and 2026-12-06 at
+        5a9afb16 (the current pin), whose diff from 4d49d479 doesn't touch
+        chat_completion.py. (1) The pinned TabbyAPI image (tabbyapi@sha256:642d6f48…, this
         profile's spec): resolve_template_vars
         (endpoints/OAI/utils/chat_completion.py:605)
         takes reasoning_effort only from the request (the flat field, the
