@@ -132,8 +132,8 @@ def w8_gemm(x: torch.Tensor, q: torch.Tensor, s: torch.Tensor, bias: torch.Tenso
 
 
 # --- club-3090 Qwen4 hooks (experiment, 2026-12-04) ---------------------------------------------------------
-import os as _os
-import sys as _sys
+import os as _os  # noqa: E402
+import sys as _sys  # noqa: E402
 
 W8 = {p.strip() for p in _os.environ.get("VLLM_QWEN4_W8", "").split(",") if p.strip()}
 EMBED_HOST = _os.environ.get("VLLM_EMBED_HOST") == "1"
