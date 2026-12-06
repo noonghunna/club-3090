@@ -4,6 +4,38 @@ What each Strata pin changes for the catalog's slugs. The engine page, [STRATA.m
 state: the pin and its rollback, the settings, the caveats. Pins before 0.2.24 are listed in the engine profile's
 `# pin-earlier:` line (`scripts/lib/profiles/engines/strata.yml`); their notes are in their pin PRs.
 
+## 0.2.28 (pinned 2026-12-06; rollback 0.2.27)
+
+`ghcr.io/niko1221/strata:0.2.28-cuda13` at `sha256:f39099f5…` (release tag `e654c315`). Upstream built the image from main at `209be8e6` on 2026-12-05 at 21:32Z, after the release's two later updates. So it already carries both:
+- Terminal and Control 0.1.75.2 (`strata --version`);
+- the bundled engines: `strata` 0.1.73 (Flash-Next, unchanged), `strata-inkling` 0.1.73 (unchanged), and `strata-q4-lite` **0.1.75.1** (Qwen4; 0.2.27 had 0.1.74).
+
+**What reaches our slugs:**
+- **Qwen3.8-Flash-Next and Inkling-2-Mini:** their engines are the same builds as on 0.2.27. Everything else that changed is in Control and the Terminal:
+  - **Downloads:** a background download service, `strata scan` for your own files, and a Hugging Face or ModelScope source switch.
+  - **Drafting:** a setup that says nothing about drafting is Drafting Auto. Starting a model you already have never downloads a draft layer.
+  - **Settings tuned on an older engine** are no longer applied silently: Strata re-checks them. On our existing data volume, the Inkling start re-ran Strata's drafting probe once (1.50×, so it drafts) and was ready in 40 s.
+  - **The thinking level of the last start** survives a bare `strata launch` and a restart from a preset. Our Inkling preset saves none (`effort: null`, `thinking: null`), so the effort stays the request's.
+- **Qwen4-35B-A3B's engine 0.1.75.1 (not catalogued here yet):**
+  - prompts read 1.5-4× faster, upstream's measurements;
+  - several requests at once on NVIDIA;
+  - pictures for the Compact / Balanced / Ultra `.strata` builds;
+  - a start that sizes the draft layer, the prompt chunk and the requests to the card instead of running out of memory.
+- **Mac, Intel Arc and AMD:** nothing that runs here.
+
+**Checked:**
+- `strata launch --kv` still offers every format our launcher uses (new: `fp8`, `k8v8`).
+- `strata-inkling --kv` still takes fp16, fp8, k8v8 and k8v4, and `--spec` still says setup writes 4.
+- The entrypoint still reads the nine settings the launcher sets, and the image reads all 12 settings keys.
+
+**Boot**, on the reference rig with a fresh data volume, GPU0 at 390 W:
+- **The slug:** `strata/inkling-2-mini-sq20-single` (the one-slug rule's pick).
+- **Start:** ready in 84 s.
+- **`bench.sh`:** 90.22 / 112.50 tok/s narrative / code (wall; decode 90.39 / 113.09), prefill 2,306 / 1,619 tok/s at 10K / 90K, drafts accepted 46.1%.
+- **`verify-full`** on the same boot: 9 ✓ / 0 ✗, vision 4/4, draft acceptance 0.97.
+- **Against 0.2.27** (same card and power, 2026-12-05): 90.34 / 112.46, prefill 2,291 / 1,601. That is one boot each, and the Inkling engine is the same build.
+- **The existing data volume** (set up on earlier releases), one more start: ready in 40 s. The engine ran `--max-context 262144 --kv fp8 --chunk 1024 --draft dflash2`, and `verify.sh` passed.
+
 ## 0.2.27 (pinned 2026-12-05; rollback 0.2.24)
 
 `ghcr.io/niko1221/strata:0.2.27-cuda13` at `sha256:b6dd088e…` (upstream `117c554a`). Its Terminal and Control are 0.1.74.4 (`strata --version`), so it already has 0.2.27's "Update, Dec 5" fixes. The engines it bundles:
