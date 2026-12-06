@@ -874,11 +874,12 @@ sys.exit(0 if walk(obj) else 1)
   if [[ -n "${CONTAINER:-}" && "${CONTAINER:-}" != "none" ]] \
      && command -v docker >/dev/null 2>&1 \
      && docker inspect "$CONTAINER" >/dev/null 2>&1; then
-    docker inspect "$CONTAINER" 2>/dev/null \
-      | command grep -Eq -- '(--reasoning[= ]+on|"--reasoning"[[:space:]]*,[[:space:]]*"on")' && return 0
-    # SGLang spells it --reasoning-parser <name>; vLLM spells it --reasoning-parser too.
-    docker inspect "$CONTAINER" 2>/dev/null \
-      | command grep -Eq -- '--reasoning-parser' && return 0
+    local inspect_json
+    if inspect_json="$(docker inspect "$CONTAINER" 2>/dev/null)"; then
+      command grep -Eq -- '(--reasoning[= ]+on|"--reasoning"[[:space:]]*,[[:space:]]*"on")' <<<"$inspect_json" && return 0
+      # SGLang spells it --reasoning-parser <name>; vLLM spells it --reasoning-parser too.
+      command grep -Eq -- '--reasoning-parser' <<<"$inspect_json" && return 0
+    fi
   fi
   # SGLang has no /props, so the probe above cannot see it. /get_model_info carries
   # reasoning_parser; a non-null value means the server splits <think> into
@@ -1525,12 +1526,36 @@ fi
 # appended later and wins per key.
 if [[ -z "$RESUME" && -n "${CONTAINER:-}" && "${CONTAINER}" != "none" ]] \
    && command -v docker >/dev/null 2>&1 && docker inspect "$CONTAINER" >/dev/null 2>&1; then
-  if benchlocal-cli run --help 2>/dev/null | command grep -q -- "--run-meta"; then
+  if { _bl_help="$(benchlocal-cli run --help 2>/dev/null)" \
+       && command grep -q -- "--run-meta" <<<"$_bl_help"; }; then
     # shellcheck source=lib/engine-kind.sh
     source "${ROOT_DIR}/scripts/lib/engine-kind.sh"
     _rc_kind="$(engine_kind_from_container "$CONTAINER")"
     if [[ "$_rc_kind" == "unknown" ]]; then
       _rc_kind="$(engine_kind_from_image "$(docker inspect "$CONTAINER" --format '{{.Config.Image}}' 2>/dev/null || true)")"
+    fi
+    if [[ "$_rc_kind" == "unknown" ]]; then
+      # #2084: the container name and the image ref both said nothing (a run by bare
+      # image ID, or an untagged image under a name with no engine prefix — a
+      # repository-and-digest reference never reaches here, Config.Image keeps the
+      # repository). The endpoint itself declares its engine in /v1/models' owned_by,
+      # the same last resort health.sh, verify-stress.sh and capture.sh use. Same
+      # bearer discipline as the reachability probe above: header from a process
+      # substitution, `command curl` to skip engine-auth's wrapper.
+      if [[ -n "$API_KEY" ]]; then
+        _rc_models="$(command curl -s -m 8 -H @<(printf 'Authorization: Bearer %s\n' "$API_KEY") "${URL}/v1/models" 2>/dev/null || true)"
+      else
+        _rc_models="$(command curl -s -m 8 "${URL}/v1/models" 2>/dev/null || true)"
+      fi
+      _rc_owned="$(printf '%s' "$_rc_models" | python3 -c "import sys,json;d=json.load(sys.stdin);print((d.get('data') or [{}])[0].get('owned_by',''))" 2>/dev/null || true)"
+      if [[ -n "$_rc_owned" ]]; then
+        _rc_kind="$(engine_kind_from_owned_by "$_rc_owned")"
+      fi
+      if [[ "$_rc_kind" == "unknown" ]]; then
+        # No more silence: today a log reads as "looked and found nothing" when
+        # nothing was looked for. Say the resolver gave up, so no sampler row is claimed.
+        echo "[run-context] no engine recognised (container name, image ref and /v1/models owned_by all said nothing) — no sampler row is claimed" >&2
+      fi
     fi
     # #2030: QEngine (1.3.5.3+) prints ONE sampling row per reasoning mode, so the
     # row recorded has to be the one THIS leg ran under. --both-modes re-execs the
@@ -1564,7 +1589,10 @@ if [[ -z "$RESUME" && -n "${CONTAINER:-}" && "${CONTAINER}" != "none" ]] \
       if [[ "$SAMPLING_FROM_SERVER" == "1" ]]; then
         if [[ "$_rc_has_defaults" == "1" ]]; then
           echo "[quality-test] sampling: server defaults resolved from the ${_rc_kind} boot log (recorded with the results)"
-        elif [[ "$_rc_kind" != "llamacpp" ]]; then
+        elif [[ "$_rc_kind" != "llamacpp" && "$_rc_kind" != "unknown" ]]; then
+          # Not for an unknown engine: nothing read its boot log, and the [run-context] note above
+          # has already said no engine was recognised. "Could not resolve … from the boot log" there
+          # read as "looked and found nothing" when nothing was looked for (#2084).
           echo "[quality-test] sampling: could not resolve the server's defaults from the boot log — the report will say 'not exposed'" >&2
         fi
       fi
@@ -1603,7 +1631,8 @@ fi
 #
 # ⚠️ The capability check below is the guard that matters: a benchlocal-cli older
 # than #131 fails SILENTLY on such a model — no error, just a null A/B.
-if ! benchlocal-cli run --help 2>/dev/null | command grep -q -- "--reasoning-effort"; then
+if ! { _bl_help="$(benchlocal-cli run --help 2>/dev/null)" \
+       && command grep -q -- "--reasoning-effort" <<<"$_bl_help"; }; then
   echo "[quality-test] WARN: this benchlocal-cli predates the model-specific thinking fix (#131)." >&2
   echo "[quality-test]   On a model that does not use chat_template_kwargs.enable_thinking (e.g. an" >&2
   echo "[quality-test]   effort-dial model), --no-thinking and --enable-thinking are BOTH ignored and" >&2
@@ -1635,7 +1664,8 @@ fi
 # refuses a different one. SERVER_THINKING_BUDGET is only ever a number on a
 # fresh thinking-capable leg (see the readback above).
 if [[ "$SERVER_THINKING_BUDGET" =~ ^[0-9]+$ && -z "$RESUME" ]]; then
-  if benchlocal-cli run --help 2>/dev/null | command grep -q -- "--server-thinking-budget"; then
+  if { _bl_help="$(benchlocal-cli run --help 2>/dev/null)" \
+       && command grep -q -- "--server-thinking-budget" <<<"$_bl_help"; }; then
     CLI_ARGS+=(--server-thinking-budget "$SERVER_THINKING_BUDGET")
     echo "[quality-test] server thinking budget: $SERVER_THINKING_BUDGET (recorded with the results)"
   else
@@ -1651,7 +1681,8 @@ if [[ -n "$BUDGETS_NOTE" ]]; then
   # Recorded with the results: the JSON keeps no budget of its own, so a
   # ~1024-token run and a 4096-token run would otherwise read the same later.
   # A user's own `-- --run-meta budgets=…` comes later and wins.
-  if benchlocal-cli run --help 2>/dev/null | command grep -q -- "--run-meta"; then
+  if { _bl_help="$(benchlocal-cli run --help 2>/dev/null)" \
+       && command grep -q -- "--run-meta" <<<"$_bl_help"; }; then
     CLI_ARGS+=(--run-meta "budgets=${BUDGETS_NOTE}")
   fi
 fi

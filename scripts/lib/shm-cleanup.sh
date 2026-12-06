@@ -66,7 +66,7 @@ club_shm_cleanup() {
                    \( -name "psm_*" -o -name "sgl_*" -o -name "sglang_*" -o -name "torch_*" \
                       -o -name "sem.mp-*" -o -name "vllm_offload_*.mmap" \)); do
         b="${f#/shm/}"
-        printf "%s\n" "$inuse" | command grep -qxF "/dev/shm/$b" && continue
+        printf "%s\n" "$inuse" | command grep -qxF "/dev/shm/$b" && continue  # sigpipe-ok: POSIX sh in the helper container, no pipefail and no here-strings
         k=$(du -k "$f" | cut -f1)
         rm -f "$f" && n=$((n+1)) && kb=$((kb+k))
       done

@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Does the pinned engine READ every key a launch setting writes into its config? (gate: test-engine-config-reads)
+"""Does the pinned engine READ every key a launch setting writes into its config? (gates: test-engine-config-reads-check, and test-engine-config-reads in the image)
 
 Why this exists: #1723 wrote Strata's MAX_TOKENS into the run config as `max_tokens`. Strata reads that key only
 in its vision encoder class, so the setting did nothing, and every gate passed: test-launch-knobs proves a value
@@ -183,8 +183,57 @@ def render_maya_mm3_prepare(entry: dict, settings: dict) -> dict:
         return json.loads(text)
 
 
+MAYA_HY4_RENDER = r"""
+import sys, types
+from pathlib import Path
+sys.path.insert(0, sys.argv[1])
+import hy4_prepare
+d = Path(sys.argv[2])
+hy4_prepare.config("hy4-maya-l", d, d / "pack", types.SimpleNamespace(gpus="0,1", context=int(sys.argv[3])))
+"""
+
+
+def render_maya_hy4_prepare(entry: dict, settings: dict) -> dict:
+    """Hy4-Flash on Maya's maya-hy4 (models/hy4-flash/strata-maya/launcher/hy4_prepare.py): the same shape as
+    render_maya_mm3_prepare, its own config file (maya-hy4.json) and quant folder."""
+    launcher = ROOT / Path(entry["programs"][-1]).parent
+    settings = dict(settings)
+    context = settings.pop("CONTEXT", "262144")   # the entrypoint passes CONTEXT as hy4_prepare.py --context
+    with tempfile.TemporaryDirectory() as d:
+        _run([sys.executable, "-c", MAYA_HY4_RENDER, str(launcher), d, context], _env_for(entry, settings),
+             f"hy4_prepare.config() {settings or '(no settings)'}")
+        text = (Path(d) / "maya-hy4.json").read_text(encoding="utf-8").replace(json.dumps(d)[1:-1], "/data/hy4-maya-l")
+        return json.loads(text)
+
+
+MAYA_IK2_RENDER = r"""
+import sys, types
+from pathlib import Path
+sys.path.insert(0, sys.argv[1])
+import ik2_prepare
+d = Path(sys.argv[2])
+f = {"model": Path("/gguf/Inkling-2-Mini-UD-Q4_K_XL.gguf"), "drafter": Path("/gguf/dspark-Inkling-2-Mini-Q8_0.gguf")}
+ik2_prepare.config("ik2-ud-q4_k_xl", d, f, d / "maya-ik2" / "tokenizer",
+                   types.SimpleNamespace(gpus="0", context=int(sys.argv[3])))
+"""
+
+
+def render_maya_ik2_prepare(entry: dict, settings: dict) -> dict:
+    """Inkling-2-Mini on Maya's maya-ik2 (models/inkling-2-mini/strata-maya/launcher/ik2_prepare.py): the same shape as
+    render_maya_hy4_prepare, its own config file (maya-ik2.json) and quant folder; no pack (the engine reads the GGUF)."""
+    launcher = ROOT / Path(entry["programs"][-1]).parent
+    settings = dict(settings)
+    context = settings.pop("CONTEXT", "262144")   # the entrypoint passes CONTEXT as ik2_prepare.py --context
+    with tempfile.TemporaryDirectory() as d:
+        _run([sys.executable, "-c", MAYA_IK2_RENDER, str(launcher), d, context], _env_for(entry, settings),
+             f"ik2_prepare.config() {settings or '(no settings)'}")
+        text = (Path(d) / "maya-ik2.json").read_text(encoding="utf-8").replace(json.dumps(d)[1:-1], "/data/ik2-ud-q4_k_xl")
+        return json.loads(text)
+
+
 RENDERERS = {"strata_config": render_strata_config, "maya_prepare": render_maya_prepare,
-             "maya_ds4_prepare": render_maya_ds4_prepare, "maya_mm3_prepare": render_maya_mm3_prepare}
+             "maya_ds4_prepare": render_maya_ds4_prepare, "maya_mm3_prepare": render_maya_mm3_prepare,
+             "maya_hy4_prepare": render_maya_hy4_prepare, "maya_ik2_prepare": render_maya_ik2_prepare}
 
 
 def arg_pairs(args) -> dict:
@@ -319,9 +368,21 @@ def _where(reads, key, limit=6) -> str:
     return "read in " + "; ".join(sites[:limit]) + (f"; and {len(sites) - limit} more" if len(sites) > limit else "")
 
 
-def verify_sources(entry: dict, src: str, help_text: str) -> list[str]:
+def server_files(entry: dict) -> list[str]:
+    """The entry's server source: one path, or a list (Strata 0.2.17 split server.py into serve/server_parts/, and
+    the sampling block is read in server_parts/http_api.py)."""
+    s = entry["server"]
+    return [s] if isinstance(s, str) else list(s)
+
+
+def verify_sources(entry: dict, src: str | list[str], help_text: str) -> list[str]:
     problems = []
-    reads, compared = scan(src)
+    reads, compared = [], {}
+    for one in ([src] if isinstance(src, str) else src):   # each file parsed on its own, the evidence merged
+        r, c = scan(one)
+        reads += r
+        for q, lits in c.items():
+            compared.setdefault(q, set()).update(lits)
     scopes, recv = set(entry["config_scopes"]), set(entry["config_receivers"])
     in_cfg = {(k, q) for k, q, r, _ in reads if r in recv}
     for key in sorted(entry["reads"]):
@@ -357,19 +418,22 @@ def verify(manifest: dict, name: str, record: bool) -> int:
     if not image_local(image):
         print(f"[engine-config-reads] {name}: {image} is not local. Fix: docker pull {image}", file=sys.stderr)
         return 2
-    src, rc = docker_out(["run", "--rm", "--network", "none", "--entrypoint", "cat", image, e["server"]])
-    if rc != 0:
-        print(f"[engine-config-reads] {name}: can't read {e['server']} from {image}: {src.strip()[-300:]}", file=sys.stderr)
-        return 1
+    srcs = []
+    for path in server_files(e):
+        src, rc = docker_out(["run", "--rm", "--network", "none", "--entrypoint", "cat", image, path])
+        if rc != 0:
+            print(f"[engine-config-reads] {name}: can't read {path} from {image}: {src.strip()[-300:]}", file=sys.stderr)
+            return 1
+        srcs.append(src)
     help_text, _ = docker_out(["run", "--rm", "--network", "none", "--entrypoint", e["engine_help"][0], image,
                                *e["engine_help"][1:]])
     if not help_text.strip():
         print(f"[engine-config-reads] {name}: {' '.join(e['engine_help'])} printed nothing", file=sys.stderr)
         return 1
     try:
-        problems = verify_sources(e, src, help_text)
+        problems = verify_sources(e, srcs, help_text)
     except SyntaxError as exc:
-        print(f"[engine-config-reads] {name}: {e['server']} doesn't parse with this python ({exc}); the check can't "
+        print(f"[engine-config-reads] {name}: {', '.join(server_files(e))} doesn't parse with this python ({exc}); the check can't "
               f"run, which is a failure, not a skip", file=sys.stderr)
         return 1
     for p in problems:
@@ -428,6 +492,16 @@ def selftest() -> int:
     bad = 0
     for reads, must_fail, what in cases:
         problems = verify_sources({**entry, "reads": reads}, SELFTEST_SRC, SELFTEST_HELP)
+        good = bool(problems) == must_fail
+        print(f"  {'✓' if good else '✗'} selftest: {what}" + (f" ({problems[0]})" if problems and good else ""))
+        bad += not good
+    # a server split over files (Strata 0.2.17: sampling_defaults_from_config moved to server_parts/http_api.py)
+    head, rest = SELFTEST_SRC.split("def sampling_defaults_from_config")
+    samp_src, tail = ("def sampling_defaults_from_config" + rest).split("\ndef main")
+    main_src = head + "\ndef main" + tail                 # Vision and main(), without the sampling scope
+    for srcs, must_fail, what in [([main_src, samp_src], False, "a sampling scope in the second server file passes"),
+                                  ([main_src], True, "the same field with only the first server file fails")]:
+        problems = verify_sources({**entry, "reads": {"sampling.temperature": ""}}, srcs, SELFTEST_HELP)
         good = bool(problems) == must_fail
         print(f"  {'✓' if good else '✗'} selftest: {what}" + (f" ({problems[0]})" if problems and good else ""))
         bad += not good

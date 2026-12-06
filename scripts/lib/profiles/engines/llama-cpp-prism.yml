@@ -11,15 +11,44 @@ lineage:
   base: "llama.cpp"
   base_version: null
   source: "https://github.com/PrismML-Eng/llama.cpp"
-  source_ref: "d7b28968306207fd176e7ff10796ccb6be607865"
+  source_ref: "f70247610e588c7f843349f769c9a6fe7f683695"
   chain: []
-  delta: "PrismML's fork with ternary (PQ2_0) kernels, release prism-b12128-d7b2896. Our image wraps their release tarball unmodified (predates the maintainer-published-image rule)"
+  delta: "PrismML's fork with ternary (PQ2_0) kernels, release prism-b12232-f702476. Our image wraps their release tarball unmodified (predates the maintainer-published-image rule)"
 install:
   method: docker_image
   # Digest-pinned, not tag-pinned: tags move, digests do not (#940 precedent).
   # Built by WRAPPING upstream's own release tarball — NOT from source. Recipe:
   # models/qwen3.8-27b/llama-cpp-prism/image/Dockerfile (checked in 2026-09-24;
   # the b10685 image's recipe existed only in its layers).
+  #   2026-11-27  prism-b12232-f702476  `llama-prism-b12232-f702476-bin-linux-cuda-12.8-x64.tar.gz`
+  #               sha256 5aeef1a6…e106d329f (= the release asset's published digest).
+  #               Image tag b12232-f702476, registry digest sha256:f1d3dc1a…685e2a853.
+  #               SASS sm_75/86/89/120a, PTX to sm_90 (cuobjdump), as on b12178. Every flag and LLAMA_ARG_* our
+  #               composes pass is still in --help; the one new option is --spec-draft-window. Takes b12220 too
+  #               (no b12220 pin). For a 3090: flash attention for prompt batches of 64+ tokens is faster on models
+  #               with 6 query heads per KV head (#410), a PTQ1_0 MMQ block-scale change (#411; both can differ in
+  #               the last bits of rounding), the n-gram cache drafter's out-of-bounds read fixed (#435, #436), the
+  #               Qwen3-Coder parser needs the closing </think> before a response-format JSON body (#440), and the
+  #               server retries a prompt-cache restore after clearing idle slots and keeps the entry until it
+  #               succeeds (b12232, from mainline). Opt-in, not set here: --spec-draft-window, --checkpoint-every-nt,
+  #               LLAMA_MTP_PREFILL_LEAN=1; the faster prefill kernels stay default-on only off the 3090 (Hopper,
+  #               A100, B200, RTX PRO 6000). New 2-bit KV pq2_0m: below our q8_0 serving floor, not added.
+  #               The MTP slug, greedy /completion on the code prompt: SPEC_N 0, 2 and 4 byte-identical, and
+  #               identical to b12178 at SPEC_N 0 (drafts accepted 64 of 64 at 2, 75 of 80 at 4).
+  #               verify-full 9/9 (vision 4/4, draft acceptance 0.900) at SPEC_N 4. pq2 not booted (one-slug rule).
+  #   2026-11-24  prism-b12178-03ec600  `llama-prism-b12178-03ec600-bin-linux-cuda-12.8-x64.tar.gz`
+  #               sha256 a50997fb…6af1899 (= the release asset's published digest).
+  #               Image tag b12178-03ec600, registry digest sha256:7efa2d7d…5ce234270.
+  #               SASS sm_75/86/89/120a (sm_75 is new: the release ships Turing as machine code), PTX to sm_90
+  #               (cuobjdump). Every flag and LLAMA_ARG_* our composes pass is still in --help. For a 3090: a
+  #               faster exact single-sequence decode of the recurrent state, MTP-head models with speculation off
+  #               now load (#372), hardened Hadamard q8_1 fusions, a fast exact top-k under penalties (#444).
+  #               Opt-in only, not set here: the faster prefill kernels (default on Hopper; GGML_CUDA_PREFILL_OPT=1
+  #               elsewhere), lean MTP prefill (LLAMA_MTP_PREFILL_LEAN=1). New 2-bit KV pq2_0m: below our q8_0
+  #               serving floor, not added. The MTP slug, greedy /completion on 2 prompts: SPEC_N 0 and SPEC_N 2
+  #               are byte-identical to b12128, draft counts within one token; SPEC_N 4 = SPEC_N 0; SPEC_N 2
+  #               diverges from SPEC_N 0 (coherent) on b12128 as well. verify-full 9/9 (vision 4/4) at SPEC_N 4.
+  #               pq2 not booted (one-slug bump rule).
   #   2026-10-31  prism-b12128-d7b2896  `llama-prism-b12128-d7b2896-bin-linux-cuda-12.8-x64.tar.gz`
   #               sha256 d800a807…3bead01 (= the release asset's published digest).
   #               Image tag b12128-d7b2896, registry digest sha256:c68dd5a7…553025f0f9.
@@ -128,9 +157,9 @@ install:
   # The pin's record: pin-current is what spec pins now; pin-earlier lists earlier pins, newest first (the first
   # is the rollback). docs/UPSTREAM.md's Pinned images table holds why it's pinned, not these.
   # The dated notes above are each pin's detail.
-  # pin-current: prism-b12128-d7b2896 · image tag b12128-d7b2896 · pinned 2026-10-31
-  # pin-earlier: prism-b10831-9d9efea `e2adf9c9…` (2026-10-30); prism-b10828-a153697 `6ea99567…` (2026-10-29); prism-b10826-c9c34bc `65e3fd2a…` (2026-10-28); prism-b10822-bf8c069 `7724902b…` (2026-10-25); prism-b10819-909f0ca `ae963910…` (2026-10-25); prism-b10787-73bfe6c `8426b957…` (2026-10-20); prism-b10776-d00e252 `e4ad4998…` (2026-10-14, ships PrismML #355); prism-b10770-6684606 `8dbbd2a6…` (2026-10-10); prism-b10754-2459f68 (2026-10-06); prism-b10735-842b188 (2026-09-24); prism-b10685-7dffb15 `919ee810…` (2026-09-18)
-  spec: ghcr.io/noonghunna/llamacpp-prism@sha256:c68dd5a70a81a364ac92ef7f63db44f2c158b7612b1a5d03b81c40553025f0f9
+  # pin-current: prism-b12232-f702476 · image tag b12232-f702476 · pinned 2026-11-27
+  # pin-earlier: prism-b12178-03ec600 `7efa2d7d…` (2026-11-24); prism-b12128-d7b2896 `c68dd5a7…` (2026-10-31); prism-b10831-9d9efea `e2adf9c9…` (2026-10-30); prism-b10828-a153697 `6ea99567…` (2026-10-29); prism-b10826-c9c34bc `65e3fd2a…` (2026-10-28); prism-b10822-bf8c069 `7724902b…` (2026-10-25); prism-b10819-909f0ca `ae963910…` (2026-10-25); prism-b10787-73bfe6c `8426b957…` (2026-10-20); prism-b10776-d00e252 `e4ad4998…` (2026-10-14, ships PrismML #355); prism-b10770-6684606 `8dbbd2a6…` (2026-10-10); prism-b10754-2459f68 (2026-10-06); prism-b10735-842b188 (2026-09-24); prism-b10685-7dffb15 `919ee810…` (2026-09-18)
+  spec: ghcr.io/noonghunna/llamacpp-prism@sha256:f1d3dc1aaac89467232dd470b414a54904070ddfa92ddf17baef4cc685e2a853
 
 # ---------------------------------------------------------------------------
 # WHY A SEPARATE ENGINE RATHER THAN A FLAG ON AN EXISTING ONE
@@ -177,8 +206,8 @@ supported_model_families:
 features:
   ternary_g128: true      # {-1, 0, +1} weights, one FP16 scale per 128, stored
                           # in a Hadamard-rotated basis. Two packings:
-                          #   PTQ1_0 — dense trits, 1.75 bpw, 5.95 GB
-                          #   PQ2_0  — one trit per 2-bit slot, 2.13 bpw, 7.21 GB
+                          #   PTQ1_0 — dense trits, 1.75 bpw, 5.95 GB (Bonsai 2) / 5.99 GB (2.5)
+                          #   PQ2_0  — one trit per 2-bit slot, 2.13 bpw, 7.21 GB (Bonsai 2) / 7.25 GB (2.5)
                           # Packed weights are consumed directly and never
                           # expanded to FP16.
 
@@ -199,8 +228,10 @@ supported_kv_formats:
                           # q4_0 etc. remain UNBOOTED here; add them only from a
                           # boot, never from upstream's docs.
 
-supported_drafters: [mtp_gguf]   # bundled MTP head (prism-mtp-bundled); stock since b10735 (#205). Boot-tested 2026-10-06 on b10754 and 2026-10-14 on b10776.
-  # ⚠️ prism-ml's own Bonsai packs carry NO MTP head — VERIFIED IN THE GGUF, not
+supported_drafters: [mtp_gguf]   # bundled MTP head (prism-mtp-bundled); stock since b10735 (#205). Boot-tested 2026-10-06 on b10754, 2026-10-14 on b10776, and 2026-11-24 on b12178 with Bonsai 2.5's own head.
+  # ⭐ 2026-11-24, Bonsai 2.5: prism-ml now ships MTP variants (`-mtp.gguf`) with its own head at blk.64
+  # (nextn_predict_layers 1, 866 tensors). The plain 2.5 packs still have none. What follows is Bonsai 2.
+  # ⚠️ prism-ml's own Bonsai 2 packs carry NO MTP head — VERIFIED IN THE GGUF, not
   # assumed:
   #     qwen35.block_count = 64 · blk indices 0..63 · nextn/mtp tensors = 0
   # ⚠️⚠️ THIS DIFFERS FROM THE SAME MODEL'S OTHER GGUFs. The unsloth Qwen3.8-27B
@@ -209,8 +240,9 @@ supported_drafters: [mtp_gguf]   # bundled MTP head (prism-mtp-bundled); stock s
   # prism-ml's ternary conversion DROPPED it. "Qwen3.8-27B has MTP" is therefore
   # true of the model and FALSE of this artifact — do not carry the assumption
   # across. The head this field enables comes from ProCreations' re-bundled file
-  # (weights variant prism-ternary-mtp, slug …-ternary-mtp), which put
-  # blk.64.nextn.* back; throughput on the plain -pq2 slug is UN-DRAFTED.
+  # (weights variant prism-ternary-mtp, slug …-ternary-mtp, until 2026-11-24), which put
+  # blk.64.nextn.* back; from 2026-11-24 that variant is PrismML's own 2.5 -mtp file.
+  # Throughput on the plain -pq2 slug is UN-DRAFTED.
   # An EXTERNAL draft model (upstream's card points at Bonsai-demo) is untried here.
   # ⚠️ This field holds spec_method VALUES, not drafter ids — adding one without
   # a measured boot is how the sibling llamacpp profile got it wrong three
@@ -226,6 +258,18 @@ vendored_overlays: []
   # in their tarball. If we ever build from source instead, this field needs a
   # real entry with a source path or diagnose-profile [6/6] fails.
 required_genesis: false
+
+# #1951 — what this engine changes about effort. Only the fallback fact is
+# evidenced; the off switch and `none` behavior are UNPROBED on this engine,
+# so they stay absent (the render must emit nothing for them).
+effort:
+  unknown_name: xhigh
+  evidence: >-
+    The prism server takes --reasoning-effort-allow (our composes ship
+    xhigh,medium,low) and --reasoning-effort-fallback (default xhigh): an
+    effort name outside the allow-list runs at the fallback rather than
+    erroring
+    (models/qwen3.8-27b/llama-cpp-prism/compose/single/prism-ternary-mtp/mtp.yml:170-171).
 
 notes: >
   🧪 EXPERIMENTAL — catalogued 2026-09-18. VALIDATED BY BOOT on this rig: the

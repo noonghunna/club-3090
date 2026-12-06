@@ -57,7 +57,9 @@
 #   SERVER_PID   pin the serving process; "none" disables /proc inspection
 #   URL          endpoint base, for /props
 #   BENCH_GPUS   limit every nvidia-smi read to these cards (comma-separated
-#                indices or GPU UUIDs, the `nvidia-smi -i` syntax). Unset = all.
+#                indices or GPU UUIDs, the `nvidia-smi -i` syntax). Unset: cap_init
+#                picks the serving process's cards (cap_server_gpus), else all;
+#                "all" = every card.
 
 [[ -n "${_CAPTURE_SH_LOADED:-}" ]] && return 0
 _CAPTURE_SH_LOADED=1
@@ -125,6 +127,7 @@ CAP_PID=""          # serving process pid, or "" when unknown
 CAP_LOG=""          # path to a readable log snapshot, or "" when unavailable
 CAP_LOG_SOURCE=""   # "server-log" | "docker" | ""
 CAP_NGPU=0
+CAP_GPUS_SOURCE=""  # why these cards: "" = BENCH_GPUS as given (or all)
 CAP_TMPDIR=""
 
 cap_gpu_count() {
@@ -136,6 +139,47 @@ cap_gpu_count() {
   else
     echo 0
   fi
+}
+
+# cap_pid_tree <pid> — the pid and all its descendants, one per line.
+cap_pid_tree() {
+  [[ "${1:-}" =~ ^[0-9]+$ ]] || return 1
+  ps -e -o pid=,ppid= 2>/dev/null | awk -v r="$1" '
+    { kids[$2] = kids[$2] " " $1 }
+    END { q[1] = r; n = 1; i = 1
+          while (i <= n) { p = q[i++]; print p; m = split(kids[p], c, " ")
+                           for (j = 1; j <= m; j++) q[++n] = c[j] } }'
+}
+
+# cap_server_gpus — the nvidia-smi indices (comma-separated, ascending) of the
+# cards the server holds a compute context on: the processes of CONTAINER when it
+# names a running one, else the serving pid's process tree. Read from
+# `nvidia-smi --query-compute-apps`, so it is what the engine actually opened, not
+# what a compose or CUDA_VISIBLE_DEVICES says (CUDA's numbering inside a container
+# need not match nvidia-smi's). Prints nothing and fails when nothing is found: no
+# server process, SERVER_PID=none, or no compute-app row for any of its pids.
+cap_server_gpus() {
+  cap_have nvidia-smi || return 1
+  [[ "${SERVER_PID:-}" == "none" ]] && return 1
+  local pids="" uuids idx
+  if [[ -n "${CONTAINER:-}" && "${CONTAINER}" != "none" ]] && cap_have docker; then
+    pids="$(docker top "$CONTAINER" -eo pid 2>/dev/null | awk 'NR > 1 && $1 ~ /^[0-9]+$/ { print $1 }')"
+  fi
+  if [[ -z "$pids" && -n "${CAP_PID:-}" ]]; then
+    pids="$(cap_pid_tree "$CAP_PID" || true)"
+  fi
+  [[ -n "$pids" ]] || return 1
+  uuids="$(nvidia-smi --query-compute-apps=pid,gpu_uuid --format=csv,noheader,nounits 2>/dev/null \
+           | awk -F', *' -v want="$(tr '\n' ' ' <<<"$pids")" '
+               BEGIN { n = split(want, a, " "); for (i = 1; i <= n; i++) w[a[i]] = 1 }
+               ($1 in w) && $2 ~ /^GPU-/ { print $2 }' | sort -u)"
+  [[ -n "$uuids" ]] || return 1
+  idx="$(nvidia-smi --query-gpu=index,uuid --format=csv,noheader,nounits 2>/dev/null \
+         | awk -F', *' -v want="$(tr '\n' ' ' <<<"$uuids")" '
+             BEGIN { n = split(want, a, " "); for (i = 1; i <= n; i++) w[a[i]] = 1 }
+             $1 ~ /^[0-9]+$/ && ($2 in w) { print $1 }' | sort -n | paste -sd, -)"
+  [[ -n "$idx" ]] || return 1
+  echo "$idx"
 }
 
 # cap_server_pid — pid of the local serving process.
@@ -260,8 +304,31 @@ except Exception:
 # Safe to call more than once. Never fails the caller.
 cap_init() {
   CAP_TMPDIR="${1:-${CAP_TMPDIR:-$(mktemp -d 2>/dev/null || echo /tmp)}}"
+  # BENCH_GPUS unset measures the cards the server holds a compute context on
+  # (cap_server_gpus) when that is fewer than the host's: a slug on GPUs 0,1 of a
+  # four-card box was measured, and its VRAM summed, over all four (#2081).
+  # BENCH_GPUS=all measures every card; an explicit list always wins.
+  CAP_GPUS_SOURCE=""
+  if [[ "${BENCH_GPUS:-}" == "all" ]]; then
+    BENCH_GPUS=""
+    CAP_GPUS_SOURCE="every card: BENCH_GPUS=all"
+  fi
   CAP_NGPU="$(cap_gpu_count)"
   CAP_PID="$(cap_server_pid || true)"
+  if [[ -z "${BENCH_GPUS:-}" && -z "$CAP_GPUS_SOURCE" ]]; then
+    local _g _n
+    if _g="$(cap_server_gpus)"; then
+      _n="$(awk -F, '{ print NF }' <<<"$_g")"
+      if [[ "$_n" -lt "${CAP_NGPU:-0}" ]]; then
+        BENCH_GPUS="$_g"
+        export BENCH_GPUS
+        CAP_NGPU="$(cap_gpu_count)"
+        CAP_GPUS_SOURCE="the serving process's cards; BENCH_GPUS=all for every card"
+      else
+        CAP_GPUS_SOURCE="the serving process uses every card"
+      fi
+    fi
+  fi
 
   CAP_LOG=""; CAP_LOG_SOURCE=""
   if [[ -n "${SERVER_LOG:-}" ]]; then
@@ -331,7 +398,7 @@ cap_argv_flag() {
 # cap_argv_has "<argv>" <flag> — presence test (for valueless / prefix flags).
 cap_argv_has() {
   local argv="$1" flag="$2"
-  printf '%s ' "$argv" | command grep -qE -- "(^| )${flag}([ =]|$)"
+  command grep -qE -- "(^| )${flag}([ =]|$)" <<<"$argv "
 }
 
 # cap_argv_fingerprint "<argv>" — the serving flags that change what is measured.
@@ -414,9 +481,29 @@ cap_kv_type() {
     v="$(cap_argv_flag "$argv" -ct -ctk -ctv --cache-type-k --cache-type-v --kv-cache-dtype --cache-mode || true)"
     [[ -n "$v" ]] && { echo "$v (source: argv)"; return 0; }
   fi
-  # QEngine has one KV format and no flag for it. Its /props (from 1.3.1) is llama.cpp-shaped but
-  # carries no cache type, so without this the llama.cpp default below answered "f16".
-  if [[ "$kind" == qengine ]]; then echo "fp8_e4m3 (QEngine's only KV format)"; return 0; fi
+  # QEngine has no KV flag, and its /props (from 1.3.1) is llama.cpp-shaped but carries no cache type,
+  # so without this the llama.cpp default below answered "f16". Each of its engines has one KV format:
+  # FP8 e4m3 on the Qwen engines (27B, Flash-Next), bf16 on the Inkling-2-Mini engine (libqinkling,
+  # 1.6.0 on: AppState's bf16 K and V). Which engine served is in its start-up lines: "KV pool: N tokens
+  # shared by …" from a Qwen engine, "inkling: K/V pool N rows …" from Inkling; the last one is this boot's.
+  # With no log, the model folder in argv names Inkling; anything else is a Qwen engine, as before 1.6.0.
+  if [[ "$kind" == qengine ]]; then
+    local qe_line=""
+    if [[ -n "$CAP_LOG" && -r "$CAP_LOG" ]]; then
+      qe_line="$(command grep -E '^(inkling: K/V pool |KV pool: [0-9]+ tokens)' "$CAP_LOG" 2>/dev/null | tail -1 || true)"
+    fi
+    case "$qe_line" in
+      inkling:*) echo "bf16 (QEngine's Inkling engine: its only KV format; source: boot log)"; return 0 ;;
+      KV\ pool:*) echo "fp8_e4m3 (QEngine's Qwen engines: their only KV format; source: boot log)"; return 0 ;;
+    esac
+    v="$(cap_argv_flag "$argv" --model || true)"
+    if [[ "${v##*/}" =~ [Ii]nkling ]]; then
+      echo "bf16 (QEngine's Inkling engine: its only KV format; source: the model folder in argv)"
+    else
+      echo "fp8_e4m3 (QEngine's Qwen engines: their only KV format)"
+    fi
+    return 0
+  fi
   # Strata: the port belongs to its Python server, and the KV belongs to the engine it starts as a
   # child (`strata --serve ... --kv int8 --kv-resident 32768`), so neither the argv above nor /props
   # carries it. Read the child's own command line in the container, as llamacpp_spec_args does
@@ -450,16 +537,32 @@ cap_kv_type() {
     v="$(command grep -oE 'type_k *= *[A-Za-z0-9_]+|cache_type_k *= *[A-Za-z0-9_]+' "$CAP_LOG" 2>/dev/null \
          | tail -1 | sed -E 's/.*= *//' || true)"
     [[ -n "$v" ]] && { echo "$v (source: boot log)"; return 0; }
+    # llama.cpp (mainline and ik_llama.cpp) names the cache's types when it allocates it:
+    #   llama_kv_cache: size = 1280.00 MiB (131072 cells, 10 layers, 1/1 seqs), K (q8_0): 640.00 MiB, V (q8_0): 640.00 MiB
+    # The last such line is this boot's. A host-run server whose argv we never read was
+    # reported as f16 (the default below) although it ran -ctk q8_0 -ctv q8_0 (#2160).
+    local kv_line kt vt
+    kv_line="$(command grep -E 'K \([A-Za-z0-9_]+\): *[0-9.]+ MiB, V \([A-Za-z0-9_]+\)' "$CAP_LOG" 2>/dev/null | tail -1 || true)"
+    if [[ -n "$kv_line" ]]; then
+      kt="$(sed -nE 's/.*K \(([A-Za-z0-9_]+)\): .*/\1/p' <<<"$kv_line")"
+      vt="$(sed -nE 's/.*V \(([A-Za-z0-9_]+)\): .*/\1/p' <<<"$kv_line")"
+      if [[ -n "$kt" && ( -z "$vt" || "$vt" == "$kt" ) ]]; then
+        echo "$kt (source: boot log)"; return 0
+      elif [[ -n "$kt" ]]; then
+        echo "K $kt / V $vt (source: boot log)"; return 0
+      fi
+    fi
   fi
-  # No flag, no /props field, nothing in the log: for llama.cpp-family servers the
+  # A flag-less argv, no /props field, nothing in the log: for llama.cpp-family servers the
   # ENGINE DEFAULT is f16, and "f16 (engine default)" is a fact the reader can act
   # on where "unavailable" is not. Only inferred when the family is identified —
-  # /props answering, or llama.cpp markers in the log. Anything else stays honestly
-  # unavailable rather than guessing another engine's default. /props alone doesn't identify it:
-  # TabbyAPI, Strata and QEngine serve a llama.cpp-style one too, so a family that names another
-  # engine skips this.
-  if [[ -z "$kind" || "$kind" == unknown || "$kind" == llamacpp ]] \
-     && { [[ -n "$argv" ]] || [[ -n "$CAP_LOG" ]]; }; then
+  # /props answering, or llama.cpp markers in the log — AND the argv was read: an empty
+  # argv (SERVER_PID=none, a host-run or remote server) says nothing about -ctk/-ctv, and
+  # guessing the default there mislabelled a q8_0 run as f16 (#2160). Anything else stays
+  # honestly unavailable rather than guessing another engine's default. /props alone doesn't
+  # identify it: TabbyAPI, Strata and QEngine serve a llama.cpp-style one too, so a family
+  # that names another engine skips this.
+  if [[ -z "$kind" || "$kind" == unknown || "$kind" == llamacpp ]] && [[ -n "$argv" ]]; then
     if cap_props_json >/dev/null 2>&1 \
        || { [[ -r "${CAP_LOG:-/dev/null}" ]] \
             && command grep -qE 'llama_context:|llama_model_loader:|llama_kv_cache' "$CAP_LOG" 2>/dev/null; }; then
@@ -517,7 +620,7 @@ cap_offload_detected() {
     # avoids depending on jq (the launcher path is stdlib-only).
     inspect_argv="$(docker inspect "$CONTAINER" 2>/dev/null || true)"
     for f in --cpu-moe-split-experts --cpu-moe-threads; do
-      if printf '%s\n' "$inspect_argv" | command grep -qF -- "\"$f\""; then
+      if command grep -qF -- "\"$f\"" <<<"$inspect_argv"; then
         echo "container argv ${f}"; return 0
       fi
     done

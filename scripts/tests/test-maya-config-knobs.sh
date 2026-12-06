@@ -1,4 +1,5 @@
 #!/usr/bin/env bash
+# c3-test-tier: catalog
 # Guard: the Project Maya recipe writes club-3090's launch settings into maya.json at every boot
 # (models/glm-5.3-flash/strata-maya/launcher/: maya_prepare.py config() through maya_settings.py).
 # Runs config() itself against a scratch data folder (no /opt/maya needed for that step):

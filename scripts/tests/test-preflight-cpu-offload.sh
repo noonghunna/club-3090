@@ -1,4 +1,5 @@
 #!/usr/bin/env bash
+# c3-test-tier: catalog
 # test-preflight-cpu-offload.sh — guards the CPU-offload preflight checks.
 #
 # WHY THIS EARNS ITS KEEP: these guards only ever fire on configs we DON'T ship.
@@ -464,6 +465,8 @@ while IFS='|' read -r slug reg_gb; do
     qengine/qwen38-flash-next-dual) f="models/qwen3.8-flash-next/qengine/compose/dual/qengine-int4/mtp.yml" ;;   # before the glob below, which it also matches
     qengine/qwen38-flash-next-multi3) f="models/qwen3.8-flash-next/qengine/compose/multi3/qengine-int4/mtp.yml" ;;
     qengine/qwen38-flash-next-multi4) f="models/qwen3.8-flash-next/qengine/compose/multi4/qengine-int4/mtp.yml" ;;
+    qengine/qwen4-35b-a3b-single) f="models/qwen4-35b-a3b/qengine/compose/single/qengine-int4-denseint8/mtp.yml" ;;
+    qengine/qwen4-35b-a3b-dual) f="models/qwen4-35b-a3b/qengine/compose/dual/qengine-int4-denseint8/mtp.yml" ;;
     *qwen38-flash-next-dual) f="models/qwen3.8-flash-next/vllm/compose/dual/albucino-autoround-int4-fp8ple/mtp.yml" ;;
     *qwen3.8-flash-next-swift15-dual) f="models/qwen3.8-flash-next/bucko-vllm/compose/dual/ukisai-swift15-autoround-int4/base.yml" ;;
     *qwen3.8-flash-next-swift15-abliterated-iq3s-multi4) f="models/qwen3.8-flash-next/strata/compose/multi4/sc117-swift15-abliterated-iq3s/base.yml" ;;
@@ -473,10 +476,12 @@ while IFS='|' read -r slug reg_gb; do
     *qwen3.8-flash-next-iq3s-single)  f="models/qwen3.8-flash-next/strata/compose/single/ista-iq3s/base.yml" ;;
     *qwen3.8-flash-next-ud-iq4xs-dual)  f="models/qwen3.8-flash-next/strata/compose/dual/unsloth-ud-iq4xs-v31/base.yml" ;;
     *qwen3.8-flash-next-ud-iq3xxs-dual) f="models/qwen3.8-flash-next/strata/compose/dual/unsloth-ud-iq3xxs/base.yml" ;;
+    *inkling-2-mini-sq20-single) f="models/inkling-2-mini/strata/compose/single/strata-sq20/base.yml" ;;
     *glm53-flash-dual-maya-s) f="models/glm-5.3-flash/strata-maya/compose/dual/maya-s/base.yml" ;;
     *glm53-flash-dual-maya-s24) f="models/glm-5.3-flash/strata-maya/compose/dual/maya-s24/base.yml" ;;
     *glm53-flash-single-maya-s) f="models/glm-5.3-flash/strata-maya/compose/single/maya-s/base.yml" ;;
     *glm53-flash-multi4-maya-s) f="models/glm-5.3-flash/strata-maya/compose/multi4/maya-s/base.yml" ;;
+    *glm53-flash-multi4-maya-s24) f="models/glm-5.3-flash/strata-maya/compose/multi4/maya-s24/base.yml" ;;
     *glm53-flash-dual-maya-m) f="models/glm-5.3-flash/strata-maya/compose/dual/maya-m/base.yml" ;;
     *glm53-flash-single-maya-m) f="models/glm-5.3-flash/strata-maya/compose/single/maya-m/base.yml" ;;
     *glm53-flash-multi4-maya-m) f="models/glm-5.3-flash/strata-maya/compose/multi4/maya-m/base.yml" ;;
@@ -485,9 +490,27 @@ while IFS='|' read -r slug reg_gb; do
     *glm53-flash-multi4-maya-l) f="models/glm-5.3-flash/strata-maya/compose/multi4/maya-l/base.yml" ;;
     *deepseek41-flash-dual-ista-iq2-xxs) f="models/deepseek-v4.1-flash-1017/strata-maya/compose/dual/ista-iq2-xxs/dspark.yml" ;;
     *deepseek41-flash-dual-ud-iq3-s) f="models/deepseek-v4.1-flash-1017/strata-maya/compose/dual/ud-iq3-s/base.yml" ;;
+    *deepseek41-flash-multi4-ud-iq3-s) f="models/deepseek-v4.1-flash-1017/strata-maya/compose/multi4/ud-iq3-s/base.yml" ;;
     *deepseek41-flash-dual-maya-xs) f="models/deepseek-v4.1-flash-1017/strata-maya/compose/dual/maya-xs/dspark.yml" ;;
     *deepseek41-flash-dual-maya-s) f="models/deepseek-v4.1-flash-1017/strata-maya/compose/dual/maya-s/dspark.yml" ;;
     *minimax31-flash-dual-maya-s) f="models/minimax-m3.1-flash/strata-maya/compose/dual/maya-s/dspark.yml" ;;
+    *hy4-flash-single-maya-xs) f="models/hy4-flash/strata-maya/compose/single/maya-xs/mtp.yml" ;;
+    *hy4-flash-single-maya-s) f="models/hy4-flash/strata-maya/compose/single/maya-s/mtp.yml" ;;
+    *hy4-flash-single-maya-m) f="models/hy4-flash/strata-maya/compose/single/maya-m/mtp.yml" ;;
+    *hy4-flash-single-maya-l) f="models/hy4-flash/strata-maya/compose/single/maya-l/mtp.yml" ;;
+    *hy4-flash-dual-maya-xs) f="models/hy4-flash/strata-maya/compose/dual/maya-xs/mtp.yml" ;;
+    *hy4-flash-dual-maya-s) f="models/hy4-flash/strata-maya/compose/dual/maya-s/mtp.yml" ;;
+    *hy4-flash-dual-maya-m) f="models/hy4-flash/strata-maya/compose/dual/maya-m/mtp.yml" ;;
+    *hy4-flash-dual-maya-l) f="models/hy4-flash/strata-maya/compose/dual/maya-l/mtp.yml" ;;
+    *hy4-flash-multi3-maya-xs) f="models/hy4-flash/strata-maya/compose/multi3/maya-xs/mtp.yml" ;;
+    *hy4-flash-multi3-maya-s) f="models/hy4-flash/strata-maya/compose/multi3/maya-s/mtp.yml" ;;
+    *hy4-flash-multi3-maya-m) f="models/hy4-flash/strata-maya/compose/multi3/maya-m/mtp.yml" ;;
+    *hy4-flash-multi3-maya-l) f="models/hy4-flash/strata-maya/compose/multi3/maya-l/mtp.yml" ;;
+    *hy4-flash-multi4-maya-xs) f="models/hy4-flash/strata-maya/compose/multi4/maya-xs/mtp.yml" ;;
+    *hy4-flash-multi4-maya-s) f="models/hy4-flash/strata-maya/compose/multi4/maya-s/mtp.yml" ;;
+    *hy4-flash-multi4-maya-m) f="models/hy4-flash/strata-maya/compose/multi4/maya-m/mtp.yml" ;;
+    *hy4-flash-multi4-maya-l) f="models/hy4-flash/strata-maya/compose/multi4/maya-l/mtp.yml" ;;
+    *minimax31-flash-multi4-maya-s) f="models/minimax-m3.1-flash/strata-maya/compose/multi4/maya-s/dspark.yml" ;;
     *minimax31-flash-single-maya-s) f="models/minimax-m3.1-flash/strata-maya/compose/single/maya-s/dspark.yml" ;;
     *dual-q8)   f="$Q8" ;;
     *dual-iq2)  f="$IQ2" ;;
@@ -707,7 +730,7 @@ fi
 # ⚠️ Strip comments first: the fix's own comment QUOTES the old expression to
 # explain what changed, and a naive grep scores that as the bug still being
 # present — a gate failing on its own documentation.
-if command grep -vE '^\s*#' <<<"$_fn" | command grep -q 'kb / 1024 / 1024'; then
+if { _fn_code="$(command grep -vE '^\s*#' <<<"$_fn")" && command grep -q 'kb / 1024 / 1024' <<<"$_fn_code"; }; then
   bad "preflight_cpu_offload_ram still has a GiB expression in CODE" "none" "kb / 1024 / 1024"
 else
   ok "no GiB expression remains in the -GB comparison path (comments excluded)"

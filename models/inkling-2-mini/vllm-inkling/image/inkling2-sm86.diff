@@ -1,0 +1,782 @@
+diff -ruN -x __pycache__ a/inkling2/nvidia/attention.py b/inkling2/nvidia/attention.py
+--- a/inkling2/nvidia/attention.py
++++ b/inkling2/nvidia/attention.py
+@@ -50,7 +50,7 @@
+ 
+ from ..configs import Inkling2ModelConfig
+ from .lora import add_linear_lora
+-from .ops import use_sm100_kernels
++from .ops import pre_hopper, use_sm100_kernels
+ from .ops.attention import (
+     _INKLING2_FA4_REL_ATTENTION_KERNEL,
+     gate_sink,
+@@ -60,6 +60,7 @@
+ )
+ from .ops.attention_sm90 import MODE_OUT_LSE, rel_attention
+ from .ops.linear import linear
++from .ops.w8_gemm import W8 as _W8, get_w8 as _get_w8, w8_linear as _w8_linear
+ from .ops.sconv import attention_prologue, shift_rel_proj
+ from .sconv import K_STREAM, V_STREAM, Inkling2ShortConv, conv_metadata
+ 
+@@ -291,7 +292,8 @@
+         self.max_decode_query_len = max_decode_query_len(vllm_config)
+         cache_dtype = vllm_config.cache_config.cache_dtype
+         supported: tuple[str, ...] = ("auto", "bfloat16")
+-        if current_platform.is_device_capability_family(120):
++        # club-3090 sm86 overlay: sm_8x too (E4M3 converted in software, ops/e4m3_sw.py).
++        if current_platform.is_device_capability_family(120) or pre_hopper():
+             supported += ("float16", "fp8", "fp8_e4m3")
+         if cache_dtype not in supported:
+             raise ValueError(f"Inkling2 KV cache dtype must be one of {supported}")
+@@ -308,6 +310,11 @@
+ 
+     def process_weights_after_loading(self) -> None:
+         self.rel_proj_shifted = shift_rel_proj(self.rel_logits_proj, self.is_local)
++        if "attn" in _W8:  # sm8x W8: quantize at load, so the memory profile never sees the bf16 copy
++            _get_w8(self.qkvr)
++            from vllm.logger import init_logger
++
++            init_logger(__name__).info_once("inkling2 W8: attention qkvr quantized to int8 per channel at load")
+ 
+     def get_attn_backend(self) -> type[AttentionBackend]:
+         return Inkling2AttentionBackend
+@@ -333,6 +340,19 @@
+         # ``linear`` on the weight bypasses the layer (and a LoRA wrapper's
+         # forward), so the LoRA deltas are added here (no-op without LoRA).
+         weight = self.qkvr.weight
++        # sm8x W8 (VLLM_INKLING_W8 contains "attn"): int8 per-channel qkvr. No LoRA deltas on this path (no
++        # club-3090 slug serves LoRA).
++        w8 = _get_w8(self.qkvr) if "attn" in _W8 else None
++        if w8 is not None:
++            q_side, kv_size = sum(self.split_sizes[:4]), self.split_sizes[4]
++            k_end = q_side + kv_size
++            if x_k is x_q and x_v is x_q:
++                projected = _w8_linear(x_q, w8)
++                return list(projected.split(self.split_sizes, dim=-1)[:6])
++            projected = _w8_linear(x_q, w8, 0, sum(self.q_side_splits))
++            k = _w8_linear(x_k, w8, q_side, k_end)
++            v = _w8_linear(x_v, w8, k_end, k_end + kv_size)
++            return [*projected.split(self.q_side_splits, dim=-1)[:4], k, v]
+         if x_k is x_q and x_v is x_q:
+             projected = linear(x_q, weight)
+             add_linear_lora(self.qkvr, projected, x_q, range(6))
+diff -ruN -x __pycache__ a/inkling2/nvidia/dspark.py b/inkling2/nvidia/dspark.py
+--- a/inkling2/nvidia/dspark.py
++++ b/inkling2/nvidia/dspark.py
+@@ -49,6 +49,33 @@
+ )
+ from .ops.linear import linear
+ 
++from vllm.logger import init_logger
++
++logger = init_logger(__name__)
++
++
++def _w8_draft_linear(
++    x: torch.Tensor, proj: nn.Module, out_dtype: torch.dtype | None = None
++) -> torch.Tensor:
++    """sm8x patch: int8 per-channel draft-layer GEMMs (VLLM_INKLING_W8 contains
++    "draft"); bf16 `linear` when the switch is off or before the weight has been
++    quantized (a capture that runs before the first eager use).
++
++    Two distinct one-shot log lines make the boot-time outcome visible:
++    "quantized" means the int8 path is captured; "not yet quantized" means the
++    capture is running the bf16 fallback (no speedup, output still valid)."""
++    from .ops.w8_gemm import W8, get_w8, w8_linear
++
++    if "draft" in W8:
++        w8 = get_w8(proj)
++        if w8 is not None:
++            logger.info_once("inkling2 draft W8: draft projections quantized to int8")
++            return w8_linear(x, w8, out_dtype=out_dtype)
++        logger.info_once(
++            "inkling2 draft W8: weight not yet quantized, bf16 fallback (no speedup)"
++        )
++    return linear(x, proj.weight)
++
+ 
+ class _RMSNorm(nn.Module):
+     def __init__(self, hidden_size: int, eps: float) -> None:
+@@ -194,7 +221,7 @@
+     def forward(
+         self, positions: torch.Tensor, x: torch.Tensor, cos_sin_cache: torch.Tensor
+     ) -> torch.Tensor:
+-        qkv = linear(x, self.qkv_proj.weight)
++        qkv = _w8_draft_linear(x, self.qkv_proj)
+         qk_norm_rope_(
+             qkv,
+             positions,
+@@ -244,7 +271,7 @@
+                 window=self.window,
+                 num_splits=num_splits,
+             )
+-        return linear(out, self.o_proj.weight)
++        return _w8_draft_linear(out, self.o_proj)
+ 
+     def store_context_kv(
+         self,
+@@ -253,7 +280,7 @@
+         cos_sin_cache: torch.Tensor,
+         slot_mapping: torch.Tensor | None,
+     ) -> None:
+-        k, v = linear(context, self.kv_proj_ctx.weight).split(
++        k, v = _w8_draft_linear(context, self.kv_proj_ctx).split(
+             [self.kv_size, self.kv_size], -1
+         )
+         k = self.k_norm_ctx(k.reshape(-1, self.head_dim))
+@@ -282,8 +309,8 @@
+         )
+ 
+     def forward(self, x: torch.Tensor) -> torch.Tensor:
+-        x = silu_and_mul(linear(x, self.gate_up_proj.weight))
+-        return linear(x, self.down_proj.weight)
++        x = silu_and_mul(_w8_draft_linear(x, self.gate_up_proj))
++        return _w8_draft_linear(x, self.down_proj)
+ 
+ 
+ class Inkling2DraftLayer(nn.Module):
+@@ -359,6 +386,18 @@
+             head = lm_head_weight[rows].double()
+             self.fold_weight[rows].copy_(head @ projection)
+             self.fold_bias[rows].copy_(head @ bias)
++        # sm8x patch: int8 copy of the folded head for the per-step bias GEMV (drafts only; refilled in place so
++        # CUDA graphs keep pointing at it). VLLM_INKLING_W8 contains "markov".
++        from .ops.w8_gemm import W8, quantize
++
++        if "markov" in W8:
++            logger.info_once("inkling2 W8: Markov fold quantized to int8")
++            q, sc = quantize(self.fold_weight)
++            if getattr(self, "_fold_w8", None) is None:
++                self._fold_w8 = (q, sc)
++            else:
++                self._fold_w8[0].copy_(q)
++                self._fold_w8[1].copy_(sc)
+ 
+     def context(self, hidden: torch.Tensor, f_rnn: torch.Tensor) -> torch.Tensor:
+         """fp32 `rnn_proj` bias plus its `[hidden, f_rnn]` term for the
+@@ -382,6 +421,11 @@
+         weight = self.rnn_proj.weight[:, : 2 * self.markov_rank]
+         raw = torch.addmm(context, inputs, weight.T, out_dtype=torch.float32)
+         state, latent = markov_gate(raw, state)
++        w8 = getattr(self, "_fold_w8", None)
++        if w8 is not None and latent.dtype == torch.bfloat16 and latent.shape[0] <= 64:
++            from .ops.w8_gemm import w8_gemm
++
++            return state, w8_gemm(latent.contiguous(), w8[0], w8[1], bias=self.fold_bias)
+         return state, torch.addmm(self.fold_bias, latent, self.fold_weight.T)
+ 
+ 
+@@ -492,6 +536,19 @@
+         head = self.model.markov_head
+         head.rnn_bias = torch.empty_like(head.rnn_proj.bias, dtype=torch.float32)
+         self.refresh_derived_weights()
++        # sm8x patch: quantize the shared LM head and the draft projections now (after the Markov fold has read
++        # the bf16 head) instead of on first use: vLLM's memory profile would otherwise count the bf16 copies
++        # as activation peak and hold ~1 GiB back from the KV cache. refresh_derived_weights() after this point
++        # would see an empty head, so weight reloads need W8 without "head".
++        from .ops.w8_gemm import W8, get_w8
++        if "head" in W8:
++            get_w8(self.lm_head)
++            logger.info_once("inkling2 W8: LM head quantized to int8 at drafter load (after the Markov fold)")
++        if "draft" in W8:
++            for m in self.model.modules():
++                for n in ("qkv_proj", "o_proj", "kv_proj_ctx", "gate_up_proj", "down_proj"):
++                    if isinstance(getattr(m, n, None), nn.Module):
++                        get_w8(getattr(m, n))
+ 
+     @torch.no_grad()
+     def refresh_derived_weights(self) -> None:
+@@ -544,6 +601,13 @@
+     def compute_base_logits(self, hidden_states: torch.Tensor) -> torch.Tensor:
+         """TP-local bf16 base logits (bf16 GEMM, as the reference)."""
+         assert self.lm_head is not None
++        # sm8x patch: the int8 copy of the (shared) target LM head (VLLM_INKLING_W8 contains "head").
++        from .ops.w8_gemm import W8, get_w8, w8_linear
++
++        if "head" in W8:
++            w8 = get_w8(self.lm_head)
++            if w8 is not None:
++                return w8_linear(hidden_states, w8)
+         return linear(hidden_states, self.lm_head.weight)
+ 
+     def markov_step(
+diff -ruN -x __pycache__ a/inkling2/nvidia/model.py b/inkling2/nvidia/model.py
+--- a/inkling2/nvidia/model.py
++++ b/inkling2/nvidia/model.py
+@@ -82,6 +82,19 @@
+     """Use the low-M projection while preserving vocab gathering and softcaps."""
+ 
+     def _apply_head(self, lm_head, hidden_states, embedding_bias):
++        # sm8x W8 (VLLM_INKLING_W8 contains "head"): int8 LM head; fp32 logits as with the bf16 head.
++        from vllm.logger import init_logger
++
++        from .ops.w8_gemm import W8, get_w8, w8_linear
++
++        if "head" in W8 and embedding_bias is None:
++            w8 = get_w8(lm_head)
++            if w8 is not None:
++                init_logger(__name__).info_once("inkling2 W8: LM head runs int8")
++                return w8_linear(hidden_states, w8, out_dtype=self.head_dtype)
++            init_logger(__name__).warning_once(
++                "inkling2 W8: LM head not quantized yet in a CUDA-graph capture: bf16 head captured"
++            )
+         from vllm.model_executor.layers.linear import UnquantizedLinearMethod
+         from vllm.model_executor.layers.vocab_parallel_embedding import (
+             UnquantizedEmbeddingMethod,
+@@ -575,6 +588,9 @@
+         self.lm_head = ParallelLMHead(
+             text_config.padded_vocab_size, text_config.hidden_size
+         )
++        # sm8x W8: with no drafter, load_weights quantizes the head; with DSpark, dspark.py does it after the
++        # Markov fold has read the bf16 head.
++        self._w8_head_at_load = vllm_config.speculative_config is None
+         processor = (
+             Inkling2LogitsProcessor
+             if vllm_config.lora_config is None
+@@ -813,6 +829,14 @@
+             loaded |= {f"visual.{n}" for n in self.visual.load_weights(visual_weights)}
+         if missing := params.keys() - loaded:
+             raise ValueError(f"Missing checkpoint tensors: {sorted(missing)}")
++        from .ops.w8_gemm import W8, get_w8
++
++        if "head" in W8 and self._w8_head_at_load:
++            # sm8x W8: now, so vLLM's memory profile never counts the bf16 head as activation peak.
++            get_w8(self.lm_head)
++            from vllm.logger import init_logger
++
++            init_logger(__name__).info_once("inkling2 W8: LM head quantized to int8 at load (no drafter)")
+         return loaded
+ 
+ 
+diff -ruN -x __pycache__ a/inkling2/nvidia/ops/attention_sm90.py b/inkling2/nvidia/ops/attention_sm90.py
+--- a/inkling2/nvidia/ops/attention_sm90.py
++++ b/inkling2/nvidia/ops/attention_sm90.py
+@@ -18,6 +18,12 @@
+ 
+ from vllm.triton_utils import tl, triton
+ 
++from . import pre_hopper
++from .e4m3_sw import e4m3_bits_to_f16, kv_cache_for_kernels
++
++# club-3090 sm86 overlay: `cvt.rn.f16x2.e4m3x2` needs sm_89; below it, decode in software.
++_HW_E4M3 = tl.constexpr(not pre_hopper())
++
+ # The query tile of tml_fa4 that shears the relative logits.
+ _SHEAR_TILE = tl.constexpr(128)
+ 
+@@ -45,14 +51,18 @@
+         mask=mask[:, None],
+         other=0,
+     )
+-    lo, hi = tl.inline_asm_elementwise(
+-        "{ .reg .b32 pair; cvt.rn.f16x2.e4m3x2 pair, $2; mov.b32 {$0, $1}, pair; }",
+-        "=h,=h,h",
+-        [pair],
+-        dtype=(tl.float16, tl.float16),
+-        is_pure=True,
+-        pack=1,
+-    )
++    if _HW_E4M3:
++        lo, hi = tl.inline_asm_elementwise(
++            "{ .reg .b32 pair; cvt.rn.f16x2.e4m3x2 pair, $2; mov.b32 {$0, $1}, pair; }",
++            "=h,=h,h",
++            [pair],
++            dtype=(tl.float16, tl.float16),
++            is_pure=True,
++            pack=1,
++        )
++    else:
++        lo = e4m3_bits_to_f16(pair)
++        hi = e4m3_bits_to_f16(pair >> 8)
+     return tl.interleave(lo, hi).to(dtype)
+ 
+ 
+@@ -267,6 +277,8 @@
+     `(S, T, H, D)` and log2 `lse` `(S, T, H)` partials.
+     """
+     num_tokens, num_heads, head_dim = q.shape
++    # club-3090 sm86 overlay: an E4M3 cache reaches the kernel as bytes below sm_89.
++    key_cache, value_cache = kv_cache_for_kernels(key_cache), kv_cache_for_kernels(value_cache)
+     page, num_kv_heads = key_cache.shape[1:3]
+     group = num_heads // num_kv_heads
+     assert key_cache.stride() == value_cache.stride() and key_cache.stride(3) == 1
+diff -ruN -x __pycache__ a/inkling2/nvidia/ops/conv_mix.py b/inkling2/nvidia/ops/conv_mix.py
+--- a/inkling2/nvidia/ops/conv_mix.py
++++ b/inkling2/nvidia/ops/conv_mix.py
+@@ -7,6 +7,7 @@
+ 
+ from vllm.platforms import current_platform
+ 
++from . import pre_hopper
+ from .attn_res import attn_res
+ from .sconv import short_conv
+ from .seq_parallel import SeqParallel
+@@ -89,7 +90,8 @@
+     )
+     if sp is None:
+         assert halo == 0 and positions.shape[0] == num_tokens and x.dim() == 2
+-        if current_platform.is_device_capability_family(120):
++        if current_platform.is_device_capability_family(120) or pre_hopper():
++            # club-3090 sm86 overlay: sm_8x too.
+             # Native conv/mix kernels require Hopper or SM10x. Keep the
+             # loop executor's cache writes and residual rounding on SM12x.
+             short_conv(
+diff -ruN -x __pycache__ a/inkling2/nvidia/ops/e4m3_sw.py b/inkling2/nvidia/ops/e4m3_sw.py
+--- a/inkling2/nvidia/ops/e4m3_sw.py
++++ b/inkling2/nvidia/ops/e4m3_sw.py
+@@ -0,0 +1,69 @@
++# SPDX-License-Identifier: Apache-2.0
++# SPDX-FileCopyrightText: Copyright contributors to the vLLM project
++"""club-3090 sm86 overlay: E4M3 KV cache conversions in software, for GPUs below
++sm_89 (Ampere).
++
++The FP8 KV cache of Inkling2 is unit-scale E4M3 (K is L2-clipped and V RMS-normed
++before the store, so values stay far inside +-448). Upstream converts with PTX
++(`cvt.rn.f16x2.e4m3x2` on load, Triton's fp8e4nv cast on store), and Triton refuses
++fp8e4nv pointers and casts below sm_89. Here the cache is handed to the kernels as
++uint8 and converted with integer ops:
++
++* load:  E4M3 -> FP16 exactly. The 7 magnitude bits shifted left by 7 are an FP16
++  whose value is the E4M3 value times 2^-8 (exponent bias 7 vs 15, and both formats
++  have subnormals), so multiplying by 2^8 is exact. 0x7F / 0xFF are NaN.
++* store: FP32 -> E4M3 with round-to-nearest-even and saturation to +-448 (the
++  semantics of `cvt.rn.satfinite.e4m3x2.f32`); NaN -> 0x7F.
++"""
++
++import torch
++
++from vllm.triton_utils import tl, triton
++
++from . import pre_hopper
++
++
++def kv_cache_for_kernels(cache: torch.Tensor) -> torch.Tensor:
++    """Below sm_89 an E4M3 cache goes to the Triton kernels as its bytes."""
++    if cache.dtype == torch.float8_e4m3fn and pre_hopper():
++        return cache.view(torch.uint8)
++    return cache
++
++
++@triton.jit
++def e4m3_bits_to_f16(b):
++    """FP16 value of the E4M3 byte(s) `b` (any integer dtype; low 8 bits used)."""
++    b = b.to(tl.uint16) & 0xFF
++    mag = b & 0x7F
++    h = ((mag << 7) | ((b & 0x80) << 8)).to(tl.float16, bitcast=True)
++    v = h.to(tl.float32) * 256.0
++    v = tl.where(mag == 0x7F, float("nan"), v)
++    return v.to(tl.float16)
++
++
++@triton.jit
++def f32_to_e4m3_bits(x):
++    """E4M3 byte of fp32 `x`: round to nearest even, saturate to +-448, NaN -> 0x7F."""
++    x = x.to(tl.float32)
++    bits = x.to(tl.uint32, bitcast=True)
++    sign = (bits >> 24) & 0x80
++    a = tl.minimum(tl.abs(x), 448.0)
++    abits = a.to(tl.uint32, bitcast=True)
++    e32 = (abits >> 23).to(tl.int32) - 127
++    # Normal range (a >= 2^-6): keep the top 3 mantissa bits, round the other 20.
++    m23 = abits & 0x7FFFFF
++    keep = m23 >> 20
++    rem = m23 & 0xFFFFF
++    up = (rem > 0x80000) | ((rem == 0x80000) & ((keep & 1) == 1))
++    normal = ((tl.maximum(e32 + 7, 0)).to(tl.uint32) << 3) + keep + up.to(tl.uint32)
++    # Subnormal range (a < 2^-6): the byte is a / 2^-9 rounded to nearest even; 8
++    # (the rounding carry) is the smallest normal, 2^-6, so it needs no special case.
++    s = a * 512.0
++    f = tl.floor(s)
++    d = s - f
++    fi = f.to(tl.uint32)
++    sub = fi + ((d > 0.5) | ((d == 0.5) & ((fi & 1) == 1))).to(tl.uint32)
++    q = tl.where(e32 < -6, sub, normal)
++    q = tl.minimum(q, 0x7E)
++    q = tl.where(x != x, 0x7F, q | sign)
++    return q.to(tl.uint8)
+diff -ruN -x __pycache__ a/inkling2/nvidia/ops/__init__.py b/inkling2/nvidia/ops/__init__.py
+--- a/inkling2/nvidia/ops/__init__.py
++++ b/inkling2/nvidia/ops/__init__.py
+@@ -4,6 +4,47 @@
+ 
+ 
+ @functools.cache
++def pre_hopper() -> bool:
++    """club-3090 sm86 overlay: sm_8x has no TMA, no griddepcontrol (PDL) and no
++    Triton fp8e4nv, so it takes the SM12x branches that avoid them."""
++    from vllm.platforms import current_platform
++
++    return not current_platform.has_device_capability(90)
++
++
++def _pre_hopper_triton() -> None:
++    """`tl.extra.cuda.gdc_wait` / `gdc_launch_dependents` lower to
++    `griddepcontrol`, which ptxas rejects below sm_90. Without programmatic
++    dependent launch every kernel is stream-ordered, so both are no-ops; PDL is
++    forced off so no launch relies on them."""
++    if not pre_hopper():
++        return
++    import triton.language.extra.cuda as tl_cuda
++    from triton.language import core
++    from triton.runtime.jit import JITFunction
++
++    @core.extern
++    def _gdc_noop(_semantic=None):
++        return None
++
++    tl_cuda.gdc_wait = _gdc_noop
++    tl_cuda.gdc_launch_dependents = _gdc_noop
++    if not getattr(JITFunction.run, "_club3090_no_pdl", False):
++        run = JITFunction.run
++
++        def run_no_pdl(self, *args, **kwargs):
++            if kwargs.get("launch_pdl"):
++                kwargs["launch_pdl"] = False
++            return run(self, *args, **kwargs)
++
++        run_no_pdl._club3090_no_pdl = True
++        JITFunction.run = run_no_pdl
++
++
++_pre_hopper_triton()
++
++
++@functools.cache
+ def use_sm100_kernels() -> bool:
+     """Whether to run the Blackwell kernels (tml_fa4, tcgen05 attention,
+     TRT-LLM-gen expert GEMMs, e2m1 conversions). Hopper uses Humming experts;
+@@ -11,3 +52,48 @@
+     from vllm.platforms import current_platform
+ 
+     return current_platform.is_device_capability_family(100)
++
++
++def moe_align_block_size_torch(
++    topk_ids, block_size: int, num_experts: int, expert_map=None, pad_sorted_ids: bool = False,
++    ignore_invalid_experts: bool = False, return_scatter_idx: bool = False,
++):
++    """club-3090 sm86 overlay: torch stand-in for vLLM's `moe_align_block_size`, whose CUDA kernel this image
++    builds for sm_100 only (on sm_86 the op returns its buffers unwritten). Same buffers and contract for
++    the `ignore_invalid_experts=True`, no `expert_map` call that the Humming experts make: ids outside
++    [0, num_experts) are skipped, each expert's rows are padded to `block_size` with `topk_ids.numel()`,
++    and `expert_ids` names each block's expert. No host syncs, so CUDA graphs can capture it."""
++    import torch
++    from vllm.triton_utils import triton
++    from vllm.utils.math_utils import round_up
++
++    assert expert_map is None and ignore_invalid_experts and not return_scatter_idx, "sm86 stand-in: Humming's call only"
++    numel = topk_ids.numel()
++    device = topk_ids.device
++    max_padded = numel + num_experts * (block_size - 1)
++    if pad_sorted_ids:
++        max_padded = round_up(max_padded, block_size)
++    if numel < num_experts:
++        max_padded = min(numel * block_size, max_padded)
++    max_blocks = triton.cdiv(max_padded, block_size)
++    flat = topk_ids.reshape(-1).to(torch.int64)
++    valid = (flat >= 0) & (flat < num_experts)
++    key = torch.where(valid, flat, torch.full_like(flat, num_experts))  # invalid rows sort last
++    counts = torch.zeros(num_experts + 1, dtype=torch.int64, device=device)
++    counts.scatter_add_(0, key, torch.ones_like(key))
++    counts = counts[:num_experts]
++    padded = (counts + block_size - 1) // block_size * block_size
++    padded_end = torch.cumsum(padded, 0)
++    padded_start = padded_end - padded
++    raw_start = torch.cumsum(counts, 0) - counts
++    order = torch.sort(key, stable=True).indices                  # rows grouped by expert, in row order
++    sorted_key = key[order]
++    rank = torch.arange(numel, device=device) - raw_start.index_select(0, sorted_key.clamp(max=num_experts - 1))
++    dest = padded_start.index_select(0, sorted_key.clamp(max=num_experts - 1)) + rank
++    dest = torch.where(sorted_key < num_experts, dest, torch.full_like(dest, max_padded))  # invalid -> dump slot
++    sorted_ids = torch.full((max_padded + 1,), numel, dtype=torch.int32, device=device)
++    sorted_ids.scatter_(0, dest, order.to(torch.int32))
++    block_start = torch.arange(max_blocks, device=device, dtype=torch.int64) * block_size
++    expert_ids = torch.searchsorted(padded_end, block_start, right=True).clamp(max=num_experts - 1).to(torch.int32)
++    num_tokens_post_pad = padded_end[-1:].to(torch.int32)
++    return sorted_ids[:max_padded], expert_ids, num_tokens_post_pad
+diff -ruN -x __pycache__ a/inkling2/nvidia/ops/linear.py b/inkling2/nvidia/ops/linear.py
+--- a/inkling2/nvidia/ops/linear.py
++++ b/inkling2/nvidia/ops/linear.py
+@@ -9,7 +9,7 @@
+ from vllm.triton_utils import tl, triton
+ from vllm.utils.flashinfer import is_flashinfer_autotuning
+ 
+-from . import use_sm100_kernels
++from . import pre_hopper, use_sm100_kernels
+ from .gemv import sm12x_bf16_gemv, use_sm12x_bf16_gemv
+ 
+ # Up to this many rows, FlashInfer's CuTe DSL low-M kernels run near HBM
+@@ -213,7 +213,8 @@
+     assert x.is_contiguous() and weight.is_contiguous()
+     tokens, hidden = x.shape
+     n = weight.shape[0]
+-    sm120 = current_platform.is_device_capability_family(120)
++    # club-3090 sm86 overlay: sm_8x takes the SM12x branch (no TMA, 2 stages).
++    sm120 = current_platform.is_device_capability_family(120) or pre_hopper()
+     if tokens >= TMA_MIN_TOKENS and not sm120:
+         from triton.tools.tensor_descriptor import TensorDescriptor
+ 
+diff -ruN -x __pycache__ a/inkling2/nvidia/ops/sconv.py b/inkling2/nvidia/ops/sconv.py
+--- a/inkling2/nvidia/ops/sconv.py
++++ b/inkling2/nvidia/ops/sconv.py
+@@ -24,6 +24,7 @@
+ 
+ import torch
+ 
++from vllm.models.inkling2.nvidia.ops.e4m3_sw import f32_to_e4m3_bits, kv_cache_for_kernels
+ from vllm.models.inkling2.nvidia.ops.norm import qr_clip_rel_tokens, rsqrt
+ from vllm.triton_utils import tl, triton
+ 
+@@ -810,7 +811,11 @@
+         + head * stride_kv_h
+         + d_idx[None, :]
+     )
+-    tl.store(dst, y.to(cache.dtype.element_ty), mask=(kv_slot >= 0)[:, None])
++    if cache.dtype.element_ty == tl.uint8:
++        # club-3090 sm86 overlay: an E4M3 cache as bytes (below sm_89), encoded in software.
++        tl.store(dst, f32_to_e4m3_bits(y), mask=(kv_slot >= 0)[:, None])
++    else:
++        tl.store(dst, y.to(cache.dtype.element_ty), mask=(kv_slot >= 0)[:, None])
+ 
+ 
+ # From this many tokens, q/r run in their own launch (8 tokens per program)
+@@ -879,6 +884,8 @@
+     `k/v_dynamic` the `(W, H * D)` static part.
+     """
+     num_tokens = kv_slot_mapping.shape[0]
++    # club-3090 sm86 overlay: an E4M3 cache reaches the kernel as bytes below sm_89.
++    key_cache, value_cache = kv_cache_for_kernels(key_cache), kv_cache_for_kernels(value_cache)
+     num_heads, head_dim = key_cache.shape[2:]
+     num_q_heads, d_rel = r.shape[1:]
+     extent = rel_proj.shape[2] - _SHIFT_PAD
+diff -ruN -x __pycache__ a/inkling2/nvidia/ops/w8_gemm.py b/inkling2/nvidia/ops/w8_gemm.py
+--- a/inkling2/nvidia/ops/w8_gemm.py
++++ b/inkling2/nvidia/ops/w8_gemm.py
+@@ -0,0 +1,172 @@
++# SPDX-License-Identifier: Apache-2.0
++# From lulakien/inkling2-mini-3090-recipe, patches/w8_gemm.py at commit 9f246b3a (2026-11-25), Apache-2.0,
++# https://github.com/lulakien/inkling2-mini-3090-recipe — copied unchanged below this header. club-3090 uses it
++# for the int8 per-channel weights behind VLLM_INKLING_W8 (attention qkvr, LM head, DSpark Markov fold and
++# draft layers), on sm_8x.
++"""W8A16 skinny GEMM for decode / spec-verify batches on Ampere: out[M, N] = (x[M, K] @ q[N, K]^T) * scale[N] (+ bias).
++q int8 symmetric per output channel (scale = amax/127), exactly representable in bf16; fp32 accumulation; split-K
++partials (already scaled) summed in a fixed order (deterministic). M <= 64."""
++import functools
++
++import torch
++import triton
++import triton.language as tl
++
++
++@triton.jit
++def _w8_kernel(x_ptr, w_ptr, s_ptr, b_ptr, o_ptr, p_ptr, M, N, K, sxm, swn, som,
++               BM: tl.constexpr, BN: tl.constexpr, BK: tl.constexpr, SPLIT_K: tl.constexpr,
++               HAS_BIAS: tl.constexpr, EVEN_K: tl.constexpr):
++    pid_n = tl.program_id(0)
++    pid_k = tl.program_id(1)
++    rm = tl.arange(0, BM)
++    rn = pid_n * BN + tl.arange(0, BN)
++    rk = tl.arange(0, BK)
++    k_per = tl.cdiv(K, SPLIT_K * BK) * BK
++    k_lo = pid_k * k_per
++    acc = tl.zeros((BM, BN), dtype=tl.float32)
++    m_mask = rm[:, None] < M
++    n_mask = rn[:, None] < N
++    for k0 in range(k_lo, tl.minimum(k_lo + k_per, K), BK):
++        kk = k0 + rk
++        if EVEN_K:
++            x = tl.load(x_ptr + rm[:, None] * sxm + kk[None, :], mask=m_mask, other=0.0)
++            w = tl.load(w_ptr + rn[:, None] * swn + kk[None, :], mask=n_mask, other=0)
++        else:
++            km = kk[None, :] < K
++            x = tl.load(x_ptr + rm[:, None] * sxm + kk[None, :], mask=m_mask & km, other=0.0)
++            w = tl.load(w_ptr + rn[:, None] * swn + kk[None, :], mask=n_mask & km, other=0)
++        acc = tl.dot(x, tl.trans(w.to(tl.bfloat16)), acc)
++    acc = acc * tl.load(s_ptr + rn, mask=rn < N, other=0.0)[None, :]
++    omask = m_mask & (rn[None, :] < N)
++    if SPLIT_K == 1:
++        if HAS_BIAS:
++            acc += tl.load(b_ptr + rn, mask=rn < N, other=0.0).to(tl.float32)[None, :]
++        tl.store(o_ptr + rm[:, None] * som + rn[None, :], acc.to(o_ptr.dtype.element_ty), mask=omask)
++    else:
++        tl.store(p_ptr + (pid_k * M + rm[:, None]) * N + rn[None, :], acc, mask=omask)
++
++
++@triton.jit
++def _reduce(p_ptr, b_ptr, o_ptr, M, N, som, SPLIT_K: tl.constexpr, HAS_BIAS: tl.constexpr, BLOCK: tl.constexpr):
++    idx = tl.program_id(0) * BLOCK + tl.arange(0, BLOCK)
++    mask = idx < M * N
++    acc = tl.zeros((BLOCK,), dtype=tl.float32)
++    for s in tl.static_range(SPLIT_K):
++        acc += tl.load(p_ptr + s * M * N + idx, mask=mask, other=0.0)
++    n = idx % N
++    if HAS_BIAS:
++        acc += tl.load(b_ptr + n, mask=mask, other=0.0).to(tl.float32)
++    tl.store(o_ptr + (idx // N) * som + n, acc.to(o_ptr.dtype.element_ty), mask=mask)
++
++
++@triton.jit
++def _dequant_kernel(q_ptr, s_ptr, o_ptr, N, K, BN: tl.constexpr, BK: tl.constexpr):
++    rn = tl.program_id(0) * BN + tl.arange(0, BN)
++    rk = tl.program_id(1) * BK + tl.arange(0, BK)
++    mask = (rn[:, None] < N) & (rk[None, :] < K)
++    q = tl.load(q_ptr + rn[:, None] * K + rk[None, :], mask=mask, other=0).to(tl.float32)
++    sc = tl.load(s_ptr + rn, mask=rn < N, other=0.0)
++    tl.store(o_ptr + rn[:, None] * K + rk[None, :], (q * sc[:, None]).to(tl.bfloat16), mask=mask)
++
++
++def dequant(q: torch.Tensor, s: torch.Tensor) -> torch.Tensor:
++    """int8 [N, K] (row-contiguous) * scale[N] -> bf16 [N, K] in one pass (same rounding as the fp32 product)."""
++    n, k = q.shape
++    out = torch.empty((n, k), dtype=torch.bfloat16, device=q.device)
++    _dequant_kernel[(triton.cdiv(n, 32), triton.cdiv(k, 256))](q, s, out, n, k, BN=32, BK=256, num_warps=4)
++    return out
++
++
++@functools.cache
++def _num_sms(i: int) -> int:
++    return torch.cuda.get_device_properties(i).multi_processor_count
++
++
++@functools.cache
++def _config(M: int, N: int, K: int, dev: int, bn: int | None, bk: int | None):
++    bn = bn or (64 if N >= 64 else 32)
++    bk = bk or (256 if K >= 256 else max(32, triton.next_power_of_2(K)))
++    n_prog = triton.cdiv(N, bn)
++    split = 1
++    while n_prog * split < 2 * _num_sms(dev) and split < 16 and K // (split * 2) >= bk:
++        split *= 2
++    return bn, bk, split
++
++
++MAX_M = 64
++
++
++def quantize(w: torch.Tensor) -> tuple[torch.Tensor, torch.Tensor]:
++    """bf16 [N, K] -> (int8 [N, K], fp32 scale [N]); symmetric per output channel, round to nearest."""
++    q = torch.empty(w.shape, dtype=torch.int8, device=w.device)
++    s = torch.empty(w.shape[0], dtype=torch.float32, device=w.device)
++    for i in range(0, w.shape[0], 4096):  # row chunks: small temporaries (the memory profile sees the peak)
++        wf = w[i:i + 4096].float()
++        si = (wf.abs().amax(dim=1) / 127.0).clamp_min(1e-12)
++        q[i:i + 4096] = torch.round(wf / si[:, None]).clamp_(-127, 127).to(torch.int8)
++        s[i:i + 4096] = si
++    return q, s
++
++
++def w8_gemm(x: torch.Tensor, q: torch.Tensor, s: torch.Tensor, bias: torch.Tensor | None = None,
++            out_dtype: torch.dtype | None = None, bn: int | None = None, bk: int | None = None,
++            warps: int = 4, stages: int = 3, out: torch.Tensor | None = None) -> torch.Tensor:
++    assert x.dim() == 2 and 1 <= x.shape[0] <= MAX_M and x.stride(-1) == 1 and x.dtype == torch.bfloat16
++    M, K = x.shape
++    N = q.shape[0]
++    dev = x.device.index if x.device.index is not None else torch.cuda.current_device()
++    bn, bk, split = _config(M, N, K, dev, bn, bk)
++    if out is None:
++        out = torch.empty((M, N), dtype=out_dtype or x.dtype, device=x.device)
++    part = torch.empty((split, M, N), dtype=torch.float32, device=x.device) if split > 1 else out
++    _w8_kernel[(triton.cdiv(N, bn), split)](
++        x, q, s, bias if bias is not None else out, out, part, M, N, K, x.stride(0), q.stride(0), out.stride(0),
++        BM=max(16, triton.next_power_of_2(M)), BN=bn, BK=bk, SPLIT_K=split, HAS_BIAS=bias is not None and split == 1,
++        EVEN_K=K % (split * bk) == 0, num_warps=warps, num_stages=stages)
++    if split > 1:
++        _reduce[(triton.cdiv(M * N, 1024),)](part, bias if bias is not None else out, out, M, N, out.stride(0),
++                                             SPLIT_K=split, HAS_BIAS=bias is not None, BLOCK=1024, num_warps=4)
++    return out
++
++
++# --- sm8x patch: lazily quantized module weights (VLLM_INKLING_W8="attn,head") -------------------------------
++import os as _os
++
++W8 = {p.strip() for p in _os.environ.get("VLLM_INKLING_W8", "").split(",") if p.strip()}
++
++
++def get_w8(module: torch.nn.Module) -> tuple[torch.Tensor, torch.Tensor] | None:
++    """(q, scale) of `module.weight`, quantized on first eager use; the bf16 weight is then freed.
++    Returns None while capturing a CUDA graph before quantization (the caller keeps the bf16 path)."""
++    w8 = getattr(module, "_w8", None)
++    if w8 is None:
++        if torch.cuda.is_current_stream_capturing():
++            return None
++        w = module.weight.data
++        q, s = quantize(w)
++        module._w8 = w8 = (q, s)
++        module._w8_shape = tuple(w.shape)
++        module.weight.data = w.new_empty((0, w.shape[1]))
++        torch.cuda.empty_cache()
++    return w8
++
++
++def w8_linear(x: torch.Tensor, w8: tuple[torch.Tensor, torch.Tensor], r0: int = 0, r1: int | None = None,
++              out_dtype: torch.dtype | None = None) -> torch.Tensor:
++    """x @ dequant(q[r0:r1])^T: skinny int8 kernel up to MAX_M rows, else dequantize the rows to bf16 and use cuBLAS."""
++    q, s = w8
++    q, s = q[r0:r1], s[r0:r1]
++    m = x.shape[0]
++    if m <= MAX_M:
++        return w8_gemm(x.contiguous(), q, s, out_dtype=out_dtype)
++    if q.shape[0] > 16384:  # LM head: no full-size dequantized temporary (it would show in the memory profile)
++        x = x.contiguous()
++        out = torch.empty((m, q.shape[0]), dtype=out_dtype or x.dtype, device=x.device)
++        for i in range(0, m, MAX_M):  # each chunk writes its rows in place (no per-chunk temporaries + cat)
++            w8_gemm(x[i:i + MAX_M], q, s, out=out[i:i + MAX_M])
++        return out
++    wd = dequant(q, s)
++    if out_dtype == torch.float32:
++        return torch.mm(x, wd.t(), out_dtype=torch.float32)
++    return torch.nn.functional.linear(x, wd)
+diff -ruN -x __pycache__ a/inkling2/nvidia/vision.py b/inkling2/nvidia/vision.py
+--- a/inkling2/nvidia/vision.py
++++ b/inkling2/nvidia/vision.py
+@@ -17,7 +17,7 @@
+ from torch import nn
+ 
+ from vllm.model_executor.model_loader.weight_utils import default_weight_loader
+-from vllm.models.inkling2.nvidia.ops import use_sm100_kernels
++from vllm.models.inkling2.nvidia.ops import pre_hopper, use_sm100_kernels
+ from vllm.models.inkling2.nvidia.ops.linear import linear_k_groups
+ from vllm.models.inkling2.nvidia.ops.vision import (
+     apply_rotary_qk_,
+@@ -91,7 +91,12 @@
+         else:
+             from vllm.vllm_flash_attn import flash_attn_varlen_func
+ 
+-            version = 2 if current_platform.is_device_capability_family(120) else 3
++            # club-3090 sm86 overlay: FA2 below Hopper too.
++            version = (
++                2
++                if current_platform.is_device_capability_family(120) or pre_hopper()
++                else 3
++            )
+             out = flash_attn_varlen_func(q, k, v, fa_version=version, **kwargs)
+         return self.out_proj(out.view(hidden.shape))
+ 
+diff -ruN -x __pycache__ a/inkling2/quant_config.py b/inkling2/quant_config.py
+--- a/inkling2/quant_config.py
++++ b/inkling2/quant_config.py
+@@ -43,7 +43,9 @@
+ 
+     @classmethod
+     def get_min_capability(cls) -> int:
+-        return 90
++        # club-3090 sm86 overlay: Ampere runs the Hopper path's Humming experts
++        # (bf16 activations, Humming has Sm86Heuristics). Upstream: 90.
++        return 80
+ 
+     @staticmethod
+     def get_config_filenames() -> list[str]:
+diff -ruN -x __pycache__ a/inkling2/speculator_config.py b/inkling2/speculator_config.py
+--- a/inkling2/speculator_config.py
++++ b/inkling2/speculator_config.py
+@@ -15,7 +15,10 @@
+     @classmethod
+     def adapt_draft_model_config(cls, spec: "SpeculativeConfig") -> None:
+         super().adapt_draft_model_config(spec)
+-        if current_platform.is_device_capability_family(120):
++        from .nvidia.ops import pre_hopper
++
++        # club-3090 sm86 overlay: sm_8x keeps a BF16 draft cache too.
++        if current_platform.is_device_capability_family(120) or pre_hopper():
+             # The target's clipped, unit-scale FP8 cache does not describe the
+             # draft's unnormalized values. Keep the draft cache in BF16.
+             if spec.kv_cache_dtype is None:

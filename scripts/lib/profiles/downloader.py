@@ -329,12 +329,13 @@ class HubFetcher:
         # established setup.sh pattern; lib-import would ModuleNotFoundError
         # under the bare python3 pull.sh runs — the E5 regression).
         base = _resolve_hf_cli()
-        argv = [*base, "download", repo_id, "--local-dir", str(local_dir)]
-        for pat in allow_patterns:
-            # Exact filenames are valid globs; one --include per
-            # download_set entry => fetched set == download_set, nothing
-            # extra (CONTRACT-3 exact-set guarantee / Codex-r7 High-1).
-            argv += ["--include", pat]
+        # Exact filenames are valid globs, so the selection is exactly
+        # download_set, nothing extra (CONTRACT-3 exact-set guarantee /
+        # Codex-r7 High-1). Two or more go positionally, not as repeated
+        # --include: huggingface_hub 0.x keeps only the LAST --include
+        # (HF.cli_pattern_args).
+        argv = [*base, "download", repo_id, *HF.cli_pattern_args(allow_patterns),
+                "--local-dir", str(local_dir)]
         env = dict(os.environ)
         env.setdefault("HF_HUB_ENABLE_HF_TRANSFER", "1")
         env.setdefault("HF_HUB_DISABLE_XET", "1")

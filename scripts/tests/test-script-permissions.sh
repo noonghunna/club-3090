@@ -1,4 +1,5 @@
 #!/usr/bin/env bash
+# c3-test-tier: tree-wide
 # Permission hygiene for scripts/ — a shebang means "run me", so the file must be
 # executable. Drift is silent: nothing fails until someone types ./scripts/x.sh
 # and gets "Permission denied", and the whole suite invokes tests as `bash <path>`

@@ -1,4 +1,5 @@
 #!/usr/bin/env bash
+# c3-test-tier: unit
 # Guard: scripts/lib/strata_metrics.py, the one reader of a Strata server's /metrics JSON.
 #
 # Strata writes its per-request lines to a log file inside the container, not to `docker logs`,
@@ -173,6 +174,18 @@ python3 "$SM" host-ram "$base/maya-tiers0" --log-file "$work/maya-ram0.log" >/de
   || bad "host-ram zero tier: exit $r, want 1"
 python3 "$SM" host-ram "$base/ok" --log-file "$work/maya-ram.log" >/dev/null 2>&1; r=$?
 [[ $r -eq 1 ]] && ok "host-ram: a Strata document doesn't read a Maya log: exit 1" || bad "host-ram Strata: exit $r, want 1"
+# Project Maya's Hy4-Flash engine (maya-hy4) logs no RAM line: its "CPU lane: N of M routed experts in VRAM" line
+# (the latest start's: the log is appended across restarts) means M - N are computed on the CPU from the model file
+printf '%s\n' "INFO CPU lane: 5125 of 20992 routed experts in VRAM (24%), the rest on 25 CPU threads from the model's file" \
+  "maya hy4 serve: MTP kept 40 of 56 drafts" \
+  "INFO CPU lane: 11931 of 20992 routed experts in VRAM (57%), the rest on 25 CPU threads from the model's file" > "$work/maya-hy4.log"
+printf '%s\n' "INFO CPU lane: 20992 of 20992 routed experts in VRAM (100%), the rest on 25 CPU threads from the model's file" > "$work/maya-hy4-all.log"
+out="$(python3 "$SM" host-ram "$base/maya" --log-file "$work/maya-hy4.log")"; r=$?
+[[ $r -eq 0 && "$out" == "engine log (CPU lane: 9061 of 20992 routed experts on the CPU, from the model file)" ]] \
+  && ok "host-ram: maya-hy4's CPU-lane line, the latest start's (an earlier start's superseded)" || bad "host-ram hy4: rc=$r, got: $out"
+python3 "$SM" host-ram "$base/maya" --log-file "$work/maya-hy4-all.log" >/dev/null 2>&1; r=$?
+[[ $r -eq 1 ]] && ok "host-ram: maya-hy4 with every routed expert in VRAM is not offload: exit 1" \
+  || bad "host-ram hy4 all in VRAM: exit $r, want 1"
 python3 "$SM" host-ram "$base/maya" --log-file "$work/no-such.log" >/dev/null 2>&1; r=$?
 [[ $r -eq 3 ]] && ok "host-ram: a Maya log that can't be read: exit 3" || bad "host-ram missing log: exit $r, want 3"
 python3 "$SM" host-ram "http://127.0.0.1:1" >/dev/null 2>&1; r=$?
@@ -298,6 +311,19 @@ out="$(python3 "$SM" host-ram "$base/mm3")"; r=$?
 python3 "$SM" host-ram "$base/mm3-0" --log-file "$work/mm3.log" >/dev/null 2>&1; r=$?
 [[ $r -eq 1 ]] && ok "host-ram: a maya-mm3 RAM tier of 0 (every expert in VRAM) is not offload: exit 1" \
   || bad "host-ram mm3 zero tier: exit $r, want 1"
+
+# 10. Project Maya's Hy4-Flash engine (maya-hy4): its draft line is "maya hy4 serve: MTP kept N of M drafts" (src/hy4/hy4_main.cpp,
+# v1.1.68), one a request that drafted.
+printf '%s\n' "maya hy4 serve: MTP kept 1 of 2 drafts" \
+  "maya mm3 serve: DSpark kept 7 of 9 drafts" \
+  "maya hy4 serve: MTP kept 40 of 44 drafts" \
+  "maya hy4 serve: MTP kept 300 of 400 drafts" > "$work/hy4.log"
+out="$(python3 "$SM" recent "$base/ds4" 2 --log-file "$work/hy4.log")"
+command grep -qx 'drafts_offered=444' <<<"$out" && command grep -qx 'drafts_accepted=340' <<<"$out" \
+  && ok "maya-hy4 recent N --log-file: the newest N 'maya hy4 serve: MTP kept' lines" || bad "hy4 recent log: $(tr '\n' ' ' <<<"$out")"
+out="$(sdocker python3 "$SM" snapshot "$base/ds4" --log-file "$work/hy4.log")"
+python3 -c 'import json,sys; t=json.loads(sys.argv[1])["totals"]; sys.exit(0 if (t["drafts_accepted"], t["drafts_offered"]) == (348, 455) else 1)' "$out" 2>/dev/null \
+  && ok "maya-hy4 snapshot: every draft line summed (Hy4-Flash's and the MiniMax line alike)" || bad "hy4 snapshot: got $out"
 
 if [[ $rc -eq 0 ]]; then echo "PASS: test-strata-metrics"; else echo "FAIL: test-strata-metrics"; fi
 exit $rc

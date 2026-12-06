@@ -1,4 +1,5 @@
 #!/usr/bin/env bash
+# c3-test-tier: catalog
 # CONTRACT — switch.sh --explain <slug> [--json].
 #
 # `switch.sh --explain <slug>` prints ONE slug's full story: its registry

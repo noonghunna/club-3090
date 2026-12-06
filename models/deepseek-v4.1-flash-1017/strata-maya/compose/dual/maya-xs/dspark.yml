@@ -14,8 +14,17 @@
 #   Vision:    no (the image never fetches DeepSeek's vision tower: --vision off)
 #   Max ctx:   262144 (Maya's setup recommends 256K for DeepSeek wherever VRAM + RAM hold the model, as here;
 #              on the ISTA sibling, the same engine and KV, 256K over 64K cost the two pools 21 experts and
-#              the host +0.1 GB, inside the 73-85 GB band below. Not booted at 256K here: these weights are
-#              not on the reference rig; the ISTA sibling filled to 240,972 tok, 2026-11-16)
+#              the host +0.1 GB, inside the 73-85 GB band below; the ISTA sibling filled to 240,972 tok,
+#              2026-11-16). The context doesn't set this quant's RAM need: on a 125 GB host with four 16 GB
+#              cards the engine copied the same 11,233 experts (96.9 GB) at 131072 and at 262144 (#2054), and
+#              on two 64 GB cards 262144 left the placement and free VRAM as at 65536, report --full PASS (#2081).
+#              The swap check turns on copy vs in place instead (that 125 GB host, v1.1.65, one boot each):
+#              262144 WARN with the CPU lane copied (Maya's DS4_RAM_MARGIN_GB 8: cold pages, 23 MB swapped in),
+#              PASS in place (=16); 65536 PASS copied. A host whose swap check warns or fails: DS4_RAM_MARGIN_GB=16
+#              or MMAP_EXPERTS=on reads the lane in place (below). Not booted at 256K on this quant's target
+#              (two 24 GB cards, ~92 GB), whose 65536 boot (#1989) read the lane in place by itself (below), nor
+#              on the reference rig (no weights). It was 65536 for a day (2026-11-16, #2075), on a reading that
+#              compared runs at different margins
 #   Genesis:   N/A — Genesis is Qwen3-Next-specific
 #   Status:    🐣 Incubating
 #   Caveats:   Not promoted yet: measured on one community rig (#1989), and its v1.1.56 run lost the engine
@@ -93,7 +102,7 @@
 # then up -d.
 services:
   strata-maya:
-    image: ${STRATA_MAYA_IMAGE:-ghcr.io/noonghunna/strata-maya-club3090@sha256:bfb381430741a60323b1b328ae830ec3cb3f9c136a26d42e3f95b62d1e1520b6}
+    image: ${STRATA_MAYA_IMAGE:-ghcr.io/noonghunna/strata-maya-club3090@sha256:493679a4915d7286887144651625dcd7ab0b762a7116f06ccb7b80882d40cd59}
     container_name: ${ESTATE_CONTAINER:-strata-maya-deepseek41-flash-dual-maya-xs}
     restart: ${CLUB3090_RESTART:-unless-stopped}
     # root, with the launcher's group: what Maya writes to the data volume stays removable by the user
@@ -169,6 +178,12 @@ services:
       # which a chat without tools needs beside it (a request with tools keeps it already). Unset = off for both
       MAYA_DS4_SLOT_KEEP:
       MAYA_DS4_KEEP_THINKING:
+      # DeepSeek's idle sleeps (v1.1.66, mw00/project-maya#951; read by maya-ds4): an idle engine's service thread
+      # naps MAYA_DS4_SERVICE_NAP_US microseconds between looks for work (1..10000), then MAYA_DS4_SERVICE_SLEEP_MS
+      # milliseconds after a longer quiet (1..1000). Longer sleeps lower a waiting server's CPU use; the first token
+      # after a pause can wait up to one sleep. Unset = Maya's 100 us / 2 ms
+      MAYA_DS4_SERVICE_NAP_US:
+      MAYA_DS4_SERVICE_SLEEP_MS:
       # the entrypoint passes --host 0.0.0.0 and --port 8080 itself
     volumes:
       # the quant's own folder (Maya's repo layout: one folder a quant) and, beside it, the shared dspark/ folder the

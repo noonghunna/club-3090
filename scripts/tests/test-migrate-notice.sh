@@ -1,4 +1,5 @@
 #!/usr/bin/env bash
+# c3-test-tier: catalog
 # test-migrate-notice — the one-time "your settings still live in this checkout" notice
 # (club-3090#1466). An install updated with `git pull` keeps its settings in the repo .env
 # (and its gateway routes/keys in services/litellm); they keep working, and the launchers

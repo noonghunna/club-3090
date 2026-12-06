@@ -1,4 +1,5 @@
 #!/usr/bin/env bash
+# c3-test-tier: catalog
 # Guard: `catalog.sh register --model <curated id>` attaches a slug to a model the
 # catalog already ships, through scripts/lib/profiles-local/extends.d/<id>.yml
 # (local_extensions.py), instead of creating a second model.

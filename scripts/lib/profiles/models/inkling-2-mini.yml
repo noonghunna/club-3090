@@ -1,0 +1,173 @@
+schema_version: 1
+id: inkling-2-mini
+display_name: Inkling-2-Mini (26B MoE, looped, Thinking Machines)
+description: Inkling-2-Mini — Thinking Machines' 26B multimodal MoE (3.4B active a token, 5.4B with its three passes) with a looped middle (layers 6-17 run three times with shared weights, 48 layer applications from 24), 128 routed experts top-8, sliding-window attention on 20 of 24 layers, image input and a DSpark block drafter (mtp.safetensors); one NVFP4 + MXFP8 checkpoint, served on one or two 3090s by the vllm-inkling engine (vLLM's Inkling image with its ops rebuilt for sm_86), and on one 3090 by Strata's strata-inkling engine from Strata's own SQ-20 build.
+family: inkling2-loop-moe
+# Arch: Inkling2LoopForConditionalGeneration (model_type inkling2_loop). Values from
+# thinkingmachines/Inkling-2-Mini's config.json text_config (@ed40e7da, read 2026-11-21).
+# ⚠️ NOT a plain transformer: the looped core (loop_config core_start 6, core_end 18, num_passes 3),
+# short convolutions (sconv_kernel_size 4), a relative-position term (d_rel 16, rel_extent 1024),
+# attention-residual blocks (n_layers_per_attn_res_block 6) and logit soft-capping. Every loop pass
+# keeps its own KV, so the KV footprint is not num_hidden_layers x per-layer.
+hidden_size: 2304                # text_config.hidden_size
+num_hidden_layers: 24            # text_config.num_hidden_layers (48 layer applications with the loop)
+intermediate_size: 1152          # text_config.intermediate_size (per expert)
+num_attn_heads: 24               # num_attention_heads (the sliding layers: 24 too)
+num_kv_heads: 8                  # num_key_value_heads (the sliding layers: 8 too)
+head_dim_attn: 128               # head_dim (swa_head_dim 128)
+attention_k_eq_v: false
+num_full_attn_layers: 4          # global layers 5, 11, 17, 23
+num_sliding_attn_layers: 20      # local_layer_ids: the other 20
+sliding_window: 1024             # sliding_window_size
+num_experts: 128                 # n_routed_experts
+num_experts_per_tok: 8           # num_experts_per_tok; n_shared_experts 0
+active_params_b: 3.4             # the model card: 3.4B active, 5.4B effective with the three passes
+max_ctx_supported: 1048576       # model_max_length — we SHIP at most 262144 (maintainer cap, 2026-11-21)
+vision_capable: true             # the vision encoder is in the checkpoint (vision_config); served on every slug
+default_weight_variant: nvfp4-mxfp8
+valid_tp: [1, 2]                 # 8 KV heads would divide to TP 8; only TP 1 and 2 have run on this engine
+compatible_drafters: [inkling-2-mini-dspark]
+# kv-calc has no model for a looped core whose passes each keep KV, sliding windows and the conv state:
+# every slug sets kvcalc_key="SKIP".
+kv_calc_supported: false
+requires_genesis: false
+
+# #1951 — the wire ladder, probed 2026-11-21 (gate M10 shape) on the overlay this engine's image bakes.
+effort:
+  levels: [minimal, low, medium, high, xhigh]
+  template_kwarg: true    # chat_template_kwargs.reasoning_effort; vLLM also passes the top-level field
+  budget_map: false       # effort_budget.py knows only the Qwen ladder
+  evidence: >-
+    The checkpoint's chat_template.jinja maps reasoning_effort names to a
+    float dial and emits it as a system line ("Thinking effort level: X"):
+    none 0.0, minimal 0.1, low 0.2, medium 0.7, high 0.9, xhigh and max 0.99,
+    or a float in [0.0, 0.99]; unset = 0.9 (high); it raises on any other
+    name (HTTP 400), and has no enable_thinking (sent, it is ignored). Wire
+    probe 2026-11-21 (65 requests, 2x RTX 3090, TP2, BF16 KV, max 12,000
+    tokens) through chat_template_kwargs, reasoning tokens on an IPv4-
+    validator coding prompt: none 450, minimal 116, low 146, medium 515,
+    high 1,692 (= unset), xhigh 3,325, max = xhigh; every level ended on its
+    own (finish=stop) and answered a timetable question correctly. `none` is
+    NOT the floor (it reasoned more than minimal and low), so it stays off the
+    ladder; the floor is minimal, and reasoning never switches off (the model
+    card: "Setting reasoning effort to its minimum does not fully disable
+    reasoning"). The top-level reasoning_effort field reaches the template
+    too (low 135 / xhigh 206 tokens on a word problem, the kwarg's values),
+    except minimal (179 against 135 through the kwarg, not traced).
+
+weights:
+  nvfp4-mxfp8:
+    path: Inkling-2-Mini
+    local_subdir: Inkling-2-Mini
+    size_gb: 20.2
+    format: modelopt
+    status: incubating
+    hf_repo: thinkingmachines/Inkling-2-Mini
+    # The revision every number in the slugs' status notes was measured on.
+    revision: ed40e7da625f594fc9c4990f5f66be24873c22d7
+    # One repo, one artifact: the model (19.5 GB, NVFP4 experts + MXFP8), the DSpark drafter
+    # (mtp.safetensors, 0.64 GB), the tokenizer (tiktoken/) and the processor config.
+    files:
+      - "*.safetensors"
+      - "*.json"
+      - chat_template.jinja
+      - tiktoken/*
+    engine: vllm-inkling
+    kind: main
+    manual_note: "🐣 Thinking Machines' own checkpoint, the only one (mixed NVFP4 + MXFP8 ModelOpt, 19.5 GB of weights + the 0.64 GB DSpark drafter in mtp.safetensors). Apache-2.0. On RTX 3090s it runs only on the vllm-inkling engine: vLLM's own Inkling image refuses anything below Hopper. ⚠️ ALWAYS REASONS: the template reads reasoning_effort (minimal … xhigh, default high), not enable_thinking, and its minimum does not switch reasoning off. ⚠️ The model card warns it can get stuck in long reasoning loops, 'particularly when debugging code', and recommends output-token and agent-turn limits. ⚠️ Sampling: the checkpoint's generation_config sets temperature 1.0 (Unsloth's guide: 1.0 / top_p 1.0 / top_k 0 / min_p 0), not the stack's Qwen values."
+  strata-sq20:
+    path: inkling-2-mini-strata
+    local_subdir: inkling-2-mini-strata
+    size_gb: 20.0
+    format: strata
+    status: incubating
+    hf_repo: strata-engine/Inkling-2-Mini-Strata
+    # Strata's own SQ-20 build in its 0.2.23 "v2" files (16 KiB-aligned layout), at the commit Strata 0.2.23 pins
+    # (strata_control/inkling_family.py STRATA_PACK_COMMIT, 2026-11-26). A fresh 0.2.23 install takes only these:
+    # with the 0.2.22 files alone its setup tries to download them (seen 2026-11-28). The repo's SHA256SUMS.txt
+    # still lists only the 0.2.22 files; the v2 files are checked against their LFS digests (= Strata's pins):
+    # SQv2-20 429671f8…a6d6, Vision-v2 34a17650…07d5. The other files are byte-identical to revision 04996a1e,
+    # which held the 0.2.22 files (Inkling-2-Mini-SQ-20.strata, Inkling-2-Mini-Vision.strata; still at this commit).
+    revision: 5623ceb47d7a01db827460ce1c23e7818a75661b
+    files:
+      - Inkling-2-Mini-SQv2-20.strata
+      - Inkling-2-Mini-Vision-v2.strata
+      - tokenizer.json
+      - tokenizer_config.json
+      - special_tokens_map.json
+      - chat_template.jinja
+      - config.json
+      - SHA256SUMS.txt
+      - README.md
+    # Only the two v2 files: a folder set up on 0.2.22 keeps Inkling-2-Mini-SQ-20.strata and
+    # Inkling-2-Mini-Vision.strata beside them, and "*.strata" read those as the v2 pack being present.
+    # setup.sh hashes every match, so both v2 files stay checked.
+    verify_glob: "Inkling-2-Mini-*v2*.strata"
+    engine: strata
+    kind: main
+    manual_note: "🐣 Strata's own SQ-20 build of Inkling-2-Mini in its v2 file (19.37 GB, which Strata calls bit-exact lossless native SF4+MX8 against Thinking Machines' checkpoint), plus the 0.64 GB vision file (v2) and the tokenizer. Strata 0.2.22 drafted with the DSpark drafter built into the pack; from 0.2.23 the drafter is DFlash 2, a file of its own (strata-dflash2). Only Strata's strata-inkling engine reads .strata files. ⚠️ Strata fixes the effort: its Inkling dialect sends reasoning_effort none on every request."
+  strata-dflash2:
+    path: inkling-2-mini-dflash2
+    local_subdir: inkling-2-mini-dflash2
+    size_gb: 0.55
+    format: safetensors
+    status: incubating
+    hf_repo: strata-engine/Inkling-2-Mini-DFlash2
+    # The commit Strata 0.2.23 fetches it from (strata_control/inkling_family.py DFLASH2_OWN_COMMIT): Strata's
+    # pre-quantized copy of incoai/Inkling-2-Mini-DFlash2 (attention Q8_ROW, feed-forward SF4), 551,600,700 bytes,
+    # SHA-256 cf7dbb08…d387 (= the repo's LFS digest, checked here, and Strata's DFLASH2_Q_PIN).
+    revision: 04ecd36faef74e696f0a7b6b3c119264442a6234
+    files:
+      - Inkling-2-Mini-DFlash2-mix.safetensors
+      - LICENSE
+      - NOTICE
+      - README.md
+    verify_glob: Inkling-2-Mini-DFlash2-mix.safetensors
+    kind: draft
+    manual_note: "Inkling-2-Mini's DFlash 2 block drafter (incoai/Inkling-2-Mini-DFlash2, Apache-2.0, ported to Strata by tjm8874) in Strata's pre-quantized mix (0.55 GB). Strata 0.2.23's strata-inkling engine drafts with it when the file is there (the strata slug names it with STRATA_INK_DFLASH2), and runs without a drafter when it isn't."
+  unsloth-ud-q4kxl:
+    path: inkling-2-mini-gguf/unsloth-ud-q4kxl
+    local_subdir: inkling-2-mini-gguf/unsloth-ud-q4kxl
+    size_gb: 17.63
+    format: gguf
+    status: incubating
+    hf_repo: unsloth/Inkling-2-Mini-GGUF
+    # The revision Project Maya's own manifest pins (tools/ik2/download.json at v1.1.75), with its size and SHA-256.
+    revision: ae9327c5fbc7333116ba32eee78bb5d2bbefae4f
+    files:
+      - Inkling-2-Mini-UD-Q4_K_XL.gguf
+    verify_glob: Inkling-2-Mini-UD-Q4_K_XL.gguf
+    engine: strata-maya
+    kind: main
+    manual_note: "🐣 unsloth's UD-Q4_K_XL GGUF of Inkling-2-Mini (17.63 GB): NVFP4 experts in layers 0-19 (their original bits), Q8_0 in layers 20-23 and the dense weights, in Unsloth's looped layout, which Project Maya's maya-ik2 engine reads in place (Maya v1.1.72 on). The file Maya's own setup downloads. Its drafter is maya-ik2-dspark."
+  maya-ik2-dspark:
+    path: inkling-2-mini-gguf/unsloth-ud-q4kxl/drafter
+    local_subdir: inkling-2-mini-gguf/unsloth-ud-q4kxl
+    size_gb: 0.40
+    format: gguf
+    status: incubating
+    hf_repo: peasantsmith/Inkling-2-Mini-Maya-GGUF
+    revision: 37027719327de5f574684b525ad88fe50c4ff222
+    kind: draft
+    files:
+      - drafter/dspark-Inkling-2-Mini-Q8_0.gguf
+    verify_glob: drafter/dspark-Inkling-2-Mini-Q8_0.gguf
+    manual_note: "The model's own DSpark drafter as unsloth's GGUF of it (0.40 GB), from Maya's repo: maya-ik2 drafts with it (--draft, --drafting auto)."
+  qengine-int8-dspark:
+    path: inkling-2-mini-qengine
+    local_subdir: inkling-2-mini-qengine
+    size_gb: 1.29
+    format: safetensors
+    status: incubating
+    hf_repo: bpx03/Inkling-2-Mini-QEngine
+    # The revision qengine/inkling-2-mini-single was booted on (2026-11-27). sha256 of the two files (= the repo's
+    # LFS digests, checked here): dense8 3d441718…aec3b6e2, mtp_qe 72d24109…b86f67.
+    revision: 1f5e055919c01d98da626b7fd5a1eba2a3a003ca
+    engine: qengine
+    kind: draft
+    files:
+      - dense8.safetensors
+      - mtp_qe.safetensors
+      - README.md
+    verify_glob: "*.safetensors"
+    manual_note: "QEngine's two files for the official checkpoint (bpx03, Apache-2.0, 1.29 GB): the dense attention weights in GPTQ INT8, one scale per 128 inputs (dense8.safetensors, 0.65 GB), and the model's DSpark drafter fine-tuned on its own outputs (mtp_qe.safetensors, 0.64 GB). Only QEngine's Inkling engine reads them, from their OWN folder (INK_DENSE8_FILE / INK_DRAFTER_FILE): never put them in Inkling-2-Mini/, where vLLM loads every *.safetensors file. They go with nvfp4-mxfp8, the checkpoint itself."

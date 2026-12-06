@@ -8,8 +8,9 @@
 #                       benched is not the one that did the one-time work)
 #   REPACK=1            build the pack again (the engine's prefill calibration for this PC is kept)
 #   VERIFY=0            skip the one-time SHA-256 check of the files
-#   MAYA_GPUS           the cards to start on, as the container sees them: "0" (single), "0,1" (dual, a layer
-#                       split: maya-mm3's tensor parallel is its EXL3 path's); the compose sets it
+#   MAYA_GPUS           the cards to start on, as the container sees them: "0" (single), "0,1" (dual), "0,1,2,3"
+#                       (multi4), a layer split on more than one (maya-mm3's tensor parallel is its EXL3 path's);
+#                       the compose sets it
 #   CONTEXT             --max-context (default 204800; Maya's own setup defaults to 65536 and recommends more
 #                       where memory holds it: the model reaches 1M, Maya has run 256K end to end). Every
 #                       position's K / V is pinned in RAM: 63,360 bytes a token at INT8, ~13.0 GB at 204800;
@@ -22,7 +23,7 @@
 #
 # The server's defaults for requests that name none, with nothing set: effort auto (MiniMax's adaptive thinking,
 # as Maya's own setup writes it) and sampling 1.0 / 0.95 (the model card's), the name minimax-m3.1-flash, an INT8
-# K / V cache, the DSpark drafter off (Maya's own default until a speed calibration says it pays) and a CPU lane
+# K / V cache, the DSpark drafter on (Maya's speed calibration kept it on two 3090s and on one; DSPARK=off turns it off) and a CPU lane
 # of half the CPUs (nproc / 2). A request's own reasoning_effort / chat_template_kwargs win, and so do the Chat
 # settings saved from Maya's web page (maya-mm3.shared-settings.json next to the config).
 #
@@ -30,7 +31,7 @@
 # point a slug at another quant's pack. Each quant has its own folder on /data.
 set -eu
 umask 0002                   # group-writable, so the launcher's user can clear /data
-TAG="${1:?the quant (minimax-maya-s) is this script's argument}"
+TAG="${1:?the quant (minimax-maya-s) is the argument to this script}"
 here="$(dirname "$0")"
 
 /opt/maya/.venv/bin/python "$here/mm3_prepare.py" --tag "$TAG" --context "${CONTEXT:-204800}" \

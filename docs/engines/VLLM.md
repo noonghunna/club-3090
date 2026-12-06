@@ -16,26 +16,15 @@ This is what the repo's [Quick start](../../README.md#quick-start) ships. Everyt
 
 ## What's in the box
 
-- vLLM nightly (pinned to `vllm/vllm-openai:nightly-7a1eb8ac2ec4ea69338c51dc7afd4b15010abfa8` = `0.20.1rc1.dev16+g7a1eb8ac2`)
-- Sandermage's [Genesis v7.69 dev tip patches](https://github.com/Sandermage/genesis-vllm-patches) (commit `2db18df`, mounted into vLLM's site-packages at boot)
-- `patch_inputs_embeds_optional.py` sidecar — backport of [vllm#35975](https://github.com/vllm-project/vllm/pull/35975), skips the text-only `inputs_embeds` GPU buffer (~444 MiB freed at boot on our 180K + MTP K=3 path). Required for the Cliff 2 60K closure recipe.
-- Our [`patch_tolist_cudagraph.py`](../../patches/patch_tolist_cudagraph.py) (CUDA graph capture fix for TurboQuant continuation prefill)
-- 6 compose variants with different KV/ctx/feature trade-offs (see [README Status](../../README.md#status-at-a-glance))
+- Stock `vllm/vllm-openai` at the release tag in `scripts/lib/profiles/engines/vllm-stable.yml` (`install.spec`); the engine profile is overlay-free and uses no Genesis (`required_genesis: false`)
+- Model-specific patches are volume-mounted by the composes that need them and listed in `scripts/lib/profiles/patches.yml` (e.g. the Qwen3.8 effort budget, the FlashInfer decode-pin fix, humming W4A8)
+- Composes per model under `models/<model>/vllm/compose/<topology>/<quant>/`; the catalog is `scripts/lib/profiles/registry.yaml`
 
 ---
 
 ## Quick recipe
 
-The README's Quick start is the canonical recipe. Reproduced here:
-
-```bash
-git clone https://github.com/noonghunna/qwen36-27b-single-3090.git
-cd qwen36-27b-single-3090
-bash scripts/setup.sh
-cd compose && docker compose up -d
-docker logs -f vllm-qwen36-27b      # wait for "Application startup complete"
-curl -sf http://localhost:8020/v1/models
-```
+The README's [Quick start](../../README.md#quick-start) is the canonical recipe: clone club-3090, run `scripts/setup.sh` to pick a model and fetch its weights, then `scripts/launch.sh` to pick a config for your GPUs and boot it. `scripts/switch.sh --list` shows every vLLM slug this machine can run.
 
 Verify:
 ```bash
@@ -61,7 +50,7 @@ bash scripts/bench.sh               # 3 warmups + 5 measured (narr + code)
 |---|---|
 | **Heavyweight** | Docker image is ~9 GB. NVIDIA-only. |
 | **Longer cold start** | ~2 min for compile + cudagraph capture. |
-| **Sensitive to upstream API drift** | We pin to a specific nightly SHA (`7a1eb8ac` = `0.20.1rc1.dev16`) to avoid this. Bumping the pin needs re-validation across all five main variants. |
+| **Sensitive to upstream API drift** | We pin a release tag of `vllm/vllm-openai` (`scripts/lib/profiles/engines/vllm-stable.yml`) to avoid this. A pin bump re-validates on one slug, picked by the [one-slug rule](../NIGHTLY_BUMP_RUNBOOK.md#3-boot-one-slug-on-the-new-pin): `bench.sh`, then `verify-full`. |
 | **Frontier features can ship with bugs** | TurboQuant × spec-decode × cudagraph corruption (the whole reason this repo's patches exist). |
 
 ---
@@ -71,6 +60,17 @@ bash scripts/bench.sh               # 3 warmups + 5 measured (narr + code)
 ### `--max-model-len` and `--gpu-memory-utilization`
 
 Control context vs activation headroom. See the [Activation-memory caveat](../../README.md#activation-memory-caveat-read-this-before-raising---max-model-len) — this is the most consequential tuning lever.
+
+**From vLLM v0.34.0 our composes also pass `--no-enable-extensible-kv-cache`.** v0.34.0's new default,
+the extensible KV cache, sizes the pool after warmup and keeps the larger of the activation peak and
+torch's reservation growth free in full, plus a margin of at least 1 GiB, on top of
+`--gpu-memory-utilization`. On 24 GB cards that stops `vllm/qwen38-27b-dual-max` at 262,144 context
+(3.25 GiB of KV against the 4.46 it needs) and shrinks `dual-fast`'s pool from 605K to 466K tokens.
+The flag returns to v0.33.0's estimate-based sizing: 283,527 and 602,678 tokens. What it gives up is
+the extensible cache's protection against memory spikes the profiling run misses; `verify-stress`
+fills `dual-max` to 240,663 tokens without an OOM. Composes that set `--kv-cache-memory-bytes` don't
+need it: that turns the extensible cache off by itself. Upstream: vllm#68184 in
+[UPSTREAM.md](../UPSTREAM.md).
 
 ### KV cache type (`--kv-cache-dtype`)
 

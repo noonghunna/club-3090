@@ -1,4 +1,5 @@
 #!/usr/bin/env bash
+# c3-test-tier: catalog
 # Drift-guard for the speculative-decoding depth default inside a compose.
 #
 # A compose that ships a drafter states its depth default in up to three places,

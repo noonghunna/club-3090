@@ -1,0 +1,30 @@
+# Offline tests that fail on a GitHub-hosted runner for reasons that say nothing about the change
+# under test: the runner has no GPU, no nvidia-smi, no model weights, and the suite's python has
+# no tools/ dependencies. The CI jobs that run `scripts/run-tests.sh --offline` (guards-offline,
+# and community-env-matrix's Python 3.10 leg) do it through scripts/ci/expected_failures.py, which
+# reads this file. A failure seen in ONE job only goes in that job's own list instead
+# (ci-expected-failures-py310.txt for the 3.10 leg).
+#
+# One entry per line: `<test path> <reason>`. The reason says why it fails on the runner and what
+# fixes it. The list only SHRINKS, and the checker holds it to that:
+#   - an unlisted failure fails CI;
+#   - a listed test that PASSES fails CI (stale: delete the line in the PR that fixed it);
+#   - an unlisted test that checks nothing here (exit 77, or "skipped" as its last line) fails CI;
+#   - a listed path that no longer exists fails CI; an entry with no reason fails CI.
+# Never list a flaky test: it will pass on some runs and fail CI as stale. Fix it instead.
+# The fix for each entry below is a follow-up PR that makes the test supply what it reads
+# (a stub nvidia-smi on PATH, a fixture capture dir), not an edit to this file.
+#
+# Found 2026-12-02 by running `run-tests.sh --offline` with nvidia-smi off PATH; each one passes
+# on the reference rig.
+scripts/tests/test-bench-interconnect-qengine.sh bench_interconnect_block prints nothing without nvidia-smi, so the "layer 2 n/a" line it asserts is missing; stub nvidia-smi in the test
+scripts/tests/test-cpu-moe-split-fit.sh the fit reads free VRAM from the real nvidia-smi and gets "unset" on a GPU-less runner; stub nvidia-smi with fixed cards
+scripts/tests/test-diagnose-estate.sh an unguarded subprocess call to nvidia-smi raises FileNotFoundError and the test exits under set -e with an empty log; stub nvidia-smi (and catch the missing tool in the code)
+scripts/tests/test-estate-json.sh same unguarded nvidia-smi call as test-diagnose-estate (FileNotFoundError, empty log); stub nvidia-smi
+scripts/tests/test-hwdetect.sh the "real detect_hardware_sm() restored after the context" check compares against the live nvidia-smi answer, which is None on a runner; stub nvidia-smi or compare against the pre-context value
+scripts/tests/test-launch-compat.sh a python helper calls nvidia-smi without catching FileNotFoundError (traceback, then a broken excepthook on "-"); stub nvidia-smi in the test
+scripts/tests/test-parallel-boot.sh subprocess.run(["nvidia-smi", "topo", "-m"]) raises FileNotFoundError on a runner; stub nvidia-smi in the test
+scripts/tests/test-pod-cli.sh "create chat (TP=1 on GPU 1)" needs a second GPU from the real nvidia-smi; stub nvidia-smi with two cards
+scripts/tests/test-preflight-autodetect.sh soak.sh stops with "'nvidia-smi' not found in PATH" before its remote-URL host-mode leg; stub nvidia-smi in the test
+scripts/tests/test-compose-facts-shared.sh its cockpit leg imports club3090_cockpit.data, which pulls in tui-core's detect.py and so httpx, which only the tools venv carries (it runs with that venv in the tools-tests job); stdlib-only import of data.py, or a visible skip without the tools deps, removes it
+scripts/tests/test-litellm-local-config.sh section 3 asserts `docker compose config --hash litellm` does not change with the keys file's PATH; docker compose 2.38 (GitHub's ubuntu-24.04 image) hashes the env_file path, v5.8 (the reference rig) does not, so on an older compose every gpu-mode gateway would recreate the container; follow-up: pass the keys at a stable path, then drop this line

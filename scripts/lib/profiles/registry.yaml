@@ -30,7 +30,7 @@ entries:
     spec_method: null
     kv_format: fp8_e4m3
     act_format: 16bit
-    act8_capable: true
+    act8_capable: false
     offload: null
     moe_cache: false
     host_ram_gb: null
@@ -61,7 +61,7 @@ entries:
     spec_method: null
     kv_format: fp8_e4m3
     act_format: 16bit
-    act8_capable: true
+    act8_capable: false
     offload: null
     moe_cache: false
     host_ram_gb: null
@@ -92,7 +92,7 @@ entries:
     spec_method: null
     kv_format: fp8_e4m3
     act_format: 16bit
-    act8_capable: true
+    act8_capable: false
     offload: null
     moe_cache: false
     host_ram_gb: null
@@ -216,7 +216,7 @@ entries:
     spec_method: null
     kv_format: fp8_e4m3
     act_format: 16bit
-    act8_capable: true
+    act8_capable: false
     offload: null
     moe_cache: false
     host_ram_gb: null
@@ -1907,6 +1907,54 @@ entries:
     gateway: true
     serve_aliases: []
     category: uncensored
+  llamacpp/qwen4-35b-a3b-dual-udq4km:
+    origin: core
+    model: qwen4-35b-a3b
+    weights_variant: unsloth-ud-q4km
+    workload: long-ctx-single
+    engine: llama-cpp-local
+    drafter: qwen-mtp-builtin
+    spec_method: null
+    kv_format: q8_0
+    act_format: 16bit
+    act8_capable: false
+    offload: null
+    moe_cache: false
+    host_ram_gb: null
+    kv_offload: null
+    chat_template: native
+    tp: 2
+    max_ctx: 262144
+    max_num_seqs: 1
+    mem_util: null
+    compose_path: models/qwen4-35b-a3b/llama-cpp/compose/dual/unsloth-ud-q4km/base.yml
+    requires_nvlink: false
+    requires_homogeneous_arch: false
+    required_engine_features: []
+    default_port: 8206
+    kvcalc_key: SKIP
+    status: experimental
+    status_note: "🧪 EXPERIMENTAL 2026-12-04 — Qwen4-35B-A3B (56.82B MoE, GGUF arch `qwen4exp` / HF Qwen4MoeForConditionalGeneration) on mainline llama.cpp — the only servable route today (vLLM cannot run the arch; vllm#71659 open). unsloth UD-Q4_K_M (Dynamic 3.1), 36.09 GB for the whole artifact — 23.66 GB main file + 11.52 GB IQ4_NL n-gram table (`-00002-of-00002`, llama.cpp needs both) + 0.90 GB mmproj-BF16 — with the MTP head INSIDE the main file (`blk.40.nextn.*`, `block_count = 41` = 40 + the head), so the drafter is the built-in kind (`--spec-type draft-mtp`, no `--spec-draft-model`, `qwen-mtp-builtin`). The arch landed in mainline 2026-12-03 via ggml-org/llama.cpp#33626 (merge 74e7f446 = tip of tag b12969) and was IMAGE-gated, not code-gated; `llama-cpp-local` pins the release that carries it — v1.1.1 = build **b12977** (image `server-cuda-v1.1.1`, digest `e401af28…`, commit `1579b02545…`). The IQ4_NL table is over llama.cpp's >4 GiB lazy threshold, so `--lazy-mode auto` keeps it out of resident memory — resident weights are file 1 alone, 23.66 GB of 48 GB; ⛔ that REQUIRES mmap (`--load-mode none` would force the table resident). unsloth publishes the table standalone under `engram/` (BF16 / Q8_0 / Q5_1 / IQ4_NL) for llama.cpp's `--ple` (ggml-org#31185); NOT shipped — its own table ladder prices IQ4_NL at relative RMSE 0.0758 vs BF16 (Q8_0 0.0053) and the Q8_0 swap costs 21.8 GB of host RAM. Fit arithmetic: per-token KV grows on only 10 of 40 layers (K+V 1,024 elements/token/layer), while the 30 GDN layers cost a FIXED per-slot state ≈ 31.5 MB (n_v_heads 32 × 128 × 128 per layer, bf16) plus ~1.5 MB of conv state — not a per-token row. ⚠️ `-ub 512`: the logits buffer is n_ubatch × 248,320 × 4 B (4.07 GB at 4096) and no measurement here licenses 4096 on 24 GB cards; 512 is what every sibling dual llama.cpp compose ships. ⚠️ NO `--reasoning-effort` / `--reasoning` flag: the model's template raises on `enable_thinking=false` + any effort != off, and a server-side dial is injected into every request — it turned the stack's thinking-off switch into an HTTP 500 (wire-probed 2026-12-04). Thinking on/off and effort are per-request; the deployment default is the engine pair's `default_when_unset`. Weights (catalog): unsloth UD-Q4_K_M 36.09 GB (2 files + mmproj); Qwen/Qwen4-35B-A3B-FP8 60.20 GB is the vLLM-ready variant, held for when vllm#71659 lands. Booted + measured 2026-12-04 on pin v1.1.1 (b12977): verify-full 10/10 (MTP accept 0.601, vision 4/4) · verify-stress 8/8 (NIAH ceiling ladder clean to 240,280 tok = 91% of n_ctx) · bench 122.06 narr / 148.49 code TPS (CV 1.9% / 0.9%) · prefill 4072@10k / 3637@90k · 16,668 / 14,112 MiB per card. Wire-probed on this binary: `enable_thinking:false` alone → 200 with no reasoning; `enable_thinking:false` + `reasoning_effort` → the template's 500; an effort with thinking on → 200. Owed before a promotion gate: soak-continuous, `quality-test.sh --quick`, a BENCHMARKS.md row."
+    weights_companions: []
+    gateway: false
+    serve_aliases: []
+    category: frontier
+    sampler_profiles:
+      instruct:
+        temperature: 0.7
+        top_p: 0.8
+        top_k: 20
+        min_p: 0.0
+        presence_penalty: 1.5
+        repetition_penalty: 1.0
+      thinking:
+        temperature: 1.0
+        top_p: 0.95
+        top_k: 20
+        min_p: 0.0
+        presence_penalty: 0.0
+        repetition_penalty: 1.0
+    sampler_default_mode: thinking
   llamacpp-club3090/inkling-small-dual-iq4xs-moecache:
     origin: core
     model: inkling-small
@@ -2006,6 +2054,171 @@ entries:
     serve_aliases: []
     required_sm: 8.6
     category: frontier
+  vllm/inkling-2-mini-dual-fast:
+    origin: core
+    model: inkling-2-mini
+    weights_variant: nvfp4-mxfp8
+    workload: long-ctx-single
+    engine: vllm-inkling
+    drafter: inkling-2-mini-dspark
+    spec_method: null
+    kv_format: bf16
+    act_format: 16bit
+    act8_capable: false
+    offload: null
+    moe_cache: false
+    host_ram_gb: null
+    kv_offload: null
+    chat_template: native
+    tp: 2
+    max_ctx: 262144
+    max_num_seqs: 8
+    mem_util: 0.9
+    compose_path: models/inkling-2-mini/vllm-inkling/compose/dual/nvfp4-mxfp8/dspark.yml
+    requires_nvlink: false
+    requires_homogeneous_arch: false
+    required_engine_features: []
+    default_port: 8226
+    kvcalc_key: SKIP
+    status: incubating
+    status_note: "Inkling-2-Mini on two cards (TP=2) at 262144 (the maintainer's cap), BF16 KV (pool 327,414 tokens), DSpark 7 tokens, int8 weights quantized at load (VLLM_INKLING_W8=attn,head,markov,draft, image r2; code from lulakien/inkling2-mini-3090-recipe). Validated 2026-11-27/28 through switch.sh on a local build of image r2 (the pushed build, 80afbe99, booted with verify-full all pass on 2026-11-28), 2x RTX 3090 at 230 W joined by NVLink, custom all-reduce off: verify-full all pass (vision 4/4, DSpark acceptance length 2.88), verify-stress all pass (ceiling ladder recalled to 240,548 tokens, 91% of 262K), bench.sh on its own boot 138.22 / 207.06 wall tok/s narrative / code (r1, same cards: 130.83 / 175.55), prefill 5,817 @10K / 4,454 @90K, peak VRAM 44,944 MiB. On r1 2026-11-22 (old cards, PCIe): 120.41 / 159.23, pool 312,280. BF16 on purpose: with FP8 KV the same config was slower (105.80 / 158.25 on the overlay, 2026-11-21) and verify-full [5]'s seeded haiku sample looped on both boots tried. DSpark needs --max-num-seqs 8. sm_86 only (the image's FA2 vision library is sm_80 cubins: no sm_90+, no 5090). A club-built bridge image until a vLLM release runs Inkling-2-Mini on sm_86. ALWAYS REASONS: reasoning_effort minimal ... xhigh (default high), not enable_thinking; `none` is not off. The model card documents long reasoning loops 'particularly when debugging code' and recommends output-token caps. Quality not measured (no 8-pack; for the int8 weights lulakien reports MMLU 911 vs 908 in bf16), no soak."
+    weights_companions: []
+    gateway: false
+    serve_aliases: []
+    required_sm: 8.6
+    supported_sm:
+      - 8.6
+  vllm/inkling-2-mini-single-max:
+    origin: core
+    model: inkling-2-mini
+    weights_variant: nvfp4-mxfp8
+    workload: long-ctx-single
+    engine: vllm-inkling
+    drafter: null
+    spec_method: null
+    kv_format: fp8_e4m3
+    act_format: 16bit
+    act8_capable: false
+    offload: null
+    moe_cache: false
+    host_ram_gb: null
+    kv_offload: null
+    chat_template: native
+    tp: 1
+    max_ctx: 240000
+    max_num_seqs: 2
+    mem_util: 0.94
+    compose_path: models/inkling-2-mini/vllm-inkling/compose/single/nvfp4-mxfp8/fp8.yml
+    requires_nvlink: false
+    requires_homogeneous_arch: false
+    required_engine_features: []
+    default_port: 8227
+    kvcalc_key: SKIP
+    status: incubating
+    status_note: "Inkling-2-Mini on one card at 240000 (the most that fits at util 0.94 on image r2, vLLM's estimate 244,480; 262K needs 4.51 GiB of KV against 4.24), FP8 KV in software (pool 243,989 tokens), int8 weights quantized at load (VLLM_INKLING_W8=attn,head,markov,draft, image r2; code from lulakien/inkling2-mini-3090-recipe), no drafter, util 0.94, --max-num-batched-tokens 512 --max-num-seqs 2 --no-async-scheduling. Validated through switch.sh on a local build of image r2 (the pushed build, 80afbe99, booted with verify-full all pass on 2026-11-28), one RTX 3090 at 230 W: at 240K (2026-11-28) verify-full all pass, verify-stress all pass (ceiling ladder recalled to 220,254 tokens, 1,218 MB free throughout); bench.sh on its own boot at 180K (2026-11-27) 88.03 / 87.55 wall tok/s (r1 on the same card 76.65 / 76.39; r2's SM clock 7% higher), TTFT 117 ms, prefill 2,737 @10K / 1,643 @90K, peak VRAM 22,902 MiB. Util 0.95 leaves under verify-stress's 1,024 MB margin (1,017 MB on r1). On r1 (bf16 weights) the cap was 180000 (pool 187,450); BF16 KV topped out at ~97K. sm_86 only (the image's FA2 vision library is sm_80 cubins: no sm_90+, no 5090). A club-built image, which this slug keeps for FP8 KV after a vLLM release runs Inkling-2-Mini on sm_86 (stock vLLM gates Inkling's FP8 KV to SM12x; maintainer decision 2026-11-22). ALWAYS REASONS: reasoning_effort minimal ... xhigh (default high), not enable_thinking; `none` is not off. The model card documents long reasoning loops 'particularly when debugging code' and recommends output-token caps. Quality not measured (no 8-pack; for the int8 weights lulakien reports MMLU 911 vs 908 in bf16), no soak."
+    weights_companions: []
+    gateway: false
+    serve_aliases: []
+    required_sm: 8.6
+    supported_sm:
+      - 8.6
+  vllm/inkling-2-mini-single-fast:
+    origin: core
+    model: inkling-2-mini
+    weights_variant: nvfp4-mxfp8
+    workload: long-ctx-single
+    engine: vllm-inkling
+    drafter: inkling-2-mini-dspark
+    spec_method: null
+    kv_format: fp8_e4m3
+    act_format: 16bit
+    act8_capable: false
+    offload: null
+    moe_cache: false
+    host_ram_gb: null
+    kv_offload: null
+    chat_template: native
+    tp: 1
+    max_ctx: 150000
+    max_num_seqs: 2
+    mem_util: 0.94
+    compose_path: models/inkling-2-mini/vllm-inkling/compose/single/nvfp4-mxfp8/dspark-fp8.yml
+    requires_nvlink: false
+    requires_homogeneous_arch: false
+    required_engine_features: []
+    default_port: 8228
+    kvcalc_key: SKIP
+    status: incubating
+    status_note: "Inkling-2-Mini on one card at 150000 (the most that fits at util 0.94 on image r2, vLLM's estimate 154,240; the drafter's own KV is BF16), FP8 KV in software (pool 155,935 tokens), DSpark 7 tokens, int8 weights quantized at load (VLLM_INKLING_W8=attn,head,markov,draft, image r2; code from lulakien/inkling2-mini-3090-recipe), util 0.94, --max-num-batched-tokens 512 --max-num-seqs 2 --no-async-scheduling. Validated through switch.sh on a local build of image r2 (the pushed build, 80afbe99, booted with verify-full all pass on 2026-11-28), one RTX 3090 at 230 W: at 150K (2026-11-28) verify-full all pass (vision 4/4, DSpark acceptance length 3.06), verify-stress all pass (ceiling ladder recalled to 137,700 tokens, 1,196 MB free throughout); bench.sh on its own boot at 100K (2026-11-27) 91.67 / 138.72 wall tok/s, TTFT 65-69 ms, prefill 2,692 @10K / 1,660 @90K, peak VRAM 23,160 MiB. Util 0.95 fits 160K but left 954 MB free at the ceiling, under verify-stress's 1,024 MB margin. On r1 (bf16 weights) the cap was 100000 (pool 112,381) at util 0.95: 90.85 / 135.31. sm_86 only (the image's FA2 vision library is sm_80 cubins: no sm_90+, no 5090). A club-built image, which this slug keeps for FP8 KV after a vLLM release runs Inkling-2-Mini on sm_86 (stock vLLM gates Inkling's FP8 KV to SM12x; maintainer decision 2026-11-22). ALWAYS REASONS: reasoning_effort minimal ... xhigh (default high), not enable_thinking; `none` is not off. The model card documents long reasoning loops 'particularly when debugging code' and recommends output-token caps. Quality not measured (no 8-pack; for the int8 weights lulakien reports MMLU 911 vs 908 in bf16), no soak."
+    weights_companions: []
+    gateway: false
+    serve_aliases: []
+    required_sm: 8.6
+    supported_sm:
+      - 8.6
+  strata/inkling-2-mini-sq20-single:
+    origin: core
+    model: inkling-2-mini
+    weights_variant: strata-sq20
+    workload: long-ctx-single
+    engine: strata
+    drafter: null
+    spec_method: dflash2
+    kv_format: fp8_e4m3
+    act_format: 16bit
+    act8_capable: false
+    offload: engine
+    moe_cache: false
+    host_ram_gb: 12
+    kv_offload: null
+    chat_template: native
+    tp: 1
+    max_ctx: 262144
+    max_num_seqs: 1
+    mem_util: null
+    compose_path: models/inkling-2-mini/strata/compose/single/strata-sq20/base.yml
+    requires_nvlink: false
+    requires_homogeneous_arch: false
+    required_engine_features: []
+    default_port: 8229
+    kvcalc_key: SKIP
+    status: incubating
+    status_note: "Inkling-2-Mini on one card at 262144 (the maintainer's cap): Strata's own SQ-20 build (its 0.2.23 v2 files) on Strata's strata-inkling engine, FP8 KV by default (lossy 8-bit, maintainer 2026-11-29; KV=fp16, Strata's own lossless pick, or k8v8 / k8v4 for one launch) with the global layers' KV partly mapped into host RAM (107,008 tokens in VRAM + 155,136 in host RAM, 2,500 MiB, on engine 0.1.70 with the drafter; FP16: 57,600 + 204,544, 6,392 MiB), a 1,024-token prefill chunk (PREFILL_CHUNK; Strata's own pick here is 512), all 3,072 experts in VRAM, the DFlash 2 drafter (Strata's copy of incoai/Inkling-2-Mini-DFlash2, its own weights folder, named by STRATA_INK_DFLASH2; Strata 0.2.23 dropped DSpark), DRAFTING=auto, vision on, one request at a time. Validated 2026-11-28 through switch.sh on the pinned 0.2.23 image (digest 547f0781, its bundled Inkling engine 0.1.70; the launcher blocks the update feed), one RTX 3090 (GPU0) at 230 W, a fresh data volume, the defaults: ready 96 s at the first start (setup + Strata's drafting probe: 1.39x, code 1.95x, chat 0.98x, so it drafts), 40 s after; verify-full all pass incl. thinking and vision 4/4, DFlash 2 draft acceptance 0.97; verify-stress all pass with the drafter on, the ceiling ladder recalled to 240,546 tokens (91% of 262,144; prompts read at 1,141 tok/s at 94K, 717 at 240K), 1,224 MB free, peak 23,516 MiB. bench.sh on its own boot (2026-11-28, GPU0, 230 W): decode 74.67 / 91.72 tok/s narrative / code, prefill 1,730 / 1,181 tok/s at 10K / 90K, TTFT 23 ms, drafts accepted 47.1%, peak 22,892 MiB, 42.3 tok/s at 90K deep; with Strata's own chunk (512) the same day 74.59 / 91.40, prefill 1,465 / 1,034. KV=fp16 (lossless): 57,600 tokens in VRAM, decode 76.00 / 81.45, prefill 1,734 / 1,173, 19.1 tok/s at 90K deep; verify-full and verify-stress all pass (recalled to 240,547, 996 MB free). An install set up on 0.2.22 passes verify-full on FP16 and (2026-11-29) on the FP8 default. On 0.2.22 (DSpark, 2026-11-27, same card): 69.31 / 86.08, prefill 1,495 / 1,042. A fresh 0.2.23 install's setup writes --draft off when no drafter sits beside the model; the launcher takes it out when the file STRATA_INK_DFLASH2 names is there. Effort is the request's from 0.2.21 (none 0 reasoning chars, minimal 929, low 1,274 = the unset default, medium 1,548, high 2,510, xhigh 2,883; temperature 0, measured on 0.2.21); our launcher sets no default. History: 0.2.21 (2026-11-24, the old GPU1, DSpark built into the 0.2.22-format pack): verify-full and verify-stress all pass, 71.53 / 90.41, prefill 1,761 / 1,225, 74,240 tokens of KV in VRAM + 187,904 in host RAM (5.9 GB), MemAvailable fell 7.9 GB at ready and 9.8 GB at its lowest; on 0.2.20's image (engine 0.1.66) every request ran at effort none, 3 slots, 22.4 GB of KV in host RAM. Not on Strata 0.2.19: its Inkling engine 0.1.65 has no host KV offload and runs out of VRAM at this context."
+    weights_companions:
+      - strata-dflash2
+    gateway: false
+    serve_aliases: []
+  strata-maya/inkling-2-mini-single-ud-q4kxl:
+    origin: core
+    model: inkling-2-mini
+    weights_variant: unsloth-ud-q4kxl
+    workload: long-ctx-single
+    engine: strata-maya
+    drafter: maya-ik2-dspark
+    spec_method: null
+    kv_format: fp8_e4m3
+    act_format: 16bit
+    act8_capable: false
+    offload: null
+    moe_cache: false
+    host_ram_gb: null
+    kv_offload: null
+    chat_template: native
+    tp: 1
+    max_ctx: 262144
+    max_num_seqs: 1
+    mem_util: null
+    compose_path: models/inkling-2-mini/strata-maya/compose/single/unsloth-ud-q4kxl/dspark.yml
+    requires_nvlink: false
+    requires_homogeneous_arch: false
+    required_engine_features: []
+    default_port: 8230
+    kvcalc_key: SKIP
+    status: incubating
+    status_note: "Inkling-2-Mini on one card at 262144 (the maintainer's cap) on Project Maya's maya-ik2 (v1.1.72 on; a supported model upstream from v1.1.79): unsloth's UD-Q4_K_XL GGUF read in place, every expert in VRAM, FP8 E4M3 KV, the model's own DSpark drafter with --drafting auto, text only, one request at a time. Validated through switch.sh on one RTX 3090 at 230 W. On v1.1.77 (2026-11-24): ready 20 s, the drafting choice measured on v1.1.75 reused from the data volume; verify-full all pass (vision n/a: text only), draft acceptance 0.94; effort reaches the template (minimal 0 reasoning chars / 140 tokens, xhigh 3,002 / 1,353, unset high 3,777 / 1,409: the same as on v1.1.75); 23,578 MiB on the card at ready. On a local v1.1.75 + maya-ik2 image built from the same recipe (2026-11-23): ready 44 s on the first start (SHA-256 check, tokenizer export, the drafting measurement in 19 s, which picked the drafter: 106.9 tok/s against 102.0 with no drafting); verify-full all pass, draft acceptance 0.92; verify-stress all pass, the ceiling ladder recalled to 240,545 tokens (91% of 262,144; prefill 1,526 tok/s at 94K, 1,155 at 240K); 23,652 MiB (24.8 GB) of the card's 24,576 MiB at its peak; host RAM fell 2.2 GB at most. verify-stress was not re-run on v1.1.77 (maintainer's call). Needs Maya v1.1.72 or newer in an image whose recipe builds maya-ik2 (club-3090's recipe builds it from #2140: every pinned image from v1.1.77 on). bench.sh on its own boot on v1.1.80 (5d0b1f8d; 2026-11-25, GPU1, 230 W): ready 8 s (the drafting choice reused, DSpark on), decode 109.54 / 148.90 tok/s narrative / code (CV 0.9 / 2.5%), prefill 2,131 / 1,799 tok/s at 10K / 90K, TTFT 111 / 119 ms, 23,594 MiB at its peak; on v1.1.78 (2026-11-24) 114.11 / 150.00 and 2,157 / 1,816, one boot each. No decode-at-depth figure: Maya refuses ignore_eos, so the long-prompt runs stop early. verify-full and the effort probe were not re-run on v1.1.80. bench.sh on its own boot on v1.1.84 (ab7975d4; 2026-11-28, GPU0 of the new cards, 230 W): ready 12 s, decode 101.07 / 126.76 tok/s narrative / code (CV 1.6 / 2.7%), prefill 2,054 / 1,709 tok/s at 10K / 90K, TTFT 115 / 121 ms, drafts accepted 50.0% (drafting auto, drafts offered), 23,594 MiB at its peak; decode at depth 90.4 @10K / 75.2 @90K, PROMPTED. v1.1.83 on the same card (2026-11-27): 99.85 / 128.65, prefill 2,094 / 1,764: the same within one boot each (v1.1.84 changes maya-ik2 only through opt-ins for RTX 20 cards and AMD on Windows)."
+    weights_companions: []
+    gateway: false
+    serve_aliases: []
   llamacpp-club3090/glm53-flash-dual-iq4xs-moecache:
     origin: core
     model: glm-5.3-flash
@@ -2068,7 +2281,7 @@ entries:
     default_port: 8120
     kvcalc_key: SKIP
     status: experimental
-    status_note: "🐣 NEVER BOOTED -- this rig has 2 GPUs, so 4-card topologies are COMMUNITY-VALIDATED BY DESIGN; 'never booted here' is a permanent property, not a TODO. ⚠️⚠️ ALL TUNING IS INHERITED FROM THE DUAL SLUG, NOT DERIVED FOR 4 CARDS: RESERVE_MB=1536, -ub/-b 4096, SPEC_N=3, DRAFT_DEVICE=CUDA1 and MMPROJ_DEVICE=CUDA0 were every one measured on 2x24 GB. Re-derive before trusting them. ⚠️ `-ot` force-disables pipeline parallelism (silently), so prefill is GPU-asymmetric -- measured GPU0 67.6% SM vs GPU1 26.6% on 2 cards -- and the waste scales WITH card count. Do NOT size a 4-card deployment by extrapolating single-card prefill throughput. See docs/ADDING_MODELS.md M1-M10 and learnings/moe-cache-engine.md section 11. Shipped z.ai vendor serving config (temperature 1 / top_p 0.95 / reasoning_effort max / clear_thinking false / max_tokens 65536) + vision. ⚠️⚠️ THINKING CANNOT BE DISABLED: z.ai docs state GLM-5.3-FLASH uses forced thinking and thinking.type=disabled RETURNS AN ERROR; the working control is reasoning_effort (max|high|low, `low` is 5.3/5.3-Flash-only) and `none` is NOT valid -- silently ignored. Measured: low -> 0 ch reasoning, max -> ~1,170 ch. NOT a graded dial -- `high` lands beside `low`, not between. Per-request overrides BEAT this server default (verified both via chat_template_kwargs and the top-level OpenAI field), which is the intended split: serving ships vendor, agents dial per request. ⚠️ Expert pool 2,143 slots (CUDA0 iq3_s 763 + iq4_xs 395; CUDA1 iq3_s 921 + iq4_xs 64) at RESERVE_MB=1536 -- read at LLAMA_ARG_LOG_VERBOSITY=4 and SUMMED per device; a single pool's used=N/N counter under-reports ~4x. ⚠️ QUALITY UNTESTED at any quant -- no 8-pack has been run on this model."
+    status_note: "🐣 NEVER BOOTED -- this rig has 2 GPUs, so 4-card topologies are COMMUNITY-VALIDATED BY DESIGN; 'never booted here' is a permanent property, not a TODO. ⚠️⚠️ ALL TUNING IS INHERITED FROM THE DUAL SLUG, NOT DERIVED FOR 4 CARDS: RESERVE_MB=1536, -ub/-b 4096, SPEC_N=3, DRAFT_DEVICE=CUDA1 and MMPROJ_DEVICE=CUDA0 were every one measured on 2x24 GB. Re-derive before trusting them. ⚠️ `-ot` force-disables pipeline parallelism (silently), so prefill is GPU-asymmetric -- measured GPU0 67.6% SM vs GPU1 26.6% on 2 cards -- and the waste scales WITH card count. Do NOT size a 4-card deployment by extrapolating single-card prefill throughput. See docs/ADDING_MODELS.md M1-M11. Shipped z.ai vendor serving config (temperature 1 / top_p 0.95 / reasoning_effort max / clear_thinking false / max_tokens 65536) + vision. ⚠️⚠️ THINKING CANNOT BE DISABLED: z.ai docs state GLM-5.3-FLASH uses forced thinking and thinking.type=disabled RETURNS AN ERROR; the working control is reasoning_effort (max|high|low, `low` is 5.3/5.3-Flash-only) and `none` is NOT valid -- silently ignored. Measured: low -> 0 ch reasoning, max -> ~1,170 ch. NOT a graded dial -- `high` lands beside `low`, not between. Per-request overrides BEAT this server default (verified both via chat_template_kwargs and the top-level OpenAI field), which is the intended split: serving ships vendor, agents dial per request. ⚠️ Expert pool 2,143 slots (CUDA0 iq3_s 763 + iq4_xs 395; CUDA1 iq3_s 921 + iq4_xs 64) at RESERVE_MB=1536 -- read at LLAMA_ARG_LOG_VERBOSITY=4 and SUMMED per device; a single pool's used=N/N counter under-reports ~4x. ⚠️ QUALITY UNTESTED at any quant -- no 8-pack has been run on this model."
     weights_companions:
       - dflash2-q4km
       - mmproj-f16
@@ -2103,7 +2316,7 @@ entries:
     default_port: 8121
     kvcalc_key: SKIP
     status: experimental
-    status_note: "🐣 NEVER BOOTED -- this rig has 2 GPUs, so 8-card topologies are COMMUNITY-VALIDATED BY DESIGN; 'never booted here' is a permanent property, not a TODO. ⚠️⚠️ ALL TUNING IS INHERITED FROM THE DUAL SLUG, NOT DERIVED FOR 8 CARDS: RESERVE_MB=1536, -ub/-b 4096, SPEC_N=3, DRAFT_DEVICE=CUDA1 and MMPROJ_DEVICE=CUDA0 were every one measured on 2x24 GB. Re-derive before trusting them. ⚠️ `-ot` force-disables pipeline parallelism (silently), so prefill is GPU-asymmetric -- measured GPU0 67.6% SM vs GPU1 26.6% on 2 cards -- and the waste scales WITH card count. Do NOT size a 8-card deployment by extrapolating single-card prefill throughput. See docs/ADDING_MODELS.md M1-M10 and learnings/moe-cache-engine.md section 11. Shipped z.ai vendor serving config (temperature 1 / top_p 0.95 / reasoning_effort max / clear_thinking false / max_tokens 65536) + vision. ⚠️⚠️ THINKING CANNOT BE DISABLED: z.ai docs state GLM-5.3-FLASH uses forced thinking and thinking.type=disabled RETURNS AN ERROR; the working control is reasoning_effort (max|high|low, `low` is 5.3/5.3-Flash-only) and `none` is NOT valid -- silently ignored. Measured: low -> 0 ch reasoning, max -> ~1,170 ch. NOT a graded dial -- `high` lands beside `low`, not between. Per-request overrides BEAT this server default (verified both via chat_template_kwargs and the top-level OpenAI field), which is the intended split: serving ships vendor, agents dial per request. ⚠️ Expert pool 2,143 slots (CUDA0 iq3_s 763 + iq4_xs 395; CUDA1 iq3_s 921 + iq4_xs 64) at RESERVE_MB=1536 -- read at LLAMA_ARG_LOG_VERBOSITY=4 and SUMMED per device; a single pool's used=N/N counter under-reports ~4x. ⚠️ QUALITY UNTESTED at any quant -- no 8-pack has been run on this model."
+    status_note: "🐣 NEVER BOOTED -- this rig has 2 GPUs, so 8-card topologies are COMMUNITY-VALIDATED BY DESIGN; 'never booted here' is a permanent property, not a TODO. ⚠️⚠️ ALL TUNING IS INHERITED FROM THE DUAL SLUG, NOT DERIVED FOR 8 CARDS: RESERVE_MB=1536, -ub/-b 4096, SPEC_N=3, DRAFT_DEVICE=CUDA1 and MMPROJ_DEVICE=CUDA0 were every one measured on 2x24 GB. Re-derive before trusting them. ⚠️ `-ot` force-disables pipeline parallelism (silently), so prefill is GPU-asymmetric -- measured GPU0 67.6% SM vs GPU1 26.6% on 2 cards -- and the waste scales WITH card count. Do NOT size a 8-card deployment by extrapolating single-card prefill throughput. See docs/ADDING_MODELS.md M1-M11. Shipped z.ai vendor serving config (temperature 1 / top_p 0.95 / reasoning_effort max / clear_thinking false / max_tokens 65536) + vision. ⚠️⚠️ THINKING CANNOT BE DISABLED: z.ai docs state GLM-5.3-FLASH uses forced thinking and thinking.type=disabled RETURNS AN ERROR; the working control is reasoning_effort (max|high|low, `low` is 5.3/5.3-Flash-only) and `none` is NOT valid -- silently ignored. Measured: low -> 0 ch reasoning, max -> ~1,170 ch. NOT a graded dial -- `high` lands beside `low`, not between. Per-request overrides BEAT this server default (verified both via chat_template_kwargs and the top-level OpenAI field), which is the intended split: serving ships vendor, agents dial per request. ⚠️ Expert pool 2,143 slots (CUDA0 iq3_s 763 + iq4_xs 395; CUDA1 iq3_s 921 + iq4_xs 64) at RESERVE_MB=1536 -- read at LLAMA_ARG_LOG_VERBOSITY=4 and SUMMED per device; a single pool's used=N/N counter under-reports ~4x. ⚠️ QUALITY UNTESTED at any quant -- no 8-pack has been run on this model."
     weights_companions:
       - dflash2-q4km
       - mmproj-f16
@@ -2663,7 +2876,7 @@ entries:
     default_port: 8122
     kvcalc_key: SKIP
     status: experimental
-    status_note: "🧪 Validated 2026-08-29 on llamacpp-club3090-v1.5 (rc0): verify-full 10/10 (the MTP check skipped then, as vLLM-log-format-specific; since 2026-10-15 it checks the ngram-mod drafter), bench-agentic 2x12 turns to 35,254 prompt tok with TTFT growing 8.0x against 25.1x context (SUB-LINEAR) and decode 27.7-44 TPS with no cliff in the 21-26K band, vision 4/4 on ground truth. bench.sh canonical: decode 39.28 narrative (CV 0.8%) / 38.57 code (CV 1.8%), prefill 749.09@10K (CV 0.2%), TTFT ~415 ms -- the FASTEST model on this stack as of this date, and the reason is expert BYTE-SIZE (1,638,400 weights per ffn_up vs GLM's 8,388,608), not the quant. Expert pool 9,435 slots (CUDA0 q4_K 3,044 + q5_1 1,490 + q8_0 128; CUDA1 q4_K 2,955 + q5_1 1,329 + q8_0 305 + q5_K 184) at MOE_RESERVE_MB=1536 -- read at LLAMA_ARG_LOG_VERBOSITY=4 and SUMMED per device; this quant makes 3-4 pools PER CARD and one pool's used=N/N under-reports badly. ⭐ Projector ships on the HOST (-mmdev none, default since 2026-08-29): on CUDA0 it cost 1,114 MiB and is allocated AFTER the pool is sized, leaving only 830 MiB headroom with a drafter active -- a latent OOM on the first image request. Host placement costs ZERO cache slots (9,435 either way) and GPU1 was byte-identical across the A/B. ⛔ NO DRAFTER EXISTS: no MTP head in the GGUF (nextn_predict_layers ABSENT, verified) and no external drafter for qwen4exp; engine support is an OPEN DRAFT PR (ggml-org/llama.cpp#27836). n-gram drafting needs no drafter file and IS available: ngram-mod at n_max=8 measured +64% on REPEATED context but -1.3% (noise) on held-out prompts -- the gain is cache-residency dependent, not acceptance dependent, so it is NOT enabled by default. ⛔ Its DEFAULTS are harmful (n_max=64 measured -7.6%) and --spec-draft-n-max binds NONE of the ngram types. ⚠️ Ships 204800, NOT the declared 262144 -- that boots but collapses the pool to 802/1,026 MiB. ⚠️ QUALITY UNTESTED -- no 8-pack has been run on this model."
+    status_note: "🧪 Validated 2026-08-29 on llamacpp-club3090-v1.5 (rc0), re-validated 2026-08-31 on v1.6-rc0 (verify-full 10/10 incl. vision, BENCHMARKS.md): verify-full 10/10 (the MTP check skipped then, as vLLM-log-format-specific; since 2026-10-15 it checks the ngram-mod drafter), bench-agentic 2x12 turns to 35,254 prompt tok with TTFT growing 8.0x against 25.1x context (SUB-LINEAR) and decode 27.7-44 TPS with no cliff in the 21-26K band, vision 4/4 on ground truth. bench.sh canonical: decode 39.28 narrative (CV 0.8%) / 38.57 code (CV 1.8%), prefill 749.09@10K (CV 0.2%), TTFT ~415 ms -- the FASTEST model on this stack as of this date, and the reason is expert BYTE-SIZE (1,638,400 weights per ffn_up vs GLM's 8,388,608), not the quant. Expert pool 9,435 slots (CUDA0 q4_K 3,044 + q5_1 1,490 + q8_0 128; CUDA1 q4_K 2,955 + q5_1 1,329 + q8_0 305 + q5_K 184) at MOE_RESERVE_MB=1536 -- read at LLAMA_ARG_LOG_VERBOSITY=4 and SUMMED per device; this quant makes 3-4 pools PER CARD and one pool's used=N/N under-reports badly. ⭐ Projector ships on the HOST (-mmdev none, default since 2026-08-29): on CUDA0 it cost 1,114 MiB and is allocated AFTER the pool is sized, leaving only 830 MiB headroom with a drafter active -- a latent OOM on the first image request. Host placement costs ZERO cache slots (9,435 either way) and GPU1 was byte-identical across the A/B. ⛔ NO DRAFTER EXISTS: no MTP head in the GGUF (nextn_predict_layers ABSENT, verified) and no external drafter for qwen4exp; engine support is an OPEN DRAFT PR (ggml-org/llama.cpp#27836). n-gram drafting needs no drafter file and IS available: ngram-mod at n_max=8 measured +64% on REPEATED context but -1.3% (noise) on held-out prompts -- the gain is cache-residency dependent, not acceptance dependent, yet it ships ON at n_max=8 (spec_method ngram-mod; SPEC_N=0 or SPEC=off disables). ⛔ Its DEFAULTS are harmful (n_max=64 measured -7.6%) and --spec-draft-n-max binds NONE of the ngram types. ⚠️ Ships 204800, NOT the declared 262144 -- that boots but collapses the pool to 802/1,026 MiB. ⚠️ QUALITY UNTESTED -- no 8-pack has been run on this slug (other Flash-Next slugs have 8-packs)."
     weights_companions:
       - mmproj-f16
     gateway: true
@@ -3211,7 +3424,7 @@ entries:
     default_port: 8099
     kvcalc_key: SKIP
     status: caveats
-    status_note: "ThinkingCap-Qwen3.6-27B AutoRound W4A16 (LeaderboardModel1; sym INT4 g128, mtp.fc@BF16 working head) served W4A8 — int8 activations via VLLM_MARLIN_INPUT_DTYPE=int8 + 2 vendored patches (patches/w4a8: INC input_dtype + negative-scale fold; AutoRound emits ~50% negative scales, folded at boot). Same qwen35-dense hybrid (48 linear + 16 full attn) + built-in MTP as Tess (DEFAULT n=3 since 2026-07-31; all TPS below were benched at n=5). TP=2 @262K + fp8_e4m3 KV. rebench-full 2026-07-21 (thinkingcap-27b-20260721-0758): 73.3 narrative / 106.1 code tok/s (MTP accept 5.0/80%), verify-stress boundary 8/8 (NIAH clean to 240K), soak PASS (0/100 silent-empty, p50 119.75 decode), 8-pack 113/150 off / 120/150 on — TOPS Tess W4A16 (108/115) and Qwen fast-tier (109) on BOTH legs (esp. reasoning: IF 15/15 + BugFind 15/15 think-on). n-sweep knee n=5 (code +64% 65->107; n=6/8 regress). CAVEAT (why caveats not production): ⚠️ MTP n>=4 CRASHES the engine under sustained multi-turn load (#758) — drafter intermittently emits all-`-1` draft token IDs → out-of-bounds embedding gather → cudaErrorIllegalAddress → dead worker; depth- and VRAM-independent (seen ~25K after a clean 240K prefill; lowering util and max-model-len both changed nothing); n=5 dies within 1-2 sessions, n=4 eventually, n=3/n=0 stable; hit on 3 rigs incl. 2x 5090. Default lowered 5→3; n=3 is UNBENCHED on the reference rig. Also THIN 69 MB VRAM margin at the 262K ceiling with MTP (MTP eats ~1.2 GB headroom; no-MTP ladder had 1245 MB) — NIAH recall is clean to 240K but sustained agents at MAX ctx should size below 262K or lower util. Vision tower resident but untested (text-only validated). Single-card W4A8 tops ~76K (vision-limited). Native template works (no froggeric pin needed). SPEC_N overridable."
+    status_note: "ThinkingCap-Qwen3.6-27B AutoRound W4A16 (LeaderboardModel1; sym INT4 g128, mtp.fc@BF16 working head) served W4A8 — int8 activations via VLLM_MARLIN_INPUT_DTYPE=int8 + 2 vendored patches (patches/w4a8: INC input_dtype + negative-scale fold; AutoRound emits ~50% negative scales, folded at boot). Same qwen35-dense hybrid (48 linear + 16 full attn) + built-in MTP as Tess (DEFAULT n=3 since 2026-07-31; all TPS below were benched at n=5). TP=2 @262K + fp8_e4m3 KV. rebench-full 2026-07-21 (thinkingcap-27b-20260721-0758): 73.3 narrative / 106.1 code tok/s (MTP accept 5.0/80%), verify-stress boundary 8/8 (NIAH clean to 240K), soak PASS (0/100 silent-empty, p50 119.75 decode), 8-pack 113/150 off / 120/150 on — TOPS Tess W4A16 (108/115) and Qwen fast-tier (109) on BOTH legs (esp. reasoning: IF 15/15 + BugFind 15/15 think-on). n-sweep knee n=5 (code +64% 65->107; n=6/8 regress). CAVEAT (why caveats not production): ⚠️ MTP n>=4 CRASHES the engine under sustained multi-turn load (#758) — drafter intermittently emits all-`-1` draft token IDs → out-of-bounds embedding gather → cudaErrorIllegalAddress → dead worker; depth- and VRAM-independent (seen ~25K after a clean 240K prefill; lowering util and max-model-len both changed nothing); n=5 dies within 1-2 sessions, n=4 eventually, n=3/n=0 stable; hit on 3 rigs incl. 2x 5090. Default lowered 5→3; n=3 is UNBENCHED on the reference rig. Also THIN 69 MB VRAM margin at the 262K ceiling with MTP (MTP eats ~1.2 GB headroom; no-MTP ladder had 1245 MB) — NIAH recall is clean to 240K but sustained agents at MAX ctx should size below 262K or lower util. Vision tower resident but untested (text-only validated). Single-card W4A8 tops ~76K (vision-limited). Native template works (no froggeric pin needed). SPEC_N overridable. ⚠️ vLLM v0.34.0 (2026-11-17): Marlin int8 is gone (#65542), so W4A8 now runs --quantization humming with the vllm-humming-w4a8 fixes, ported exactly like the Qwen3.8-27B W4A8 tiers that were booted on v0.34.0. This slug was NOT booted on v0.34.0: its weights are not on the reference rig."
     weights_companions: []
     gateway: false
     serve_aliases: []
@@ -3481,7 +3694,7 @@ entries:
     default_port: 8022
     kvcalc_key: SKIP
     status: experimental
-    status_note: "Qwen3.8-27B UD-IQ4_XS GGUF + F16 mmproj on a single 3090 (llama-cpp-local, b10236). q4_0/q4_0 KV @262144 + VISION, built-in MTP n=2 (--spec-type draft-mtp). ⭐ MAX-EVERYTHING single-card config (maintainer decision 2026-08-20): the q4_0 KV (BELOW the stack q8 serving floor) is the mechanism that fits full 262K ctx AND the F16 projector on one 24 GB card. For serving-grade q8_0 KV (131K) override KV_TYPE=q8_0 CTX_SIZE=131072 on this compose (q8@131K + vision, decode-free). ✅ VALIDATED 2026-08-20 (single 3090, GPU0, this exact compose): boots + fits 22,290 MiB load / 22,332 MiB peak under image-encode (~2.2 GiB headroom); verify-full PASS (all functional checks; the 2 skips are vLLM-only); image recognition CORRECT (blue-circle + red-7 probe); n_ctx_slot=262144, 'multimodal model' loaded; text decode projector-free (bench parity w/ the q8 text config, 61.7 narr / 72.7 code). CAVEATS: (1) q4_0 KV KLD ~5.75x worse than q8_0, NEVER depth-validated on this DeltaNet hybrid family — a max-ctx/vision exhibit, not serving-grade; (2) vision untested beyond one image probe — a large/high-res image at 262K encodes into far more tokens and could OOM the thin ~2.2 GiB margin (set IMAGE_MIN_TOKENS with budget in mind); (3) 262K NIAH-clean to 240,635 tok (91%) 2026-08-20 (addressability via verify-stress FAST; full-fidelity retrieval NIAH + fine ladder past 240K still unrun). Precedent: qwen3.6-27b's mtp-vision also ran q4_0 KV. Launch --force (incubating; hidden from switch.sh --list). Promote to 🧪/⚠️ only after a q4-config bench + verify-stress NIAH + soak; q4 KV keeps it off ✅ permanently (floor policy)."
+    status_note: "Qwen3.8-27B UD-IQ4_XS GGUF + F16 mmproj on a single 3090 (llama-cpp-local; validated on b10236). q4_0/q4_0 KV @262144 + VISION, built-in MTP n=2 (--spec-type draft-mtp). ⭐ MAX-EVERYTHING single-card config (maintainer decision 2026-08-20): the q4_0 KV (BELOW the stack q8 serving floor) is the mechanism that fits full 262K ctx AND the F16 projector on one 24 GB card. For serving-grade q8_0 KV (131K) override KV_TYPE=q8_0 CTX_SIZE=131072 on this compose (q8@131K + vision, decode-free). ✅ VALIDATED 2026-08-20 (single 3090, GPU0, this exact compose): boots + fits 22,290 MiB load / 22,332 MiB peak under image-encode (~2.2 GiB headroom); verify-full PASS (all functional checks; the 2 skips are vLLM-only); image recognition CORRECT (blue-circle + red-7 probe); n_ctx_slot=262144, 'multimodal model' loaded; text decode projector-free (bench parity w/ the q8 text config, 61.7 narr / 72.7 code). CAVEATS: (1) q4_0 KV KLD ~5.75x worse than q8_0, NEVER depth-validated on this DeltaNet hybrid family — a max-ctx/vision exhibit, not serving-grade; (2) vision untested beyond one image probe — a large/high-res image at 262K encodes into far more tokens and could OOM the thin ~2.2 GiB margin (set IMAGE_MIN_TOKENS with budget in mind); (3) 262K NIAH-clean to 240,635 tok (91%) 2026-08-20 (addressability via verify-stress FAST; full-fidelity retrieval NIAH + fine ladder past 240K still unrun). Precedent: qwen3.6-27b's mtp-vision also ran q4_0 KV. 🧪 experimental: launch with --force. Promote to ⚠️/✅ after a q4-config bench + verify-stress NIAH + soak; q4 KV does not by itself keep it off ✅ (maintainer ruling 2026-09-23, discussion #1385)."
     weights_companions:
       - gguf_mmproj_f16
     gateway: false
@@ -3529,7 +3742,7 @@ entries:
     default_port: 8182
     kvcalc_key: SKIP
     status: incubating
-    status_note: "🧪 prism-ml Bonsai 2 27B -- a TERNARY g128 quant of Qwen3.8-27B (weights in {-1,0,+1}, one FP16 scale per 128, in a blockwise Hadamard-rotated basis), architecture unchanged. PQ2_0 = 2.13 bpw / 7.21 GB, so a 27B-class reasoning model fits ONE 3090 whole -- no offload, no expert cache, ~1/2.4 the footprint of the UD-Q4_K_XL sibling (17.6 GB). ⭐ verify-full 2026-09-18: 8 PASS / 2 skipped / 0 FAIL at 262144 ctx + q8_0 KV -- tool calling, SSE streaming, streaming tool-calls with no <tool_call> leak, reasoning separation, cascade check clean (8,500 chars, variety 0.605, max_line_repeat 2), and VISION 4/4 ON GROUND TRUTH (the mmproj loads and is correct). The 2 skips are legitimate: Genesis is vLLM-only, and the MTP check greps vLLM's log format -- and this artifact has no MTP head anyway, so nothing is missed. ⭐ BOOTED 2026-09-18 in the shipped image: loads as `ftype: PQ2_0 - 2.13 bpw (group 128)`, thinking mode works, 71.1 tok/s decode / 350.9 tok/s prompt (llama-cli, 4096 ctx, -ngl 99); upstream reports A100 73.9 and RTX 4090 81.2 on this pack, so the rig is in family. ⚠️ That is llama-cli's own counter on ONE generation, NOT bench.sh -- not citable against a BENCHMARKS row. ⚠️⚠️ REQUIRES THE PrismML llama.cpp FORK AND FAILS SILENTLY WITHOUT IT: stock llama.cpp rejects PQ2_0/PTQ1_0 as unknown types and loads Q2_0 with NO warning while producing GARBAGE, having no Hadamard activation runtime. Verified from the GGUF header pre-download: general.file_type=141, 402 of 851 tensors type 142, against a mainline enum ending at TQ2_0=35. NEVER repoint this slug at llama-cpp-local / llamacpp-club3090 / ik-llama. ⚠️⚠️ QUALITY UNVERIFIED AND THE VENDOR FIGURE DOES NOT DESCRIBE THIS ARTIFACT: the card's 84.78 thinking avg (98.2% of FP16, vs IQ2_XXS 72.59) was measured 'with EvalScope + vLLM on H100', but these packs need the fork, not vLLM. No 8-pack was run here either. ⭐⭐ FULL 262144 CONTEXT ON ONE 3090, MEASURED, AND ~FREE: the whole ladder boots (32768/65536/98304/131072/196608/262144) and decode is FLAT across it -- 46.15/46.58 tok/s at 32768 vs 45.66/45.28 at 262144, ~2% across an 8x increase, because everything is GPU-resident and there is no offload budget to trade. VRAM scales linearly at +2,080 MiB per 32,768 tokens on f16 (65 KiB/token = 16 full-attn layers x 8 KV heads x 128 dim x 2B, matching the card's ~25%-full-attention claim). KV A/B at 262144: f16 23,806 MiB (97% of the card) vs q8_0 17,108 MiB (70%) for a 0.2% decode difference -- so q8_0 is shipped. ⚠️⚠️ NO MTP, AND NONE IS POSSIBLE FROM THIS FILE -- verified in the GGUF: qwen35.block_count=64, blk indices 0..63, ZERO nextn/mtp tensors. The unsloth GGUFs of this SAME model DO ship a built-in head at blk.64.nextn.*; prism-ml's ternary conversion dropped it. So 'Qwen3.8-27B has MTP' is true of the model and FALSE of this artifact, and every throughput figure here is UN-DRAFTED. An external draft model is the only remaining spec-dec option (upstream points at Bonsai-demo); untried. ⚠️ reasoning_effort `low` is UNSUPPORTED and silently behaves like xhigh (upstream), so the compose defaults to `medium`, unlike its qwen3.8-27b siblings. The vision mmproj (Q8_0, clip.projector_type=qwen3vl_merger) loads and passes verify-full's vision check (4/4 on ground truth, re-checked 2026-10-15 on b10776). ⚠️ PTQ1_0 (1.75 bpw, 5.95 GB) was not downloaded; the two packs INVERT by architecture (PQ2_0 wins H100/A100/Blackwell, PTQ1_0 Ada/L4) and the 3090 is in neither row, so the pack choice here is UNDETERMINED. ⚠️ ATTRIBUTION: the ternary kernels, method and both packings are prism-ml's work (Apache 2.0); we wrap their release binary and patch nothing."
+    status_note: "🧪 prism-ml Ternary-Bonsai-2.5-27B (2026-11-24, at revision f71afa90) -- a TERNARY g128 quant of Qwen3.8-27B (weights in {-1,0,+1}, one FP16 scale per 128, in a blockwise Hadamard-rotated basis), architecture unchanged, tuned for agentic and tool use. PQ2_0 = 2.13 bpw / 7.25 GB, so a 27B-class reasoning model fits ONE 3090 whole -- no offload, no expert cache. Same GGUF layout as Bonsai 2 and the same chat template, byte for byte. ⭐ Validated 2026-11-24 on prism-b12178 through switch.sh, one RTX 3090 at 230 W: verify-full all pass (tools, streamed tool calls, the reasoning split, the 2K-token output check) with VISION 4/4 ON GROUND TRUTH. bench.sh 62.39 / 61.68 tok/s narrative / code, prefill 1,171 @10K and 764 @90K, decode 56.2 at 10K depth and 27.3 at 90K, 16,226 MiB at peak (q8_0 KV, 262144). ⚠️⚠️ REQUIRES THE PrismML llama.cpp FORK AND FAILS SILENTLY WITHOUT IT: stock llama.cpp rejects PQ2_0/PTQ1_0 as unknown types and loads Q2_0 with NO warning while producing GARBAGE, having no Hadamard activation runtime (general.file_type=141, 402 of 851 tensors type 142, against a mainline enum ending at TQ2_0=35). NEVER repoint this slug at llama-cpp-local / llamacpp-club3090 / ik-llama. ⚠️⚠️ QUALITY UNVERIFIED HERE: PrismML's own figures (tool calling 77.2 vs FP16 77.7; AppWorld 51.2 -> 90.5 and SWE-bench Verified 60.8 -> 75.6 over Bonsai 2, thinking at xhigh) are theirs; no 8-pack on 2.5. ⚠️ NO MTP IN THIS FILE (64 blocks, zero nextn tensors); the -mtp sibling carries PrismML's own head. ⚠️ reasoning_effort `low` is unsupported upstream and runs close to xhigh, so the compose defaults to `medium`; on 2.5 at temperature 0 (3 prompts) unset ran exactly as medium, and low and xhigh both ran 20-60% fewer tokens than medium. The thinking row's min_p is 0.0 (2.5's card and PrismML's Bonsai-demo; Bonsai 2 ran 0.05). ⚠️ PTQ1_0 (5.99 GB), PrismML's pick for NVIDIA in 2.5, was not downloaded; the 3090 is not in PrismML's tables, so the pack choice here is UNDETERMINED. Until 2026-11-24 this slug served Bonsai 2 27B (40.91 / 40.40 tok/s on b10735). ⚠️ ATTRIBUTION: the ternary kernels, method and packings are prism-ml's work (Apache 2.0); we wrap their release binary and patch nothing."
     weights_companions:
       - prism-ternary-mmproj-q8
     gateway: false
@@ -3548,7 +3761,7 @@ entries:
         temperature: 1.0
         top_p: 0.95
         top_k: 20
-        min_p: 0.05
+        min_p: 0.0
         presence_penalty: 0.0
         repetition_penalty: 1.0
     sampler_default_mode: thinking
@@ -3579,7 +3792,7 @@ entries:
     default_port: 8183
     kvcalc_key: SKIP
     status: experimental
-    status_note: "🧪 MTP-ENABLED sibling of llama-cpp-prism/qwen38-27b-single-ternary-pq2. SAME ternary Bonsai-2-27B target, but the BUNDLED target+MTP-head GGUF (Ternary-Bonsai-2-27B-PQ2_0-MTP-Q8_0.gguf, 7.66 GB vs the plain target's 7.21 GB) so `-m <bundle> --spec-type draft-mtp` builds the draft context against the target with NO -md. ⭐⭐ MEASURED ON THIS RIG (2x3090 sm_86, one card; /completion, temp 0/top_k 1/seed 7, fresh boot per rung, acceptance from timings.draft_n/draft_n_accepted): 1.84x at the shipped SPEC_N=4 (89.58 vs 48.70 tok/s spec-off), acceptance 58-95%. Depth curve: n=1 74.96/1.54x, n=2 79.78/1.64x, n=3 82.57/1.70x, n=4 89.58/1.84x, n=5 73.21/1.50x, n=6 69.68/1.43x. ⚠️⚠️ DO NOT LOWER TO n=2 'to match upstream' -- every figure published before the depth sweep used n=2 and UNDERSTATED this slug at 1.65x. ⚠️ SHARP CLIFF past 4: n=5 is -18%. ⚠️⚠️ WORKLOAD-DEPENDENT AND n=4 IS A CHOICE: code/format peak at n=4 (89.58/90.47) but FREE-FORM PROSE peaks at n=2 (67.85) and by n=5 falls to 49.69, within 2% of no-spec -- set SPEC_N=2 for prose-heavy use. Runs on the STOCK llama-cpp-prism image (upstream's binary) since 2026-10-06: #205 (MTP Hadamard inverse -- without it draft-mtp cannot START on this Hadamard-folded target) and #216 (GDN Ampere gate) ship upstream from prism-b10735, and #189 (short-query FA guard for quantized V) was dropped by the maintainer. Until then this slug ran on a source-built llama-cpp-prism-mtp engine as llama-cpp-prism-mtp/qwen38-27b-single-ternary-mtp. ⚠️ QUALITY: inherits every caveat of the -pq2 sibling (the vendor's 84.78 thinking avg was measured with vLLM on H100 and does NOT describe this fork-only artifact; PTQ1_0 vs PQ2_0 pack choice is UNDETERMINED on a 3090). ⚠️ MTP verify makes speculative output equivalence a NEW question this slug introduces over its sibling. ⚠️ ATTRIBUTION: ternary kernels, method and packings are prism-ml's (Apache 2.0); the MTP head re-bundling is ProCreations'; the upstream fixes are their authors'."
+    status_note: "🧪 MTP-ENABLED sibling of llama-cpp-prism/qwen38-27b-single-ternary-pq2: Ternary-Bonsai-2.5-27B's own `-mtp` GGUF (Ternary-Bonsai-2.5-27B-PQ2_0-mtp.gguf, 7.49 GB vs the plain target's 7.25 GB), PrismML's draft head at blk.64 in the same file, so `-m <file> --spec-type draft-mtp` drafts with NO -md. ⭐ Validated 2026-11-24 on prism-b12178 through switch.sh, one RTX 3090 at 230 W: verify-full all pass, draft acceptance 0.877-0.900, vision 4/4. bench.sh at the shipped SPEC_N=4: 74.44 / 106.94 tok/s narrative / code (acceptance 0.510 at the bench sampler), prefill 1,115 @10K and 710 @90K, decode 105.7 at 10K depth (92.1 at 90K, one run), 18,410 MiB at peak. Greedy /completion: code byte-identical at SPEC_N 0, 3 and 4 (63.7 / 116.5 / 127.2 tok/s), so n=4 stays the default (PrismML's presets draft 3). Prose at temperature 0 loops on the raw prompt with or without the drafter (a property of greedy decoding on 2.5, not of MTP); verify-full's 2K-token chat check passes. ⚠️ QUALITY: inherits every caveat of the -pq2 sibling (PrismML's figures, no 8-pack on 2.5, PTQ1_0 vs PQ2_0 undetermined on a 3090). Until 2026-11-24 this slug ran ProCreations' re-bundle of Bonsai 2 (7.66 GB; 1.84x at n=4 greedy on the retired source-built engine, 53.77 / 69.03 tok/s under bench.sh on b10822; its 8-pack, 124/150 pass@1 and three cli-40 safety failures, was on Bonsai 2). Runs on the STOCK llama-cpp-prism image since 2026-10-06 (#205 MTP Hadamard inverse, #216 GDN Ampere gate, in prism releases from b10735). ⚠️ ATTRIBUTION: the ternary kernels, method, packings and the 2.5 MTP head are prism-ml's (Apache 2.0); the upstream fixes are their authors'."
     weights_companions:
       - prism-ternary-mmproj-q8
     gateway: false
@@ -3598,7 +3811,7 @@ entries:
         temperature: 1.0
         top_p: 0.95
         top_k: 20
-        min_p: 0.05
+        min_p: 0.0
         presence_penalty: 0.0
         repetition_penalty: 1.0
     sampler_default_mode: thinking
@@ -4048,7 +4261,7 @@ entries:
     default_port: 8091
     kvcalc_key: "qwen3.8-27b:dual-max"
     status: experimental
-    status_note: "Qwen3.8-27B 'max accuracy' tier, 2-card: official Qwen/Qwen3.8-27B-FP8 weights (e4m3, dynamic act scale, weight_block_size [128,128], embedded mtp.safetensors head) + fp8/e4m3 KV + MTP n=3, TP=2 @262144, vLLM stable pin. ✅ BOOTED + verify-full PASS on the reference 2x3090 2026-08-17 (8 scored checks; Genesis check skipped — this compose is Genesis-free by design), promoted incubating -> experimental per its own gate. MEASURED same day on stock vllm/vllm-openai:v0.27.1, 3 warm + 5 measured: decode 67.39 narr (CV 1.5%) / 85.75 code (CV 3.5%) tok/s, TTFT 152 ms, prefill 1165.8 @10K / 941.5 @90K tok/s, KV pool 270,930 tok @262144 = 1.03x concurrency, VRAM peak 45,816 MiB total (~22.4 GiB/card), MTP acceptance 2.62 at n=3. ⚠️ The trailing SpecDecoding log lines read 'acceptance length 4.00' — that is a 3-token idle-window artifact at 0.03 tok/s, NOT the serving figure; use 2.62. ⚠️ STILL UNGATED for caveats/production: no verify-stress, no NIAH fill depth (262144 is ALLOCATED not FILLED — the 3.6 sibling fills to ~240K of its 262K, expect the same or worse), no soak-continuous, no 8-pack in either reasoning mode. ⚠️ HISTORICAL NOTE, corrected 2026-08-17: this entry previously read 'NOTHING HAS BOOTED — authored 2026-08-14' while the vllm/qwen38-27b-multi8-max entry simultaneously stated that this slug 'HAS booted and passed verify-full on the reference 2x3090 2026-08-17, with a canonical bench (67.39 narr / 85.75 code tok/s, MTP accept 2.62) — see BENCHMARKS.md'. The registry contradicted itself and the pessimistic side was the one users saw; discussion #993's 'boots + verify-full' claim was correct. The weights have since landed and been measured (66 safetensors = 30,866,866,928 bytes = 30.87 GB decimal / 28.75 GiB, repo revision 017b9c7a == current HEAD, all 66 CRC32-clean against the repo's crc32.txt; three non-weight files — chat_template.jinja, generation_config.json, tokenizer_config.json — do NOT match that manifest but parse fine, almost certainly a stale publisher manifest given its sibling safetensors-md5sum.txt shipped empty). Unvalidated as of 2026-08-17: verify-stress / NIAH / soak / 8-pack (bench and verify-full are DONE, see above). NO TPS, TTFT, accept-length or quality number is claimed anywhere, and the compose deliberately carries no `Quality:` field — the qwen3.6-27b tier's 109/150 is ITS number. What IS verified, from the checkpoint on disk: the architecture matches qwen3.6-27b-FP8 field for field (64 layers, layer_types = 16 full_attention + 48 linear_attention, 4 KV heads, head_dim 256, vocab 248320, max_position 262144, mtp_num_hidden_layers 1, linear k/v head_dim 128, conv_kernel 4), the FFN is DENSE (layer-0 tensor table shows mlp.gate_proj/up_proj/down_proj at 17408, no experts — the mlp.gate / shared_expert_gate names in modules_to_not_convert are export-template artifacts), the vision tower is present and explicitly EXCLUDED from the FP8 quant (preprocessor_config.json + video_preprocessor_config.json ship in-repo, so vision needs no separate projector — but no image request has ever been served), and quantization_config is the same shape as the 3.6 FP8 checkpoint that already loads on this exact pin. The 262144 ceiling is COMPUTED plus a sibling analogy, never filled: KV over the 16 GROWING layers only = 16 x 4 x 256 x 2 = 32,768 elem/token, at fp8 = 32,768 B/token = 8.00 GiB @262K (4.00 GiB/card at TP=2); weights measured at 30.87 GB decimal = 28.75 GiB (~14.4 GiB/card) — and qwen3.6-27b-FP8 measures 30,866,866,928 bytes, the SAME total to the byte (66 files, distinct md5s, so identical arch + quant layout rather than a duplicate dir), with identical KV geometry, and boots 262144 at TP=2 / util 0.92 / 2 seqs on this rig, reporting ~21.4 GB/card and a KV pool only ~1.13x the addressable context, i.e. TIGHT. Allocating is not filling: that 3.6 tier NIAH-fills to ~240K of its 262K; expect the same or worse here. If the first boot OOMs at KV init the levers in order are MAX_MODEL_LEN=196608, then GPU_MEMORY_UTILIZATION, then MAX_NUM_BATCHED_TOKENS=4096. ALSO UNPROVEN: that this checkpoint loads on the v0.25.1 pin at all — the pin predates the model, though it serves the same Qwen3_5ForConditionalGeneration arch (qwen3.6-27b FP8, Tess-4-27B). And a present MTP head is not a working one: accept rate is unmeasured, and on the 35B-A3B MoE sibling the BUILT-IN head is net-negative (-51%) where an external drafter is +49%. KV is fp8 (= e4m3) at scale=1.0 — the checkpoint is weight-only and vLLM disables calculate_kv_scales on Qwen3-Next hybrids; ⚠️ fp8_e5m2 is HARD-REJECTED against an fp8 checkpoint, do not 'simplify' to it. int8-PTH deliberately not offered (TRITON_ATTN-only; decode craters with depth on this family). Chat template is the model's NATIVE one plus the club-3090 `high` -> `medium` alias (patches/qwen38-reasoning-effort-template), not froggeric — see the CHAT TEMPLATE section in the compose header. SAMPLER follows the MODEL CARD, not the stack's Qwen3.6 defaults: the card publishes one row per reasoning mode, and since this compose ships thinking OFF it ships the Instruct row (temp 0.7 / top_p 0.80 / top_k 20 / min_p 0.0 / presence_penalty 1.5 / repetition_penalty 1.0) rather than the usual 0.6/0.95. ⚠️ The sampler does NOT follow the reasoning flag — enabling thinking without also setting TEMP=1.0 TOP_P=0.95 PRESENCE_PENALTY=0.0 is a silent mismatch. Serving defaults only; bench.sh sends its own canonical sampler, so BENCHMARKS rows stay comparable. ⚠️ MTP drafter exposed to OPEN vllm#50021 (GDN spec-decode wild write, quant/topology/depth-independent, live in this pin; v0.26.0 predates the fix). This model has never run so it has never been observed to crash — absence of evidence, not evidence of absence; the exposure is structural. Mitigate with SPEC=off (the compose reads it). Detail + re-test trigger: docs/UPSTREAM.md. Launch requires --force (experimental); VISIBLE in switch.sh --list. Promote to ⚠️/✅ only after verify-stress + soak + 8-pack. Also the on-rig proxy for vllm/qwen38-27b-multi4-max (@ TP=4) — ⚠️ but no longer a clean one: since 2026-08-15 both multi slugs run bf16 KV while this stays fp8 e4m3, so KV-sensitive results (pool size, concurrency) do not transfer in either direction."
+    status_note: "Qwen3.8-27B 'max accuracy' tier, 2-card: official Qwen/Qwen3.8-27B-FP8 weights (e4m3, dynamic act scale, weight_block_size [128,128], embedded mtp.safetensors head) + fp8/e4m3 KV + MTP n=3, TP=2 @262144, vLLM stable pin. ✅ BOOTED + verify-full PASS on the reference 2x3090 2026-08-17 (8 scored checks; Genesis check skipped — this compose is Genesis-free by design), promoted incubating -> experimental per its own gate. MEASURED same day on stock vllm/vllm-openai:v0.27.1, 3 warm + 5 measured: decode 67.39 narr (CV 1.5%) / 85.75 code (CV 3.5%) tok/s, TTFT 152 ms, prefill 1165.8 @10K / 941.5 @90K tok/s, KV pool 270,930 tok @262144 = 1.03x concurrency, VRAM peak 45,816 MiB total (~22.4 GiB/card), MTP acceptance 2.62 at n=3. ⚠️ The trailing SpecDecoding log lines read 'acceptance length 4.00' — that is a 3-token idle-window artifact at 0.03 tok/s, NOT the serving figure; use 2.62. ⚠️ STILL UNGATED for caveats/production: no soak-continuous, no 8-pack in either reasoning mode. (verify-stress: context ladder 6/6 to 240,663 tokens, 91% of 262,144, on vLLM v0.34.0 with --no-enable-extensible-kv-cache, 2026-11-17.) ⚠️ HISTORICAL NOTE, corrected 2026-08-17: this entry previously read 'NOTHING HAS BOOTED — authored 2026-08-14' while the vllm/qwen38-27b-multi8-max entry simultaneously stated that this slug 'HAS booted and passed verify-full on the reference 2x3090 2026-08-17, with a canonical bench (67.39 narr / 85.75 code tok/s, MTP accept 2.62) — see BENCHMARKS.md'. The registry contradicted itself and the pessimistic side was the one users saw; discussion #993's 'boots + verify-full' claim was correct. The weights have since landed and been measured (66 safetensors = 30,866,866,928 bytes = 30.87 GB decimal / 28.75 GiB, repo revision 017b9c7a == current HEAD, all 66 CRC32-clean against the repo's crc32.txt; three non-weight files — chat_template.jinja, generation_config.json, tokenizer_config.json — do NOT match that manifest but parse fine, almost certainly a stale publisher manifest given its sibling safetensors-md5sum.txt shipped empty). Unvalidated as of 2026-08-17: verify-stress / NIAH / soak / 8-pack (bench and verify-full are DONE, see above). NO TPS, TTFT, accept-length or quality number is claimed anywhere, and the compose deliberately carries no `Quality:` field — the qwen3.6-27b tier's 109/150 is ITS number. What IS verified, from the checkpoint on disk: the architecture matches qwen3.6-27b-FP8 field for field (64 layers, layer_types = 16 full_attention + 48 linear_attention, 4 KV heads, head_dim 256, vocab 248320, max_position 262144, mtp_num_hidden_layers 1, linear k/v head_dim 128, conv_kernel 4), the FFN is DENSE (layer-0 tensor table shows mlp.gate_proj/up_proj/down_proj at 17408, no experts — the mlp.gate / shared_expert_gate names in modules_to_not_convert are export-template artifacts), the vision tower is present and explicitly EXCLUDED from the FP8 quant (preprocessor_config.json + video_preprocessor_config.json ship in-repo, so vision needs no separate projector — but no image request has ever been served), and quantization_config is the same shape as the 3.6 FP8 checkpoint that already loads on this exact pin. The 262144 ceiling is COMPUTED plus a sibling analogy, never filled: KV over the 16 GROWING layers only = 16 x 4 x 256 x 2 = 32,768 elem/token, at fp8 = 32,768 B/token = 8.00 GiB @262K (4.00 GiB/card at TP=2); weights measured at 30.87 GB decimal = 28.75 GiB (~14.4 GiB/card) — and qwen3.6-27b-FP8 measures 30,866,866,928 bytes, the SAME total to the byte (66 files, distinct md5s, so identical arch + quant layout rather than a duplicate dir), with identical KV geometry, and boots 262144 at TP=2 / util 0.92 / 2 seqs on this rig, reporting ~21.4 GB/card and a KV pool only ~1.13x the addressable context, i.e. TIGHT. Allocating is not filling: that 3.6 tier NIAH-fills to ~240K of its 262K; expect the same or worse here. If the first boot OOMs at KV init the levers in order are MAX_MODEL_LEN=196608, then GPU_MEMORY_UTILIZATION, then MAX_NUM_BATCHED_TOKENS=4096. ALSO UNPROVEN: that this checkpoint loads on the v0.25.1 pin at all — the pin predates the model, though it serves the same Qwen3_5ForConditionalGeneration arch (qwen3.6-27b FP8, Tess-4-27B). And a present MTP head is not a working one: accept rate is unmeasured, and on the 35B-A3B MoE sibling the BUILT-IN head is net-negative (-51%) where an external drafter is +49%. KV is fp8 (= e4m3) at scale=1.0 — the checkpoint is weight-only and vLLM disables calculate_kv_scales on Qwen3-Next hybrids; ⚠️ fp8_e5m2 is HARD-REJECTED against an fp8 checkpoint, do not 'simplify' to it. int8-PTH deliberately not offered (TRITON_ATTN-only; decode craters with depth on this family). Chat template is the model's NATIVE one plus the club-3090 `high` -> `medium` alias (patches/qwen38-reasoning-effort-template), not froggeric — see the CHAT TEMPLATE section in the compose header. SAMPLER follows the MODEL CARD, not the stack's Qwen3.6 defaults: the card publishes one row per reasoning mode, and since this compose ships thinking OFF it ships the Instruct row (temp 0.7 / top_p 0.80 / top_k 20 / min_p 0.0 / presence_penalty 1.5 / repetition_penalty 1.0) rather than the usual 0.6/0.95. ⚠️ The sampler does NOT follow the reasoning flag — enabling thinking without also setting TEMP=1.0 TOP_P=0.95 PRESENCE_PENALTY=0.0 is a silent mismatch. Serving defaults only; bench.sh sends its own canonical sampler, so BENCHMARKS rows stay comparable. ⚠️ MTP drafter exposed to OPEN vllm#50021 (GDN spec-decode wild write, quant/topology/depth-independent, live in this pin; v0.26.0 predates the fix). This model has never run so it has never been observed to crash — absence of evidence, not evidence of absence; the exposure is structural. Mitigate with SPEC=off (the compose reads it). Detail + re-test trigger: docs/UPSTREAM.md. Launch requires --force (experimental); VISIBLE in switch.sh --list. Promote to ⚠️/✅ only after verify-stress + soak + 8-pack. Also the on-rig proxy for vllm/qwen38-27b-multi4-max (@ TP=4) — ⚠️ but no longer a clean one: since 2026-08-15 both multi slugs run bf16 KV while this stays fp8 e4m3, so KV-sensitive results (pool size, concurrency) do not transfer in either direction."
     weights_companions: []
     gateway: true
     serve_aliases: []
@@ -4479,7 +4692,7 @@ entries:
     default_port: 8113
     kvcalc_key: "qwen3.8-27b:dual-fast"
     status: experimental
-    status_note: "⭐ CHECKPOINT SWAPPED Avuja → Frozenlock/Qwen3.8-27B-int4-AutoRound 2026-08-20 (club-3090#1052): the Avuja export permanently collapsed the built-in MTP drafter to 0% acceptance at ~14.5k gen; Frozenlock (SAME auto-round 4/g128/sym recipe, different export) runs clean past 22-24k in BOTH W4A8 and W4A16 — verify-full 8/9, bench narr ~74.9 / code ~103.5 TPS, MTP accept-len 3.48-5.0, coherent. Distinct from the SEPARATE vllm#50021 crash (still live). ⚠️⚠️ THE MEASURED NUMBERS BELOW (W4A16/W4A8 benches, the n=4 depth knee, verify-full 9/9) were taken on the PRIOR AVUJA export and are INHERITED — NOT re-measured on Frozenlock; re-run before quoting as Frozenlock figures. Avuja preserved on disk as qwen3.8-27b-autoround-int4-avuja. — Qwen3.8-27B FAST tier, 2-card (TP=2), MTP n=4, fp8 KV @262144. MEASURED on this checkpoint at TP=2 (2026-08-15/16, vLLM v0.25.1, 3 warm + 5 measured, one boot per arm): W4A16 no-MTP 65.87 narrative / 61.05 code / 1219.51 prefill@10K; W4A8 no-MTP 60.54 / 56.29 / 1728.92 (+41.8% prefill, -28.6% TTFT@10K, but -8% decode BOTH shapes); verify-full 9/9 on both arms; KV pool 652,346 tok @262K (2.49x). MTP depth swept under W4A8 -> knee at n=4: narrative 62.59(n=0)->76.40(n=4) +22.1%, code 57.45->105.60 +83.8%, accept length 1.94->3.90. n=1 is WORSE than no drafter (-15.9% narrative). Acceptance length rises monotonically to 4.70 at n=6 while throughput flattens, so it CANNOT be used to pick depth. No instability at n=4/5/6 (restarts=0) -- the 3.6 family's n>=4 warning did NOT reproduce. ⭐ THE SHIPPED DEFAULT IS NOW THE MEASURED PATH: int8 activations became the default 2026-08-16, and since the depth sweep ran under W4A8, W4A8 + n=4 is the combination that was actually benched (76.40 narrative / 105.60 code). ⚠️ The int8-vs-16bit delta UNDER MTP is still unmeasured -- the -8% decode figure is MTP-off and must not be quoted for this config. ⚠️⚠️ MTP n=4 IS SINGLE-STREAM ON 24 GB CARDS: at MAX_NUM_SEQS=2 with 16K prompts the drafter pushed peak VRAM to 23,872 MiB/card -- 1.75 GB OVER the 0.90 budget -- and requests failed while ~535K KV tokens sat free; SPEC_N=0 at the same concurrency runs clean. The drafter also costs ~13% of the KV pool (652,346 -> 567,737). ⚠️ That VRAM limit is REAL BUT SCOPED TO LONG CONTEXT, and it is NOT the old engine crash: the MTP-under-concurrency crash (the #40756 FlashInfer decode-plan race + the async wild-write) was closed 2026-08-23 by vllm-flashinfer-decode-pin + our V1-runner hoist (vllm-gdn-mtp-async-spec-order, removed 2026-09-26: v0.30.0 serves MTP on the V2 runner, where it never ran; the async race is untested on V2), and max_num_seqs has DEFAULTED TO 8 in the compose since, validated clean to C=32 at ~1K-tok prompts with MTP accept ~2.8. seqs=8 is validated at short/moderate context ONLY -- at 16K prompts the figure above still bites. The registry said 1 until 2026-09-11 (#1242); that was stale, not a second opinion. For concurrent serving set SPEC_N=0 and raise it: measured ceiling ~49 tok/s aggregate at 10K ctx, usable to N=8 by a 10 tok/s per-stream floor or N=4 end-to-end; beyond that the engine queues rather than serves (logged Running:9 / Waiting:55 at a rung launched with max_num_seqs=64). Community AutoRound INT4 (auto-round, 4-bit, g128, sym, 18.23 GiB) -- the FAST tier opposite the official-FP8 MAX tier; ~9.1 GiB/card at TP=2 vs FP8's ~14.4, which is where the larger KV pool comes from. W4A8 (int8 activations) IS THE SHIPPED DEFAULT since 2026-08-16 (W4A8=0 restores W4A16); the vendored patches are wired at boot -- it works only because the checkpoint is auto-round-packed [k/8,n], which is what the vendored negscale fold assumes; a compressed-tensors sibling hard-fails it. VISION untested (tower present, unquantized). MTP head is QUANTIZED on the Frozenlock export (Avuja's was bf16). ⚠️ MTP exposed to OPEN vllm#50021 -- mitigate with SPEC_N=0. Launch requires --force (experimental). Detail: learnings/qwen3.8-27b.md + BENCHMARKS.md."
+    status_note: "⭐ CHECKPOINT SWAPPED Avuja → Frozenlock/Qwen3.8-27B-int4-AutoRound 2026-08-20 (club-3090#1052): the Avuja export permanently collapsed the built-in MTP drafter to 0% acceptance at ~14.5k gen; Frozenlock (SAME auto-round 4/g128/sym recipe, different export) runs clean past 22-24k in BOTH W4A8 and W4A16 — verify-full 8/9, bench narr ~74.9 / code ~103.5 TPS, MTP accept-len 3.48-5.0, coherent. Distinct from the SEPARATE vllm#50021 crash (still live). ⚠️⚠️ THE MEASURED NUMBERS BELOW (W4A16/W4A8 benches, the n=4 depth knee, verify-full 9/9) were taken on the PRIOR AVUJA export and are INHERITED — NOT re-measured on Frozenlock; re-run before quoting as Frozenlock figures. Avuja preserved on disk as qwen3.8-27b-autoround-int4-avuja. — Qwen3.8-27B FAST tier, 2-card (TP=2), MTP n=4, fp8 KV @262144. MEASURED on this checkpoint at TP=2 (2026-08-15/16, vLLM v0.25.1, 3 warm + 5 measured, one boot per arm): W4A16 no-MTP 65.87 narrative / 61.05 code / 1219.51 prefill@10K; W4A8 no-MTP 60.54 / 56.29 / 1728.92 (+41.8% prefill, -28.6% TTFT@10K, but -8% decode BOTH shapes); verify-full 9/9 on both arms; KV pool 652,346 tok @262K (2.49x; NOT reproduced — 508,356 on 2026-09-17, 602,678 on vLLM v0.34.0 with --no-enable-extensible-kv-cache). MTP depth swept under W4A8 -> knee at n=4: narrative 62.59(n=0)->76.40(n=4) +22.1%, code 57.45->105.60 +83.8%, accept length 1.94->3.90. n=1 is WORSE than no drafter (-15.9% narrative). Acceptance length rises monotonically to 4.70 at n=6 while throughput flattens, so it CANNOT be used to pick depth. No instability at n=4/5/6 (restarts=0) -- the 3.6 family's n>=4 warning did NOT reproduce. ⭐ THE SHIPPED DEFAULT IS NOW THE MEASURED PATH: int8 activations became the default 2026-08-16, and since the depth sweep ran under W4A8, W4A8 + n=4 is the combination that was actually benched (76.40 narrative / 105.60 code). ⚠️ The int8-vs-16bit delta UNDER MTP is still unmeasured -- the -8% decode figure is MTP-off and must not be quoted for this config. ⚠️⚠️ MTP n=4 IS SINGLE-STREAM ON 24 GB CARDS: at MAX_NUM_SEQS=2 with 16K prompts the drafter pushed peak VRAM to 23,872 MiB/card -- 1.75 GB OVER the 0.90 budget -- and requests failed while ~535K KV tokens sat free; SPEC_N=0 at the same concurrency runs clean. The drafter also costs ~13% of the KV pool (measured then as 652,346 -> 567,737). ⚠️ That VRAM limit is REAL BUT SCOPED TO LONG CONTEXT, and it is NOT the old engine crash: the MTP-under-concurrency crash (the #40756 FlashInfer decode-plan race + the async wild-write) was closed 2026-08-23 by vllm-flashinfer-decode-pin + our V1-runner hoist (vllm-gdn-mtp-async-spec-order, removed 2026-09-26: v0.30.0 serves MTP on the V2 runner, where it never ran; the async race is untested on V2), and max_num_seqs has DEFAULTED TO 8 in the compose since, validated clean to C=32 at ~1K-tok prompts with MTP accept ~2.8. seqs=8 is validated at short/moderate context ONLY -- at 16K prompts the figure above still bites. The registry said 1 until 2026-09-11 (#1242); that was stale, not a second opinion. For concurrent serving set SPEC_N=0 and raise it: measured ceiling ~49 tok/s aggregate at 10K ctx, usable to N=8 by a 10 tok/s per-stream floor or N=4 end-to-end; beyond that the engine queues rather than serves (logged Running:9 / Waiting:55 at a rung launched with max_num_seqs=64). Community AutoRound INT4 (auto-round, 4-bit, g128, sym, 18.23 GiB) -- the FAST tier opposite the official-FP8 MAX tier; ~9.1 GiB/card at TP=2 vs FP8's ~14.4, which is where the larger KV pool comes from. W4A8 (int8 activations) IS THE SHIPPED DEFAULT since 2026-08-16 (W4A8=0 restores W4A16); the vendored patches are wired at boot -- it works only because the checkpoint is auto-round-packed [k/8,n], which is what the vendored negscale fold assumes; a compressed-tensors sibling hard-fails it. VISION untested (tower present, unquantized). MTP head is QUANTIZED on the Frozenlock export (Avuja's was bf16). ⚠️ MTP exposed to OPEN vllm#50021 -- mitigate with SPEC_N=0. Launch requires --force (experimental). Detail: learnings/qwen3.8-27b.md + BENCHMARKS.md."
     weights_companions: []
     gateway: false
     serve_aliases: []
@@ -4573,7 +4786,7 @@ entries:
     default_port: 8023
     kvcalc_key: SKIP
     status: incubating
-    status_note: "HyperQwen (syv-ai) setup B on one card: its vLLM 0.32.0 derivative image, DFlash2 W4A16 drafter at 7 tokens per verify, bf16 KV, 64K. The image prepares the model at the first start (int8 heads, draft vocabulary, the single-user fast variant). First port and validation: community PR #1634 (VykosX). Measured 2026-10-14 on one 3090 at the stock 370 W: 131.4 / 230.1 decode, 1,190 prefill @10K, DFlash2 acceptance length 4.2, 15.02 GiB weights + a pinned 5.2 GiB KV pool (68,605 tokens). First start 368 s (prepare + compile), later starts 88 s."
+    status_note: "HyperQwen (syv-ai) setup B on one card: its vLLM derivative image (a vLLM 0.33.0 base since the 2026-11-10 pin), DFlash2 W4A16 drafter at 7 tokens per verify, bf16 KV, 64K. The image prepares the model at the first start (int8 heads, draft vocabulary, the single-user fast variant). First port and validation: community PR #1634 (VykosX). Measured 2026-10-14 on one 3090 at the stock 370 W: 131.4 / 230.1 decode, 1,190 prefill @10K, DFlash2 acceptance length 4.2, 15.02 GiB weights + a pinned 5.2 GiB KV pool (68,605 tokens). First start 368 s (prepare + compile), later starts 88 s."
     weights_companions:
       - dflash2
     gateway: false
@@ -4597,7 +4810,7 @@ entries:
     chat_template: native
     tp: 2
     max_ctx: 262144
-    max_num_seqs: 32
+    max_num_seqs: 16
     mem_util: null
     compose_path: models/qwen3.8-27b/qengine/compose/dual/redhat-int4/mtp.yml
     requires_nvlink: false
@@ -4606,7 +4819,7 @@ entries:
     default_port: 8197
     kvcalc_key: SKIP
     status: caveats
-    status_note: "⚠️ Production w/ caveats from 2026-10-31: the full gate passed on a community rig (#1862, eddietheengineer, QEngine 1.3, 3090 + 3090 Ti at 260 / 240 W: verify-full, verify-stress 8/8 with the ceiling ladder to 240K, both soaks PASS, 8-pack 108 / 132 of 150 thinking off / on) and again on QEngine's author's (#1979, bpx03, 1.3.5.5, two 3090s at stock power, club-3090 at 3e395893: verify-full, verify-stress 8/8 with the ladder to 240,664 tokens, both soaks with 0 silent and 0 MiB growth, 8-pack 110 / 131); here bench + verify-full. QEngine (bpx03's own C++/CUDA engine and image; pinned 1.3.6 since 2026-11-15, upstream's stable release, its :vision image, the measurements below are 1.3's). Vision on by default (VISION=0 off; verify-full vision 4/4): the KV pool is 289,792 tokens with it (368,640 on 1.3.5, 2026-11-06; 316,416 on 1.3.5.9 with the DFlash2 drafter loaded, 2026-11-13; 331,776 on 1.3.6, 2026-11-15), 374,784 without on two 3090s, tensor parallel 2, the README's two-card setting: QE_MAX_SEQS=32, full 262K context, FP8 KV in a shared pool per GPU (upstream: ~387K tokens on two cards). From 1.3.5.8 a conversation that decodes alone drafts with the DFlash2 block drafter, 7 drafts a step (QE_DRAFTER=auto loads it when the context and slots still fit; QEngine fetches syvai's W4A16 build, 1.28 GB, into the engine cache), otherwise MTP up to 7 drafts a step (adaptive) with QEngine's fine-tuned head and draft vocabulary (its release assets: in the weights folder, or downloaded by the server from 1.3.2), plus lookup drafts. Default effort low through QEngine's QE_REASONING_EFFORT (from 1.3.1); from 1.3.4 a thinking budget per request or QE_THINKING_BUDGET; from 1.3.4.3 our THINKING_BUDGET_* map (4096 / 16384 / 32768 by effort) reaches QE_THINKING_BUDGET, and a request's own budget wins. MIT-licensed from 1.3.5.8 (the rollback images, 1.3.5.7 and older, are PolyForm Noncommercial 1.0.0). Measured 2026-10-28 on two 3090s at 230 W (bench.sh, own boot): 147.2 / 216.3 decode, 2,430 prefill @10K, 1,786 @90K, MTP acceptance length 3.4, 23,370 MiB a card; KV pool 374,784 tokens; P2P for the decode all-reduce, the copy engine for prefill transfers (QEngine's own pick). verify-full 8 + 2 n/a. First start 25 s with the GEMM tuning, later 21 s. Upstream's two-card figure: ~162 tok/s single user."
+    status_note: "⚠️ Production w/ caveats from 2026-10-31: the full gate passed on a community rig (#1862, eddietheengineer, QEngine 1.3, 3090 + 3090 Ti at 260 / 240 W: verify-full, verify-stress 8/8 with the ceiling ladder to 240K, both soaks PASS, 8-pack 108 / 132 of 150 thinking off / on) and again on QEngine's author's (#1979, bpx03, 1.3.5.5, two 3090s at stock power, club-3090 at 3e395893: verify-full, verify-stress 8/8 with the ladder to 240,664 tokens, both soaks with 0 silent and 0 MiB growth, 8-pack 110 / 131); here bench + verify-full. The gates, the bench and the boots ran 32 slots, the default until 2026-11-23; 16 slots have verify-full here (1.5.1, 2026-11-23; 1.6.2, 2026-11-27). QEngine (bpx03's own C++/CUDA engine and image; pinned 1.7.2 since 2026-12-05, upstream's stable release, its :vision image, the measurements below are 1.3's). Vision on by default (VISION=0 off; verify-full vision 4/4): the KV pool is 289,792 tokens with it (368,640 on 1.3.5, 2026-11-06; 316,416 on 1.3.5.9 with the DFlash2 drafter loaded, 2026-11-13; 331,776 on 1.3.6, 2026-11-15; 331,776 on 1.5.1, 2026-11-23, all at 32 slots; 538,624 at 16 slots on 1.5.1, 2026-11-23, and on 1.6.2, 2026-11-27), 374,784 without at 32 slots on two 3090s, tensor parallel 2, 16 slots from 2026-11-23 (QE_MAX_SEQS: QEngine's default and, from 1.5, its README's two-card setting; 32 until then, the README's two-card setting up to 1.3.6), full 262K context, FP8 KV in a shared pool per GPU (upstream on two cards: 623,616 tokens at 16 slots, 417,792 at 32). From 1.3.5.8 a conversation that decodes alone drafts with the DFlash2 block drafter, 7 drafts a step (QE_DRAFTER=auto loads it when the context and slots still fit; QEngine fetches syvai's W4A16 build, 1.28 GB, into the engine cache), otherwise MTP up to 7 drafts a step (adaptive) with QEngine's fine-tuned head and draft vocabulary (its release assets: in the weights folder, or downloaded by the server from 1.3.2), plus lookup drafts. Default effort low through QEngine's QE_REASONING_EFFORT (from 1.3.1); from 1.3.4 a thinking budget per request or QE_THINKING_BUDGET; from 1.3.4.3 our THINKING_BUDGET_* map (4096 / 16384 / 32768 by effort) reaches QE_THINKING_BUDGET, and a request's own budget wins. MIT-licensed from 1.3.5.8 (the rollback images, 1.3.5.7 and older, are PolyForm Noncommercial 1.0.0). Measured 2026-10-28 on two 3090s at 230 W (bench.sh, own boot): 147.2 / 216.3 decode, 2,430 prefill @10K, 1,786 @90K, MTP acceptance length 3.4, 23,370 MiB a card; KV pool 374,784 tokens; P2P for the decode all-reduce, the copy engine for prefill transfers (QEngine's own pick). verify-full 8 + 2 n/a. First start 25 s with the GEMM tuning, later 21 s. Upstream's two-card figure: ~162 tok/s single user."
     weights_companions: []
     gateway: false
     serve_aliases: []
@@ -4629,7 +4842,7 @@ entries:
     chat_template: native
     tp: 3
     max_ctx: 262144
-    max_num_seqs: 32
+    max_num_seqs: 16
     mem_util: null
     compose_path: models/qwen3.8-27b/qengine/compose/multi3/redhat-int4/mtp.yml
     requires_nvlink: false
@@ -4638,7 +4851,7 @@ entries:
     default_port: 8202
     kvcalc_key: SKIP
     status: experimental
-    status_note: "🧪 NOT BOOTED HERE: the reference rig has two cards, so this slug is community-validated by design; 'never booted here' is a permanent property, not a TODO. The three-card copy of qengine/qwen38-27b-dual: the same weights, image, knobs and entrypoint; only the cards, the port (8202) and the container name differ (checked by diff). Three cards are QEngine's tuned setup (README 'Recipes by card count'); upstream on its own three RTX 3090s (1.3.5, defaults): 274 / 423 tok/s decode, 6,437 / 5,159 prefill @10K / 90K, 1,205 tok/s with 8 agents, KV pool about 1M tokens. 32 slots as on the dual (QEngine's own default is 16); QE_NUMA forwarded. TP=3 passes the compat check through qengine.yml's valid_tp_by_family (the model's own valid_tp is vLLM's 1, 2, 4, 8). On three RTX 5080 16 GB at this slug's 32 slots (#1999, 1.3.5.7, VISION=0, the shape as a service of its own): 291.73 / 459.16 decode, verify-full, verify-stress and soak PASS, KV pool 414,720 tokens (1.6 windows); hence Requires-min-vram-gb 16. With VISION=1, the default, the same shape's pool was 309,248 tokens (1.18 windows, −25.4%; verify-full vision 4/4). QEngine is MIT-licensed from 1.3.5.8 (the rollback images, 1.3.5.7 and older, are PolyForm Noncommercial 1.0.0)."
+    status_note: "🧪 NOT BOOTED HERE: the reference rig has two cards, so this slug is community-validated by design; 'never booted here' is a permanent property, not a TODO. The three-card copy of qengine/qwen38-27b-dual: the same weights, image, knobs and entrypoint; only the cards, the port (8202) and the container name differ (checked by diff). Three cards are QEngine's tuned setup (README 'Recipes by card count'); upstream on its own three RTX 3090s (1.3.5, defaults): 274 / 423 tok/s decode, 6,437 / 5,159 prefill @10K / 90K, 1,205 tok/s with 8 agents, KV pool about 1M tokens. 16 slots as on the dual (QEngine's default; 32 until 2026-11-23); QE_NUMA forwarded. TP=3 passes the compat check through qengine.yml's valid_tp_by_family (the model's own valid_tp is vLLM's 1, 2, 4, 8). On three RTX 5080 16 GB at 32 slots, this slug's default until 2026-11-23 (#1999, 1.3.5.7, VISION=0, the shape as a service of its own): 291.73 / 459.16 decode, verify-full, verify-stress and soak PASS, KV pool 414,720 tokens (1.6 windows); hence Requires-min-vram-gb 16. With VISION=1, the default, the same shape's pool was 309,248 tokens (1.18 windows, −25.4%; verify-full vision 4/4). QEngine is MIT-licensed from 1.3.5.8 (the rollback images, 1.3.5.7 and older, are PolyForm Noncommercial 1.0.0)."
     weights_companions: []
     gateway: false
     serve_aliases: []
@@ -4661,7 +4874,7 @@ entries:
     chat_template: native
     tp: 4
     max_ctx: 262144
-    max_num_seqs: 32
+    max_num_seqs: 16
     mem_util: null
     compose_path: models/qwen3.8-27b/qengine/compose/multi4/redhat-int4/mtp.yml
     requires_nvlink: false
@@ -4670,7 +4883,7 @@ entries:
     default_port: 8204
     kvcalc_key: SKIP
     status: experimental
-    status_note: "🧪 NOT BOOTED HERE: the reference rig has two cards, so this slug is community-validated by design; 'never booted here' is a permanent property, not a TODO. The four-card copy of qengine/qwen38-27b-dual: only the cards, the port (8204) and the container name differ (checked by diff). ⚠️ Upstream's card table lists the 27B on 3 (tuned), 2 and 1 cards, not 4. Four cards ran on one community rig only, 4x RTX 5080 16 GB (sm_120) behind one PCIe switch, in its own containers (#1942, #1953, #1966): on 1.3.5 386.0 / 610.2 decode, 7,740 / 7,203 prefill @10K / 90K, KV pool 1,090,560 tokens, verify-stress ladder to 240,664; on 1.3.5.7 366.4 / 578.0, and 380.1 / 586.2 with verify, the ladder and the soak passing (#2001; the two releases ran under different samplers: bench.sh sends no presence penalty); at this slug's 32 slots (#1999, 1.3.5.7, VISION=0, the shape as a service of its own) 362.07 / 599.69, verify-full, verify-stress and soak PASS, KV pool 790,528 tokens (3.0 windows); hence Requires-min-vram-gb 16. Nothing measured on 3090s at four cards. 32 slots as on the dual; QE_NUMA forwarded. QEngine is MIT-licensed from 1.3.5.8 (the rollback images, 1.3.5.7 and older, are PolyForm Noncommercial 1.0.0)."
+    status_note: "🧪 NOT BOOTED HERE: the reference rig has two cards, so this slug is community-validated by design; 'never booted here' is a permanent property, not a TODO. The four-card copy of qengine/qwen38-27b-dual: only the cards, the port (8204) and the container name differ (checked by diff). ⚠️ Upstream's card table lists the 27B on 3 (tuned), 2 and 1 cards, not 4. Four cards ran on one community rig only, 4x RTX 5080 16 GB (sm_120) behind one PCIe switch, in its own containers (#1942, #1953, #1966): on 1.3.5 386.0 / 610.2 decode, 7,740 / 7,203 prefill @10K / 90K, KV pool 1,090,560 tokens, verify-stress ladder to 240,664; on 1.3.5.7 366.4 / 578.0, and 380.1 / 586.2 with verify, the ladder and the soak passing (#2001; the two releases ran under different samplers: bench.sh sends no presence penalty); at 32 slots, this slug's default until 2026-11-23 (#1999, 1.3.5.7, VISION=0, the shape as a service of its own) 362.07 / 599.69, verify-full, verify-stress and soak PASS, KV pool 790,528 tokens (3.0 windows); hence Requires-min-vram-gb 16. Nothing measured on 3090s at four cards. 16 slots as on the dual (32 until 2026-11-23); QE_NUMA forwarded. QEngine is MIT-licensed from 1.3.5.8 (the rollback images, 1.3.5.7 and older, are PolyForm Noncommercial 1.0.0)."
     weights_companions: []
     gateway: false
     serve_aliases: []
@@ -4693,7 +4906,7 @@ entries:
     chat_template: native
     tp: 2
     max_ctx: 262144
-    max_num_seqs: 16
+    max_num_seqs: 8
     mem_util: null
     compose_path: models/qwen3.8-flash-next/qengine/compose/dual/qengine-int4/mtp.yml
     requires_nvlink: false
@@ -4702,7 +4915,7 @@ entries:
     default_port: 8198
     kvcalc_key: SKIP
     status: incubating
-    status_note: "QEngine's Flash-Next engine (from 1.3, pinned 1.3.6 since 2026-11-15, upstream's stable release, its :vision image, with QEngine's new default weights from 1.3.4.1 (DeltaNet projections INT8; QEngine 1.3.4 and older can't load them); the bench below is 1.3.4.2's on these weights (2026-11-02), with 1.3's on the earlier weights (2026-10-28) beside it; vision on by default, VISION=0 off, verify-full vision 4/4, GPU1's expert budget 15.05 GiB with it vs 15.73) (libqflash.so, upstream's preview: tested on one machine, no quality benchmark yet) on two 3090s: the routed experts split evenly over the cards, about half the expert groups in pinned host RAM (~15 GB a card) with a VRAM expert cache, FP8 attention KV split by position, 262K context, 8 slots (from 2026-11-01; QEngine's default 16: the VRAM freed goes to the expert cache, measured faster here at one stream and at 8: FLASH_MAX_SEQS), MTP up to 3 drafts a step plus lookup drafts. host_ram_gb 94 MEASURED 2026-11-02 (MemAvailable fell 93.5 GB at ready with vision on; 88 GB on 2026-10-28's text-only image: the 51.8 GB INT8 n-gram table and ~30 GB of expert groups, pinned, plus the vision encoder from 10-31); the archive (48 GB by default) then grows to ~114 GB in all, but it's elastic: it stops at MemAvailable minus a margin. Default effort low through QEngine's QE_REASONING_EFFORT (from 1.3.1); from 1.3.4 a thinking budget per request or QE_THINKING_BUDGET; from 1.3.4.3 our THINKING_BUDGET_* map (4096 / 16384 / 32768 by effort) reaches QE_THINKING_BUDGET, and a request's own budget wins. MIT-licensed from 1.3.5.8 (the rollback images, 1.3.5.7 and older, are PolyForm Noncommercial 1.0.0). ⚠️ Single-stream decode after several conversations runs ~20% below the fresh-boot bench (#1928, measured 2026-11-03 on 1.3.4.3: 166.8 -> 134.0 at 8 slots, 174.6 -> 168.3 at 1): idle conversations keep their KV in VRAM and shrink the expert cache, and QEngine reclaims them only in batched steps; FLASH_MAX_SEQS=1 or 2 for one user at a time (filed upstream as bpx03/QEngine#8, docs/UPSTREAM.md; 1.3.5 fixes it upstream, not re-measured here). 1.3.5.8 fixes the sub-agent case (#2002): idle conversations move out of a growing one's way, and an idle one above every generating conversation leaves VRAM after FLASH_EC_RECLAIM_ABOVE_S (0.5 s); upstream measured late decode within 1% of FLASH_KV=ram, not re-measured here. Measured 2026-11-02 on two 3090s at 230 W (1.3.4.2, these weights, 8 slots, vision on; bench.sh, own boot): 165.5 / 158.4 decode, 1,879 prefill @10K (CV 12%), 3,615 @90K (n=1), MTP acceptance length 2.9, 23,922 MiB a card; on 2026-10-28 (1.3, the earlier weights, 16 slots, text only) 164.0 / 170.6, 1,921 / 2,373, 2.8, 24,122 MiB; verify-full 8 + 2 n/a; weights sha256-verified against the HF tree. First start 113 s with the weights in the page cache, later 64 s. Community PR #1836 (eddietheengineer) found a long-prefill NaN with FLASH_COMM=auto and an 8-slot OOM in the 8-pack's agent pack on its rig; neither reproduced here (90K / 107K needles on auto, 8 concurrent conversations to 27.7K tokens at 16 slots); FLASH_COMM=ce and FLASH_MAX_SEQS=4 are its fixes; on 1.3.2 add FLASH_QSA_PIPE_CE=0 with FLASH_COMM=ce (#1841: its copy-engine prefill pipeline returned 0 tokens for a concurrent shared-prefix request; reproduced here 2026-10-31, clean with the switch; auto keeps P2P on this rig); 1.3.3 fixes it (the same ce sweep with the pipeline on ran 9 of 9 cells clean here, 2026-11-01). With both, an 8-pack run there later aborted on a CUDA-graph out-of-memory (#1846; the log line 'graph instantiate out of memory, other graphs dropped' comes first, and shows here too, at 16 slots as well, with no crash so far); FLASH_EC_MARGIN_MB=1024 fixed it, for ~10% of decode there. Upstream's two-card figures (2026-10-26): short c=1 139 tok/s, agent c=8 264 tok/s."
+    status_note: "QEngine's Flash-Next engine (from 1.3, pinned 1.7.2 since 2026-12-05, upstream's stable release, its :vision image, with QEngine's new default weights from 1.3.4.1 (DeltaNet projections INT8; QEngine 1.3.4 and older can't load them); the bench below is 1.3.4.2's on these weights (2026-11-02), with 1.3's on the earlier weights (2026-10-28) beside it; vision on by default, VISION=0 off, verify-full vision 4/4, GPU1's expert budget 15.05 GiB with it vs 15.73) (libqflash.so; no longer a preview upstream, whose model page now links quality results) on two 3090s: the routed experts split evenly over the cards, about half the expert groups in pinned host RAM (~15 GB a card) with a VRAM expert cache, FP8 attention KV split by position, 262K context, 8 slots (from 2026-11-01; QEngine's default 16: the VRAM freed goes to the expert cache, measured faster here at one stream and at 8: FLASH_MAX_SEQS), MTP up to 3 drafts a step plus lookup drafts. host_ram_gb 94 MEASURED 2026-11-02 (MemAvailable fell 93.5 GB at ready with vision on; 88 GB on 2026-10-28's text-only image: the 51.8 GB INT8 n-gram table and ~30 GB of expert groups, pinned, plus the vision encoder from 10-31); the archive (48 GB by default) then grows to ~114 GB in all, but it's elastic: it stops at MemAvailable minus a margin. Default effort low through QEngine's QE_REASONING_EFFORT (from 1.3.1); from 1.3.4 a thinking budget per request or QE_THINKING_BUDGET; from 1.3.4.3 our THINKING_BUDGET_* map (4096 / 16384 / 32768 by effort) reaches QE_THINKING_BUDGET, and a request's own budget wins. MIT-licensed from 1.3.5.8 (the rollback images, 1.3.5.7 and older, are PolyForm Noncommercial 1.0.0). ⚠️ Single-stream decode after several conversations runs ~20% below the fresh-boot bench (#1928, measured 2026-11-03 on 1.3.4.3: 166.8 -> 134.0 at 8 slots, 174.6 -> 168.3 at 1): idle conversations keep their KV in VRAM and shrink the expert cache, and QEngine reclaims them only in batched steps; FLASH_MAX_SEQS=1 or 2 for one user at a time (filed upstream as bpx03/QEngine#8, docs/UPSTREAM.md; 1.3.5 fixes it upstream, not re-measured here). 1.3.5.8 fixes the sub-agent case (#2002): idle conversations move out of a growing one's way, and an idle one above every generating conversation leaves VRAM after FLASH_EC_RECLAIM_ABOVE_S (0.5 s); upstream measured late decode within 1% of FLASH_KV=ram, not re-measured here. Measured 2026-11-02 on two 3090s at 230 W (1.3.4.2, these weights, 8 slots, vision on; bench.sh, own boot): 165.5 / 158.4 decode, 1,879 prefill @10K (CV 12%), 3,615 @90K (n=1), MTP acceptance length 2.9, 23,922 MiB a card; on 2026-10-28 (1.3, the earlier weights, 16 slots, text only) 164.0 / 170.6, 1,921 / 2,373, 2.8, 24,122 MiB; verify-full 8 + 2 n/a; weights sha256-verified against the HF tree. First start 113 s with the weights in the page cache, later 64 s. Community PR #1836 (eddietheengineer) found a long-prefill NaN with FLASH_COMM=auto and an 8-slot OOM in the 8-pack's agent pack on its rig; neither reproduced here (90K / 107K needles on auto, 8 concurrent conversations to 27.7K tokens at 16 slots); FLASH_COMM=ce and FLASH_MAX_SEQS=4 are its fixes; on 1.3.2 add FLASH_QSA_PIPE_CE=0 with FLASH_COMM=ce (#1841: its copy-engine prefill pipeline returned 0 tokens for a concurrent shared-prefix request; reproduced here 2026-10-31, clean with the switch; auto keeps P2P on this rig); 1.3.3 fixes it (the same ce sweep with the pipeline on ran 9 of 9 cells clean here, 2026-11-01). With both, an 8-pack run there later aborted on a CUDA-graph out-of-memory (#1846; the log line 'graph instantiate out of memory, other graphs dropped' comes first, and shows here too, at 16 slots as well, with no crash so far); FLASH_EC_MARGIN_MB=1024 fixed it, for ~10% of decode there. Upstream's two-card figures (2026-10-26): short c=1 139 tok/s, agent c=8 264 tok/s."
     weights_companions: []
     gateway: false
     serve_aliases: []
@@ -4734,7 +4947,7 @@ entries:
     default_port: 8203
     kvcalc_key: SKIP
     status: incubating
-    status_note: "🐣 NOT BOOTED HERE: the reference rig has two cards, so this slug is community-validated by design; 'never booted here' is a permanent property, not a TODO. The three-card copy of qengine/qwen38-flash-next-dual: only the cards, the port (8203) and the container name differ (checked by diff); 🐣 like it, since upstream calls the Flash-Next engine a preview. Three cards are QEngine's tuned setup; upstream on its own three RTX 3090s (1.3.5): 312.9 / 410.7 decode at its defaults, 6,186 / 7,249 prefill @10K / 90K, 867 tok/s with 8 agents; in club-3090's rebench-full setup 313.6 / 404.8, verify-stress 8/8, soak PASS. FLASH_PAR=auto runs tp on equal cards with P2P; FLASH_PAR=pp suits long uncached prompts (90K prefill 9.9 s against 13.6 s) at about half the one-conversation decode, with lookup drafts off. host_ram_gb 75 is an ESTIMATE: the dual's measured 94 less the ~19 GB of host-resident expert groups a third card holds instead (upstream: about 31 GB on two cards, 12 on three). 16 slots, QEngine's default (the dual runs 8, for its expert cache on two cards). On three RTX 5080 16 GB at 16 slots (#1999, 1.3.5.7, VISION=0, speed and concurrency only): 186.19 / 183.76 decode, KV pool one window (262,656); 36.6 GB of expert groups stay in host RAM there, about 88 GB pinned with the n-gram table, above the 75 GB estimate for 24 GB cards; hence Requires-min-vram-gb 16. The first run of this compose on 3090s (#2011, dgaglioni: three 3090s under ESXi, no peer access, 320 W caps, a tensor-unlock kernel patch; 1.3.5.7, shipped defaults, vision on): 259.20 / 334.86 decode, verify-full 10/10, verify-stress 8/8 to 240,662, soak PASS, concurrency clean at 1 / 2 / 4; not a stock baseline. 8-pack at these defaults (same rig, 1.3.5.7, 2026-11-15): thinking off 125 / 150 pass@1, 135 pass@3, on (effort low) 126 / 134; CLI-31 and CLI-32 pass first try with thinking off and fail every attempt with it on. That --full run needed more host RAM than serving: a 144 GiB VM went into swap and was voided, 192 GiB ran clean. QE_NUMA forwarded. QEngine is MIT-licensed from 1.3.5.8 (the rollback images, 1.3.5.7 and older, are PolyForm Noncommercial 1.0.0)."
+    status_note: "🐣 NOT BOOTED HERE: the reference rig has two cards, so this slug is community-validated by design; 'never booted here' is a permanent property, not a TODO. The three-card copy of qengine/qwen38-flash-next-dual: only the cards, the port (8203) and the container name differ (checked by diff); 🐣 like it. Three cards are QEngine's tuned setup; upstream on its own three RTX 3090s (1.3.5): 312.9 / 410.7 decode at its defaults, 6,186 / 7,249 prefill @10K / 90K, 867 tok/s with 8 agents; in club-3090's rebench-full setup 313.6 / 404.8, verify-stress 8/8, soak PASS. FLASH_PAR=auto runs tp on equal cards with P2P; FLASH_PAR=pp suits long uncached prompts (90K prefill 9.9 s against 13.6 s) at about half the one-conversation decode, with lookup drafts off. host_ram_gb 75 is an ESTIMATE: the dual's measured 94 less the ~19 GB of host-resident expert groups a third card holds instead (upstream: about 31 GB on two cards, 12 on three). 16 slots, QEngine's default (the dual runs 8, for its expert cache on two cards). On three RTX 5080 16 GB at 16 slots (#1999, 1.3.5.7, VISION=0, speed and concurrency only): 186.19 / 183.76 decode, KV pool one window (262,656); 36.6 GB of expert groups stay in host RAM there, about 88 GB pinned with the n-gram table, above the 75 GB estimate for 24 GB cards; hence Requires-min-vram-gb 16. The first run of this compose on 3090s (#2011, dgaglioni: three 3090s under ESXi, no peer access, 320 W caps, a tensor-unlock kernel patch; 1.3.5.7, shipped defaults, vision on): 259.20 / 334.86 decode, verify-full 10/10, verify-stress 8/8 to 240,662, soak PASS, concurrency clean at 1 / 2 / 4; not a stock baseline. 8-pack at these defaults (same rig, 1.3.5.7, 2026-11-15): thinking off 125 / 150 pass@1, 135 pass@3, on (effort low) 126 / 134; CLI-31 and CLI-32 pass first try with thinking off and fail every attempt with it on. That --full run needed more host RAM than serving: a 144 GiB VM went into swap and was voided, 192 GiB ran clean. QE_NUMA forwarded. QEngine is MIT-licensed from 1.3.5.8 (the rollback images, 1.3.5.7 and older, are PolyForm Noncommercial 1.0.0)."
     weights_companions: []
     gateway: false
     serve_aliases: []
@@ -4768,6 +4981,107 @@ entries:
     status: incubating
     status_note: "🐣 NOT BOOTED HERE: the reference rig has two cards, so this slug is community-validated by design; 'never booted here' is a permanent property, not a TODO. The four-card copy of qengine/qwen38-flash-next-dual: only the cards, the port (8205) and the container name differ (checked by diff). Upstream has no four-card machine. On exactly 4 equal cards FLASH_PAR=auto runs tp only when peer access between all four passes the start-up data check and tp fits, otherwise a 4-stage pipeline (one stream 145.4 against tp's 310.3 tok/s on #1966's 4x RTX 5080, lookup drafts off, FLASH_KV=ram refused, images experimental); a tp start that fails restarts in pp. 1.3.5.5's fix for long prompts on four cards, checked upstream with four ranks on three cards, held on four real cards on 1.3.5.7: the 262K ladder passes every rung at 3 seats (#1966, #2001) and at 16 slots (#1999). At this slug's 16 slots on 4x RTX 5080 16 GB (#1999, VISION=0, the shape as a service of its own): 343.25 / 398.03 decode, verify-full, verify-stress and soak PASS, a KV pool of exactly one 262K window shared by the 16 slots; hence Requires-min-vram-gb 16. host_ram_gb 75 is the three-card ESTIMATE, an upper bound for four cards. 16 slots, QEngine's default (the dual runs 8). QE_NUMA forwarded. QEngine is MIT-licensed from 1.3.5.8 (the rollback images, 1.3.5.7 and older, are PolyForm Noncommercial 1.0.0)."
     weights_companions: []
+    gateway: false
+    serve_aliases: []
+    required_sm: 8.6
+  qengine/inkling-2-mini-single:
+    origin: core
+    model: inkling-2-mini
+    weights_variant: nvfp4-mxfp8
+    workload: long-ctx-single
+    engine: qengine
+    drafter: null
+    spec_method: dspark
+    kv_format: bf16
+    act_format: 16bit
+    act8_capable: false
+    offload: null
+    moe_cache: false
+    host_ram_gb: null
+    kv_offload: null
+    chat_template: native
+    tp: 1
+    max_ctx: 124896
+    max_num_seqs: 2
+    mem_util: null
+    compose_path: models/inkling-2-mini/qengine/compose/single/nvfp4-mxfp8/dspark.yml
+    requires_nvlink: false
+    requires_homogeneous_arch: false
+    required_engine_features: []
+    default_port: 8231
+    kvcalc_key: SKIP
+    status: incubating
+    status_note: "Inkling-2-Mini on one card on QEngine's own Inkling engine (libqinkling.so, from 1.6.0, out of upstream's preview label in 1.7.1; pinned 1.7.2): the official checkpoint as shipped (nvfp4-mxfp8, shared with the vllm-inkling slugs) plus the author's INT8 dense weights and trained DSpark drafter from their own folder (qengine-int8-dspark), bf16 KV in one pool for 2 slots. MEASURED 2026-11-27 (230 W): ready ~15 s, K/V pool 124,928 rows, 124,896 tokens served per conversation (the compose asks for exactly that; INK_SLOTS=1 leaves ~137K, asked for through QE_EXTRA_ARGS --max-ctx), verify-full all pass through switch.sh (vision skipped: text only), DSpark acceptance length 4.31. bench.sh on its own boot (GPU0, 230 W): 127.6 / 167.1 tok/s narrative / code, prefill 3,805 / 3,105 @10K / 90K (BENCHMARKS K17). Text only, no logprobs or structured output, named tool_choice decodes as auto, the thinking budget is ignored, and reasoning_effort none still reasons (782 chars on the IPv4 probe), so there is no off switch. Upstream's one-card figures (power not stated): 162 / 223 tok/s narrative / code in club-3090's bench, next-token KL 0.00538 against fp32."
+    weights_companions:
+      - qengine-int8-dspark
+    gateway: false
+    serve_aliases: []
+    required_sm: 8.6
+    supported_sm:
+      - 8.6
+  qengine/qwen4-35b-a3b-single:
+    origin: core
+    model: qwen4-35b-a3b
+    weights_variant: qengine-int4-denseint8
+    workload: long-ctx-single
+    engine: qengine
+    drafter: null
+    spec_method: mtp
+    kv_format: fp8_e4m3
+    act_format: 16bit
+    act8_capable: false
+    offload: engine
+    moe_cache: false
+    host_ram_gb: 30
+    kv_offload: null
+    chat_template: native
+    tp: 1
+    max_ctx: 262144
+    max_num_seqs: 16
+    mem_util: null
+    compose_path: models/qwen4-35b-a3b/qengine/compose/single/qengine-int4-denseint8/mtp.yml
+    requires_nvlink: false
+    requires_homogeneous_arch: false
+    required_engine_features: []
+    default_port: 8232
+    kvcalc_key: SKIP
+    status: incubating
+    status_note: "Qwen4-35B-A3B on one card on QEngine's Qwen4 engine (libqflash_q35.so, the Flash-Next engine built with this model's dimensions; from 1.7.0, out of upstream's preview label in 1.7.1, pinned 1.7.2) with the author's checkpoint A (qengine-int4-denseint8: GPTQ INT4 experts, INT8 dense layers; upstream next-token KL 0.088 against BF16). MEASURED 2026-12-05 through switch.sh on QEngine 1.7.1 (GPU0 at 390 W): ready 44 s, 16 slots over a KV pool of one 262,144-token window, 6,567 of 40,960 expert groups (2.7 GB) in pinned host RAM next to the 20.8 GB INT8 n-gram table; bench.sh on its fresh boot 301.6 / 353.7 tok/s narrative / code, prefill 10,674 / 9,853 @10K / 90K (first token 0.87 / 9.5 s); verify-full all pass with vision 4/4, MTP acceptance length 2.71; verify-stress all pass, the ceiling ladder recalling all six rungs to 240,277 tokens (91% of 262,144). 1.7.0 measured the same within noise (301.2 / 349.1, ladder to 240,284). Context: 262,144 by default; 1.7.1 serves up to the model's native 1M through QE_EXTRA_ARGS=--max-ctx (about 512K fits one card at 16 slots, upstream), not measured here. Host RAM: MemAvailable fell 29.4 GB at ready with the archive off, 85.9 GB at QEngine's defaults (the 48 GB archive and 8 GB of pinned prompts, sized from MemAvailable and elastic). Effort is the model template's low / high / xhigh (default high, the card's); QEngine maps medium / minimal / max and none, and refuses any other name with HTTP 400 (wire-probed). No thinking budget per effort is set: QEngine keys its map by the rendered effort and ours has no `high` entry (measured). Upstream's one-card figures (1.7.0 pre-release, club-3090 bench tools): 301 / 355 tok/s. DFlash2 drafter (RadixArk/Qwen4-35B-A3B-Dflash2, companion radixark-dflash2, mounted as the checkpoint's sibling Qwen4-35B-A3B-DFlash2; QEngine 1.7.2+ switches each conversation between it and MTP; FLASH_DFLASH=0 keeps MTP only): MEASURED 2026-12-05 on 1.7.2, 298.6 / 449.0 tok/s narrative / code (code +28 % over MTP only, prose level), prefill 10,340 / 9,787, verify-full all pass with vision 4/4, verify-stress all pass to 240,280; 0.23 GB on the card, 637 more expert groups host-backed."
+    weights_companions:
+      - radixark-dflash2
+    gateway: false
+    serve_aliases: []
+    required_sm: 8.6
+  qengine/qwen4-35b-a3b-dual:
+    origin: core
+    model: qwen4-35b-a3b
+    weights_variant: qengine-int4-denseint8
+    workload: multi-stream-tenant
+    engine: qengine
+    drafter: null
+    spec_method: mtp
+    kv_format: fp8_e4m3
+    act_format: 16bit
+    act8_capable: false
+    offload: engine
+    moe_cache: false
+    host_ram_gb: 30
+    kv_offload: null
+    chat_template: native
+    tp: 2
+    max_ctx: 262144
+    max_num_seqs: 16
+    mem_util: null
+    compose_path: models/qwen4-35b-a3b/qengine/compose/dual/qengine-int4-denseint8/mtp.yml
+    requires_nvlink: false
+    requires_homogeneous_arch: false
+    required_engine_features: []
+    default_port: 8233
+    kvcalc_key: SKIP
+    status: incubating
+    status_note: "Qwen4-35B-A3B on two cards on QEngine's Qwen4 engine (libqflash_q35.so; from 1.7.0, out of upstream's preview label in 1.7.1, pinned 1.7.2) with the author's checkpoint A (qengine-int4-denseint8), QEngine's two-card default, D3: tensor parallel decode and both cards prefilling long prompts (FLASH_PAR=auto), with the K / V arrays' tails off on the TP ranks (FLASH_PFB_ALIAS_FRAC=0.05, the #60 workaround); FLASH_PAR=tp gives plain TP2, and the entrypoint then caps prefill batches at 6,144 rows (FLASH_PFB_BIG=4096). ⚠️ TWO-CARD CORRUPTION (bpx03/QEngine#60, docs/UPSTREAM.md): on two cards QEngine 1.7.x returns some long-prompt replies as fragment text (no log line) or empty (logged FAULT non-finite values in the prefill). Over every verify-stress needle rung (9.8K tokens and up) on 1.7.1: D3 on 15 of 69 bad, at the same requests after each fresh start; FLASH_PP_CP=0, which leaves a pipeline prefill on, 2 of 62; FLASH_PAR=tp 1 of 48 (one FAULT at slot 15, position 240,278); the single slug 0 of 38 on the same sequence. On 1.7.2: D3 5 of 23 at the same requests, plain TP2 0 of 38 (403.0 / 469.3 tok/s). verify-stress passes regardless; count the rungs. Cause, found 2026-12-06: kv_bound_rows caps the KV bound at one context, so prefill batches above 6,144 rows overwrite stored KV in the K / V arrays' tails once a two-card pool is ~93-96 % full. MEASURED 2026-12-06 at this compose's defaults (1.7.2, D3, DFlash2, FLASH_PFB_ALIAS_FRAC=0.05): KV pool 831,488 tokens, 409.8 / 616.1 tok/s, prefill 16,744 / 17,205 (first token 0.64 / 5.05 s), four verify-stress runs from 185K 0 of 28 rungs bad (5 of 23 without the setting); with FLASH_PAR=tp and FLASH_PFB_BIG=4096: KV pool 1,572,864, 403.2 / 624.7 tok/s, prefill 14,043 / 14,854, 0 of 28. MEASURED 2026-12-05 through switch.sh on QEngine 1.7.1 (two 3090s at 390 W, NVLink, the defaults then: plain TP2): ready 40 s, P2P kept for decode and prefill, every expert group on the cards, 16 slots over a KV pool of 1,620,992 tokens (6.2 windows of 262,144); bench.sh on its fresh boot 405.1 / 469.5 tok/s narrative / code, prefill 12,956 / 14,815 @10K / 90K (first token 0.77 / 5.9 s); verify-full all pass with vision 4/4, MTP acceptance length 2.67; verify-stress all pass, every rung recalled to 240,281 tokens. With D3 (own boot): 414.9 / 467.0 tok/s, prefill 16,397 / 16,555, KV pool 879,616. Host RAM: MemAvailable fell 86.1 GB at ready at QEngine's defaults (the elastic 48 GB archive and 8 GB of pinned prompts included); the fixed need is the single slug's, 30 GB. Effort as on qengine/qwen4-35b-a3b-single (default high). Context 262,144 by default; 1.7.1 serves up to 1M through QE_EXTRA_ARGS=--max-ctx (upstream), not measured here. Upstream's two-card figures (1.7.0 pre-release, D3, club-3090 bench tools): 405 / 491 tok/s, prefill first token 0.54-0.62 / 4.71-5.20 s. DFlash2 drafter (companion radixark-dflash2, as on the single): MEASURED 2026-12-05 on 1.7.2 with plain TP2, 403.7 / 588.3 tok/s (code +25 % over MTP only, prose level), prefill 14,250 / 14,807, KV pool 1,572,864, verify-full all pass with vision 4/4, verify-stress all pass to 240,279."
+    weights_companions:
+      - radixark-dflash2
     gateway: false
     serve_aliases: []
     required_sm: 8.6
@@ -6544,8 +6858,8 @@ entries:
     required_engine_features: []
     default_port: 8196
     kvcalc_key: SKIP
-    status: experimental
-    status_note: "2x 64 GB cards, measured on 2x CMP 170HX 64 GB (sm_80), on the stock vllm/vllm-openai image (engine vllm-stable) with volume-mounted overlays (ten up to v0.32.0, nine from v0.33.0; club-3090#1736, findings #1735). Layout: PP=2, the only layout this compose ships (tp: 2 here counts the two cards; the compose runs --tensor-parallel-size 1 --pipeline-parallel-size 2), 26/22 layer split, PLE table mmap'd from NVMe (host RAM ~19 GB vs ~83 GB pinned), FP8 e4m3 KV (native from v0.33.0, #60602 + #60992; via our qwen4exp-qsa-fp8kv-ampere up to v0.32.0), vision on, GPU_MEMORY_UTILIZATION 0.95 (pool 2.23M tokens), MTP n=3 with greedy draft sampling through albucino's compact draft (companion albucino-mtp-int4-g32) with an INT4 copy of lm_head as the draft head (built on first boot); reasoning budget by effort and sampler by mode as on the Qwen3.8-27B slugs. Needs two 64 GB cards: more than 80 GiB of VRAM goes to weights before any KV cache, so the entrypoint reads each card with nvidia-smi and refuses below 61,440 MiB, naming strata/qwen3.8-flash-next-iq3s-dual and bucko-vllm/qwen3.8-flash-next-ple-dual for 3090s. MEASURED 2026-10-18 on ONE rig (Gen2 x8, no P2P, 175 W cap). Official vllm/vllm-openai:v0.32.0 image, this compose, stock clocks: verify-full PASS incl. vision 4/4; bench.sh 122.9 / 170.9 narr/code, prefill 5,147 @10K / 7,610 @90K, pool 2.23M tokens. v0.32.0 wheel in the v0.31.0 image, before the image was published: report.sh --full PASS (verify-full incl. vision 4/4, verify-stress ladder to 240,659 tokens, soak-continuous 0 MiB growth); bench.sh 126.3 / 171.6 narr/code, prefill 5,171 @10K / 7,546 @90K, peak 63.2 / 62.2 GB. v0.31.0 the same day: 126.1 / 174.0, 5,159 / 7,557; sparkDash aggregate decode c=1/8 code 186/695, prose 163/620, json 192/840 tok/s; quality pass@1 of 150 (#1737) instruct 123, low 122, medium 128, xhigh 130. W4A8=1 is an opt-in (w4a8-inc-moe fixes four vLLM MoE bugs; GSM8K 386/400 vs 388/400, decode mixed). KV_OFFLOAD_GB does not start under PP=2 (vllm#50653). ple-mmap is a port per vLLM version (0.32.0, 0.33.0) and refuses others (PLE_PLACEMENT=ram avoids it); re-port it at a vllm-stable bump. ⚠️ NOT BOOTED on v0.33.0 (vllm-stable from 2026-11-10; no 64 GB cards here): its overlays were checked offline on the image (pp-ple-rank0 and ple-mmap re-anchored); w4a8-inc-moe was ported to it on 2026-11-11 and checked offline only (W4A8=1 not booted on 0.33). The MEASURED figures are v0.32.0's."
+    status: deprecated
+    status_note: "🗑️ DEPRECATED 2026-11-17: Retired 2026-11-17 with the vLLM v0.34.0 pin (maintainer decision): its four Flash-Next overlays refuse v0.34.0, nobody in the community runs Flash-Next on vLLM, and QEngine and Strata serve this model better on 2x RTX 3090. Held on vLLM v0.33.0 by a literal image line, so it still boots with --force. Needs two 64 GB cards (more than 80 GiB of weights); last measured on 2x CMP 170HX 64 GB on v0.32.0. Earlier note: 2x 64 GB cards, measured on 2x CMP 170HX 64 GB (sm_80), on the stock vllm/vllm-openai image (engine vllm-stable) with volume-mounted overlays (ten up to v0.32.0, nine from v0.33.0; club-3090#1736, findings #1735). Layout: PP=2, the only layout this compose ships (tp: 2 here counts the two cards; the compose runs --tensor-parallel-size 1 --pipeline-parallel-size 2), 26/22 layer split, PLE table mmap'd from NVMe (host RAM ~19 GB vs ~83 GB pinned), FP8 e4m3 KV (native from v0.33.0, #60602 + #60992; via our qwen4exp-qsa-fp8kv-ampere up to v0.32.0), vision on, GPU_MEMORY_UTILIZATION 0.95 (pool 2.23M tokens), MTP n=3 with greedy draft sampling through albucino's compact draft (companion albucino-mtp-int4-g32) with an INT4 copy of lm_head as the draft head (built on first boot); reasoning budget by effort and sampler by mode as on the Qwen3.8-27B slugs. Needs two 64 GB cards: more than 80 GiB of VRAM goes to weights before any KV cache, so the entrypoint reads each card with nvidia-smi and refuses below 61,440 MiB, naming strata/qwen3.8-flash-next-iq3s-dual and bucko-vllm/qwen3.8-flash-next-ple-dual for 3090s. MEASURED 2026-10-18 on ONE rig (Gen2 x8, no P2P, 175 W cap). Official vllm/vllm-openai:v0.32.0 image, this compose, stock clocks: verify-full PASS incl. vision 4/4; bench.sh 122.9 / 170.9 narr/code, prefill 5,147 @10K / 7,610 @90K, pool 2.23M tokens. v0.32.0 wheel in the v0.31.0 image, before the image was published: report.sh --full PASS (verify-full incl. vision 4/4, verify-stress ladder to 240,659 tokens, soak-continuous 0 MiB growth); bench.sh 126.3 / 171.6 narr/code, prefill 5,171 @10K / 7,546 @90K, peak 63.2 / 62.2 GB. v0.31.0 the same day: 126.1 / 174.0, 5,159 / 7,557; sparkDash aggregate decode c=1/8 code 186/695, prose 163/620, json 192/840 tok/s; quality pass@1 of 150 (#1737) instruct 123, low 122, medium 128, xhigh 130. W4A8=1 is an opt-in (w4a8-inc-moe fixes four vLLM MoE bugs; GSM8K 386/400 vs 388/400, decode mixed). KV_OFFLOAD_GB does not start under PP=2 (vllm#50653). ple-mmap is a port per vLLM version (0.32.0, 0.33.0) and refuses others (PLE_PLACEMENT=ram avoids it); re-port it at a vllm-stable bump. ⚠️ NOT BOOTED on v0.33.0 (vllm-stable from 2026-11-10; no 64 GB cards here): its overlays were checked offline on the image (pp-ple-rank0 and ple-mmap re-anchored); w4a8-inc-moe was ported to it on 2026-11-11 and checked offline only (W4A8=1 not booted on 0.33). The MEASURED figures are v0.32.0's."
     weights_companions:
       - albucino-mtp-int4-g32
     gateway: false
@@ -6596,7 +6910,7 @@ entries:
     default_port: 8018
     kvcalc_key: SKIP
     status: incubating
-    status_note: "Two 3090s, Strata layer split (auto K=24): 18,768 experts resident (76%), decode hit ~99.7%. 122.5 / 153.9 decode, 2,228 / 3,364 prefill @10K/@90K on 0.1.43.1 (BENCHMARKS.md, Qwen3.8-Flash-Next / Strata, 2026-10-13; 0.1.33 measured 93.6 / 125.4). First start on a fresh data volume ~8.5 min (MTP fetch and pack, 2026-10-20); later starts ~25 s. Engine: upstream's own image ghcr.io/niko1221/strata, Strata 0.2.1 (engine 0.1.46; pinned 2026-10-20 after a boot + verify-full, not re-benched); the numbers above are from the builds they name. Field values from the running engine: kv_format q8_0 is the nearest catalog token for Strata's int8 KV (32K cells resident in VRAM, the rest streamed to RAM via --kv-resident 32768); offload 'residency' = every expert page-locked in host RAM + a profile-filled, adaptively swapped VRAM expert cache; MTP is Strata's own draft layer (--spec 4, min-p 0.5). host_ram_gb 84 RE-MEASURED 2026-10-14 on 0.1.44.1 (MemAvailable at ready, one card: experts page-locked plus the 28.8 GB n-gram table, which setup keeps in RAM on this rig's rotational model disk); the 2026-10-06 figure, 58.4 GB on 0.1.33, predates that. Up to 3 requests at once (Strata's pick here, 0.2.1); no vLLM-style KV offload; every request needs the container's API key (club-3090's default unless STRATA_API_KEY is set). ⚠️ Strata's /health can answer before the engine fills its cache; switch.sh's one-token generation probe is the real gate. ⚠️ IQ3_S quality unmeasured (8-pack pending)."
+    status_note: "Two 3090s, Strata layer split (auto K=24): 18,768 experts resident (76%), decode hit ~99.7%. 122.5 / 153.9 decode, 2,228 / 3,364 prefill @10K/@90K on 0.1.43.1 (BENCHMARKS.md, Qwen3.8-Flash-Next / Strata, 2026-10-13; 0.1.33 measured 93.6 / 125.4). First start on a fresh data volume ~8.5 min (MTP fetch and pack, 2026-10-20); later starts ~25 s. Engine: upstream's own image ghcr.io/niko1221/strata, pinned in engines/strata.yml (pin-current); the numbers above are from the builds they name. Field values from the running engine: kv_format q8_0 is the nearest catalog token for Strata's int8 KV (32K cells resident in VRAM, the rest streamed to RAM via --kv-resident 32768); offload 'engine' = every expert page-locked in host RAM + a profile-filled, adaptively swapped VRAM expert cache; MTP is Strata's own draft layer (--spec 4, min-p 0.5). host_ram_gb 93 (compose header: MemAvailable fell 92.8 GB at its lowest on 0.2.8, the Swift dual, 2026-10-30; 84 GB at ready on 0.1.44.1, 2026-10-14, one card: experts page-locked plus the 28.8 GB n-gram table, which setup keeps in RAM on this rig's rotational model disk); the 2026-10-06 figure, 58.4 GB on 0.1.33, predates that. Up to 3 requests at once (Strata's pick here, 0.2.1); no vLLM-style KV offload; every request needs the container's API key (club-3090's default unless STRATA_API_KEY is set). ⚠️ Strata's /health can answer before the engine fills its cache; switch.sh's one-token generation probe is the real gate. ⚠️ IQ3_S quality unmeasured (8-pack pending)."
     weights_companions: []
     gateway: false
     serve_aliases: []
@@ -6627,7 +6941,7 @@ entries:
     default_port: 8019
     kvcalc_key: SKIP
     status: incubating
-    status_note: "One 3090 (GPU0), same install as the dual slug: 8,746 experts resident, decode hit ~90-93%. 106.1 / 121.5 decode, 1,920 / 2,359 prefill @10K/@90K on 0.1.43.1 (BENCHMARKS.md, Qwen3.8-Flash-Next / Strata, 2026-10-13; 0.1.33 measured 78.5 / 93.2). Engine: upstream's own image ghcr.io/niko1221/strata, Strata 0.2.1 (engine 0.1.46; pinned 2026-10-20 after a boot + verify-full, not re-benched); the numbers above are from the builds they name. Field values from the running engine: kv_format q8_0 is the nearest catalog token for Strata's int8 KV (32K cells resident in VRAM, the rest streamed to RAM via --kv-resident 32768); offload 'residency' = every expert page-locked in host RAM + a profile-filled, adaptively swapped VRAM expert cache; MTP is Strata's own draft layer (--spec 4, min-p 0.5). host_ram_gb 84 RE-MEASURED 2026-10-14 on 0.1.44.1 (MemAvailable at ready, one card: experts page-locked plus the 28.8 GB n-gram table, which setup keeps in RAM on this rig's rotational model disk); the 2026-10-06 figure, 58.4 GB on 0.1.33, predates that. Up to 3 requests at once (Strata's pick here, 0.2.1); no vLLM-style KV offload; every request needs the container's API key (club-3090's default unless STRATA_API_KEY is set). ⚠️ Strata's /health can answer before the engine fills its cache; switch.sh's one-token generation probe is the real gate. ⚠️ IQ3_S quality unmeasured (8-pack pending)."
+    status_note: "One 3090 (GPU0), same install as the dual slug: 8,746 experts resident, decode hit ~90-93%. 106.1 / 121.5 decode, 1,920 / 2,359 prefill @10K/@90K on 0.1.43.1 (BENCHMARKS.md, Qwen3.8-Flash-Next / Strata, 2026-10-13; 0.1.33 measured 78.5 / 93.2). Engine: upstream's own image ghcr.io/niko1221/strata, pinned in engines/strata.yml (pin-current); the numbers above are from the builds they name. Field values from the running engine: kv_format q8_0 is the nearest catalog token for Strata's int8 KV (32K cells resident in VRAM, the rest streamed to RAM via --kv-resident 32768); offload 'engine' = every expert page-locked in host RAM + a profile-filled, adaptively swapped VRAM expert cache; MTP is Strata's own draft layer (--spec 4, min-p 0.5). host_ram_gb 93 (compose header: MemAvailable fell 92.8 GB at its lowest on 0.2.8, the Swift dual, 2026-10-30; 84 GB at ready on 0.1.44.1, 2026-10-14, one card: experts page-locked plus the 28.8 GB n-gram table, which setup keeps in RAM on this rig's rotational model disk); the 2026-10-06 figure, 58.4 GB on 0.1.33, predates that. Up to 3 requests at once (Strata's pick here, 0.2.1); no vLLM-style KV offload; every request needs the container's API key (club-3090's default unless STRATA_API_KEY is set). ⚠️ Strata's /health can answer before the engine fills its cache; switch.sh's one-token generation probe is the real gate. ⚠️ IQ3_S quality unmeasured (8-pack pending)."
     weights_companions: []
     gateway: false
     serve_aliases: []
@@ -6720,7 +7034,7 @@ entries:
     default_port: 8024
     kvcalc_key: SKIP
     status: incubating
-    status_note: "Two 3090s, Strata layer split. SC117's abliterated GSQ-RCO IQ3_S of Swift 1.5 (UkisAI's fine-tune of Qwen3.8-Flash-Next; 144 residual-writer tensors transplanted from orcarouter's abliterated release), served as Strata's swift family from the same image and data volume as the ISTA slugs: its own links folder, config (strata-swift-iq3_s) and pack; the MTP draft layer is Strata's own from Qwen/Qwen3.8-Flash-Next, shared. ⚠️ Abliterated: its README says it has no reliable built-in guardrails. Swift Open License 1.0 (commercial use free below US$1M annual revenue). kv_format q8_0 = Strata's int8 KV. host_ram_gb 84 MEASURED 2026-10-14 (MemAvailable at ready, one card; experts 46.8 GiB page-locked + the 28.8 GB n-gram table, kept in RAM on this rig's rotational model disk). Measured 2026-10-14 on 0.1.44.1, 370 / 420 W: 125.7 / 161.7 decode, 1,962 / 3,735 prefill @10K/@90K, MTP acceptance 65.9%, 19,060 experts in VRAM across both cards (BENCHMARKS.md, Qwen3.8-Flash-Next / Strata). Up to 3 requests at once (Strata's pick here, 0.2.1); every request needs the container's API key. ⚠️ Quality unmeasured (8-pack pending)."
+    status_note: "Two 3090s, Strata layer split. SC117's abliterated GSQ-RCO IQ3_S of Swift 1.5 (UkisAI's fine-tune of Qwen3.8-Flash-Next; 144 residual-writer tensors transplanted from orcarouter's abliterated release), served as Strata's swift family from the same image and data volume as the ISTA slugs: its own links folder, config (strata-swift-iq3_s) and pack; the MTP draft layer is Strata's own from Qwen/Qwen3.8-Flash-Next, shared. ⚠️ Abliterated: its README says it has no reliable built-in guardrails. Swift Open License 1.0 (commercial use free below US$1M annual revenue). kv_format q8_0 = Strata's int8 KV. host_ram_gb 93 (92.8 GB lowest MemAvailable on 0.2.8, 2026-10-30; 84 GB at ready on 2026-10-14, one card; experts 46.8 GiB page-locked + the 28.8 GB n-gram table, kept in RAM on this rig's rotational model disk). Measured 2026-10-14 on 0.1.44.1, 370 / 420 W: 125.7 / 161.7 decode, 1,962 / 3,735 prefill @10K/@90K, MTP acceptance 65.9%, 19,060 experts in VRAM across both cards (BENCHMARKS.md, Qwen3.8-Flash-Next / Strata). Up to 3 requests at once (Strata's pick here, 0.2.1); every request needs the container's API key. ⚠️ Quality unmeasured (8-pack pending)."
     weights_companions: []
     gateway: false
     serve_aliases: []
@@ -6751,7 +7065,7 @@ entries:
     default_port: 8025
     kvcalc_key: SKIP
     status: incubating
-    status_note: "One 3090 (GPU0), same install as the dual slug. SC117's abliterated GSQ-RCO IQ3_S of Swift 1.5 (UkisAI's fine-tune of Qwen3.8-Flash-Next; 144 residual-writer tensors transplanted from orcarouter's abliterated release), served as Strata's swift family from the same image and data volume as the ISTA slugs: its own links folder, config (strata-swift-iq3_s) and pack; the MTP draft layer is Strata's own from Qwen/Qwen3.8-Flash-Next, shared. ⚠️ Abliterated: its README says it has no reliable built-in guardrails. Swift Open License 1.0 (commercial use free below US$1M annual revenue). kv_format q8_0 = Strata's int8 KV. host_ram_gb 84 MEASURED 2026-10-14 (MemAvailable at ready, one card; experts 46.8 GiB page-locked + the 28.8 GB n-gram table, kept in RAM on this rig's rotational model disk). Measured 2026-10-14 on 0.1.44.1, 370 W: 93.9 / 105.8 decode, 1,952 / 2,302 prefill @10K/@90K, MTP acceptance 65.7%, 8,882 experts in VRAM (BENCHMARKS.md, Qwen3.8-Flash-Next / Strata). Up to 3 requests at once (Strata's pick here, 0.2.1); every request needs the container's API key. ⚠️ Quality unmeasured (8-pack pending)."
+    status_note: "One 3090 (GPU0), same install as the dual slug. SC117's abliterated GSQ-RCO IQ3_S of Swift 1.5 (UkisAI's fine-tune of Qwen3.8-Flash-Next; 144 residual-writer tensors transplanted from orcarouter's abliterated release), served as Strata's swift family from the same image and data volume as the ISTA slugs: its own links folder, config (strata-swift-iq3_s) and pack; the MTP draft layer is Strata's own from Qwen/Qwen3.8-Flash-Next, shared. ⚠️ Abliterated: its README says it has no reliable built-in guardrails. Swift Open License 1.0 (commercial use free below US$1M annual revenue). kv_format q8_0 = Strata's int8 KV. host_ram_gb 93 (92.8 GB lowest MemAvailable on 0.2.8, 2026-10-30; 84 GB at ready on 2026-10-14, one card; experts 46.8 GiB page-locked + the 28.8 GB n-gram table, kept in RAM on this rig's rotational model disk). Measured 2026-10-14 on 0.1.44.1, 370 W: 93.9 / 105.8 decode, 1,952 / 2,302 prefill @10K/@90K, MTP acceptance 65.7%, 8,882 experts in VRAM (BENCHMARKS.md, Qwen3.8-Flash-Next / Strata). Up to 3 requests at once (Strata's pick here, 0.2.1); every request needs the container's API key. ⚠️ Quality unmeasured (8-pack pending)."
     weights_companions: []
     gateway: false
     serve_aliases: []
@@ -6782,7 +7096,7 @@ entries:
     default_port: 8046
     kvcalc_key: SKIP
     status: incubating
-    status_note: "NEVER BOOTED (this rig has 2 GPUs; multi4 is COMMUNITY-VALIDATED BY DESIGN). Four cards, Strata layer split (--gpus 0,1,2,3, auto): each card caches the experts of its own layers; Strata's layer split takes any number of cards (its docs/MULTI_GPU.md shows a 4-card split). Copied from the dual sibling with only the topology, cards, port and container changed; same image, data volume, links folder, config and pack as the dual and single Swift slugs. The dual sibling measured 125.7 / 161.7 decode on 0.1.44.1 (2026-10-14); no number for four cards. host_ram_gb 84 is the dual sibling's measured figure: Strata page-locks every expert in host RAM whatever the card count, plus the 28.8 GB n-gram table on a rotational model disk. SC117's abliterated Swift 1.5: no reliable built-in guardrails (put your own moderation in front); Swift Open License 1.0 on top of the Qwen licence. ⚠️ Quality unmeasured (8-pack pending)."
+    status_note: "NEVER BOOTED (this rig has 2 GPUs; multi4 is COMMUNITY-VALIDATED BY DESIGN). Four cards, Strata layer split (--gpus 0,1,2,3, auto): each card caches the experts of its own layers; Strata's layer split takes any number of cards (its docs/MULTI_GPU.md shows a 4-card split). Copied from the dual sibling with only the topology, cards, port and container changed; same image, data volume, links folder, config and pack as the dual and single Swift slugs. The dual sibling measured 125.7 / 161.7 decode on 0.1.44.1 (2026-10-14); no number for four cards. host_ram_gb 93 is the dual sibling's figure: Strata page-locks every expert in host RAM whatever the card count, plus the 28.8 GB n-gram table on a rotational model disk. SC117's abliterated Swift 1.5: no reliable built-in guardrails (put your own moderation in front); Swift Open License 1.0 on top of the Qwen licence. ⚠️ Quality unmeasured (8-pack pending)."
     weights_companions: []
     gateway: false
     serve_aliases: []
@@ -6878,6 +7192,38 @@ entries:
     kvcalc_key: SKIP
     status: incubating
     status_note: "NEVER BOOTED (this rig has 2 GPUs; multi4 is COMMUNITY-VALIDATED BY DESIGN). Four cards, Maya layer split (auto) with MTP drafting. Project Maya's Maya-S v2 (IQ2_XXS experts, 96.5 GB) on the strata-maya engine (Project Maya, a Strata fork for GLM-5.3-Flash; club-3090's image strata-maya-club3090, models/glm-5.3-flash/strata-maya/image/). host_ram_gb is the dual slug's measured 66 GB, an upper bound for four cards. Field values: kv_format fp16 is the engine's latent cache as its /metrics reports it (32K positions in VRAM, the rest streamed from pinned RAM); offload 'engine' = a per-layer VRAM expert pool + a pinned RAM tier sized from free memory + the model files, with a CPU lane computing part of each token's RAM-tier experts. One request at a time. Thinking turns off per request (enable_thinking false / effort none). ⚠️ Quality unmeasured here (8-pack pending)."
+    weights_companions: []
+    gateway: false
+    serve_aliases: []
+    category: frontier
+  strata-maya/glm53-flash-multi4-maya-s24:
+    origin: core
+    model: glm-5.3-flash
+    weights_variant: maya-s24
+    workload: long-ctx-single
+    engine: strata-maya
+    drafter: null
+    spec_method: mtp
+    kv_format: fp16
+    act_format: 16bit
+    act8_capable: false
+    offload: engine
+    moe_cache: false
+    host_ram_gb: 68
+    kv_offload: null
+    chat_template: native
+    tp: 4
+    max_ctx: 131072
+    max_num_seqs: 1
+    mem_util: null
+    compose_path: models/glm-5.3-flash/strata-maya/compose/multi4/maya-s24/base.yml
+    requires_nvlink: false
+    requires_homogeneous_arch: false
+    required_engine_features: []
+    default_port: 8207
+    kvcalc_key: SKIP
+    status: incubating
+    status_note: "MEASURED 2026-11-16 on a community rig (4x RTX 5080 16 GB, PCIe Gen5 x8 through a PEX89048 switch, 125.2 GiB host, 252/250/250/250 W caps; bench.sh canonical on its own boot, CONTEXT 131072, four cards, Maya layer split): 90.58 / 93.24 decode, 1,987 PP, 2,210 prefill @10K / 2,528 @90K; verify-stress ceiling ladder 2/2 (fillable to 120,360 tok, 91% of 131072), boundary checks 5/5; soak-continuous PASS (0/50 silent-empty, 0 MiB growth, p50 82.85 tok/s); 8-pack thinking OFF 108/150 (72%) pass@1, 121/150 (81%) pass@3; thinking ON 127/150 (85%) pass@1, 137/150 (91%) pass@3 — the promotion leg, and the harness's own validity block records reasoning on for every pack (toolcall 9/15 responses, cli-40 37/40, instructfollow 15/15). It is the fastest GLM Maya edition measured on four cards: 6,407 expert slots on the CPU lane against maya-s v2's 6,653 at the same cell, because the Q4_K attention leaves more room in VRAM and fewer experts are read from RAM — that is the +15% decode over maya-s v2 (78.24 / 80.30), at level quality (maya-s v2 read 108/150 and 115/150 on two runs; the quality cells on the previous image digest read 112/150 here, inside this instrument's run-to-run band). host_ram_gb is the dual slug's measured 68 GB, an upper bound for four cards. Field values: kv_format fp16 is the engine's latent cache as its /metrics reports it (32K positions in VRAM, the rest streamed from pinned RAM); offload 'engine' = a per-layer VRAM expert pool + a pinned RAM tier sized from free memory + the model files, with a CPU lane computing part of each token's RAM-tier experts. One request at a time. Thinking turns off per request (enable_thinking false / effort none). NEVER BOOTED on the reference rig (2 GPUs): multi4 is community-validated by design."
     weights_companions: []
     gateway: false
     serve_aliases: []
@@ -7139,6 +7485,38 @@ entries:
     gateway: false
     serve_aliases: []
     category: frontier
+  strata-maya/deepseek41-flash-multi4-ud-iq3-s:
+    origin: core
+    model: deepseek-v4.1-flash-1017
+    weights_variant: ud-iq3-s
+    workload: long-ctx-single
+    engine: strata-maya
+    drafter: null
+    spec_method: null
+    kv_format: fp16
+    act_format: 16bit
+    act8_capable: false
+    offload: engine
+    moe_cache: false
+    host_ram_gb: 229
+    kv_offload: null
+    chat_template: native
+    tp: 4
+    max_ctx: 65536
+    max_num_seqs: 1
+    mem_util: null
+    compose_path: models/deepseek-v4.1-flash-1017/strata-maya/compose/multi4/ud-iq3-s/base.yml
+    requires_nvlink: false
+    requires_homogeneous_arch: false
+    required_engine_features: []
+    default_port: 8208
+    kvcalc_key: SKIP
+    status: incubating
+    status_note: "NEVER BOOTED (this rig has 2 GPUs; multi4 is COMMUNITY-VALIDATED BY DESIGN). Four cards, Maya's maya-ds4 layer split (--tp 1: each card its own layers, with whole experts), no drafter. unsloth's UD-IQ3_S GGUF (8 shards, 423.6 GB; the Engram tables Q6_K in the last shard, read from the disk) on the strata-maya engine (Project Maya's DeepSeek engine; club-3090's image strata-maya-club3090, models/glm-5.3-flash/strata-maya/image/). host_ram_gb is the dual slug's measured 229 GB, an upper bound for four cards (more experts in VRAM, a smaller CPU lane to copy into RAM). Tensor parallel is opt-in: MAYA_TP=4 alone falls back to this layer split with this quant (its 256-value expert blocks do not split the FFN width 2304 four ways; the engine logs 'tensor parallel 4 -> 1'); MAYA_TP=4 MAYA_DS4_TP_GGUF_UNEVEN=1 forms the four-wide group measured for Maya-XS and ISTA on four RTX 5080s (#2047, #2054), not with this quant. Field values: kv_format fp16 is maya-ds4's latent cache; offload 'engine' = a per-layer VRAM expert pool + every CPU-side expert copied into RAM when they all fit (--mmap-experts auto), else read in place; tp 4 counts the cards (the engine runs --tp 1 across them). One request at a time. The dual slug's 8-pack (same weights and engine) is in its own note."
+    weights_companions: []
+    gateway: false
+    serve_aliases: []
+    category: frontier
   strata-maya/deepseek41-flash-dual-maya-xs:
     origin: core
     model: deepseek-v4.1-flash-1017
@@ -7166,7 +7544,7 @@ entries:
     default_port: 8146
     kvcalc_key: SKIP
     status: incubating
-    status_note: "Two 3090s, Maya's maya-ds4 layer split (--tp 1: each card its own layers, with whole experts) with DSpark drafting (peasantsmith's dspark-xs2, the drafter this quant ships with). Project Maya's own Maya-XS v2 (every routed expert IQ1_S, dense weights Q8_0; 116.8 GB of model in 3 shards + the 161.3 GB Q6_K Engram table pair it shares with Maya-S, read from the disk) on the strata-maya engine (Project Maya's DeepSeek engine; club-3090's image strata-maya-club3090, models/glm-5.3-flash/strata-maya/image/). The DeepSeek quant that fits a 92 GB host: Maya's manifest (tools/ds4/download_gguf.json) puts 121 GB of VRAM + RAM around it, its drafter included, against the 48 + 92 this rig has, so the hot experts sit in VRAM, what fits pins in RAM, and the rest streams from the NVMe - and on a host short of --mmap-experts auto's margin nothing pins at all and all of it streams, which is how this rig's 92 GB boot ran. host_ram_gb comes from the built pack's tensor table rather than a guess: 121.09 GB has to be held (109.57 of routed experts + 7.27 dense / attention / head + 4.25 drafter; the 161.28 GB of Q6_K Engram tables never enter RAM), and the host carries that less whatever the two cards' expert pool keeps - 73 to 85 GB - so it is derived, not a measured MemAvailable fall. The first boot (2026-11-09, v1.1.56, through switch.sh) agrees with it: the pools filled to 19.21 / 19.62 GB of experts (2,558 of 7,680 and 2,759 of 8,064), the CPU lane kept the other 10,427 (74.5 GB), and maya-ds4 read 85.0 GB of RAM free for them - inside the band, above the 80 the gate asks for, short of what pinning wants. The sibling slugs need more: the ISTA IQ2_XXS one measured 106 GB of host RAM, unsloth's UD-IQ3_S 229 GB. Benchmarked on a community rig (#1989, BENCHMARKS.md, one boot each): in place, 45.6 / 40.8 narrative and 54.7 code decode with 1,034 / 1,105 prefill at 10K (v1.1.56 / v1.1.57); DS4_RAM_MARGIN_GB=0 pinned the whole CPU lane for 52.0 / 60.4 decode and 907 prefill, leaving the host 8.1 GiB. Quality measured 2026-11-09 - 8-pack --full, thinking ON at REASONING_EFFORT=low, the server's sampler: 130/150 pass@1, 137/150 pass@3, the same totals as the UD-IQ3_S slug's thinking leg at effort high though not a controlled A/B. Field values: kv_format fp16 is the engine's latent cache as its /metrics reports it; offload 'engine' = a per-layer VRAM expert pool + a pinned RAM tier sized from free memory + the model files, with a CPU lane computing part of each token's RAM experts; the Engram tables are never in RAM. Host needs NVIDIA driver >= 580 (CUDA 13) and an AVX2 CPU; x86-64 only. Context 262144 since 2026-11-16 (was 65536): Maya's setup recommends 256K for DeepSeek wherever VRAM + RAM hold the model, and its own manifest's 121 GB fits the 48 + 80 here. NOT booted at 256K: these weights are not on the reference rig. The ISTA sibling, the same engine and latent cache, was (ready, verify-full and verify-stress all checks, fillable to 240,972 tok), where 256K over 64K cost the two pools 21 experts and the host +0.1 GB, so the 80 GB host figure, the gate's worst case, holds."
+    status_note: "Two 3090s, Maya's maya-ds4 layer split (--tp 1: each card its own layers, with whole experts) with DSpark drafting (peasantsmith's dspark-xs2, the drafter this quant ships with). Project Maya's own Maya-XS v2 (every routed expert IQ1_S, dense weights Q8_0; 116.8 GB of model in 3 shards + the 161.3 GB Q6_K Engram table pair it shares with Maya-S, read from the disk) on the strata-maya engine (Project Maya's DeepSeek engine; club-3090's image strata-maya-club3090, models/glm-5.3-flash/strata-maya/image/). The DeepSeek quant that fits a 92 GB host: Maya's manifest (tools/ds4/download_gguf.json) puts 121 GB of VRAM + RAM around it, its drafter included, against the 48 + 92 this rig has, so the hot experts sit in VRAM, what fits pins in RAM, and the rest streams from the NVMe - and on a host short of --mmap-experts auto's margin nothing pins at all and all of it streams, which is how this rig's 92 GB boot ran. host_ram_gb comes from the built pack's tensor table rather than a guess: 121.09 GB has to be held (109.57 of routed experts + 7.27 dense / attention / head + 4.25 drafter; the 161.28 GB of Q6_K Engram tables never enter RAM), and the host carries that less whatever the two cards' expert pool keeps - 73 to 85 GB - so it is derived, not a measured MemAvailable fall. The first boot (2026-11-09, v1.1.56, through switch.sh) agrees with it: the pools filled to 19.21 / 19.62 GB of experts (2,558 of 7,680 and 2,759 of 8,064), the CPU lane kept the other 10,427 (74.5 GB), and maya-ds4 read 85.0 GB of RAM free for them - inside the band, above the 80 the gate asks for, short of what pinning wants. The sibling slugs need more: the ISTA IQ2_XXS one measured 106 GB of host RAM, unsloth's UD-IQ3_S 229 GB. Benchmarked on a community rig (#1989, BENCHMARKS.md, one boot each): in place, 45.6 / 40.8 narrative and 54.7 code decode with 1,034 / 1,105 prefill at 10K (v1.1.56 / v1.1.57); DS4_RAM_MARGIN_GB=0 pinned the whole CPU lane for 52.0 / 60.4 decode and 907 prefill, leaving the host 8.1 GiB. Quality measured 2026-11-09 - 8-pack --full, thinking ON at REASONING_EFFORT=low, the server's sampler: 130/150 pass@1, 137/150 pass@3, the same totals as the UD-IQ3_S slug's thinking leg at effort high though not a controlled A/B. Field values: kv_format fp16 is the engine's latent cache as its /metrics reports it; offload 'engine' = a per-layer VRAM expert pool + a pinned RAM tier sized from free memory + the model files, with a CPU lane computing part of each token's RAM experts; the Engram tables are never in RAM. Host needs NVIDIA driver >= 580 (CUDA 13) and an AVX2 CPU; x86-64 only. Context 262144 since 2026-11-16 (was 65536): Maya's setup recommends 256K for DeepSeek wherever VRAM + RAM hold the model, and its own manifest's 121 GB fits the 48 + 80 here. NOT booted at 256K: these weights are not on the reference rig. Community evidence since (v1.1.65): the context doesn't set the RAM need (the same 11,233 experts copied at 131072 and 262144 on a 125 GB host with four 16 GB cards, #2054; 262144 on two 64 GB cards: placement and free VRAM as at 65536, report --full PASS, #2081), and the swap check turns on copy vs in place (that host: 262144 WARN copied at Maya's margin 8, PASS in place with DS4_RAM_MARGIN_GB=16; 65536 PASS copied), so a host whose swap check warns or fails sets DS4_RAM_MARGIN_GB=16 or MMAP_EXPERTS=on. The default was 65536 for a day (2026-11-16, #2075) on a comparison that mixed margins. The ISTA sibling, the same engine and latent cache, was (ready, verify-full and verify-stress all checks, fillable to 240,972 tok), where 256K over 64K cost the two pools 21 experts and the host +0.1 GB, so the 80 GB host figure, the gate's worst case, holds."
     weights_companions:
       - maya-dspark-xs2
     gateway: false
@@ -7233,6 +7611,39 @@ entries:
     kvcalc_key: SKIP
     status: incubating
     status_note: "Two 3090s, Maya's maya-mm3 layer split (a GGUF pack runs that way: its tensor parallel is the EXL3 path's). Project Maya's own MiniMax-M3.1-Flash-Maya-S GGUF (IQ2_XXS experts, ~2.1 bits, 122.5 GB) on the strata-maya engine (Project Maya's MiniMax engine, maya-mm3; club-3090's image strata-maya-club3090, models/glm-5.3-flash/strata-maya/image/). MEASURED 2026-10-27 on two 3090s capped at 230 W (v1.1.31 c94aa0e1, through switch.sh, bench.sh on its own boot, DSpark on, thinking off): 20.13 tok/s decode narrative (CV 2.6%), code 20.30 mean (18.31-24.56 across its 5 runs), 167 / 147 tok/s prefill @10K / @60K, DSpark kept 80.6% of drafts (bench.sh's sampler 0.6 / 0.95 / top-k 20); 1,625 of 7,296 experts resident in VRAM (layers 0-33 / 34-59), VRAM 23,376 / 23,360 MiB, host RAM 102 GB (MemAvailable fall, decimal, at its peak on a 224 GB host), verify-full every applicable check. Maya's speed calibration on v1.1.31 kept DSpark: 22.5 against 18.7 tok/s sustained (+20.5%). The first start (v1.1.30, DSpark off) was ready in 72 s. Field values: kv_format int8_per_token_head is maya-mm3's default INT8 K / V (a row per token and KV head, with its scale; rows rotated), streamed: 32K positions of each layer in VRAM, every one in pinned RAM (~13.0 GB at 204,800); offload 'engine' = a per-layer VRAM expert pool, the other experts computed by a CPU lane from RAM. DSpark drafter in the pack, on by default (DSPARK=off turns it off). One request at a time. Thinking auto by default (MiniMax's adaptive thinking); reasoning_effort none or enable_thinking false turns it off. ⚠️ MiniMax Community License (non-commercial free, commercial use has conditions). ⚠️ Quality unmeasured here (8-pack pending)."
+    weights_companions:
+      - maya-mm3-dspark
+    gateway: false
+    serve_aliases: []
+    category: frontier
+  strata-maya/minimax31-flash-multi4-maya-s:
+    origin: core
+    model: minimax-m3.1-flash
+    weights_variant: maya-s
+    workload: long-ctx-single
+    engine: strata-maya
+    drafter: maya-mm3-dspark
+    spec_method: null
+    kv_format: int8_per_token_head
+    act_format: 16bit
+    act8_capable: false
+    offload: engine
+    moe_cache: false
+    host_ram_gb: 102
+    kv_offload: null
+    chat_template: native
+    tp: 4
+    max_ctx: 204800
+    max_num_seqs: 1
+    mem_util: null
+    compose_path: models/minimax-m3.1-flash/strata-maya/compose/multi4/maya-s/dspark.yml
+    requires_nvlink: false
+    requires_homogeneous_arch: false
+    required_engine_features: []
+    default_port: 8209
+    kvcalc_key: SKIP
+    status: incubating
+    status_note: "NEVER BOOTED (this rig has 2 GPUs; multi4 is COMMUNITY-VALIDATED BY DESIGN). Four cards, Maya's maya-mm3 layer split (a GGUF pack runs that way: its tensor parallel is the EXL3 path's). Project Maya's own MiniMax-M3.1-Flash-Maya-S GGUF (IQ2_XXS experts, ~2.1 bits, 122.5 GB) on the strata-maya engine (Project Maya's MiniMax engine, maya-mm3; club-3090's image strata-maya-club3090, models/glm-5.3-flash/strata-maya/image/). host_ram_gb is the dual slug's measured 102 GB, an upper bound for four cards (more experts in VRAM; the ~13 GB of pinned K / V at 204,800 is the same). Field values: kv_format int8_per_token_head is maya-mm3's default INT8 K / V (a row per token and KV head, with its scale; rows rotated), streamed: 32K positions of each layer in VRAM, every one in pinned RAM; offload 'engine' = a per-layer VRAM expert pool, the other experts computed by a CPU lane from RAM. DSpark drafter in the pack, on the last card, on by default (DSPARK=off turns it off); measured ahead on two 3090s, not on four. One request at a time. Thinking auto by default (MiniMax's adaptive thinking); reasoning_effort none or enable_thinking false turns it off. ⚠️ MiniMax Community License (non-commercial free, commercial use has conditions). ⚠️ Quality unmeasured here (8-pack pending)."
     weights_companions:
       - maya-mm3-dspark
     gateway: false
@@ -7400,6 +7811,550 @@ entries:
     serve_aliases: []
     category: frontier
     served_name: glm-5.3-flash
+  strata-maya/hy4-flash-single-maya-xs:
+    origin: core
+    model: hy4-flash
+    weights_variant: maya-xs
+    workload: long-ctx-single
+    engine: strata-maya
+    drafter: maya-hy4-mtp
+    spec_method: null
+    kv_format: fp16
+    act_format: 16bit
+    act8_capable: false
+    offload: engine
+    moe_cache: false
+    host_ram_gb: 52
+    kv_offload: null
+    chat_template: native
+    tp: 1
+    max_ctx: 262144
+    max_num_seqs: 1
+    mem_util: null
+    compose_path: models/hy4-flash/strata-maya/compose/single/maya-xs/mtp.yml
+    requires_nvlink: false
+    requires_homogeneous_arch: false
+    required_engine_features: []
+    default_port: 8210
+    kvcalc_key: SKIP
+    status: incubating
+    status_note: "One 3090, Project Maya's maya-hy4 (tensor parallel over equal cards, a layer split where none fits). Project Maya's own Hy4-Flash-Maya-XS GGUF (IQ2_XXS experts (2 bits), 44.8 GB; peasantsmith/Hy4-Flash-Maya-GGUF @9d73294d) plus the files every size shares: the n-gram table (63.4 GB, read from the disk), Tencent's MTP block (7.5 GB, drafting on) and the vision tower (0.8 GB). Engine strata-maya (club-3090's image strata-maya-club3090, models/glm-5.3-flash/strata-maya/image/; maya-hy4 from Maya v1.1.68). Status: boot + verify-full on the reference rig 2026-11-20 (Maya v1.1.68: 9 passed, 0 failed, vision 4/4, at 32K: 16% of the routed experts in VRAM; at 262144 on Maya v1.1.69: 9%); no bench yet. host_ram_gb 52 is Maya's own memory figure for this size (the VRAM + RAM that hold the whole set), an UNMEASURED upper bound: the cards hold part of it. Field values: kv_format fp16 is maya-hy4's latent cache in F16 rows (KV=auto takes 8-bit rows where F16 doesn't fit), in VRAM only (the engine's KV streaming, v1.1.69 on, is off and the launcher doesn't set it); offload 'engine' = the most-routed experts in VRAM, the rest computed by a CPU lane from the memory-mapped file. One request at a time. Context 262144: Maya has run its quants end to end up to 32K; on the reference rig verify-stress recalled to 240,107 tokens on the dual Maya-XS slug (Maya v1.1.69, 2026-11-20)."
+    weights_companions:
+      - hy4-ngram
+      - hy4-vision
+    gateway: false
+    serve_aliases: []
+    category: frontier
+  strata-maya/hy4-flash-single-maya-s:
+    origin: core
+    model: hy4-flash
+    weights_variant: maya-s
+    workload: long-ctx-single
+    engine: strata-maya
+    drafter: maya-hy4-mtp
+    spec_method: null
+    kv_format: fp16
+    act_format: 16bit
+    act8_capable: false
+    offload: engine
+    moe_cache: false
+    host_ram_gb: 64
+    kv_offload: null
+    chat_template: native
+    tp: 1
+    max_ctx: 262144
+    max_num_seqs: 1
+    mem_util: null
+    compose_path: models/hy4-flash/strata-maya/compose/single/maya-s/mtp.yml
+    requires_nvlink: false
+    requires_homogeneous_arch: false
+    required_engine_features: []
+    default_port: 8211
+    kvcalc_key: SKIP
+    status: incubating
+    status_note: "One 3090, Project Maya's maya-hy4 (tensor parallel over equal cards, a layer split where none fits). Project Maya's own Hy4-Flash-Maya-S GGUF (IQ2_XXS / IQ3_XXS experts (2-3 bits), 53.0 GB; peasantsmith/Hy4-Flash-Maya-GGUF @9d73294d) plus the files every size shares: the n-gram table (63.4 GB, read from the disk), Tencent's MTP block (7.5 GB, drafting on) and the vision tower (0.8 GB). Engine strata-maya (club-3090's image strata-maya-club3090, models/glm-5.3-flash/strata-maya/image/; maya-hy4 from Maya v1.1.68). Status: boot + verify-full on the reference rig 2026-11-20 (Maya v1.1.68: 9 passed, 0 failed, vision 4/4, at 32K: 13% of the routed experts in VRAM; at 262144 on Maya v1.1.69: 7%); no bench yet. host_ram_gb 64 is Maya's own memory figure for this size (the VRAM + RAM that hold the whole set), an UNMEASURED upper bound: the cards hold part of it. Field values: kv_format fp16 is maya-hy4's latent cache in F16 rows (KV=auto takes 8-bit rows where F16 doesn't fit), in VRAM only (the engine's KV streaming, v1.1.69 on, is off and the launcher doesn't set it); offload 'engine' = the most-routed experts in VRAM, the rest computed by a CPU lane from the memory-mapped file. One request at a time. Context 262144: Maya has run its quants end to end up to 32K; on the reference rig verify-stress recalled to 240,107 tokens on the dual Maya-XS slug (Maya v1.1.69, 2026-11-20)."
+    weights_companions:
+      - hy4-ngram
+      - hy4-vision
+    gateway: false
+    serve_aliases: []
+    category: frontier
+  strata-maya/hy4-flash-single-maya-m:
+    origin: core
+    model: hy4-flash
+    weights_variant: maya-m
+    workload: long-ctx-single
+    engine: strata-maya
+    drafter: maya-hy4-mtp
+    spec_method: null
+    kv_format: fp16
+    act_format: 16bit
+    act8_capable: false
+    offload: engine
+    moe_cache: false
+    host_ram_gb: 76
+    kv_offload: null
+    chat_template: native
+    tp: 1
+    max_ctx: 262144
+    max_num_seqs: 1
+    mem_util: null
+    compose_path: models/hy4-flash/strata-maya/compose/single/maya-m/mtp.yml
+    requires_nvlink: false
+    requires_homogeneous_arch: false
+    required_engine_features: []
+    default_port: 8212
+    kvcalc_key: SKIP
+    status: incubating
+    status_note: "One 3090, Project Maya's maya-hy4 (tensor parallel over equal cards, a layer split where none fits). Project Maya's own Hy4-Flash-Maya-M GGUF (IQ3_XXS / IQ4_XS experts (3-4 bits), 68.4 GB; peasantsmith/Hy4-Flash-Maya-GGUF @9d73294d) plus the files every size shares: the n-gram table (63.4 GB, read from the disk), Tencent's MTP block (7.5 GB, drafting on) and the vision tower (0.8 GB). Engine strata-maya (club-3090's image strata-maya-club3090, models/glm-5.3-flash/strata-maya/image/; maya-hy4 from Maya v1.1.68). Status: boot + verify-full on the reference rig 2026-11-20 (Maya v1.1.68: 9 passed, 0 failed, vision 4/4, at 32K: 7% of the routed experts in VRAM; at 262144 on Maya v1.1.69: 3%); no bench yet. host_ram_gb 76 is Maya's own memory figure for this size (the VRAM + RAM that hold the whole set), an UNMEASURED upper bound: the cards hold part of it. Field values: kv_format fp16 is maya-hy4's latent cache in F16 rows (KV=auto takes 8-bit rows where F16 doesn't fit), in VRAM only (the engine's KV streaming, v1.1.69 on, is off and the launcher doesn't set it); offload 'engine' = the most-routed experts in VRAM, the rest computed by a CPU lane from the memory-mapped file. One request at a time. Context 262144: Maya has run its quants end to end up to 32K; on the reference rig verify-stress recalled to 240,107 tokens on the dual Maya-XS slug (Maya v1.1.69, 2026-11-20)."
+    weights_companions:
+      - hy4-ngram
+      - hy4-vision
+    gateway: false
+    serve_aliases: []
+    category: frontier
+  strata-maya/hy4-flash-single-maya-l:
+    origin: core
+    model: hy4-flash
+    weights_variant: maya-l
+    workload: long-ctx-single
+    engine: strata-maya
+    drafter: maya-hy4-mtp
+    spec_method: null
+    kv_format: fp16
+    act_format: 16bit
+    act8_capable: false
+    offload: engine
+    moe_cache: false
+    host_ram_gb: 100
+    kv_offload: null
+    chat_template: native
+    tp: 1
+    max_ctx: 262144
+    max_num_seqs: 1
+    mem_util: null
+    compose_path: models/hy4-flash/strata-maya/compose/single/maya-l/mtp.yml
+    requires_nvlink: false
+    requires_homogeneous_arch: false
+    required_engine_features: []
+    default_port: 8213
+    kvcalc_key: SKIP
+    status: incubating
+    status_note: "One 3090, Project Maya's maya-hy4 (tensor parallel over equal cards, a layer split where none fits). Project Maya's own Hy4-Flash-Maya-L GGUF (IQ4_XS / Q5_K experts (4-5 bits), 89.5 GB; peasantsmith/Hy4-Flash-Maya-GGUF @9d73294d) plus the files every size shares: the n-gram table (63.4 GB, read from the disk), Tencent's MTP block (7.5 GB, drafting on) and the vision tower (0.8 GB). Engine strata-maya (club-3090's image strata-maya-club3090, models/glm-5.3-flash/strata-maya/image/; maya-hy4 from Maya v1.1.68). Status: boot + verify-full on the reference rig 2026-11-20 (Maya v1.1.68: 9 passed, 0 failed, vision 4/4, at 32K: 5% of the routed experts in VRAM; at 262144 on Maya v1.1.69: 2%); no bench yet. host_ram_gb 100 is Maya's own memory figure for this size (the VRAM + RAM that hold the whole set), an UNMEASURED upper bound: the cards hold part of it. Field values: kv_format fp16 is maya-hy4's latent cache in F16 rows (KV=auto takes 8-bit rows where F16 doesn't fit), in VRAM only (the engine's KV streaming, v1.1.69 on, is off and the launcher doesn't set it); offload 'engine' = the most-routed experts in VRAM, the rest computed by a CPU lane from the memory-mapped file. One request at a time. Context 262144: Maya has run its quants end to end up to 32K; on the reference rig verify-stress recalled to 240,107 tokens on the dual Maya-XS slug (Maya v1.1.69, 2026-11-20)."
+    weights_companions:
+      - hy4-ngram
+      - hy4-vision
+    gateway: false
+    serve_aliases: []
+    category: frontier
+  strata-maya/hy4-flash-dual-maya-xs:
+    origin: core
+    model: hy4-flash
+    weights_variant: maya-xs
+    workload: long-ctx-single
+    engine: strata-maya
+    drafter: maya-hy4-mtp
+    spec_method: null
+    kv_format: fp16
+    act_format: 16bit
+    act8_capable: false
+    offload: engine
+    moe_cache: false
+    host_ram_gb: 52
+    kv_offload: null
+    chat_template: native
+    tp: 2
+    max_ctx: 262144
+    max_num_seqs: 1
+    mem_util: null
+    compose_path: models/hy4-flash/strata-maya/compose/dual/maya-xs/mtp.yml
+    requires_nvlink: false
+    requires_homogeneous_arch: false
+    required_engine_features: []
+    default_port: 8214
+    kvcalc_key: SKIP
+    status: incubating
+    status_note: "Two 3090s, Project Maya's maya-hy4 (tensor parallel over equal cards, a layer split where none fits). Project Maya's own Hy4-Flash-Maya-XS GGUF (IQ2_XXS experts (2 bits), 44.8 GB; peasantsmith/Hy4-Flash-Maya-GGUF @9d73294d) plus the files every size shares: the n-gram table (63.4 GB, read from the disk), Tencent's MTP block (7.5 GB, drafting on) and the vision tower (0.8 GB). Engine strata-maya (club-3090's image strata-maya-club3090, models/glm-5.3-flash/strata-maya/image/; maya-hy4 from Maya v1.1.68). Status: boot + verify-full on the reference rig 2026-11-20 (Maya v1.1.68: 9 passed, 0 failed, vision 4/4; the layer split GPU0 0-16 / GPU1 17-41 with 64% of the routed experts in VRAM at 32K: tensor parallel would need 24.32 GB a card; at 262144 on Maya v1.1.69: 57%, and verify-stress passed with recall to 240,107 tokens); bench.sh on Maya v1.1.69 at 262144 (2026-11-20, 230 W, thinking off): 42.83 / 58.69 tok/s narrative / code, prefill 765 tok/s at 10K. host_ram_gb 52 is Maya's own memory figure for this size (the VRAM + RAM that hold the whole set), an UNMEASURED upper bound: the cards hold part of it. Field values: kv_format fp16 is maya-hy4's latent cache in F16 rows (KV=auto takes 8-bit rows where F16 doesn't fit), in VRAM only (the engine's KV streaming, v1.1.69 on, is off and the launcher doesn't set it); offload 'engine' = the most-routed experts in VRAM, the rest computed by a CPU lane from the memory-mapped file. One request at a time. Context 262144: Maya has run its quants end to end up to 32K; on the reference rig verify-stress recalled to 240,107 tokens on the dual Maya-XS slug (Maya v1.1.69, 2026-11-20)."
+    weights_companions:
+      - hy4-ngram
+      - hy4-vision
+    gateway: false
+    serve_aliases: []
+    category: frontier
+  strata-maya/hy4-flash-dual-maya-s:
+    origin: core
+    model: hy4-flash
+    weights_variant: maya-s
+    workload: long-ctx-single
+    engine: strata-maya
+    drafter: maya-hy4-mtp
+    spec_method: null
+    kv_format: fp16
+    act_format: 16bit
+    act8_capable: false
+    offload: engine
+    moe_cache: false
+    host_ram_gb: 64
+    kv_offload: null
+    chat_template: native
+    tp: 2
+    max_ctx: 262144
+    max_num_seqs: 1
+    mem_util: null
+    compose_path: models/hy4-flash/strata-maya/compose/dual/maya-s/mtp.yml
+    requires_nvlink: false
+    requires_homogeneous_arch: false
+    required_engine_features: []
+    default_port: 8215
+    kvcalc_key: SKIP
+    status: incubating
+    status_note: "Two 3090s, Project Maya's maya-hy4 (tensor parallel over equal cards, a layer split where none fits). Project Maya's own Hy4-Flash-Maya-S GGUF (IQ2_XXS / IQ3_XXS experts (2-3 bits), 53.0 GB; peasantsmith/Hy4-Flash-Maya-GGUF @9d73294d) plus the files every size shares: the n-gram table (63.4 GB, read from the disk), Tencent's MTP block (7.5 GB, drafting on) and the vision tower (0.8 GB). Engine strata-maya (club-3090's image strata-maya-club3090, models/glm-5.3-flash/strata-maya/image/; maya-hy4 from Maya v1.1.68). Status: boot + verify-full on the reference rig 2026-11-20 (Maya v1.1.68: 9 passed, 0 failed, vision 4/4; the layer split GPU0 0-19 / GPU1 20-41 with 53% of the routed experts in VRAM at 32K: tensor parallel would need 28.49 GB a card; at 262144 on Maya v1.1.69: 47%); bench.sh on Maya v1.1.69 at 262144 (2026-11-20, 230 W, thinking off): 40.19 / 51.48 tok/s narrative / code, prefill 703 tok/s at 10K. host_ram_gb 64 is Maya's own memory figure for this size (the VRAM + RAM that hold the whole set), an UNMEASURED upper bound: the cards hold part of it. Field values: kv_format fp16 is maya-hy4's latent cache in F16 rows (KV=auto takes 8-bit rows where F16 doesn't fit), in VRAM only (the engine's KV streaming, v1.1.69 on, is off and the launcher doesn't set it); offload 'engine' = the most-routed experts in VRAM, the rest computed by a CPU lane from the memory-mapped file. One request at a time. Context 262144: Maya has run its quants end to end up to 32K; on the reference rig verify-stress recalled to 240,107 tokens on the dual Maya-XS slug (Maya v1.1.69, 2026-11-20)."
+    weights_companions:
+      - hy4-ngram
+      - hy4-vision
+    gateway: false
+    serve_aliases: []
+    category: frontier
+  strata-maya/hy4-flash-dual-maya-m:
+    origin: core
+    model: hy4-flash
+    weights_variant: maya-m
+    workload: long-ctx-single
+    engine: strata-maya
+    drafter: maya-hy4-mtp
+    spec_method: null
+    kv_format: fp16
+    act_format: 16bit
+    act8_capable: false
+    offload: engine
+    moe_cache: false
+    host_ram_gb: 76
+    kv_offload: null
+    chat_template: native
+    tp: 2
+    max_ctx: 262144
+    max_num_seqs: 1
+    mem_util: null
+    compose_path: models/hy4-flash/strata-maya/compose/dual/maya-m/mtp.yml
+    requires_nvlink: false
+    requires_homogeneous_arch: false
+    required_engine_features: []
+    default_port: 8216
+    kvcalc_key: SKIP
+    status: incubating
+    status_note: "Two 3090s, Project Maya's maya-hy4 (tensor parallel over equal cards, a layer split where none fits). Project Maya's own Hy4-Flash-Maya-M GGUF (IQ3_XXS / IQ4_XS experts (3-4 bits), 68.4 GB; peasantsmith/Hy4-Flash-Maya-GGUF @9d73294d) plus the files every size shares: the n-gram table (63.4 GB, read from the disk), Tencent's MTP block (7.5 GB, drafting on) and the vision tower (0.8 GB). Engine strata-maya (club-3090's image strata-maya-club3090, models/glm-5.3-flash/strata-maya/image/; maya-hy4 from Maya v1.1.68). Status: boot + verify-full on the reference rig 2026-11-20 (Maya v1.1.68: 9 passed, 0 failed, vision 4/4; the layer split GPU0 0-15 / GPU1 16-41 with 38% of the routed experts in VRAM at 32K: tensor parallel would need 36.33 GB a card; at 262144 on Maya v1.1.69: 33%); bench.sh on Maya v1.1.69 at 262144 (2026-11-20, 230 W, thinking off): 32.65 / 43.65 tok/s narrative / code, prefill 634 tok/s at 10K. host_ram_gb 76 is Maya's own memory figure for this size (the VRAM + RAM that hold the whole set), an UNMEASURED upper bound: the cards hold part of it. Field values: kv_format fp16 is maya-hy4's latent cache in F16 rows (KV=auto takes 8-bit rows where F16 doesn't fit), in VRAM only (the engine's KV streaming, v1.1.69 on, is off and the launcher doesn't set it); offload 'engine' = the most-routed experts in VRAM, the rest computed by a CPU lane from the memory-mapped file. One request at a time. Context 262144: Maya has run its quants end to end up to 32K; on the reference rig verify-stress recalled to 240,107 tokens on the dual Maya-XS slug (Maya v1.1.69, 2026-11-20)."
+    weights_companions:
+      - hy4-ngram
+      - hy4-vision
+    gateway: false
+    serve_aliases: []
+    category: frontier
+  strata-maya/hy4-flash-dual-maya-l:
+    origin: core
+    model: hy4-flash
+    weights_variant: maya-l
+    workload: long-ctx-single
+    engine: strata-maya
+    drafter: maya-hy4-mtp
+    spec_method: null
+    kv_format: fp16
+    act_format: 16bit
+    act8_capable: false
+    offload: engine
+    moe_cache: false
+    host_ram_gb: 100
+    kv_offload: null
+    chat_template: native
+    tp: 2
+    max_ctx: 262144
+    max_num_seqs: 1
+    mem_util: null
+    compose_path: models/hy4-flash/strata-maya/compose/dual/maya-l/mtp.yml
+    requires_nvlink: false
+    requires_homogeneous_arch: false
+    required_engine_features: []
+    default_port: 8217
+    kvcalc_key: SKIP
+    status: incubating
+    status_note: "Two 3090s, Project Maya's maya-hy4 (tensor parallel over equal cards, a layer split where none fits). Project Maya's own Hy4-Flash-Maya-L GGUF (IQ4_XS / Q5_K experts (4-5 bits), 89.5 GB; peasantsmith/Hy4-Flash-Maya-GGUF @9d73294d) plus the files every size shares: the n-gram table (63.4 GB, read from the disk), Tencent's MTP block (7.5 GB, drafting on) and the vision tower (0.8 GB). Engine strata-maya (club-3090's image strata-maya-club3090, models/glm-5.3-flash/strata-maya/image/; maya-hy4 from Maya v1.1.68). Status: boot + verify-full on the reference rig 2026-11-20 (Maya v1.1.68: 9 passed, 0 failed, vision 4/4; the layer split GPU0 0-16 / GPU1 17-41 with 28% of the routed experts in VRAM at 32K: tensor parallel would need 47.11 GB a card; at 262144 on Maya v1.1.69: 24%); bench.sh on Maya v1.1.69 at 262144 (2026-11-20, 230 W, thinking off): 32.30 / 45.14 tok/s narrative / code, prefill 528 tok/s at 10K. host_ram_gb 100 is Maya's own memory figure for this size (the VRAM + RAM that hold the whole set), an UNMEASURED upper bound: the cards hold part of it. Field values: kv_format fp16 is maya-hy4's latent cache in F16 rows (KV=auto takes 8-bit rows where F16 doesn't fit), in VRAM only (the engine's KV streaming, v1.1.69 on, is off and the launcher doesn't set it); offload 'engine' = the most-routed experts in VRAM, the rest computed by a CPU lane from the memory-mapped file. One request at a time. Context 262144: Maya has run its quants end to end up to 32K; on the reference rig verify-stress recalled to 240,107 tokens on the dual Maya-XS slug (Maya v1.1.69, 2026-11-20)."
+    weights_companions:
+      - hy4-ngram
+      - hy4-vision
+    gateway: false
+    serve_aliases: []
+    category: frontier
+  strata-maya/hy4-flash-multi3-maya-xs:
+    origin: core
+    model: hy4-flash
+    weights_variant: maya-xs
+    workload: long-ctx-single
+    engine: strata-maya
+    drafter: maya-hy4-mtp
+    spec_method: null
+    kv_format: fp16
+    act_format: 16bit
+    act8_capable: false
+    offload: engine
+    moe_cache: false
+    host_ram_gb: 52
+    kv_offload: null
+    chat_template: native
+    tp: 3
+    max_ctx: 262144
+    max_num_seqs: 1
+    mem_util: null
+    compose_path: models/hy4-flash/strata-maya/compose/multi3/maya-xs/mtp.yml
+    requires_nvlink: false
+    requires_homogeneous_arch: false
+    required_engine_features: []
+    default_port: 8218
+    kvcalc_key: SKIP
+    status: incubating
+    status_note: "Three 3090s, Project Maya's maya-hy4 (v1.1.70's --tp auto, read from its source, not booted here: tensor parallel where every routed expert fits on the 3 cards, else on two; else tensor parallel over the 3 with the CPU lane computing the experts VRAM doesn't hold, the cache in 8-bit rows; the layer split only where neither fits). Project Maya's own Hy4-Flash-Maya-XS GGUF (IQ2_XXS experts (2 bits), 44.8 GB; peasantsmith/Hy4-Flash-Maya-GGUF @9d73294d) plus the files every size shares: the n-gram table (63.4 GB, read from the disk), Tencent's MTP block (7.5 GB, drafting on) and the vision tower (0.8 GB). Engine strata-maya (club-3090's image strata-maya-club3090, models/glm-5.3-flash/strata-maya/image/; maya-hy4 from Maya v1.1.68). Status: never booted on the reference rig (two GPUs): multi-card slugs are community-validated by design. host_ram_gb 52 is Maya's own memory figure for this size (the VRAM + RAM that hold the whole set), an UNMEASURED upper bound: the cards hold part of it. Field values: kv_format fp16 is maya-hy4's latent cache in F16 rows (KV=auto takes 8-bit rows where F16 doesn't fit), in VRAM only (the engine's KV streaming, v1.1.69 on, is off and the launcher doesn't set it); offload 'engine' = the most-routed experts in VRAM, the rest computed by a CPU lane from the memory-mapped file. One request at a time. Context 262144: Maya has run its quants end to end up to 32K; on the reference rig verify-stress recalled to 240,107 tokens on the dual Maya-XS slug (Maya v1.1.69, 2026-11-20)."
+    weights_companions:
+      - hy4-ngram
+      - hy4-vision
+    gateway: false
+    serve_aliases: []
+    category: frontier
+  strata-maya/hy4-flash-multi3-maya-s:
+    origin: core
+    model: hy4-flash
+    weights_variant: maya-s
+    workload: long-ctx-single
+    engine: strata-maya
+    drafter: maya-hy4-mtp
+    spec_method: null
+    kv_format: fp16
+    act_format: 16bit
+    act8_capable: false
+    offload: engine
+    moe_cache: false
+    host_ram_gb: 64
+    kv_offload: null
+    chat_template: native
+    tp: 3
+    max_ctx: 262144
+    max_num_seqs: 1
+    mem_util: null
+    compose_path: models/hy4-flash/strata-maya/compose/multi3/maya-s/mtp.yml
+    requires_nvlink: false
+    requires_homogeneous_arch: false
+    required_engine_features: []
+    default_port: 8219
+    kvcalc_key: SKIP
+    status: incubating
+    status_note: "Three 3090s, Project Maya's maya-hy4 (v1.1.70's --tp auto, read from its source, not booted here: tensor parallel where every routed expert fits on the 3 cards, else on two; else tensor parallel over the 3 with the CPU lane computing the experts VRAM doesn't hold, the cache in 8-bit rows; the layer split only where neither fits). Project Maya's own Hy4-Flash-Maya-S GGUF (IQ2_XXS / IQ3_XXS experts (2-3 bits), 53.0 GB; peasantsmith/Hy4-Flash-Maya-GGUF @9d73294d) plus the files every size shares: the n-gram table (63.4 GB, read from the disk), Tencent's MTP block (7.5 GB, drafting on) and the vision tower (0.8 GB). Engine strata-maya (club-3090's image strata-maya-club3090, models/glm-5.3-flash/strata-maya/image/; maya-hy4 from Maya v1.1.68). Status: never booted on the reference rig (two GPUs): multi-card slugs are community-validated by design. host_ram_gb 64 is Maya's own memory figure for this size (the VRAM + RAM that hold the whole set), an UNMEASURED upper bound: the cards hold part of it. Field values: kv_format fp16 is maya-hy4's latent cache in F16 rows (KV=auto takes 8-bit rows where F16 doesn't fit), in VRAM only (the engine's KV streaming, v1.1.69 on, is off and the launcher doesn't set it); offload 'engine' = the most-routed experts in VRAM, the rest computed by a CPU lane from the memory-mapped file. One request at a time. Context 262144: Maya has run its quants end to end up to 32K; on the reference rig verify-stress recalled to 240,107 tokens on the dual Maya-XS slug (Maya v1.1.69, 2026-11-20)."
+    weights_companions:
+      - hy4-ngram
+      - hy4-vision
+    gateway: false
+    serve_aliases: []
+    category: frontier
+  strata-maya/hy4-flash-multi3-maya-m:
+    origin: core
+    model: hy4-flash
+    weights_variant: maya-m
+    workload: long-ctx-single
+    engine: strata-maya
+    drafter: maya-hy4-mtp
+    spec_method: null
+    kv_format: fp16
+    act_format: 16bit
+    act8_capable: false
+    offload: engine
+    moe_cache: false
+    host_ram_gb: 76
+    kv_offload: null
+    chat_template: native
+    tp: 3
+    max_ctx: 262144
+    max_num_seqs: 1
+    mem_util: null
+    compose_path: models/hy4-flash/strata-maya/compose/multi3/maya-m/mtp.yml
+    requires_nvlink: false
+    requires_homogeneous_arch: false
+    required_engine_features: []
+    default_port: 8220
+    kvcalc_key: SKIP
+    status: incubating
+    status_note: "Three 3090s, Project Maya's maya-hy4 (v1.1.70's --tp auto, read from its source, not booted here: tensor parallel where every routed expert fits on the 3 cards, else on two; else tensor parallel over the 3 with the CPU lane computing the experts VRAM doesn't hold, the cache in 8-bit rows; the layer split only where neither fits). Project Maya's own Hy4-Flash-Maya-M GGUF (IQ3_XXS / IQ4_XS experts (3-4 bits), 68.4 GB; peasantsmith/Hy4-Flash-Maya-GGUF @9d73294d) plus the files every size shares: the n-gram table (63.4 GB, read from the disk), Tencent's MTP block (7.5 GB, drafting on) and the vision tower (0.8 GB). Engine strata-maya (club-3090's image strata-maya-club3090, models/glm-5.3-flash/strata-maya/image/; maya-hy4 from Maya v1.1.68). Status: never booted on the reference rig (two GPUs): multi-card slugs are community-validated by design. host_ram_gb 76 is Maya's own memory figure for this size (the VRAM + RAM that hold the whole set), an UNMEASURED upper bound: the cards hold part of it. Field values: kv_format fp16 is maya-hy4's latent cache in F16 rows (KV=auto takes 8-bit rows where F16 doesn't fit), in VRAM only (the engine's KV streaming, v1.1.69 on, is off and the launcher doesn't set it); offload 'engine' = the most-routed experts in VRAM, the rest computed by a CPU lane from the memory-mapped file. One request at a time. Context 262144: Maya has run its quants end to end up to 32K; on the reference rig verify-stress recalled to 240,107 tokens on the dual Maya-XS slug (Maya v1.1.69, 2026-11-20)."
+    weights_companions:
+      - hy4-ngram
+      - hy4-vision
+    gateway: false
+    serve_aliases: []
+    category: frontier
+  strata-maya/hy4-flash-multi3-maya-l:
+    origin: core
+    model: hy4-flash
+    weights_variant: maya-l
+    workload: long-ctx-single
+    engine: strata-maya
+    drafter: maya-hy4-mtp
+    spec_method: null
+    kv_format: fp16
+    act_format: 16bit
+    act8_capable: false
+    offload: engine
+    moe_cache: false
+    host_ram_gb: 100
+    kv_offload: null
+    chat_template: native
+    tp: 3
+    max_ctx: 262144
+    max_num_seqs: 1
+    mem_util: null
+    compose_path: models/hy4-flash/strata-maya/compose/multi3/maya-l/mtp.yml
+    requires_nvlink: false
+    requires_homogeneous_arch: false
+    required_engine_features: []
+    default_port: 8221
+    kvcalc_key: SKIP
+    status: incubating
+    status_note: "Three 3090s, Project Maya's maya-hy4 (v1.1.70's --tp auto, read from its source, not booted here: tensor parallel where every routed expert fits on the 3 cards, else on two; else tensor parallel over the 3 with the CPU lane computing the experts VRAM doesn't hold, the cache in 8-bit rows; the layer split only where neither fits). Project Maya's own Hy4-Flash-Maya-L GGUF (IQ4_XS / Q5_K experts (4-5 bits), 89.5 GB; peasantsmith/Hy4-Flash-Maya-GGUF @9d73294d) plus the files every size shares: the n-gram table (63.4 GB, read from the disk), Tencent's MTP block (7.5 GB, drafting on) and the vision tower (0.8 GB). Engine strata-maya (club-3090's image strata-maya-club3090, models/glm-5.3-flash/strata-maya/image/; maya-hy4 from Maya v1.1.68). Status: never booted on the reference rig (two GPUs): multi-card slugs are community-validated by design. host_ram_gb 100 is Maya's own memory figure for this size (the VRAM + RAM that hold the whole set), an UNMEASURED upper bound: the cards hold part of it. Field values: kv_format fp16 is maya-hy4's latent cache in F16 rows (KV=auto takes 8-bit rows where F16 doesn't fit), in VRAM only (the engine's KV streaming, v1.1.69 on, is off and the launcher doesn't set it); offload 'engine' = the most-routed experts in VRAM, the rest computed by a CPU lane from the memory-mapped file. One request at a time. Context 262144: Maya has run its quants end to end up to 32K; on the reference rig verify-stress recalled to 240,107 tokens on the dual Maya-XS slug (Maya v1.1.69, 2026-11-20)."
+    weights_companions:
+      - hy4-ngram
+      - hy4-vision
+    gateway: false
+    serve_aliases: []
+    category: frontier
+  strata-maya/hy4-flash-multi4-maya-xs:
+    origin: core
+    model: hy4-flash
+    weights_variant: maya-xs
+    workload: long-ctx-single
+    engine: strata-maya
+    drafter: maya-hy4-mtp
+    spec_method: null
+    kv_format: fp16
+    act_format: 16bit
+    act8_capable: false
+    offload: engine
+    moe_cache: false
+    host_ram_gb: 52
+    kv_offload: null
+    chat_template: native
+    tp: 4
+    max_ctx: 262144
+    max_num_seqs: 1
+    mem_util: null
+    compose_path: models/hy4-flash/strata-maya/compose/multi4/maya-xs/mtp.yml
+    requires_nvlink: false
+    requires_homogeneous_arch: false
+    required_engine_features: []
+    default_port: 8222
+    kvcalc_key: SKIP
+    status: incubating
+    status_note: "Four 3090s, Project Maya's maya-hy4 (v1.1.70's --tp auto, read from its source, not booted here: tensor parallel where every routed expert fits on the 4 cards, else on three or two; else tensor parallel over the 4 with the CPU lane computing the experts VRAM doesn't hold, the cache in 8-bit rows; the layer split only where neither fits). Project Maya's own Hy4-Flash-Maya-XS GGUF (IQ2_XXS experts (2 bits), 44.8 GB; peasantsmith/Hy4-Flash-Maya-GGUF @9d73294d) plus the files every size shares: the n-gram table (63.4 GB, read from the disk), Tencent's MTP block (7.5 GB, drafting on) and the vision tower (0.8 GB). Engine strata-maya (club-3090's image strata-maya-club3090, models/glm-5.3-flash/strata-maya/image/; maya-hy4 from Maya v1.1.68). Status: never booted on the reference rig (two GPUs): multi-card slugs are community-validated by design. host_ram_gb 52 is Maya's own memory figure for this size (the VRAM + RAM that hold the whole set), an UNMEASURED upper bound: the cards hold part of it. Field values: kv_format fp16 is maya-hy4's latent cache in F16 rows (KV=auto takes 8-bit rows where F16 doesn't fit), in VRAM only (the engine's KV streaming, v1.1.69 on, is off and the launcher doesn't set it); offload 'engine' = the most-routed experts in VRAM, the rest computed by a CPU lane from the memory-mapped file. One request at a time. Context 262144: Maya has run its quants end to end up to 32K; on the reference rig verify-stress recalled to 240,107 tokens on the dual Maya-XS slug (Maya v1.1.69, 2026-11-20)."
+    weights_companions:
+      - hy4-ngram
+      - hy4-vision
+    gateway: false
+    serve_aliases: []
+    category: frontier
+  strata-maya/hy4-flash-multi4-maya-s:
+    origin: core
+    model: hy4-flash
+    weights_variant: maya-s
+    workload: long-ctx-single
+    engine: strata-maya
+    drafter: maya-hy4-mtp
+    spec_method: null
+    kv_format: fp16
+    act_format: 16bit
+    act8_capable: false
+    offload: engine
+    moe_cache: false
+    host_ram_gb: 64
+    kv_offload: null
+    chat_template: native
+    tp: 4
+    max_ctx: 262144
+    max_num_seqs: 1
+    mem_util: null
+    compose_path: models/hy4-flash/strata-maya/compose/multi4/maya-s/mtp.yml
+    requires_nvlink: false
+    requires_homogeneous_arch: false
+    required_engine_features: []
+    default_port: 8223
+    kvcalc_key: SKIP
+    status: incubating
+    status_note: "Four 3090s, Project Maya's maya-hy4 (v1.1.70's --tp auto, read from its source, not booted here: tensor parallel where every routed expert fits on the 4 cards, else on three or two; else tensor parallel over the 4 with the CPU lane computing the experts VRAM doesn't hold, the cache in 8-bit rows; the layer split only where neither fits). Project Maya's own Hy4-Flash-Maya-S GGUF (IQ2_XXS / IQ3_XXS experts (2-3 bits), 53.0 GB; peasantsmith/Hy4-Flash-Maya-GGUF @9d73294d) plus the files every size shares: the n-gram table (63.4 GB, read from the disk), Tencent's MTP block (7.5 GB, drafting on) and the vision tower (0.8 GB). Engine strata-maya (club-3090's image strata-maya-club3090, models/glm-5.3-flash/strata-maya/image/; maya-hy4 from Maya v1.1.68). Status: never booted on the reference rig (two GPUs): multi-card slugs are community-validated by design. host_ram_gb 64 is Maya's own memory figure for this size (the VRAM + RAM that hold the whole set), an UNMEASURED upper bound: the cards hold part of it. Field values: kv_format fp16 is maya-hy4's latent cache in F16 rows (KV=auto takes 8-bit rows where F16 doesn't fit), in VRAM only (the engine's KV streaming, v1.1.69 on, is off and the launcher doesn't set it); offload 'engine' = the most-routed experts in VRAM, the rest computed by a CPU lane from the memory-mapped file. One request at a time. Context 262144: Maya has run its quants end to end up to 32K; on the reference rig verify-stress recalled to 240,107 tokens on the dual Maya-XS slug (Maya v1.1.69, 2026-11-20)."
+    weights_companions:
+      - hy4-ngram
+      - hy4-vision
+    gateway: false
+    serve_aliases: []
+    category: frontier
+  strata-maya/hy4-flash-multi4-maya-m:
+    origin: core
+    model: hy4-flash
+    weights_variant: maya-m
+    workload: long-ctx-single
+    engine: strata-maya
+    drafter: maya-hy4-mtp
+    spec_method: null
+    kv_format: fp16
+    act_format: 16bit
+    act8_capable: false
+    offload: engine
+    moe_cache: false
+    host_ram_gb: 76
+    kv_offload: null
+    chat_template: native
+    tp: 4
+    max_ctx: 262144
+    max_num_seqs: 1
+    mem_util: null
+    compose_path: models/hy4-flash/strata-maya/compose/multi4/maya-m/mtp.yml
+    requires_nvlink: false
+    requires_homogeneous_arch: false
+    required_engine_features: []
+    default_port: 8224
+    kvcalc_key: SKIP
+    status: incubating
+    status_note: "Four 3090s, Project Maya's maya-hy4 (v1.1.70's --tp auto, read from its source, not booted here: tensor parallel where every routed expert fits on the 4 cards, else on three or two; else tensor parallel over the 4 with the CPU lane computing the experts VRAM doesn't hold, the cache in 8-bit rows; the layer split only where neither fits). Project Maya's own Hy4-Flash-Maya-M GGUF (IQ3_XXS / IQ4_XS experts (3-4 bits), 68.4 GB; peasantsmith/Hy4-Flash-Maya-GGUF @9d73294d) plus the files every size shares: the n-gram table (63.4 GB, read from the disk), Tencent's MTP block (7.5 GB, drafting on) and the vision tower (0.8 GB). Engine strata-maya (club-3090's image strata-maya-club3090, models/glm-5.3-flash/strata-maya/image/; maya-hy4 from Maya v1.1.68). Status: never booted on the reference rig (two GPUs): multi-card slugs are community-validated by design. host_ram_gb 76 is Maya's own memory figure for this size (the VRAM + RAM that hold the whole set), an UNMEASURED upper bound: the cards hold part of it. Field values: kv_format fp16 is maya-hy4's latent cache in F16 rows (KV=auto takes 8-bit rows where F16 doesn't fit), in VRAM only (the engine's KV streaming, v1.1.69 on, is off and the launcher doesn't set it); offload 'engine' = the most-routed experts in VRAM, the rest computed by a CPU lane from the memory-mapped file. One request at a time. Context 262144: Maya has run its quants end to end up to 32K; on the reference rig verify-stress recalled to 240,107 tokens on the dual Maya-XS slug (Maya v1.1.69, 2026-11-20)."
+    weights_companions:
+      - hy4-ngram
+      - hy4-vision
+    gateway: false
+    serve_aliases: []
+    category: frontier
+  strata-maya/hy4-flash-multi4-maya-l:
+    origin: core
+    model: hy4-flash
+    weights_variant: maya-l
+    workload: long-ctx-single
+    engine: strata-maya
+    drafter: maya-hy4-mtp
+    spec_method: null
+    kv_format: fp16
+    act_format: 16bit
+    act8_capable: false
+    offload: engine
+    moe_cache: false
+    host_ram_gb: 100
+    kv_offload: null
+    chat_template: native
+    tp: 4
+    max_ctx: 262144
+    max_num_seqs: 1
+    mem_util: null
+    compose_path: models/hy4-flash/strata-maya/compose/multi4/maya-l/mtp.yml
+    requires_nvlink: false
+    requires_homogeneous_arch: false
+    required_engine_features: []
+    default_port: 8225
+    kvcalc_key: SKIP
+    status: incubating
+    status_note: "Four 3090s, Project Maya's maya-hy4 (v1.1.70's --tp auto, read from its source, not booted here: tensor parallel where every routed expert fits on the 4 cards, else on three or two; else tensor parallel over the 4 with the CPU lane computing the experts VRAM doesn't hold, the cache in 8-bit rows; the layer split only where neither fits). Project Maya's own Hy4-Flash-Maya-L GGUF (IQ4_XS / Q5_K experts (4-5 bits), 89.5 GB; peasantsmith/Hy4-Flash-Maya-GGUF @9d73294d) plus the files every size shares: the n-gram table (63.4 GB, read from the disk), Tencent's MTP block (7.5 GB, drafting on) and the vision tower (0.8 GB). Engine strata-maya (club-3090's image strata-maya-club3090, models/glm-5.3-flash/strata-maya/image/; maya-hy4 from Maya v1.1.68). Status: never booted on the reference rig (two GPUs): multi-card slugs are community-validated by design. host_ram_gb 100 is Maya's own memory figure for this size (the VRAM + RAM that hold the whole set), an UNMEASURED upper bound: the cards hold part of it. Field values: kv_format fp16 is maya-hy4's latent cache in F16 rows (KV=auto takes 8-bit rows where F16 doesn't fit), in VRAM only (the engine's KV streaming, v1.1.69 on, is off and the launcher doesn't set it); offload 'engine' = the most-routed experts in VRAM, the rest computed by a CPU lane from the memory-mapped file. One request at a time. Context 262144: Maya has run its quants end to end up to 32K; on the reference rig verify-stress recalled to 240,107 tokens on the dual Maya-XS slug (Maya v1.1.69, 2026-11-20)."
+    weights_companions:
+      - hy4-ngram
+      - hy4-vision
+    gateway: false
+    serve_aliases: []
+    category: frontier
 
 defaults:
   qwen3.6-27b:

@@ -29,6 +29,7 @@ from __future__ import annotations
 
 import argparse
 import fnmatch
+import functools
 import json
 import os
 import re
@@ -137,6 +138,16 @@ def _cache_mounts(service: dict) -> list[str]:
     return vols
 
 
+_UMASK = re.compile(r"(?m)^[^#\n]*umask 0002")
+
+
+def _sets_umask(text: str) -> bool:
+    """`umask 0002` with no `#` before it on its line. A comment naming it sets nothing,
+    whole-line or trailing (`user: "0:..."   # the entrypoint sets umask 0002`);
+    test-compose-cache-ownership reads it the same way."""
+    return bool(_UMASK.search(text))
+
+
 # ── profiles and the tooling's own helpers ───────────────────────────────────
 
 def _yaml_files(*dirs: Path):
@@ -147,16 +158,18 @@ def _yaml_files(*dirs: Path):
 
 def _engine_index(root: Path) -> dict[str, tuple[dict, Path, bool]]:
     """id → (profile, path, is_core); core first, then the local layer, the loader's
-    precedence (the first file to declare an id keeps it)."""
+    precedence (the first file to declare an id keeps it). The retired engines in
+    engines/_archived/ are core: the loader prefers them over a local id too."""
     core = root / "scripts/lib/profiles/engines"
+    archived = core / "_archived"
     local = root / "scripts/lib/profiles-local/engines.d"
     index: dict[str, tuple[dict, Path, bool]] = {}
-    for path in _yaml_files(core, local):
+    for path in _yaml_files(core, archived, local):
         try:
             data = yaml.safe_load(path.read_text(encoding="utf-8")) or {}
         except Exception:
             continue
-        index.setdefault(str(data.get("id")), (data, path, path.parent == core))
+        index.setdefault(str(data.get("id")), (data, path, path.parent in (core, archived)))
     return index
 
 
@@ -267,9 +280,12 @@ def _image_inspect(spec: str) -> tuple[str, str]:
     if not shutil.which("docker"):
         return "error", "docker is not installed here"
     with tempfile.TemporaryDirectory() as cfg:
-        out = subprocess.run(["docker", "buildx", "imagetools", "inspect", spec],
-                             capture_output=True, text=True, encoding="utf-8",
-                             env=dict(os.environ, DOCKER_CONFIG=cfg), timeout=90, check=False)
+        try:
+            out = subprocess.run(["docker", "buildx", "imagetools", "inspect", spec],
+                                 capture_output=True, text=True, encoding="utf-8",
+                                 env=dict(os.environ, DOCKER_CONFIG=cfg), timeout=90, check=False)
+        except subprocess.TimeoutExpired:  # a slow registry is unchecked, not a crash (exit 2)
+            return "error", "timed out after 90 s"
     if out.returncode == 0:
         return "ok", ""
     err = (out.stderr or out.stdout).strip().splitlines()[-1:] or [""]
@@ -395,10 +411,13 @@ def _slug_findings(root: Path, slug: str, entry: dict, inp: dict, facts: dict, *
                            "cache mount runs with the host GID (user: \"0:...\")" if user_ok else
                            "cache mount without user: \"0:${DOCKER_GID:-1000}\": its files come out "
                            "root:root in ~/.cache/club-3090", DOC_COMPOSES))
-        umask_ok = "umask 0002" in text
-        out.append(Finding("cache-umask", ADVISORY, PASS if umask_ok else FAIL,
+        umask_ok = _sets_umask(text)
+        out.append(Finding("cache-umask", REQUIRED, PASS if umask_ok else FAIL,
                            "entrypoint sets umask 0002" if umask_ok else
-                           "no `umask 0002` in the compose: cache files won't be group-writable",
+                           "no `umask 0002` in the compose outside a comment: cache files won't be "
+                           "group-writable, so ~/.cache/club-3090 needs sudo to clear. Set it at the "
+                           "top of the entrypoint; a script entrypoint complies by wrapping it: "
+                           "sh -c 'umask 0002 && exec <script> ...'",
                            DOC_COMPOSES))
 
     restart = str(svc.get("restart", ""))
@@ -408,6 +427,7 @@ def _slug_findings(root: Path, slug: str, entry: dict, inp: dict, facts: dict, *
                        DOC_COMPOSES))
 
     out.extend(_same_model_defaults(slug, entry, registry))
+    out.extend(_effort_rule(root, entry, text))
     out.extend(_weights_rules(root, entry, network, hf))
     out.append(_image_rule(inp["image"], str(install.get("method") or ""), network, inspect))
     return out
@@ -435,6 +455,129 @@ def _same_model_defaults(slug: str, entry: dict, registry: dict) -> list[Finding
                         DOC_CASES)]
     return [Finding("same-model-defaults", ADVISORY, PASS,
                     f"chat_template {mine!r} matches the model's other engines", DOC_CASES)]
+
+
+def _profiles_stamp(root: Path):
+    """(newest mtime, file count, total bytes) over the profile YAMLs — the
+    cache KEY. A plain per-root cache would serve a pre-edit tree for the whole
+    life of a long-lived process (the cockpit imports this module). The newest
+    mtime alone misses a DELETION and a swap that leaves the maximum untouched,
+    so count and size ride along. None = the tree cannot be read (or holds no
+    profiles at all): the caller must not cache that."""
+    base = root / "scripts/lib/profiles"
+    if not base.is_dir():
+        return None
+    newest, count, size = 0.0, 0, 0
+    for dirpath, _dirs, files in os.walk(base):
+        for fn in files:
+            if fn.endswith((".yml", ".yaml")):
+                try:
+                    st = os.stat(os.path.join(dirpath, fn))
+                except OSError:
+                    return None
+                newest = max(newest, st.st_mtime)
+                count += 1
+                size += st.st_size
+    return (newest, count, size) if count else None
+
+
+@functools.lru_cache(maxsize=4)
+def _load_profiles_cached(root_str: str, stamp: tuple):
+    """Parse the profile tree once per (root, content) — callers prime sys.path
+    first. The stamp is what makes an edited profile visible on the next call;
+    an unreadable tree never reaches here (the caller bypasses the cache)."""
+    from scripts.lib.profiles.compat import load_profiles
+    return load_profiles(Path(root_str) / "scripts/lib/profiles")
+
+
+def _model_dir_knob(root_str: str, model_id: str) -> bool:
+    """Whether the model's OWN tree carries an effort knob — a vendored template
+    or patch under models/<id>/ (.jinja included) — the same scan the guard's
+    check 1 runs. Deliberately uncached: one os.walk over one model directory
+    (1-3 ms measured), and the fresh scan is what makes an edited template
+    visible on the very next call. The earlier lru_cache was keyed on the
+    profiles stamp, which a models/<id>/ edit never moves — a long-lived
+    cockpit would keep the stale False (#2055 review it6-3)."""
+    base = Path(root_str) / "models" / model_id
+    if not base.is_dir():
+        return False
+    for dirpath, _dirs, files in os.walk(base):
+        if "_archive" in dirpath:
+            continue
+        for fn in files:
+            if not fn.endswith((".yml", ".jinja", ".py")):
+                continue
+            try:
+                text = (Path(dirpath) / fn).read_text(encoding="utf-8",
+                                                       errors="replace")
+            except OSError:
+                continue
+            if fn.endswith((".yml", ".py")):
+                text = "\n".join(l.split("#", 1)[0] for l in text.splitlines()
+                                 if not l.lstrip().startswith("#"))
+            elif fn.endswith(".jinja"):
+                # Same rule as the guard's check 1: a Jinja comment is prose,
+                # not a knob (#2055 review it5-6).
+                text = re.sub(r"\{#.*?#\}", " ", text, flags=re.S)
+            if "REASONING_EFFORT" in text or "reasoning_effort" in text:
+                return True
+    return False
+
+
+def _effort_rule(root: Path, entry: dict, text: str) -> list[Finding]:
+    """#1951: a thinking slug's model must declare its `effort:` block, so the
+    gateway render and the omp overrides have one source for the ladder. The
+    block is the model profile's `effort:` key — levels once a wire probe has
+    pinned them, or an honest `status:` (unprobed / no-string-ladder /
+    no-thinking) until then; the compose keeps only the default (principle 1).
+    Same gate scripts/tests/test-effort-profiles.sh holds the curated catalog
+    to; this covers the PR-bundle and cockpit paths that never run that test.
+    The awareness scan matches the guard's check 1: a thinking sampler
+    profile, a knob in the compose, or a knob in the model's own tree (a
+    vendored template/patch under models/<id>/, .jinja included)."""
+    sp = entry.get("sampler_profiles")
+    thinking = isinstance(sp, dict) and any("thinking" in str(k).lower() for k in sp)
+    body = "\n".join(l.split("#", 1)[0] for l in text.splitlines()
+                     if not l.lstrip().startswith("#"))
+    knob = "REASONING_EFFORT" in body or "reasoning_effort" in body
+    if not (thinking or knob):
+        # The compose is knobless, but the model's own tree may carry the knob —
+        # a vendored template or patch under models/<id>/ makes the slug
+        # effort-aware exactly like a compose knob does (the guard's check 1
+        # scans the same tree; #1951 review r8).
+        if _model_dir_knob(str(root), str(entry.get("model"))):
+            knob = True
+        else:
+            return [Finding("effort-block", REQUIRED, PASS,
+                            "not an effort-aware slug (no thinking sampler "
+                            "profile, no reasoning-effort knob in the compose "
+                            "or the model's own tree)", DOC_CASES)]
+    sys.path.insert(0, str(root))
+    try:
+        from scripts.lib.profiles.compat import load_profiles
+        # Cached per root: the catalog sweep calls this once per slug (~200
+        # loads of the same tree otherwise), and load_profiles parses every
+        # model + engine YAML each time.
+        stamp = _profiles_stamp(root)
+        profiles = (load_profiles(Path(root) / "scripts/lib/profiles")
+                    if stamp is None else _load_profiles_cached(str(root), stamp))
+    finally:
+        sys.path.pop(0)
+    model = profiles.models.get(str(entry.get("model")))
+    if model is None:
+        return [Finding("effort-block", REQUIRED, UNCHECKED,
+                        f"model {entry.get('model')!r} has no profile to check "
+                        "the effort block against", DOC_CASES)]
+    eff = getattr(model, "effort", None)
+    if eff and (eff.get("levels") or eff.get("status")):
+        shown = "/".join(eff["levels"]) if eff.get("levels") else eff.get("status")
+        return [Finding("effort-block", REQUIRED, PASS,
+                        f"model {entry.get('model')} declares effort {shown}", DOC_CASES)]
+    why = "thinking sampler profile" if thinking else "reasoning-effort knob in the compose"
+    return [Finding("effort-block", REQUIRED, FAIL,
+                    f"{why}, but model {entry.get('model')} has no `effort:` block — "
+                    "add the probed ladder or an honest status (docs/ADDING_MODELS.md, "
+                    "#1951)", DOC_CASES)]
 
 
 def _weights_rules(root: Path, entry: dict, network: bool, hf: Callable) -> list[Finding]:
@@ -466,14 +609,26 @@ def _weights_rules(root: Path, entry: dict, network: bool, hf: Callable) -> list
             out.append(Finding("weights-download", REQUIRED, UNCHECKED,
                                f"not checked: Hugging Face API unreachable for {repo}", DOC_CASES))
             continue
-        if status in (401, 403):
+        where = f"{repo}{'@' + str(rev) if rev else ''}"
+        if status == 401:
+            # Anonymous: a gated repo answers 200 on this endpoint (with `gated` set), so
+            # 401 means the repo is missing or private, and setup.sh can't download it.
+            out.append(Finding("weights-download", REQUIRED, FAIL,
+                               f"{where} does not resolve or is private on Hugging Face (HTTP 401)",
+                               DOC_CASES))
+            continue
+        if status == 403:
             out.append(Finding("weights-download", REQUIRED, UNCHECKED,
                                f"not checked: {repo} needs a token to list ({status})", DOC_CASES))
             continue
+        if status == 429 or 500 <= status <= 599:
+            out.append(Finding("weights-download", REQUIRED, UNCHECKED,
+                               f"not checked: Hugging Face rate-limited / unavailable for {repo} "
+                               f"(HTTP {status})", DOC_CASES))
+            continue
         if status != 200 or not isinstance(info, dict):
             out.append(Finding("weights-download", REQUIRED, FAIL,
-                               f"{repo}{'@' + str(rev) if rev else ''} does not resolve on Hugging Face "
-                               f"(HTTP {status})", DOC_CASES))
+                               f"{where} does not resolve on Hugging Face (HTTP {status})", DOC_CASES))
             continue
         files = [s.get("rfilename", "") for s in info.get("siblings") or []]
         patterns = w.get("files") or ["*"]

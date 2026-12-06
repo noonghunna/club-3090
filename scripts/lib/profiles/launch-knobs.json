@@ -562,7 +562,7 @@
    "status": "candidate",
    "description": "The engine's context capacity (--max-context; Strata: setup's --context): the KV/state ceiling every request shares.",
    "type": "int",
-   "unset": "the launcher's default for the slug's compose: 131072 (Strata and the GLM-5.3-Flash Maya composes), 65536 (DeepSeek-V4.1-Flash), 204800 (MiniMax-M3.1-Flash)",
+   "unset": "the launcher's default for the slug's compose: 131072 (Strata's Flash-Next and the GLM-5.3-Flash Maya composes), 262144 (Strata's Inkling-2-Mini), 65536 (DeepSeek-V4.1-Flash), 204800 (MiniMax-M3.1-Flash)",
    "engines": [
     "strata"
    ],
@@ -594,6 +594,45 @@
         "4096",
         "65536",
         "131072"
+       ],
+       "reject": [
+        "0",
+        "4095",
+        "-1",
+        "x",
+        "64K"
+       ]
+      }
+     ]
+    },
+    {
+     "match": {
+      "engine": [
+       "strata"
+      ],
+      "model": [
+       "inkling-2-mini"
+      ],
+      "compose_contains": "strata-entrypoint.sh"
+     },
+     "enforced": "boot",
+     "min": 4096,
+     "source": {
+      "file": "models/qwen3.8-flash-next/strata/launcher/strata_config.py",
+      "what": "settings(): CONTEXT must be a whole number >= 4096 or the boot exits 2 (the same check for every family); for Inkling-2-Mini, Strata's setup passes it to strata-inkling as --max-context, and engine 0.1.66+ maps the KV past what VRAM holds into host RAM"
+     },
+     "checks": [
+      {
+       "kind": "program",
+       "compose": "models/inkling-2-mini/strata/compose/single/strata-sq20/base.yml",
+       "program": "models/qwen3.8-flash-next/strata/launcher/strata_config.py",
+       "args": [
+        "validate"
+       ],
+       "accept": [
+        "4096",
+        "65536",
+        "262144"
        ],
        "reject": [
         "0",
@@ -709,6 +748,85 @@
         "65536",
         "131072",
         "204800"
+       ],
+       "reject": [
+        "0",
+        "4095",
+        "-1",
+        "x",
+        "64K"
+       ]
+      }
+     ]
+    },
+    {
+     "match": {
+      "engine": [
+       "strata"
+      ],
+      "model": [
+       "hy4-flash"
+      ]
+     },
+     "enforced": "boot",
+     "min": 4096,
+     "source": {
+      "file": "models/hy4-flash/strata-maya/launcher/hy4_settings.py",
+      "what": "context(): CONTEXT must be a whole number >= 4096 or the boot exits 2 (settings() calls it, so a bad value stops before the SHA-256 check); the prepare script writes it into the run config's engine args as --max-context"
+     },
+     "checks": [
+      {
+       "kind": "program",
+       "compose": "models/hy4-flash/strata-maya/compose/dual/maya-l/mtp.yml",
+       "program": "models/hy4-flash/strata-maya/launcher/hy4_settings.py",
+       "args": [
+        "validate"
+       ],
+       "accept": [
+        "4096",
+        "65536",
+        "131072",
+        "204800"
+       ],
+       "reject": [
+        "0",
+        "4095",
+        "-1",
+        "x",
+        "64K"
+       ]
+      }
+     ]
+    },
+    {
+     "match": {
+      "engine": [
+       "strata"
+      ],
+      "model": [
+       "inkling-2-mini"
+      ],
+      "compose_contains": "ik2-entrypoint.sh"
+     },
+     "enforced": "boot",
+     "min": 4096,
+     "source": {
+      "file": "models/inkling-2-mini/strata-maya/launcher/ik2_settings.py",
+      "what": "context(): CONTEXT must be a whole number >= 4096 or the boot exits 2 (settings() calls it, so a bad value stops before the SHA-256 check); the prepare script writes it into the run config's engine args as --max-context"
+     },
+     "checks": [
+      {
+       "kind": "program",
+       "compose": "models/inkling-2-mini/strata-maya/compose/single/unsloth-ud-q4kxl/dspark.yml",
+       "program": "models/inkling-2-mini/strata-maya/launcher/ik2_settings.py",
+       "args": [
+        "validate"
+       ],
+       "accept": [
+        "4096",
+        "65536",
+        "131072",
+        "262144"
        ],
        "reject": [
         "0",
@@ -1322,11 +1440,56 @@
     {
      "match": {
       "engine": [
+       "strata"
+      ],
+      "model": [
+       "hy4-flash"
+      ]
+     },
+     "enforced": "boot",
+     "values": [
+      "true",
+      "false"
+     ],
+     "spelling": {
+      "on": "true",
+      "off": "false"
+     },
+     "default": "",
+     "source": {
+      "file": "models/hy4-flash/strata-maya/launcher/hy4_settings.py",
+      "what": "false -> \"reasoning_effort\": \"none\" in maya-hy4.json (thinking off; wins over REASONING_EFFORT with a note); true leaves the effort; anything else stops the boot"
+     },
+     "checks": [
+      {
+       "kind": "program",
+       "compose": "models/hy4-flash/strata-maya/compose/dual/maya-l/mtp.yml",
+       "program": "models/hy4-flash/strata-maya/launcher/hy4_settings.py",
+       "args": [
+        "validate"
+       ],
+       "accept": [
+        "true",
+        "false"
+       ],
+       "reject": [
+        "off",
+        "no",
+        "1",
+        "TRUE"
+       ]
+      }
+     ]
+    },
+    {
+     "match": {
+      "engine": [
        "qengine"
       ],
       "model": [
        "qwen3.8-27b",
-       "qwen3.8-flash-next"
+       "qwen3.8-flash-next",
+       "qwen4-35b-a3b"
       ]
      },
      "enforced": "boot",
@@ -1344,7 +1507,7 @@
      ],
      "source": {
       "file": "models/qwen3.8-27b/qengine/compose/dual/redhat-int4/mtp.yml",
-      "what": "`case \"$$_think\" in true) _args+=(--think 1) ;; false) _args+=(--think 0) ;; *) exit 1`, passed through QE_EXTRA_ARGS to QEngine's server/app.py, whose --think is the enable_thinking default for requests that set none (a request's chat_template_kwargs or Anthropic thinking.type wins); the Flash-Next compose carries the same lines"
+      "what": "`case \"$$_think\" in true) _args+=(--think 1) ;; false) _args+=(--think 0) ;; *) exit 1`, passed through QE_EXTRA_ARGS to QEngine's server/app.py, whose --think is the enable_thinking default for requests that set none (a request's chat_template_kwargs or Anthropic thinking.type wins); the Flash-Next compose carries the same lines; so do the Qwen4-35B-A3B composes (QEngine 1.7.0 on)"
      },
      "checks": [
       {
@@ -1379,6 +1542,82 @@
         "1",
         "yes",
         "off"
+       ]
+      },
+      {
+       "kind": "shell",
+       "compose": "models/qwen4-35b-a3b/qengine/compose/single/qengine-int4-denseint8/mtp.yml",
+       "from": "^\\s*_think=\"\\$\\$\\{ENABLE_THINKING",
+       "to": "^\\s*echo \"\\[thinking\\] default enable_thinking=",
+       "accept": [
+        "true",
+        "false"
+       ],
+       "reject": [
+        "on",
+        "True",
+        "1",
+        "yes",
+        "off"
+       ]
+      },
+      {
+       "kind": "shell",
+       "compose": "models/qwen4-35b-a3b/qengine/compose/dual/qengine-int4-denseint8/mtp.yml",
+       "from": "^\\s*_think=\"\\$\\$\\{ENABLE_THINKING",
+       "to": "^\\s*echo \"\\[thinking\\] default enable_thinking=",
+       "accept": [
+        "true",
+        "false"
+       ],
+       "reject": [
+        "on",
+        "True",
+        "1",
+        "yes",
+        "off"
+       ]
+      }
+     ]
+    },
+    {
+     "match": {
+      "engine": [
+       "llamacpp"
+      ],
+      "model": [
+       "qwen4-35b-a3b"
+      ]
+     },
+     "enforced": "boot",
+     "values": [
+      "true",
+      "false"
+     ],
+     "spelling": {
+      "on": "true",
+      "off": "false"
+     },
+     "default": "",
+     "source": {
+      "file": "models/qwen4-35b-a3b/llama-cpp/compose/dual/unsloth-ud-q4km/base.yml",
+      "what": "the entrypoint maps it onto the compose's own row switch: false selects the INSTRUCT row (the instruct sampler, NO --reasoning flag), true keeps the THINKING row — the DEFAULT on this model (its GGUF carries general.sampling.* = the thinking row and its default effort is high), unlike the Flash-Next slugs, which ship instruct; any other value stops the boot. INSTRUCT / THINKING are the compose's own names and win when set, with a boot note. ⚠️ ENABLE_THINKING=false selects only the SAMPLER row: thinking on/off itself is per-request (chat_template_kwargs), because a server-side reasoning switch paired with a per-request effort makes this template raise."
+     },
+     "checks": [
+      {
+       "kind": "shell",
+       "compose": "models/qwen4-35b-a3b/llama-cpp/compose/dual/unsloth-ud-q4km/base.yml",
+       "from": "^\\s*case \"\\$\\$\\{ENABLE_THINKING",
+       "to": "^\\s*esac",
+       "accept": [
+        "true",
+        "false"
+       ],
+       "reject": [
+        "on",
+        "yes",
+        "True",
+        "1"
        ]
       }
      ]
@@ -1607,6 +1846,68 @@
         "minimal",
         "none",
         "LOW"
+       ]
+      }
+     ]
+    },
+    {
+     "match": {
+      "engine": [
+       "vllm"
+      ],
+      "model": [
+       "inkling-2-mini"
+      ]
+     },
+     "enforced": "boot",
+     "values": [
+      "none",
+      "minimal",
+      "low",
+      "medium",
+      "high",
+      "xhigh",
+      "max"
+     ],
+     "default": "high",
+     "every_consumer_contains": [
+      "case \"$$_reff\" in none|minimal|low|medium|high|xhigh|max) : ;;"
+     ],
+     "source": {
+      "file": "models/inkling-2-mini/vllm-inkling/compose/dual/nvfp4-mxfp8/dspark.yml",
+      "what": "`case \"$$_reff\" in none|minimal|low|medium|high|xhigh|max) : ;; *) exit 1`, then passed as --default-chat-template-kwargs {\"reasoning_effort\": ...}, which a request's own effort overrides. The checkpoint's template maps these names to its float dial (none 0.0, minimal 0.1, low 0.2, medium 0.7, high 0.9 = its own default, xhigh and max 0.99) and raises on any other name, so the boot takes exactly the names the template does; none is a legal name, not off"
+     },
+     "checks": [
+      {
+       "kind": "shell",
+       "compose": "models/inkling-2-mini/vllm-inkling/compose/dual/nvfp4-mxfp8/dspark.yml",
+       "from": "^\\s*_reff=\"\\$\\{REASONING_EFFORT",
+       "to": "^\\s*case \"\\$\\$_reff\" in",
+       "accept": [
+        "none",
+        "minimal",
+        "high",
+        "max"
+       ],
+       "reject": [
+        "off",
+        "HIGH",
+        "0.5",
+        "extreme"
+       ]
+      },
+      {
+       "kind": "shell",
+       "compose": "models/inkling-2-mini/vllm-inkling/compose/single/nvfp4-mxfp8/fp8.yml",
+       "from": "^\\s*_reff=\"\\$\\{REASONING_EFFORT",
+       "to": "^\\s*case \"\\$\\$_reff\" in",
+       "accept": [
+        "low",
+        "xhigh"
+       ],
+       "reject": [
+        "off",
+        "0.5"
        ]
       }
      ]
@@ -1983,6 +2284,105 @@
     {
      "match": {
       "engine": [
+       "strata"
+      ],
+      "model": [
+       "hy4-flash"
+      ]
+     },
+     "enforced": "boot",
+     "values": [
+      "none",
+      "low",
+      "medium",
+      "high",
+      "xhigh",
+      "max"
+     ],
+     "default": "",
+     "source": {
+      "file": "models/hy4-flash/strata-maya/launcher/hy4_settings.py",
+      "what": "settings(): REASONING_EFFORT must be one of none, low, medium, high, xhigh, max or the boot exits 2; Hy4-Flash thinks at high or not at all, so every level but none is written as high (the server's own fold) with a note in the boot log"
+     },
+     "checks": [
+      {
+       "kind": "program",
+       "compose": "models/hy4-flash/strata-maya/compose/dual/maya-l/mtp.yml",
+       "program": "models/hy4-flash/strata-maya/launcher/hy4_settings.py",
+       "args": [
+        "validate"
+       ],
+       "accept": [
+        "none",
+        "low",
+        "medium",
+        "high",
+        "xhigh",
+        "max"
+       ],
+       "reject": [
+        "auto",
+        "minimal",
+        "HIGH",
+        "75"
+       ]
+      }
+     ]
+    },
+    {
+     "match": {
+      "engine": [
+       "strata"
+      ],
+      "model": [
+       "inkling-2-mini"
+      ],
+      "compose_contains": "ik2-entrypoint.sh"
+     },
+     "enforced": "boot",
+     "values": [
+      "none",
+      "minimal",
+      "low",
+      "medium",
+      "high",
+      "xhigh",
+      "max"
+     ],
+     "default": "",
+     "source": {
+      "file": "models/inkling-2-mini/strata-maya/launcher/ik2_settings.py",
+      "what": "settings(): REASONING_EFFORT must be one of the template's effort_map names (none, minimal, low, medium, high, xhigh, max) or the boot exits 2; unset, the config's reasoning_effort is high (Maya's own default for Inkling-2-Mini)"
+     },
+     "checks": [
+      {
+       "kind": "program",
+       "compose": "models/inkling-2-mini/strata-maya/compose/single/unsloth-ud-q4kxl/dspark.yml",
+       "program": "models/inkling-2-mini/strata-maya/launcher/ik2_settings.py",
+       "args": [
+        "validate"
+       ],
+       "accept": [
+        "none",
+        "minimal",
+        "low",
+        "medium",
+        "high",
+        "xhigh",
+        "max"
+       ],
+       "reject": [
+        "auto",
+        "HIGH",
+        "0.5",
+        "off"
+       ]
+      }
+     ]
+    },
+    {
+     "match": {
+      "engine": [
        "qengine"
       ],
       "model": [
@@ -2041,6 +2441,122 @@
         "minimal",
         "none",
         "LOW"
+       ]
+      }
+     ]
+    },
+    {
+     "match": {
+      "engine": [
+       "qengine"
+      ],
+      "model": [
+       "inkling-2-mini"
+      ]
+     },
+     "enforced": "boot",
+     "values": [
+      "none",
+      "minimal",
+      "low",
+      "medium",
+      "high",
+      "xhigh",
+      "max"
+     ],
+     "default": "high",
+     "every_consumer_contains": [
+      "case \"$$_reff\" in none|minimal|low|medium|high|xhigh|max) : ;;",
+      "grep -qF QE_REASONING_EFFORT /app/server/app.py",
+      "export QE_REASONING_EFFORT=\"$$_reff\""
+     ],
+     "source": {
+      "file": "models/inkling-2-mini/qengine/compose/single/nvfp4-mxfp8/dspark.yml",
+      "what": "`case \"$$_reff\" in none|minimal|low|medium|high|xhigh|max) : ;; *) exit 1`, the checkpoint template's effort names; the entrypoint exports the value as QE_REASONING_EFFORT, QEngine's default effort for requests that send none (exit 1 when the image's server/app.py doesn't read it). MEASURED read on Inkling 2026-11-27 (QEngine 1.6.2): with QE_REASONING_EFFORT=low a request without an effort reasoned exactly as one sending low (1,004 chars, 467 tokens), with high exactly as high. Unset = high, the template's own 0.9; a request's own effort wins, and the template refuses any other name (HTTP 400)"
+     },
+     "checks": [
+      {
+       "kind": "shell",
+       "compose": "models/inkling-2-mini/qengine/compose/single/nvfp4-mxfp8/dspark.yml",
+       "from": "^\\s*_reff=\"\\$\\$\\{REASONING_EFFORT",
+       "to": "^\\s*case \"\\$\\$_reff\" in",
+       "accept": [
+        "none",
+        "minimal",
+        "low",
+        "medium",
+        "high",
+        "xhigh",
+        "max"
+       ],
+       "reject": [
+        "auto",
+        "HIGH",
+        "0.5",
+        "x"
+       ]
+      }
+     ]
+    },
+    {
+     "match": {
+      "engine": [
+       "qengine"
+      ],
+      "model": [
+       "qwen4-35b-a3b"
+      ]
+     },
+     "enforced": "boot",
+     "values": [
+      "low",
+      "high",
+      "xhigh"
+     ],
+     "default": "high",
+     "every_consumer_contains": [
+      "case \"$$_reff\" in low|high|xhigh) : ;;",
+      "export QE_REASONING_EFFORT=\"$$_reff\""
+     ],
+     "source": {
+      "file": "models/qwen4-35b-a3b/qengine/compose/single/qengine-int4-denseint8/mtp.yml",
+      "what": "`case \"$$_reff\" in low|high|xhigh) : ;; *) exit 1`, the Qwen4 template's efforts (off is thinking off: ENABLE_THINKING=false); the entrypoint exports the value as QE_REASONING_EFFORT, QEngine's default effort for requests that send none, read on this model too (wire-probed 2026-12-05: with it set to low an unset request reasoned exactly as low); unset = high, the model card's default; the dual compose carries the same lines"
+     },
+     "checks": [
+      {
+       "kind": "shell",
+       "compose": "models/qwen4-35b-a3b/qengine/compose/single/qengine-int4-denseint8/mtp.yml",
+       "from": "^\\s*_reff=\"\\$\\$\\{REASONING_EFFORT",
+       "to": "^\\s*case \"\\$\\$_reff\" in",
+       "accept": [
+        "low",
+        "high",
+        "xhigh"
+       ],
+       "reject": [
+        "medium",
+        "none",
+        "off",
+        "HIGH",
+        "x"
+       ]
+      },
+      {
+       "kind": "shell",
+       "compose": "models/qwen4-35b-a3b/qengine/compose/dual/qengine-int4-denseint8/mtp.yml",
+       "from": "^\\s*_reff=\"\\$\\$\\{REASONING_EFFORT",
+       "to": "^\\s*case \"\\$\\$_reff\" in",
+       "accept": [
+        "low",
+        "high",
+        "xhigh"
+       ],
+       "reject": [
+        "medium",
+        "none",
+        "off",
+        "HIGH",
+        "x"
        ]
       }
      ]
@@ -2255,7 +2771,8 @@
       ],
       "model": [
        "qwen3.8-27b",
-       "qwen3.8-flash-next"
+       "qwen3.8-flash-next",
+       "qwen4-35b-a3b"
       ]
      },
      "enforced": "boot",
@@ -2266,7 +2783,7 @@
      ],
      "source": {
       "file": "models/qwen3.8-27b/qengine/compose/dual/redhat-int4/mtp.yml",
-      "what": "`case \"$$SPEC_N\" in *[!0-9]*) exit 1`, then --mtp-k <n> through QE_EXTRA_ARGS: QEngine's server/app.py --mtp-k, the most MTP drafts a step (the engine adapts below it; unset = the model's default, 7 on the 27B and 3 on Flash-Next, server/model_profile.py); 0 = no MTP (server/qe_capi.h: `k: max MTP drafts per step (0 = no MTP; the server passes --mtp-k)`); the Flash-Next compose carries the same lines"
+      "what": "`case \"$$SPEC_N\" in *[!0-9]*) exit 1`, then --mtp-k <n> through QE_EXTRA_ARGS: QEngine's server/app.py --mtp-k, the most MTP drafts a step (the engine adapts below it; unset = the model's default, 7 on the 27B, 3 on Flash-Next and 2 on Qwen4-35B-A3B, server/model_profile.py); 0 = no MTP (server/qe_capi.h: `k: max MTP drafts per step (0 = no MTP; the server passes --mtp-k)`); the Flash-Next compose carries the same lines; so do the Qwen4-35B-A3B composes (QEngine 1.7.0 on)"
      },
      "checks": [
       {
@@ -2290,6 +2807,42 @@
       {
        "kind": "shell",
        "compose": "models/qwen3.8-flash-next/qengine/compose/dual/qengine-int4/mtp.yml",
+       "from": "^\\s*if \\[ -n \"\\$\\$\\{SPEC_N:-\\}\" \\]; then",
+       "to": "^\\s*fi\\s*$",
+       "accept": [
+        "0",
+        "3",
+        "7"
+       ],
+       "reject": [
+        "x",
+        "-1",
+        "2.5",
+        "3x"
+       ],
+       "to_plus": 1
+      },
+      {
+       "kind": "shell",
+       "compose": "models/qwen4-35b-a3b/qengine/compose/single/qengine-int4-denseint8/mtp.yml",
+       "from": "^\\s*if \\[ -n \"\\$\\$\\{SPEC_N:-\\}\" \\]; then",
+       "to": "^\\s*fi\\s*$",
+       "accept": [
+        "0",
+        "3",
+        "7"
+       ],
+       "reject": [
+        "x",
+        "-1",
+        "2.5",
+        "3x"
+       ],
+       "to_plus": 1
+      },
+      {
+       "kind": "shell",
+       "compose": "models/qwen4-35b-a3b/qengine/compose/dual/qengine-int4-denseint8/mtp.yml",
        "from": "^\\s*if \\[ -n \"\\$\\$\\{SPEC_N:-\\}\" \\]; then",
        "to": "^\\s*fi\\s*$",
        "accept": [
@@ -2362,7 +2915,7 @@
      "text": "Measured on vllm/qwen38-27b-dual-max: with the MTP drafter on, prefix reuse snaps to the attention-block boundary (zero below about two blocks, ~3.2K tokens there); with SPEC_N=0 it reuses at 16-token granularity. Turning the drafter off trades decode speed for that.",
      "source": {
       "file": "models/qwen3.8-27b/vllm/compose/dual/autoround-int4/mtp.yml",
-      "what": "the --mamba-cache-mode comment (club-3090#1246)"
+      "what": "the --prefix-match-unit comment (club-3090#1246)"
      }
     },
     {

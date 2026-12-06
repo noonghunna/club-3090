@@ -1,4 +1,6 @@
 #!/usr/bin/env bash
+# c3-test-tier: unit
+# c3-test-lane: serial-net
 # test-bench-card — guards for scripts/lib/card.sh and bench.sh's CARD= toggle.
 #
 # The card is a DECISION RECORD: it gets pasted into an issue and argued from. So
@@ -271,7 +273,8 @@ PY
     || fail "could not parse the two-shape log ($order)"
   command grep -qx 'integrity.divergence=7.4' "$TMP/two-shape-$order.kv" \
     || fail "parsed divergence must be the WORST shape (7.4), $order got: $(command grep '^integrity.divergence' "$TMP/two-shape-$order.kv")"
-  card_render snapshot "$TMP/two-shape-$order.kv" | command grep -qF -- '- [ ] wall-TPS scrape agrees with engine-side timings (±5%) — 7.4% divergence' \
+  { _card="$(card_render snapshot "$TMP/two-shape-$order.kv")" \
+    && command grep -qF -- '- [ ] wall-TPS scrape agrees with engine-side timings (±5%) — 7.4% divergence' <<<"$_card"; } \
     || fail "a shape over 5% must leave the ±5% check unticked ($order)"
 done
 echo "  ✓ per-shape cross-checks: the parsed divergence is the worst shape, either order"

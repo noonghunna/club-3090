@@ -3,7 +3,7 @@
  "engines": {
   "strata": {
    "engine_profile": "scripts/lib/profiles/engines/strata.yml",
-   "verified_image": "ghcr.io/niko1221/strata@sha256:b6e1876515d5663047a7cd8dfee5223c8b2d117710eb2a9c285a433fb6e4a703",
+   "verified_image": "ghcr.io/niko1221/strata@sha256:b6dd088e08ccf41c6332e5b7e07dbc2789e49813eedd9d7b748e1ee5cff3e42b",
    "render": "strata_config",
    "programs": [
     "models/qwen3.8-flash-next/strata/launcher/strata_config.py"
@@ -72,10 +72,14 @@
    },
    "setup_only": {
     "CONTEXT": "Strata's own entrypoint passes it to `strata launch --context` (setup owns it: it sizes the KV and expert cache); strata_config.py only checks it (a whole number >= 4096)",
-    "KV": "Strata's own entrypoint passes it to `strata launch --kv`; strata_config.py only checks it",
-    "API_KEY": "Strata's own entrypoint passes it to `strata launch` (--api-key-env); strata_config.py only checks its length"
+    "KV": "Strata's own entrypoint passes it to `strata launch --kv`; strata_config.py checks it against the model's formats, and with KV unset clears the KV the launch preset saved and, for Inkling-2-Mini, the --kv setup wrote (test-strata-config-knobs 9-10)",
+    "API_KEY": "Strata's own entrypoint passes it to `strata launch` (--api-key-env); strata_config.py only checks its length",
+    "PREFILL_CHUNK": "Inkling-2-Mini only: strata_config.py writes it as strata-inkling's --chunk into an Inkling run config, which this entry's Flash-Next fixture is not (the Qwen engine has no --chunk, and the launcher refuses it there); --chunk is an option strata-inkling parses but leaves out of its --help ('--chunk N sets it' in its start log), so delivery is checked by test-strata-config-knobs 11 and a live boot"
    },
-   "server": "/opt/strata/terminal/serve/server.py",
+   "server": [
+    "/opt/strata/terminal/serve/server.py",
+    "/opt/strata/terminal/serve/server_parts/http_api.py"
+   ],
    "engine_help": [
     "/bin/sh",
     "-c",
@@ -91,7 +95,7 @@
    "reads": {
     "reasoning_effort": "_main(): the server's default effort for requests that name none (logged 'thinking level: ...'); since 0.2.11 main() only wraps _main() (activity lease, bounded console queue)",
     "reasoning_budget_tokens": "_main(): Service.reasoning_budget_tokens, the thinking cap for every request",
-    "sampling.temperature": "sampling_defaults_from_config(): a default for requests that leave the field out",
+    "sampling.temperature": "sampling_defaults_from_config(): a default for requests that leave the field out (serve/server_parts/http_api.py from 0.2.17, when server.py was split; _main() still calls it)",
     "sampling.top_p": "sampling_defaults_from_config()",
     "sampling.top_k": "sampling_defaults_from_config()",
     "sampling.min_p": "sampling_defaults_from_config()",
@@ -105,7 +109,7 @@
   },
   "strata-maya": {
    "engine_profile": "scripts/lib/profiles/engines/strata-maya.yml",
-   "verified_image": "ghcr.io/noonghunna/strata-maya-club3090@sha256:bfb381430741a60323b1b328ae830ec3cb3f9c136a26d42e3f95b62d1e1520b6",
+   "verified_image": "ghcr.io/noonghunna/strata-maya-club3090@sha256:493679a4915d7286887144651625dcd7ab0b762a7116f06ccb7b80882d40cd59",
    "render": "maya_prepare",
    "programs": [
     "models/glm-5.3-flash/strata-maya/launcher/maya_settings.py",
@@ -158,7 +162,7 @@
   },
   "strata-maya:ds4": {
    "engine_profile": "scripts/lib/profiles/engines/strata-maya.yml",
-   "verified_image": "ghcr.io/noonghunna/strata-maya-club3090@sha256:bfb381430741a60323b1b328ae830ec3cb3f9c136a26d42e3f95b62d1e1520b6",
+   "verified_image": "ghcr.io/noonghunna/strata-maya-club3090@sha256:493679a4915d7286887144651625dcd7ab0b762a7116f06ccb7b80882d40cd59",
    "render": "maya_ds4_prepare",
    "programs": [
     "models/deepseek-v4.1-flash-1017/strata-maya/launcher/ds4_settings.py",
@@ -211,9 +215,72 @@
     "loop_guard": "loop_guard_setting(), from main(): svc.loop_guard (serve/loop_guard.py; MAYA_LOOP_GUARD in the environment wins, and no compose forwards it)"
    }
   },
+  "strata-maya:hy4": {
+   "engine_profile": "scripts/lib/profiles/engines/strata-maya.yml",
+   "verified_image": "ghcr.io/noonghunna/strata-maya-club3090@sha256:493679a4915d7286887144651625dcd7ab0b762a7116f06ccb7b80882d40cd59",
+   "render": "maya_hy4_prepare",
+   "programs": [
+    "models/hy4-flash/strata-maya/launcher/hy4_settings.py",
+    "models/hy4-flash/strata-maya/launcher/hy4_prepare.py"
+   ],
+   "settings": {
+    "REASONING_EFFORT": "none",
+    "ENABLE_THINKING": "false",
+    "THINKING_BUDGET": "256",
+    "TEMP": "0.7",
+    "TOP_P": "0.9",
+    "TOP_K": "10",
+    "MIN_P": "0.05",
+    "PRESENCE_PENALTY": "0.5",
+    "REPEAT_PENALTY": "1.1",
+    "CONTEXT": "16384",
+    "SERVED_NAME": "llm",
+    "LOOP_GUARD": "false",
+    "KV": "q8",
+    "DRAFTING": "off",
+    "VISION": "off",
+    "THREADS": "7",
+    "HY4_EG_POPULATE": "1"
+   },
+   "setup_only": {},
+   "server": "/opt/maya/serve/server.py",
+   "engine_help": [
+    "/bin/sh",
+    "-c",
+    "grep -o 'a == \"--[a-z][a-z0-9-]*\"' /opt/maya/src/hy4/hy4_main.cpp | cut -d'\"' -f2"
+   ],
+   "config_receivers": [
+    "cfg",
+    "cfg or {}"
+   ],
+   "config_scopes": [
+    "main",
+    "sampling_defaults_from_config",
+    "loop_guard_setting",
+    "child_env"
+   ],
+   "reads": {
+    "reasoning_effort": "main(): svc.default_effort (a Hy4-Flash template: frontend.py renders none as no_think and every other level as high)",
+    "thinking_budget": "main(): svc.think_budget (logged 'thinking budget: N tokens')",
+    "sampling.temperature": "sampling_defaults_from_config(): a default for requests that leave the field out",
+    "sampling.top_p": "sampling_defaults_from_config()",
+    "sampling.top_k": "sampling_defaults_from_config()",
+    "sampling.min_p": "sampling_defaults_from_config()",
+    "sampling.presence_penalty": "sampling_defaults_from_config()",
+    "sampling.repetition_penalty": "sampling_defaults_from_config()",
+    "args:--max-context": "maya-hy4's own flag (its parser in src/hy4/hy4_main.cpp compares it; the engine has no --help): the cache's capacity (VRAM only in this engine)",
+    "args:--kv": "maya-hy4's own flag: the latent cache's rows, auto | f16 | q8",
+    "args:--mtp": "maya-hy4's own flag: draft with the pack's MTP block",
+    "args:--vision": "maya-hy4's own flag: --vision off leaves the pack's vision tower out",
+    "args:--cpu-threads": "maya-hy4's own flag: the CPU lane's threads (the experts VRAM doesn't hold)",
+    "model_name": "main(): the served name (/v1/models, /props, every answer's model field)",
+    "loop_guard": "loop_guard_setting(), from main(): svc.loop_guard (serve/loop_guard.py)",
+    "env": "child_env(): the config's env is exported into the engine's environment (maya_names.export_env); maya-hy4 reads HY4_EG_POPULATE at load"
+   }
+  },
   "strata-maya:mm3": {
    "engine_profile": "scripts/lib/profiles/engines/strata-maya.yml",
-   "verified_image": "ghcr.io/noonghunna/strata-maya-club3090@sha256:bfb381430741a60323b1b328ae830ec3cb3f9c136a26d42e3f95b62d1e1520b6",
+   "verified_image": "ghcr.io/noonghunna/strata-maya-club3090@sha256:493679a4915d7286887144651625dcd7ab0b762a7116f06ccb7b80882d40cd59",
    "render": "maya_mm3_prepare",
    "programs": [
     "models/minimax-m3.1-flash/strata-maya/launcher/mm3_settings.py",
@@ -266,6 +333,63 @@
     "args:--cpu-threads": "maya-mm3's own flag: the CPU lane's threads (the experts VRAM doesn't hold)",
     "model_name": "main(): the served name (/v1/models, /props, every answer's model field)",
     "loop_guard": "loop_guard_setting(), from main(): svc.loop_guard (serve/loop_guard.py; MAYA_LOOP_GUARD in the environment wins, and no compose forwards it)"
+   }
+  },
+  "strata-maya:ik2": {
+   "engine_profile": "scripts/lib/profiles/engines/strata-maya.yml",
+   "verified_image": "ghcr.io/noonghunna/strata-maya-club3090@sha256:493679a4915d7286887144651625dcd7ab0b762a7116f06ccb7b80882d40cd59",
+   "render": "maya_ik2_prepare",
+   "programs": [
+    "models/inkling-2-mini/strata-maya/launcher/ik2_settings.py",
+    "models/inkling-2-mini/strata-maya/launcher/ik2_prepare.py"
+   ],
+   "settings": {
+    "REASONING_EFFORT": "minimal",
+    "TEMP": "0.7",
+    "TOP_P": "0.9",
+    "TOP_K": "10",
+    "MIN_P": "0.05",
+    "PRESENCE_PENALTY": "0.5",
+    "REPEAT_PENALTY": "1.1",
+    "CONTEXT": "16384",
+    "SERVED_NAME": "llm",
+    "LOOP_GUARD": "false",
+    "KV": "f16",
+    "DRAFTING": "off",
+    "THREADS": "7"
+   },
+   "setup_only": {},
+   "server": "/opt/maya/serve/server.py",
+   "engine_help": [
+    "/bin/sh",
+    "-c",
+    "grep -o 'a == \"--[a-z][a-z0-9-]*\"' /opt/maya/src/ik2/ik2_main.cu | cut -d'\"' -f2"
+   ],
+   "config_receivers": [
+    "cfg",
+    "cfg or {}"
+   ],
+   "config_scopes": [
+    "main",
+    "sampling_defaults_from_config",
+    "loop_guard_setting",
+    "child_env"
+   ],
+   "reads": {
+    "reasoning_effort": "main(): svc.default_effort (Inkling-2-Mini's template takes the level by name through its effort_map)",
+    "sampling.temperature": "sampling_defaults_from_config(): a default for requests that leave the field out",
+    "sampling.top_p": "sampling_defaults_from_config()",
+    "sampling.top_k": "sampling_defaults_from_config()",
+    "sampling.min_p": "sampling_defaults_from_config()",
+    "sampling.presence_penalty": "sampling_defaults_from_config()",
+    "sampling.repetition_penalty": "sampling_defaults_from_config()",
+    "args:--max-context": "maya-ik2's own flag (its parser in src/ik2/ik2_main.cu compares it; the engine has no --help): the cache's capacity",
+    "args:--draft": "maya-ik2's own flag: the drafter GGUF (DRAFTING=off leaves it out)",
+    "args:--drafting": "maya-ik2's own flag: auto (measured once, IK2_DRAFT_FILE) | on | off",
+    "args:--threads": "maya-ik2's own flag: the CPU lane's threads (only the experts VRAM doesn't hold run there)",
+    "model_name": "main(): the served name (/v1/models, /props, every answer's model field)",
+    "loop_guard": "loop_guard_setting(), from main(): svc.loop_guard (serve/loop_guard.py)",
+    "env": "child_env(): the config's env is exported into the engine's environment; maya-ik2 reads IK2_KV at start, and the server only sets IK2_DRAFT_FILE where the config doesn't (setdefault)"
    }
   }
  },

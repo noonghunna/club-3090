@@ -1092,7 +1092,7 @@ class TestNavNodesExist:
         assert cap._act8_env_prefix() == []
         cap._act8_on = True
         inj = cap._with_act8_env(cap._plan.cmd, cap._act8_env_prefix())
-        assert inj[:2] == ["env", "VLLM_MARLIN_INPUT_DTYPE=int8"]
+        assert inj[:2] == ["env", "W4A8=1"]
         assert cap._with_act8_env(inj, cap._act8_env_prefix()) == inj  # idempotent
 
         # NON-capable slug → no knob at all
@@ -1118,8 +1118,8 @@ class TestNavNodesExist:
         from club3090_cockpit.data import ActionPlan, CatalogEntry
         from club3090_cockpit.services import _variant_row_from_dict
 
-        GATED = "# comment\n- W4A8=${W4A8:-1}\n- VLLM_MARLIN_INPUT_DTYPE\n"
-        HARDCODED = "- VLLM_MARLIN_INPUT_DTYPE=int8\n"
+        GATED = "# comment\n- W4A8=${W4A8:-1}\n- VLLM_HUMMING_INPUT_QUANT_CONFIG\n"
+        HARDCODED = "- 'VLLM_HUMMING_INPUT_QUANT_CONFIG={\"dtype\":\"int8\"}'\n"
 
         def modal(compose):
             d = tmp_path / "models" / "m"
@@ -15832,6 +15832,35 @@ class TestCatalogWeights:
             assert isinstance(app.screen, ConfirmActionScreen)
             assert "--allow-shared" in app.screen._plan.cmd
             assert "INCLUDING files other slugs need" in app.screen._plan.description
+            assert wr.started == []
+
+    @pytest.mark.asyncio
+    async def test_leftover_folder_with_the_weights_gone_is_still_removable(self):
+        """The weights already gone (an older remove, a hand delete) and only empty
+        folders left: the folder still exists, so the slug reads as a partial download
+        and its card offers [x] — which must clear it, not say nothing can be removed."""
+        plan = json.loads(_weights_plan(0))
+        plan.update({"targets": [], "total_bytes": 0, "freed_bytes": 0,
+                     "dirs": ["/models-fx/qwen-awq/.cache/huggingface", "/models-fx/qwen-awq/.cache",
+                              "/models-fx/qwen-awq"],
+                     "notes": ["the weights are already gone; only the download's bookkeeping and empty "
+                               "folders are left, which keep the folder on disk"]})
+        app, _, wr = make_app(responses=self._responses(json.dumps(plan)))
+        async with app.run_test(size=(140, 50)) as pilot:
+            await self._open(app, pilot)
+            await pilot.press("x")
+            await _settle(pilot)
+            screen = app.screen
+            body = str(screen.query_one("#weights-body", Static).render())
+            assert "rmdir" in body and "already gone" in body
+            assert "nothing to delete" not in body and "Nothing can be removed" not in body
+            assert screen.check_action("remove", ()) is True
+            await pilot.press("enter")
+            await pilot.pause()
+            assert isinstance(app.screen, ConfirmActionScreen)
+            assert app.screen._plan.cmd[6] == "abc123def4567890"
+            assert "3 empty folder(s)" in app.screen._plan.description
+            assert "no weights left to free" in app.screen._plan.description
             assert wr.started == []
 
     @pytest.mark.asyncio

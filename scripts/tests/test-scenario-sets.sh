@@ -1,4 +1,5 @@
 #!/usr/bin/env bash
+# c3-test-tier: unit
 # Guard for scripts/scenario-sets/*.txt: every non-comment line must be a
 # pack-qualified scenario ID (KNOWN_PACK/ID), IDs unique per file, and each
 # file must carry a provenance header (a probe set without provenance decays
@@ -19,7 +20,7 @@ ls "$SETS_DIR"/*.txt >/dev/null 2>&1 || fail "no scenario-set files in $SETS_DIR
 for f in "$SETS_DIR"/*.txt; do
   base="$(basename "$f")"
   # provenance header: first line must be a comment mentioning where the set came from
-  head -1 "$f" | command grep -q '^#' || fail "$base: first line must be a provenance comment"
+  { _first="$(head -1 "$f")" && command grep -q '^#' <<<"$_first"; } || fail "$base: first line must be a provenance comment"
   command grep -qiE '^#.*(provenance|#66[0-9]|#6[0-9][0-9])' "$f" || fail "$base: header must state provenance"
 
   seen=""

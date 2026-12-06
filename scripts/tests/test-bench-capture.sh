@@ -1,4 +1,6 @@
 #!/usr/bin/env bash
+# c3-test-tier: catalog
+# c3-test-lane: serial-net
 # test-bench-capture — guards for scripts/lib/capture.sh and bench.sh's capture layer.
 #
 # Extends the #835 mocked-scrape pattern: TIER 0 checks that can be made from the
@@ -29,7 +31,7 @@ BENCH="$ROOT_DIR/scripts/bench.sh"
 LIB="$ROOT_DIR/scripts/lib/capture.sh"
 FIX="$ROOT_DIR/scripts/tests/fixtures/offload-matrix"
 # ⚠️⚠️ FIXTURE PORTS LIVE ABOVE THE PRODUCT'S PORT SPACE, ON PURPOSE.
-# This test binds fake servers across PORT_BASE..PORT_BASE+27. The registry
+# This test binds fake servers across PORT_BASE..PORT_BASE+29. The registry
 # allocates real slug `default_port`s across 8010-8299, so a base inside that
 # span silently collides: any slug parked on one of these 28 ports makes this
 # guard fail WHENEVER THAT MODEL IS SERVING, and the failure reads as a broken
@@ -569,6 +571,42 @@ CAP_LOG="$TMP/end.log"
 v="$(cap_kv_type 'llama-server -m /m/x.gguf -ngl 99' || true)"
 [[ "$v" == "f16 (engine default; no -ctk/-ctv in argv)" ]] \
   || fail "a llama.cpp run with no KV flag should report the engine default, got: '$v'"
+# An argv we never read (SERVER_PID=none: a host-run or remote server) says nothing about
+# -ctk/-ctv, so llama.cpp markers in the log no longer earn the f16 default: #2160 launched with
+# -ctk q8_0 -ctv q8_0 and its bench card said "f16 (engine default; no -ctk/-ctv in argv)".
+v="$(cap_kv_type '' 2>/dev/null || echo UNAVAILABLE)"
+[[ "$v" == "UNAVAILABLE" ]] \
+  || fail "an unread argv must not be reported as llama.cpp's f16 default, got: '$v'"
+# llama.cpp names the types itself when it allocates the cache; that answers it without argv.
+cat > "$TMP/llamacpp-kv.log" <<'EOF'
+llama_model_loader: loaded meta data with 52 key-value pairs and 733 tensors
+llama_kv_cache: size = 1280.00 MiB (131072 cells,  10 layers,  1/1 seqs), K (q8_0):  640.00 MiB, V (q8_0):  640.00 MiB
+llama_memory_recurrent: size =   62.81 MiB (     1 cells,  40 layers,  1 seqs), R (f32):    2.81 MiB, S (f32):   60.00 MiB
+EOF
+CAP_LOG="$TMP/llamacpp-kv.log"
+v="$(cap_kv_type '' || true)"
+[[ "$v" == "q8_0 (source: boot log)" ]] \
+  || fail "llama.cpp's KV allocation line must give the KV type, got: '$v'"
+# K and V can differ, and a log holding two boots answers with the last one.
+cat > "$TMP/llamacpp-kv-2boots.log" <<'EOF'
+llama_kv_cache: size = 2560.00 MiB (131072 cells,  10 layers,  1/1 seqs), K (f16): 1280.00 MiB, V (f16): 1280.00 MiB
+llama_kv_cache: size = 1920.00 MiB (131072 cells,  10 layers,  1/1 seqs), K (q8_0):  640.00 MiB, V (f16): 1280.00 MiB
+EOF
+CAP_LOG="$TMP/llamacpp-kv-2boots.log"
+v="$(cap_kv_type '' || true)"
+[[ "$v" == "K q8_0 / V f16 (source: boot log)" ]] \
+  || fail "the last boot's KV line must win, naming K and V when they differ, got: '$v'"
+# ik_llama.cpp prints the same K (…) / V (…) pair on its own line.
+printf '%s\n' 'llama_new_context_with_model: KV self size  = 2176.00 MiB, K (q8_0): 1088.00 MiB, V (q8_0): 1088.00 MiB' \
+  > "$TMP/ik-kv.log"
+CAP_LOG="$TMP/ik-kv.log"
+v="$(cap_kv_type '' || true)"
+[[ "$v" == "q8_0 (source: boot log)" ]] \
+  || fail "ik_llama.cpp's KV line must give the KV type, got: '$v'"
+# An argv KV flag still outranks the log.
+[[ "$(cap_kv_type 'llama-server -m /m/x.gguf -ctk turbo4')" == "turbo4 (source: argv)" ]] \
+  || fail "an argv KV flag must still win over the boot log"
+echo "  ✓ KV type: an unread argv earns no f16 guess; llama.cpp's allocation line answers it (#2160)"
 CAP_LOG=""; CAP_PROPS_TRIED=1; CAP_PROPS=""
 v="$(cap_kv_type '' 2>/dev/null || echo UNAVAILABLE)"
 [[ "$v" == "UNAVAILABLE" ]] || fail "with no argv and no identifiable engine, KV must stay unavailable, got: '$v'"
@@ -783,11 +821,11 @@ gq() {   # $1=BENCH_GPUS  $2=command — runs one capture call against 3 fake ca
   || fail "per-device VRAM must carry the real index, got: $(gq 2 cap_vram_per_device)"
 [[ "$(gq '' cap_vram_per_device | paste -sd' ' -)" == "GPU0 22000 GPU1 22000 GPU2 1000" ]] \
   || fail "per-device VRAM, unfiltered, must list every card by index"
-gq 2 cap_pcie_link | command grep -qx 'GPU2 gen=0/0 width=0/0' \
+{ _link="$(gq 2 cap_pcie_link)" && command grep -qx 'GPU2 gen=0/0 width=0/0' <<<"$_link"; } \
   || fail "PCIe link state must carry the real index under BENCH_GPUS"
 _dm="$(gq 2 'f=$(mktemp); p=$(cap_dmon_start "$f"); sleep 1.5; kill $p; cat "$f"; rm -f "$f"')"
-awk '$2 !~ /^#/ && NF >= 10' <<<"$_dm" | awk '{print $2}' | sort -u | paste -sd, - \
-  | command grep -qx 2 || fail "dmon must stream the selected card only, got: $_dm"
+{ _dm_cards="$(awk '$2 !~ /^#/ && NF >= 10' <<<"$_dm" | awk '{print $2}' | sort -u | paste -sd, -)" \
+  && command grep -qx 2 <<<"$_dm_cards"; } || fail "dmon must stream the selected card only, got: $_dm"
 # A card that is not there, or a malformed list, must read as UNAVAILABLE. The
 # real nvidia-smi prints "No devices were found" on stdout, which a plain sum
 # turns into a fabricated 0.
@@ -796,6 +834,40 @@ gq '2;x' cap_vram_used >/dev/null && fail "a malformed BENCH_GPUS must fail, not
 gq '2;x' cap_gpus_valid && fail "cap_gpus_valid must reject '2;x'"
 echo "  ✓ BENCH_GPUS: sums, labels, dmon and link state follow the selection; absent/malformed = unavailable"
 
+# --- BENCH_GPUS unset: the serving process's cards (#2081) -------------------------
+# A slug on GPUs 0,1 of a four-card box was measured over all four, its VRAM summed
+# with two idle neighbours. Unset, cap_init now narrows to the cards the server's
+# process tree holds a compute context on, by nvidia-smi's compute apps. A real
+# parent + child, with the context on the CHILD, so the tree walk is exercised.
+bash -c 'sleep 600 & wait' & _gp=$!
+# `|| true`: until the child exists pgrep finds nothing and exits 1, and under `set -e` +
+# pipefail that ended the whole test with no message (GitHub's runner, 2026-12-02).
+_gc=""; for _i in 1 2 3 4 5 6 7 8 9 10; do _gc="$(pgrep -P "$_gp" | head -1)" || true; [[ -n "$_gc" ]] && break; sleep 0.2; done
+[[ -n "$_gc" ]] || fail "could not start the parent/child pair for the GPU-follow test"
+gi() {   # $1=FAKE_APPS $2=SERVER_PID $3=BENCH_GPUS → "BENCH_GPUS|CAP_NGPU|vram|CAP_GPUS_SOURCE"
+  PATH="$TMP/bin:$PATH" FAKE_NGPU=3 FAKE_VRAM_MIB=22000,22000,1000 FAKE_APPS="$1" \
+    SERVER_PID="$2" CONTAINER=none BENCH_GPUS="$3" \
+    bash -c "source '$LIB'; cap_init '$TMP'; echo \"\${BENCH_GPUS:-}|\$CAP_NGPU|\$(cap_vram_used)|\$CAP_GPUS_SOURCE\"" 2>/dev/null
+}
+_r="$(gi "$_gc:2" "$_gp" '')"
+[[ "$_r" == "2|1|1000|the serving process's cards; BENCH_GPUS=all for every card" ]] \
+  || fail "unset BENCH_GPUS must narrow to the card the server's child holds (GPU2), got: $_r"
+_r="$(gi "$_gc:2" "$_gp" all)"
+[[ "$_r" == "|3|45000|every card: BENCH_GPUS=all" ]] || fail "BENCH_GPUS=all must measure every card, got: $_r"
+_r="$(gi "$_gc:2" "$_gp" 0)"
+[[ "$_r" == "0|1|22000|" ]] || fail "an explicit BENCH_GPUS must win over the server's cards, got: $_r"
+_r="$(gi "" "$_gp" '')"
+[[ "$_r" == "|3|45000|" ]] || fail "no compute context found must fall back to every card, got: $_r"
+_r="$(gi "999999:2" "$_gp" '')"
+[[ "$_r" == "|3|45000|" ]] || fail "another process's context must not count as the server's, got: $_r"
+_r="$(gi "$_gc:0,$_gc:1,$_gc:2" "$_gp" '')"
+[[ "$_r" == "|3|45000|the serving process uses every card" ]] \
+  || fail "a server on every card must keep every card and say so, got: $_r"
+_r="$(gi "$_gc:2" none '')"
+[[ "$_r" == "|3|45000|" ]] || fail "SERVER_PID=none must not look for the server's cards, got: $_r"
+kill "$_gc" "$_gp" 2>/dev/null || true; wait "$_gp" 2>/dev/null || true   # a killed job exits 143
+echo "  ✓ BENCH_GPUS unset follows the server's cards (child context, explicit wins, =all, none found, foreign pid, SERVER_PID=none)"
+
 # ===========================================================================
 # TIER 1b — end-to-end bench.sh against the fake server
 # ===========================================================================
@@ -803,6 +875,10 @@ echo "  tier 1b: end-to-end bench runs (no GPU, no model)"
 
 SRV_PID=""
 SRV_LOG=""
+# Extra environment for the FAKE SERVER (not for bench.sh) — run_bench forwards this
+# array to start_server. Used where a scenario needs a knob the plain scenario name
+# does not carry (a small window, an inflating tokenizer). Set it empty again after.
+SRV_EXTRA_ENV=()
 # ⚠ TWO hermeticity traps here, both of which produced a run that measured the
 # RIG'S REAL SERVER instead of the fake:
 #   1. NEVER call this through a command substitution — `$( )` is a subshell, so
@@ -862,7 +938,7 @@ start_server() {   # $1=scenario $2=port [extra env as VAR=VAL ...]
 
 run_bench() {   # $1=scenario $2=port $3=outfile [extra bench env ...]
   local scen="$1" port="$2" out="$3"; shift 3
-  start_server "$scen" "$port"
+  start_server "$scen" "$port" ${SRV_EXTRA_ENV[@]+"${SRV_EXTRA_ENV[@]}"}
   PATH="$TMP/bin:$PATH" PREFLIGHT_NO_AUTODETECT=1 CONTAINER=none \
     SERVER_LOG="$SRV_LOG" SERVER_PID="$SRV_PID" URL="http://127.0.0.1:$port" \
     MODEL=fake-model RUNS=2 WARMUPS=1 PREFILL_PROBE=0 \
@@ -1247,7 +1323,7 @@ command grep -q 'PREFILL-' "$Q"              && fail "--quick did not set PREFIL
 command grep -qE '^  (run|warm)-[0-9]+ ' "$Q" && fail "--quick did not set QUIET=1 (per-run lines printed)"
 # The banner must survive a tail: a reader who scrolls to the summary and copies
 # it never sees the opening one.
-tail -8 "$Q" | command grep -q 'QUICK MODE' \
+{ _q_tail="$(tail -8 "$Q")" && command grep -q 'QUICK MODE' <<<"$_q_tail"; } \
   || fail "the non-canonical warning must be repeated at the END of the run"
 echo "  ✓ --quick expands to exactly the documented set, and every knob took effect"
 
@@ -1401,15 +1477,15 @@ command grep -q 'the server refused ignore_eos (HTTP 400: ignore_eos: this engin
   || fail "no_ignore_eos: after one refusal ignore_eos must not be sent again ($(command grep -c 'refused: ignore_eos' "$SRV_LOG") refusals)"
 command grep -q 'forcing ignore_eos=False min_tokens=128' "$SRV_LOG" \
   || fail "no_ignore_eos: the forced runs must keep min_tokens when ignore_eos goes"
-command grep -q 'depth  n/a (no measured run decoded 2+ tokens over 0.25 s or more; the server refused ignore_eos' "$E" \
-  || fail "no_ignore_eos: an empty decode-at-depth leg must say so: $(command grep -m1 'decode tok/s @' "$E")"
+command grep -q 'depth  n/a (the answers ended after 40 of the 128 tokens forced; the server refused ignore_eos, and min_tokens alone did not hold the runs open' "$E" \
+  || fail "no_ignore_eos: an empty decode-at-depth leg must say why: $(command grep -m1 'decode tok/s @' "$E")"
 # Positive control, case 10's healthy server: it takes ignore_eos, so the forcing is
 # unchanged there and nothing is reported refused.
 command grep -q 'forcing ignore_eos=True min_tokens=128' "$TMP/server-healthy-$((PORT_BASE+8)).log" \
   || fail "control: a server that accepts ignore_eos must still be sent it"
 command grep -q 'refused ignore_eos' "$TMP/ratio.out" && fail "control: nothing was refused on the healthy server"
-command grep -q 'depth  n/a (no measured run decoded 2+ tokens over 0.25 s or more)' "$TMP/ratio.out" \
-  || fail "control: the empty decode-at-depth line must not blame ignore_eos when it was accepted"
+command grep -q "depth  n/a (the answers ended after 40 of the 128 tokens forced; the server doesn't honour ignore_eos / min_tokens)" "$TMP/ratio.out" \
+  || fail "control: a short forced run on a server that accepted ignore_eos must say so, without blaming a refusal: $(command grep -m1 'decode tok/s @' "$TMP/ratio.out")"
 # A 400 that does not name ignore_eos is not retried, and the run's failure carries
 # the server's reason instead of the bare status line.
 export FAKE_400_MSG="unsupported request field"
@@ -1423,6 +1499,38 @@ command grep -q 'refused ignore_eos' "$O" && fail "another 400: must not be read
 [[ "$(command grep -c '\[fake\] refused: ignore_eos' "$SRV_LOG")" == 2 ]] \
   || fail "another 400: each forced run is sent once, not retried ($(command grep -c 'refused: ignore_eos' "$SRV_LOG") requests)"
 echo "  ✓ a server that refuses ignore_eos: forced runs keep min_tokens, said once; other 400s show their reason"
+
+# --- 24b. decode at depth needs the forced count, not "2+ tokens over 0.25 s" (2026-11-27) ---
+# Strata takes ignore_eos and min_tokens and still ends at the depth prompt's one-word
+# reply (~4 tokens); after a 90K prefill those 4 tokens took 0.34 s, so the old gate
+# printed "decode tok/s @ 90k depth mean= 12.03" from them. A run now counts only at
+# 90% of the forced tokens; the first short one switches the remaining depth runs to a
+# long-answer prompt, labelled "prompted, not forced". Ports +23 / +24 again.
+export FAKE_TOKEN_DELAY=0.004      # 128 forced tokens = 0.5 s: past the 0.25 s window floor
+run_bench honours_force "$((PORT_BASE+23))" "$TMP/force-ok.out" \
+  ONLY=narr RUNS=1 WARMUPS=0 PREFILL_PROBE=1 PREFILL_DEPTHS=2000 PREFILL_RUNS=2
+F="$TMP/force-ok.out"
+command grep -qE '^  decode tok/s @ 2k depth mean= +[0-9.]+' "$F" \
+  || fail "honours_force: a server that runs to the forced count must give a decode-at-depth reading: $(command grep -m1 'decode tok/s @' "$F")"
+command grep -qE 'prompted, not forced|ended after [0-9]+ of the' "$F" \
+  && fail "honours_force: nothing may be read as short or prompted on a server that honours the forcing"
+command grep -q '\[fake\] long-answer prompt' "$SRV_LOG" \
+  && fail "honours_force: a server that honours the forcing must get the unchanged depth prompt"
+run_bench ignores_force "$((PORT_BASE+24))" "$TMP/force-ignored.out" \
+  ONLY=narr RUNS=1 WARMUPS=0 PREFILL_PROBE=1 PREFILL_DEPTHS=2000 PREFILL_RUNS=3
+unset FAKE_TOKEN_DELAY
+G="$TMP/force-ignored.out"
+[[ "$(command grep -c "ended after 4 of the 128 tokens forced: the server doesn't honour ignore_eos / min_tokens" "$G")" == 1 ]] \
+  || fail "ignores_force: the first short run must be reported once: $(command grep -m2 'ended after' "$G")"
+command grep -qE '^  decode tok/s @ 2k depth mean= +[0-9.]+' "$G" \
+  || fail "ignores_force: the prompted runs must give a reading: $(command grep -m1 'decode tok/s @' "$G")"
+command grep -q '(prompted, not forced: 2 run(s) asked for a long answer' "$G" \
+  || fail "ignores_force: the reading must be labelled prompted, with its run count"
+[[ "$(command grep -c '\[fake\] long-answer prompt' "$SRV_LOG")" == 2 ]] \
+  || fail "ignores_force: exactly the two runs after the short one ask for a long answer ($(command grep -c 'long-answer prompt' "$SRV_LOG"))"
+command grep -q '^=== summary \[prefill-2k\] (n=3) ===' "$G" \
+  || fail "ignores_force: every run still counts for prefill: $(command grep -m1 'summary \[prefill-2k\]' "$G")"
+echo "  ✓ decode at depth: counted only at the forced length; a short run switches the rest to a labelled prompted reading"
 
 # --- 24. an engine's error is a failed request, never a short or skipped run ------
 # Project Maya v1.1.65 (#827) ends an answer the engine faulted on with a choices-less
@@ -1452,5 +1560,96 @@ command grep -q 'SKIP: 2000 tokens exceeds the served context (HTTP 400: the req
 # and the healthy run (case 1) carries no failed request
 command grep -qE 'FAIL: ' "$H" && fail "control: the healthy run must have no failed request"
 echo "  ✓ an engine's error fails the run (stream chunk → REQ_ERRORS; a 422 is not 'exceeds context'); over-context 400 still skips"
+
+# --- 25. reasoning streamed before the answer starts the TTFT clock (2026-11-21) ---
+# vLLM >= 0.34 streams reasoning as `delta.reasoning`. bench.sh started TTFT on
+# `content` / `reasoning_content` only, so on a model that reasons first the whole
+# reasoning phase was charged to prefill: Inkling-2-Mini on vLLM read 2-8 s TTFT on
+# a 27-token prompt and decode_TPS 170-2,029. The fake streams 20 reasoning chunks
+# 20 ms apart (~0.4 s) before any content: TTFT must sit near the first chunk.
+run_bench reasoning_first "$((PORT_BASE+28))" "$TMP/rfirst.out" ONLY=narr RUNS=2 WARMUPS=0
+R="$TMP/rfirst.out"
+rf_max="$(command grep -m1 -E '^  TTFT +mean=' "$R" | sed -nE 's/.*max=([0-9]+)ms.*/\1/p')"
+[[ "$rf_max" =~ ^[0-9]+$ ]] || fail "reasoning_first: no TTFT summary line: $(command grep -m1 -E 'run-1 |TTFT' "$R")"
+(( rf_max < 200 )) \
+  || fail "reasoning_first: TTFT must start at the first \`delta.reasoning\` chunk (~20 ms), got max=${rf_max}ms — it waited for the answer"
+echo "  ✓ reasoning streamed in vLLM's \`reasoning\` field starts the TTFT clock (max ${rf_max} ms)"
+
+# --- 26. the prefill calibrator may not push its request past the served window (#2168) ---
+# The warm-up doubles as the token calibrator: it scales every measured run by ONE
+# sample's tokens-per-word. Where the engine counts under 1 token per request word the
+# sample INFLATES the request, and on a 2-card Inkling boot that lost a 90K depth to a
+# bare `run-1 FAIL` — the harness's own request had left the 92 128 window it fitted.
+# This case builds the shape offline: a small /props window, a tokenizer that counts
+# 0.9 tok/word, and a server that refuses anything over 4 200 prompt tokens. The warm-up
+# is capped at (4100 - 16 - 16) x 0.95 = 3 864 TOKENS — one unit, not two: prefill_prompt()
+# takes a token target, so dividing the cap by token_ratio() here capped it twice (#2168
+# review, point 1). Calibration must then name the request the warm-up actually sent
+# (3 864), not the depth's target (point 2). The measured budget (4100 - 128 - 16) x 0.95
+# = 3 758 tokens bites at 4 000. Two depths ride the same server: 4 000 must be clamped
+# and still produce its summary; 2 000 fits the window and must be sent unchanged — the
+# control against a clamp that bites everywhere. Ports +29.
+SRV_EXTRA_ENV=(FAKE_CTX=4100 FAKE_TOK_PER_WORD=0.9 FAKE_OVERFLOW_TOKS=4200)
+run_bench healthy "$((PORT_BASE+29))" "$TMP/clamp.out" \
+  ONLY=narr RUNS=1 WARMUPS=0 PREFILL_PROBE=1 PREFILL_DEPTHS=4000,2000 PREFILL_RUNS=2
+SRV_EXTRA_ENV=()
+C="$TMP/clamp.out"
+command grep -q 'served ctx     : 4100' "$C" \
+  || fail "clamp: bench.sh never bound the served context from /props — the clamp cannot engage: $(command grep -m1 'served ctx' "$C")"
+command grep -qE '\[calibrated: [0-9]+ tok at request=3864 → measured runs request 39[0-9][0-9]\]' "$C" \
+  || fail "clamp: the warm-up must be capped to 3 864 tokens (one unit) and the calibration must name the request it sent: $(command grep -m1 'calibrated' "$C")"
+command grep -qE '\[clamped: 39[0-9][0-9] → 37[0-9][0-9] request tokens — served ctx 4100' "$C" \
+  || fail "clamp: the ceiling did not bite — the request would leave the window: $(command grep -m1 -E 'clamped|calibrated' "$C")"
+command grep -qE '^  run-2 +wall=' "$C" \
+  || fail "clamp: the clamped depth did not land both measured runs: $(command grep -A4 '=== measured' "$C" | tail -4)"
+command grep -q 'overflow' "$SRV_LOG" \
+  && fail "clamp: a request crossed the server's ceiling despite the clamp ($(command grep -m1 'overflow' "$SRV_LOG"))"
+command grep -qE '^=== summary \[prefill-4k\] \(n=2\) ===  \(clamped to [0-9]+ tokens\)' "$C" \
+  || fail "clamp: the summary line must carry the mark so a card reader sees the depth was moved: $(command grep -m1 '=== summary \[prefill-4k\]' "$C")"
+command grep -q 'request clamped to' "$C" \
+  || fail "clamp: the summary must say what was actually sent, not only label itself"
+command grep -qE 'FAIL: |SKIP:' "$C" \
+  && fail "clamp: a clamped depth must not read as a failure or a skip: $(command grep -m1 -E 'FAIL: |SKIP:' "$C")"
+command grep -qE '^  prefill tok/s +mean=' "$C" \
+  || fail "clamp: the leg produced no reading: $(command grep -A3 '=== summary \[prefill-4k\]' "$C")"
+# the control: the depth the window can hold keeps its own summary, unmarked
+command grep -q '^=== summary \[prefill-2k\]' "$C" \
+  || fail "clamp control: the 2k depth must still get its summary: $(command grep -m1 '=== summary' "$C")"
+ctl="$(command grep -A6 '=== summary \[prefill-2k\]' "$C")"
+command grep -q 'clamp' <<<"$ctl" \
+  && fail "clamp control: a request inside the window must be sent and reported unchanged"
+echo "  ✓ the calibrator is clamped to the served window, marked on the summary, and silent when the depth fits"
+
+# --- 27. the WARM-UP's own ceiling, on a window the depth cannot fit (#2168 review) ---
+# Case 26 leaves the warm-up uncapped in the old arithmetic (min(4000, 3864/0.9) = 4000),
+# so its warm-up change had no test. Here the window is 3 000: the warm-up alone would
+# leave it under the old code (sent at 3 999 tokens against a 3 000 ceiling), and under
+# the double-divided cap too (3 864/0.9 = 4 293 → min(4 000, 4 293) = 4 000; on a 0.9
+# tokenizer the 3 130 tokens the first cut produced still overflowed). With the cap in
+# tokens the warm-up is sent at (3000 - 16 - 16) x 0.95 = 2 819, counts ~2 819, and the
+# depth survives to be calibrated and clamped to (3000 - 128 - 16) x 0.95 = 2 713.
+# The assertions are the review's three: no overflow in the server's log, the calibration
+# naming the request it sent, and both measured runs landing with the summary marked.
+# Ports +30.
+SRV_EXTRA_ENV=(FAKE_CTX=3000 FAKE_TOK_PER_WORD=0.9 FAKE_OVERFLOW_TOKS=3000)
+run_bench healthy "$((PORT_BASE+30))" "$TMP/warmcap.out" \
+  ONLY=narr RUNS=1 WARMUPS=0 PREFILL_PROBE=1 PREFILL_DEPTHS=4000 PREFILL_RUNS=2
+SRV_EXTRA_ENV=()
+W="$TMP/warmcap.out"
+command grep -q 'served ctx     : 3000' "$W" \
+  || fail "warmcap: bench.sh never bound the 3 000-token window: $(command grep -m1 'served ctx' "$W")"
+command grep -q 'overflow' "$SRV_LOG" \
+  && fail "warmcap: the warm-up left the window the cap exists to keep it inside ($(command grep -m1 'overflow' "$SRV_LOG"))"
+command grep -qE '\[calibrated: [0-9]+ tok at request=2819 → measured runs request 39[0-9][0-9]\]' "$W" \
+  || fail "warmcap: the warm-up must be sent at 2 819 tokens and the calibration must name that request: $(command grep -m1 -E 'calibrated|warm-1 ' "$W")"
+command grep -qE '\[clamped: 39[0-9][0-9] → 27[0-9][0-9] request tokens — served ctx 3000' "$W" \
+  || fail "warmcap: the measured request must be clamped to the 2 713-token budget: $(command grep -m1 -E 'clamped|calibrated' "$W")"
+command grep -qE '^  run-2 +wall=' "$W" \
+  || fail "warmcap: both measured runs must land after a capped warm-up: $(command grep -A4 '=== measured' "$W" | tail -4)"
+command grep -qE '^=== summary \[prefill-4k\] \(n=2\) ===  \(clamped to [0-9]+ tokens\)' "$W" \
+  || fail "warmcap: the summary must carry the clamp mark: $(command grep -m1 '=== summary \[prefill-4k\]' "$W")"
+command grep -qE 'FAIL: |SKIP:' "$W" \
+  && fail "warmcap: neither run may read as a failure or a skip: $(command grep -m1 -E 'FAIL: |SKIP:' "$W")"
+echo "  ✓ the warm-up is capped in tokens, so a depth the window cannot hold still lands (clamped) instead of dying uncalibrated"
 
 echo "test-bench-capture: ok"

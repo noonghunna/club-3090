@@ -31,7 +31,7 @@
 #              REASONING_EFFORT is per-request, not a compose flag. Valid values
 #              are xhigh (default) | medium | low, plus minimal -> low and max -> xhigh,
 #              which the vendored template clamps (qwen3.8-27b/llama-cpp/patches/
-#              qwen38-gguf-reasoning-effort-template) — anything else RAISES.
+#              qwen38-gguf-reasoning-effort-template) — anything else RAISES (a top-level `none` is not passed to the template and runs xhigh).
 #              ⚠️⚠️ `high` is SILENTLY REMAPPED TO xhigh by the template, so a
 #              "high" request costs full xhigh reasoning. Read from the GGUF's
 #              own chat_template, not a model card.
@@ -55,12 +55,11 @@
 #     • UNMERGED ENGINE **and** UNMERGED ARCH. Stock llama.cpp cannot
 #       load this model — mainline has zero hits for `qwen4exp`. This
 #       slug pins a fork image; it cannot be reproduced with stock.
-#     • ⭐⭐ `--no-mmap` IS REQUIRED AND CORRECT — do NOT remove it.
-#       ⚠️ LEARNINGS.md's header index still carries the DISPROVEN
-#       "corrupts this model" claim. Rationale + the real cause:
-#       learnings/qwen3.8-flash-next.md.
+#     • ⭐⭐ `--load-mode none` (no mmap; it replaces `--no-mmap`) IS REQUIRED AND
+#       CORRECT — do NOT remove it. The old "no-mmap corrupts this model" claim was
+#       our n_copies==1 scheduler race, fixed in this engine's builds.
 #     • QUALITY IS UNTESTED. No 8-pack has been run at any context.
-#       Stays 🐣 until an 8-pack + soak-continuous pass.
+#       Stays 🧪 until an 8-pack + soak-continuous pass.
 #     • ⚠️ COLD-START TAX: the first request after boot is slow while
 #       the expert pool fills. Do not benchmark it.
 #     • ⚠️ Expert BYTE-SIZE (900–1,700 KiB here) is the master variable

@@ -27,6 +27,9 @@ except ImportError as exc:  # pragma: no cover - exercised only on missing dep
 # is validated when diagnosed, not here). Runtime slug consumers use
 # compose_registry.get_registry() instead.
 from .compose_registry import COMPOSE_REGISTRY, get_registry
+# The engine `type` values the catalog knows; register_engine owns the list (and the
+# aliases it folds into it) so there is one copy.
+from .register_engine import ENGINE_TYPES, normalize_type as _normalize_engine_type
 
 
 SUPPORTED_SCHEMA_VERSIONS = {1}
@@ -223,6 +226,16 @@ class ModelProfile:
     # DECODE_GRANULARITY instead of the operator remembering the knob.
     decode_granularity: str = "token"
     canvas_tokens: int | None = None
+    # #1951 — the reasoning-effort surface this model accepts, written down ONCE
+    # here: the ladder the wire accepts, whether the chat-template form of the
+    # effort is read, and whether effort_budget.py's map covers the levels. The
+    # gateway render (litellm_sync) and the omp overrides both read this instead
+    # of restating it; the compose keeps the DEFAULT (principle 1: what a request
+    # that names no effort gets stays the compose's call). Shape: `levels:` +
+    # flags once probed on the served model, or `status:` for the honest
+    # non-ladder cases (no-thinking / unprobed / no-string-ladder). Guard:
+    # scripts/tests/test-effort-profiles.sh; contract: docs/ADDING_MODELS.md.
+    effort: Optional[dict[str, Any]] = None
 
     def hf_repos_for(self, variant: str) -> tuple[str, ...]:
         """v0.8.0 Pull-Gate — full HF slugs that resolve to this model's
@@ -293,6 +306,18 @@ class EngineProfile:
     # own tensor parallel and is tuned for three cards, a size vLLM's list leaves
     # out. Empty for every engine that runs the model's list.
     valid_tp_by_family: dict[str, tuple[int, ...]] = field(default_factory=dict)
+    # #1951 — what THIS engine changes about effort: its own default when the
+    # compose leaves REASONING_EFFORT unset, how it turns thinking off on the
+    # wire, which effort names it remaps or substitutes. Facts with evidence
+    # only (PROVENANCE / compose headers / source); absent means unknown, and
+    # the render must then render nothing for that fact, never a guess.
+    effort: Optional[dict[str, Any]] = None
+    # True for a profile under engines/_archived/: a retired engine that no live
+    # slug runs. It still loads, so a deprecated slug on it resolves by name
+    # (--force); active listings and pin sweeps leave it out, and
+    # test-archived-engines.sh fails if a non-deprecated slug points at it. Set
+    # from the file's location, never from a YAML key (not in ENGINE_PROFILE_KEYS).
+    archived: bool = False
 
 
 @dataclass(frozen=True)
@@ -403,10 +428,17 @@ def _dataclass_keys(cls) -> set[str]:
 #                      num_full_attn_layers / num_sliding_attn_layers /
 #                      sliding_window kept for inkling-small history
 #   description, manual_note — free-text annotations accepted on any model
+#   architecture_overrides, facts_source — the model-facts check's metadata
+#                      (scripts/check-model-facts.py): which dims deliberately
+#                      differ from config.json and why, and which repo's
+#                      config.json the dims were read from. Shapes checked by
+#                      _model_facts_meta() below.
 _MODEL_EXTRA_KEYS = {
     "setup",
     "description",
     "manual_note",
+    "architecture_overrides",
+    "facts_source",
     "num_shared_experts",
     "moe_layers",
     "offload_residency",
@@ -442,6 +474,54 @@ WEIGHTS_VARIANT_KEYS = {
     "quant_label",
 }
 
+# The model-facts check (scripts/check-model-facts.py → model_facts.py) compares
+# these profile keys with the config.json the profile's hf_repo ships. A dim that
+# deliberately differs (an extended context, a layer count that includes the MTP
+# block) is declared under `architecture_overrides: {<field>: {reason: ...}}`;
+# `facts_source: {hf_repo: org/Model}` names the repo to read config.json from
+# when no weights variant has one (a GGUF-only model points at its base repo).
+MODEL_FACT_FIELDS = (
+    "hidden_size", "num_hidden_layers", "num_attn_heads", "num_kv_heads",
+    "head_dim_attn", "max_ctx_supported", "num_experts", "num_experts_per_tok",
+    "sliding_window",
+)
+ARCH_OVERRIDE_ENTRY_KEYS = {"reason"}
+FACTS_SOURCE_KEYS = {"hf_repo", "note"}
+
+# Keys allowed inside a model profile's `effort:` block (#1951). Exactly one of
+# `levels:` (probed ladder) or `status:` must be present — checked by _effort().
+# The block is a mapping, never a scalar: `effort:` with NO value parses to null,
+# which is exactly what an absent block parses to. A model that cannot think says
+# `status: no-thinking` instead of naming a rung.
+MODEL_EFFORT_KEYS = {"status", "levels", "template_kwarg", "budget_map", "evidence"}
+MODEL_EFFORT_STATUSES = ("no-thinking", "unprobed", "no-string-ladder")
+
+# Keys allowed inside an engine profile's `effort:` block (#1951). What stays
+# here is what holds for EVERY model the engine serves: how the wire says "no
+# thinking", and whether it honors that. What a request gets when it names no
+# effort, and how an out-of-ladder name folds, are per (model, engine) PAIR —
+# strata-maya's three launchers default to max / high / auto and fold two of
+# them differently, and qwen3.8-flash-next folds differently on strata than on
+# vLLM. Those facts live in `by_model:` under the model id; an engine-level
+# `default_when_unset`/`maps` is refused rather than silently inherited by a
+# model it was never measured on (#1951 review r5).
+ENGINE_EFFORT_KEYS = {"off_switch", "supports_none", "unknown_name",
+                      "by_model", "evidence"}
+ENGINE_EFFORT_OFF_SWITCHES = ("none", "enable-thinking-kwarg")
+# Keys allowed inside one `effort.by_model.<model_id>:` entry: the pair-scoped half.
+# `supports_none`/`off_switch` are engine-wide by default, but a pair entry may
+# carry its OWN measurement — the engine-level claim is "the wire accepts none";
+# whether THIS model's template then closes the thinking block is the model's
+# contract, and this is the only place that contract can be recorded (#1951
+# review r7). A pair value overrides the engine-level one in the emit.
+ENGINE_EFFORT_PAIR_KEYS = {"default_when_unset", "maps", "refuses",
+                           "supports_none", "off_switch"}
+# A pair entry carries its OWN provenance: the engine block's `evidence:` cites the
+# engine-wide facts (wire behaviour, server code), which say nothing about why THIS
+# model folds THIS way on it. Without it, adding a by_model entry is an uncited
+# copy — the exact failure the effort block exists to prevent (#1951 review r6).
+ENGINE_EFFORT_PAIR_ENTRY_KEYS = ENGINE_EFFORT_PAIR_KEYS | {"evidence"}
+
 # Keys allowed inside a model's `setup:` dispatch-policy dict (consumed by
 # weights.py's catalog derivation for setup.sh).
 SETUP_KEYS = {
@@ -457,7 +537,30 @@ SETUP_KEYS = {
 
 HARDWARE_PROFILE_KEYS = _dataclass_keys(HardwareProfile)
 WORKLOAD_PROFILE_KEYS = _dataclass_keys(WorkloadProfile)
-ENGINE_PROFILE_KEYS = _dataclass_keys(EngineProfile)
+ENGINE_PROFILE_KEYS = _dataclass_keys(EngineProfile) - {"archived"}   # archived: from the path
+# Retired engine profiles, one level below engines/ (EngineProfile.archived).
+ARCHIVED_ENGINES_SUBDIR = "engines/_archived"
+# The nested engine blocks whose keys are fixed, audited across every shipped
+# engines/*.yml. `features:` is deliberately NOT here: its keys are feature names,
+# open by design (C15 tests them against a slug's required_engine_features).
+VALID_ENGINE_STABILITIES = frozenset({"stable", "experimental", "deprecated"})
+ENGINE_INSTALL_KEYS = {"method", "spec"}
+ENGINE_OVERLAY_ENTRY_KEYS = {
+    "id",
+    "pr_url",
+    "upstream_status",
+    "upstream_merged_in_version",
+    "local_status",
+    "purpose",
+    "image_baked",
+    "delivery",
+    "dropped_on",
+    "dropped_reason",
+}
+# A feature_provenance entry is either a mapping with these keys or a plain
+# string naming the patch/overlay that provides the feature (the vllm-nightly-*
+# and vllm-gemma-stable profiles use that short form).
+ENGINE_PROVENANCE_ENTRY_KEYS = {"author", "source", "status", "upstream"}
 # DrafterProfile fields plus keys generate_compose.py reads from the RAW
 # drafter YAML (bypassing this module's factories).
 DRAFTER_PROFILE_KEYS = _dataclass_keys(DrafterProfile) | {
@@ -610,7 +713,16 @@ def _model(data: dict[str, Any], path: Path) -> ModelProfile:
     }
     if data.get("setup") is not None:
         nested["setup"] = (data["setup"], SETUP_KEYS)
+    # Same shape as the engine side: pass unconditionally — _check_profile_keys
+    # skips non-dict values itself, so both nested wirings stay symmetric.
+    nested["effort"] = (data.get("effort"), MODEL_EFFORT_KEYS)
+    nested["facts_source"] = (data.get("facts_source"), FACTS_SOURCE_KEYS)
+    overrides = data.get("architecture_overrides")
+    if isinstance(overrides, dict):
+        for field, entry in overrides.items():
+            nested[f"architecture_overrides.{field}"] = (entry, ARCH_OVERRIDE_ENTRY_KEYS)
     _check_profile_keys(path, data, MODEL_PROFILE_KEYS, nested)
+    _model_facts_meta(data, path)
     return ModelProfile(
         schema_version=data["schema_version"],
         id=data["id"],
@@ -655,7 +767,44 @@ def _model(data: dict[str, Any], path: Path) -> ModelProfile:
         decode_granularity=_decode_granularity(data),
         canvas_tokens=(int(data["canvas_tokens"])
                        if data.get("canvas_tokens") is not None else None),
+        effort=_effort(data.get("effort"), path),
     )
+
+
+def _model_facts_meta(data: dict[str, Any], path: Path) -> None:
+    """Shape of `architecture_overrides:` and `facts_source:` (the model-facts
+    check's metadata). Whether an override is still NEEDED is a config.json
+    question, answered by scripts/check-model-facts.py, not at load time."""
+    overrides = data.get("architecture_overrides")
+    if overrides is not None:
+        if not isinstance(overrides, dict) or not overrides:
+            raise ProfileError(
+                f"{path}: architecture_overrides must be a non-empty mapping "
+                f"{{<field>: {{reason: ...}}}}, got {overrides!r}")
+        for field, entry in overrides.items():
+            if field not in MODEL_FACT_FIELDS:
+                raise ProfileError(
+                    f"{path}: architecture_overrides.{field}: not a checked field "
+                    f"(one of: {', '.join(MODEL_FACT_FIELDS)})")
+            if field not in data:
+                raise ProfileError(
+                    f"{path}: architecture_overrides.{field}: the profile does not "
+                    f"declare `{field}`, so there is nothing to override")
+            reason = entry.get("reason") if isinstance(entry, dict) else None
+            if not (isinstance(reason, str) and reason.strip()):
+                raise ProfileError(
+                    f"{path}: architecture_overrides.{field}.reason is REQUIRED — say "
+                    f"why the profile's value differs from config.json")
+    source = data.get("facts_source")
+    if source is not None:
+        repo = source.get("hf_repo") if isinstance(source, dict) else None
+        if not (isinstance(repo, str) and repo.count("/") == 1 and all(repo.split("/"))):
+            raise ProfileError(
+                f"{path}: facts_source must be a mapping with hf_repo: <org>/<name> "
+                f"(the repo whose config.json the dims come from), got {source!r}")
+        note = source.get("note")
+        if note is not None and not isinstance(note, str):
+            raise ProfileError(f"{path}: facts_source.note must be a string, got {note!r}")
 
 
 def _decode_granularity(data: dict[str, Any]) -> str:
@@ -736,9 +885,334 @@ def _valid_tp_by_family(raw: Any, families: tuple[str, ...], path: Path) -> dict
     return out
 
 
+def _effort(value: Any, path: Path) -> Optional[dict[str, Any]]:
+    """Validate a model profile's `effort:` block (#1951). Shape only — the
+    cross-file invariants (compose default inside the ladder, budget_map vs
+    effort_budget.py, the gateway render) live in test-effort-profiles.sh."""
+    if value is None:
+        return None
+    if not isinstance(value, dict):
+        raise ProfileError(
+            f"{path}: `effort:` must be a mapping with `levels:` or `status:` "
+            f"(a bare scalar is never valid, and `effort:` with no value parses to "
+            f"null — indistinguishable from an absent block), got {value!r}")
+    levels, status = value.get("levels"), value.get("status")
+    # A key that is PRESENT but null is a typo trap: an empty `key:` (or
+    # `key: null` / `key: ~`) parses to null, silently turning a measured fact
+    # into "absent" — the render then treats it as unknown (#1951 review r1-1).
+    # YAML 1.1 does NOT null the word `none`: measured on this rig 2026-11-15,
+    # `off_switch: none` loads as the STRING 'none'. The trap is the empty value,
+    # not the spelling — quoting that word is style, not a guard.
+    for key in MODEL_EFFORT_KEYS - {"evidence"}:
+        if key in value and value[key] is None:
+            raise ProfileError(
+                f"{path}: effort.{key} is explicitly null — an empty value, `null` "
+                f"or `~` parses to null (YAML does not null the word `none`: that is "
+                f"a string). Give the key a real value or drop it; null means "
+                f"UNKNOWN and must never be stored.")
+    if (levels is None) == (status is None):
+        raise ProfileError(
+            f"{path}: effort needs EXACTLY ONE of `levels:` (the probed ladder) "
+            f"or `status:` ({' / '.join(MODEL_EFFORT_STATUSES)}); got "
+            f"levels={levels!r} status={status!r}")
+    if levels is not None:
+        if (not isinstance(levels, list) or not levels
+                or not all(isinstance(x, str) and x for x in levels)
+                or len(set(levels)) != len(levels)):
+            raise ProfileError(
+                f"{path}: effort.levels must be a non-empty list of unique non-empty "
+                f"strings, got {levels!r}")
+    else:
+        if status not in MODEL_EFFORT_STATUSES:
+            raise ProfileError(
+                f"{path}: effort.status must be one of {MODEL_EFFORT_STATUSES}, got {status!r}")
+    for flag in ("template_kwarg", "budget_map"):
+        if value.get(flag) is not None and not isinstance(value[flag], bool):
+            raise ProfileError(f"{path}: effort.{flag} must be a bool, got {value[flag]!r}")
+    if status is not None and (value.get("template_kwarg") is not None
+                               or value.get("budget_map") is not None):
+        raise ProfileError(
+            f"{path}: effort.template_kwarg/budget_map are meaningless on a "
+            f"`status:` block (there is no ladder to wire) — move them to the "
+            f"levels block once a probe pins one")
+    evidence = value.get("evidence")
+    if not isinstance(evidence, str) or not evidence.strip():
+        raise ProfileError(
+            f"{path}: effort.evidence is REQUIRED — the ladder is verified by probing the "
+            "served model (gate M10 class), not copied from its card; name the probe, "
+            "the patch, or the measurement that this block records.")
+    return dict(value)
+
+
+def _effort_pair_facts(value: Any, path: Path, where: str) -> dict[str, Any]:
+    """Validate one `effort.by_model.<model_id>:` entry (#1951) — the facts
+    that are properties of a (model, engine) pair, not of either alone. Same
+    shape rules they had at engine level; `where` names the entry in the message."""
+    if not isinstance(value, dict):
+        raise ProfileError(f"{path}: {where} must be a mapping, got {value!r}")
+    for key in value.keys() - ENGINE_EFFORT_PAIR_ENTRY_KEYS:
+        raise ProfileError(
+            f"{path}: {where} allows only {sorted(ENGINE_EFFORT_PAIR_ENTRY_KEYS)}, got {key!r}")
+    if not value:
+        raise ProfileError(f"{path}: {where} is empty — drop it or record a fact")
+    if value.keys() == {"evidence"}:
+        raise ProfileError(
+            f"{path}: {where} carries only `evidence:` — record at least one fact "
+            f"(default_when_unset, maps, refuses, supports_none, off_switch); a "
+            f"citation alone is a typo trap, not a fact (#2055 review it5-2)")
+    for key in ENGINE_EFFORT_PAIR_ENTRY_KEYS:
+        if key in value and value[key] is None:
+            raise ProfileError(
+                f"{path}: {where}.{key} is explicitly null — an empty value, `null` or `~` "
+                f"parses to null; give it a real value or drop the key")
+    default = value.get("default_when_unset")
+    if default is not None and (not isinstance(default, str) or not default):
+        raise ProfileError(
+            f"{path}: {where}.default_when_unset must be a non-empty string, got {default!r}")
+    maps = value.get("maps")
+    if maps is not None:
+        if (not isinstance(maps, dict) or not maps
+                or not all(isinstance(k, str) and k and isinstance(v, str) and v
+                           for k, v in maps.items())):
+            raise ProfileError(
+                f"{path}: {where}.maps must be a non-empty {{name: name}} mapping, got {maps!r}")
+    # Same shape rules the engine-level block enforces (#1951 review r7): a pair
+    # measurement is a bool / a known off-switch, never prose.
+    off = value.get("off_switch")
+    if off is not None and off not in ENGINE_EFFORT_OFF_SWITCHES:
+        raise ProfileError(
+            f"{path}: {where}.off_switch must be one of {ENGINE_EFFORT_OFF_SWITCHES}, got {off!r}")
+    sn = value.get("supports_none")
+    if sn is not None and not isinstance(sn, bool):
+        raise ProfileError(f"{path}: {where}.supports_none must be a bool, got {sn!r}")
+    refuses = value.get("refuses")
+    if refuses is not None:
+        if (not isinstance(refuses, list)
+                or not all(isinstance(r, str) and r for r in refuses)):
+            raise ProfileError(
+                f"{path}: {where}.refuses must be a list of rung names — empty records a "
+                f"probe that found nothing refused, non-empty the rungs the server 400s "
+                f"as request names — got {refuses!r}")
+    # Last, so every shape error above keeps its specific message.
+    ev = value.get("evidence")
+    if not isinstance(ev, str) or not ev.strip():
+        raise ProfileError(
+            f"{path}: {where}.evidence is REQUIRED — a pair fact cites what was read on "
+            f"THIS pair (a launcher/settings file and line, a template, a probe), never "
+            f"a sibling model's fact or the engine's own behaviour.")
+    return dict(value)
+
+
+def _engine_effort(value: Any, path: Path) -> Optional[dict[str, Any]]:
+    """Validate an engine profile's `effort:` block (#1951). Every fact key is
+    optional — absent means UNKNOWN, which the render must render as nothing.
+    A block with evidence but no fact is a typo trap, so it fails."""
+    if value is None:
+        return None
+    if not isinstance(value, dict):
+        raise ProfileError(f"{path}: engine `effort:` must be a mapping, got {value!r}")
+    # ONLY the pair facts: an engine-level one would silently hand a sibling's
+    # measurement to a model never measured on it (#1951 review r5).
+    # `supports_none`/`off_switch` are exempt — engine-wide wire claims a pair
+    # entry may override with its own measurement (#1951 review r7).
+    for key in ("default_when_unset", "maps", "refuses"):
+        if key in value:
+            raise ProfileError(
+                f"{path}: effort.{key} is a per-(model, engine) fact, not an engine-wide "
+                f"one — move it under effort.by_model.<model_id>:. A model that is not "
+                f"listed gets no {key}, which the render treats as UNKNOWN (#1951 review r5)")
+    # Same present-but-null trap as the model side (#1951 review r1-1).
+    for key in ENGINE_EFFORT_KEYS - {"evidence"}:
+        if key in value and value[key] is None:
+            raise ProfileError(
+                f"{path}: effort.{key} is explicitly null — an empty value, `null` "
+                f"or `~` parses to null. Give the key a real value or drop it; null "
+                f"means UNKNOWN and must never be stored."
+                # The YAML-1.1 `none` caveat is specific to off_switch, the only key
+                # whose VALUE could be mistaken for a null spelling; quoting it on a
+                # null `by_model:` sends the reader to the wrong key (#1951 review r6).
+                + (" (YAML does not null the word `none`: `off_switch: none` loads as "
+                   "the string 'none'.)" if key == "off_switch" else ""))
+    off = value.get("off_switch")
+    if off is not None and off not in ENGINE_EFFORT_OFF_SWITCHES:
+        raise ProfileError(
+            f"{path}: effort.off_switch must be one of {ENGINE_EFFORT_OFF_SWITCHES}, got {off!r}")
+    if value.get("supports_none") is not None and not isinstance(value["supports_none"], bool):
+        raise ProfileError(f"{path}: effort.supports_none must be a bool, got {value['supports_none']!r}")
+    unknown = value.get("unknown_name")
+    if unknown is not None and (not isinstance(unknown, str) or not unknown):
+        raise ProfileError(f"{path}: effort.unknown_name must be a non-empty string, got {unknown!r}")
+    by_model = value.get("by_model")
+    if by_model is not None:
+        if not isinstance(by_model, dict) or not by_model:
+            raise ProfileError(
+                f"{path}: effort.by_model must be a non-empty {{model_id: facts}} mapping, "
+                f"got {by_model!r}")
+        for model_id, facts in by_model.items():
+            if not isinstance(model_id, str) or not model_id:
+                raise ProfileError(
+                    f"{path}: effort.by_model keys must be non-empty model ids, got {model_id!r}")
+            _effort_pair_facts(facts, path, f"effort.by_model.{model_id}")
+    evidence = value.get("evidence")
+    if not isinstance(evidence, str) or not evidence.strip():
+        raise ProfileError(
+            f"{path}: effort.evidence is REQUIRED — an engine effort fact cites its source "
+            "(PROVENANCE.md, the compose header, the engine's own source), never a guess.")
+    if not (value.keys() - {"evidence"}):
+        raise ProfileError(f"{path}: effort block carries only `evidence:` — record at least one fact")
+    return dict(value)
+
+
+def _engine_fixed_blocks(data: dict[str, Any]) -> dict[str, tuple[Any, set[str]]]:
+    """label -> (block, allowlist) for every nested engine block with fixed keys:
+    `install:`, each `vendored_overlays[i]` mapping, each mapping-form
+    `feature_provenance.<feature>`. Shared by the strict (core) and warn-first
+    (local) paths, so the two check exactly the same blocks."""
+    blocks: dict[str, tuple[Any, set[str]]] = {"install": (data.get("install"), ENGINE_INSTALL_KEYS)}
+    overlays = data.get("vendored_overlays")
+    for i, entry in enumerate(overlays if isinstance(overlays, list) else []):
+        blocks[f"vendored_overlays[{i}]"] = (entry, ENGINE_OVERLAY_ENTRY_KEYS)
+    provenance = data.get("feature_provenance")
+    for name, entry in (provenance.items() if isinstance(provenance, dict) else ()):
+        if isinstance(entry, dict):
+            blocks[f"feature_provenance.{name}"] = (entry, ENGINE_PROVENANCE_ENTRY_KEYS)
+    return blocks
+
+
+def _engine_unreadable(data: dict[str, Any]) -> list[str]:
+    """Blocks the engine factory cannot read at all: `install:` and
+    `feature_provenance:` are copied with dict(), so a non-mapping there already
+    failed the load with a raw ValueError before the schema existed. Reported as a
+    ProfileError in BOTH layers; no local profile that loaded before is affected."""
+    return [f"`{key}` must be a mapping, got {type(data[key]).__name__}"
+            for key in ("install", "feature_provenance")
+            if data.get(key) is not None and not isinstance(data[key], dict)]
+
+
+def _engine_value_problems(data: dict[str, Any]) -> list[str]:
+    """One line per engine field whose VALUE or shape the schema refuses: `type`,
+    `stability`, `vendored_overlays` that isn't a list, and an overlay or
+    provenance entry of the wrong shape."""
+    problems = []
+    etype = data.get("type")
+    if not isinstance(etype, str) or etype not in ENGINE_TYPES:
+        canonical = _normalize_engine_type(etype) if isinstance(etype, str) else None
+        hint = f" (use `{canonical}`)" if canonical else ""
+        problems.append(f"`type: {etype}` is not one of {', '.join(ENGINE_TYPES)}{hint}")
+    stability = data.get("stability")
+    # isinstance first: a list or mapping here is unhashable, and `in` a frozenset
+    # would raise TypeError instead of reporting it.
+    if not isinstance(stability, str) or stability not in VALID_ENGINE_STABILITIES:
+        problems.append(f"`stability: {stability}` is not one of "
+                        f"{', '.join(sorted(VALID_ENGINE_STABILITIES))}")
+    overlays = data.get("vendored_overlays")
+    if overlays is not None and not isinstance(overlays, list):
+        problems.append(f"`vendored_overlays` must be a list, got {type(overlays).__name__}")
+    for i, entry in enumerate(overlays if isinstance(overlays, list) else []):
+        if not isinstance(entry, dict):
+            problems.append(f"vendored_overlays[{i}] must be a mapping, got {type(entry).__name__}")
+    provenance = data.get("feature_provenance")
+    for name, entry in (provenance.items() if isinstance(provenance, dict) else ()):
+        if not isinstance(entry, (str, dict)):
+            problems.append(f"feature_provenance.{name} must be a string or a mapping, "
+                            f"got {type(entry).__name__}")
+    return problems
+
+
+def _engine_local_problems(data: dict[str, Any]) -> list[str]:
+    """Everything a LOCAL engine profile is warned about (not refused, until the
+    next minor release): unknown keys in the fixed nested blocks, then the value
+    and shape problems. One line each."""
+    out = []
+    for label, (block, allowed) in _engine_fixed_blocks(data).items():
+        if isinstance(block, dict):
+            out += [f"{label}: unknown key `{key}`{_closest_key(key, allowed)}"
+                    for key in sorted(set(block) - allowed)]
+    return out + _engine_value_problems(data)
+
+
+def _is_local_engine_path(path: Path) -> bool:
+    return path.parent.name == "engines.d" and path.parent.parent.name == "profiles-local"
+
+
+def local_engine_warning_line(path: Path, problem: str) -> str:
+    return (f"WARNING {path}: {problem}. A local engine profile still loads with this "
+            "today; it will be a load error from the next minor release.")
+
+
+def local_engine_schema_warnings(root: Path = PROFILE_ROOT) -> list[tuple[Path, Any, str]]:
+    """(file, engine id, problem) for each local engine profile that breaks the
+    warn-first engine schema. Reads profiles-local/engines.d directly: no
+    load_profiles(), no logging, so a launcher that runs the loader at
+    CLUB3090_LOG_LEVEL=ERROR can still print these itself. A file the loader
+    would refuse outright is skipped here; the loader reports it."""
+    local_dir = Path(root).parent / "profiles-local" / "engines.d"
+    out: list[tuple[Path, Any, str]] = []
+    if not local_dir.is_dir():
+        return out
+    for path in sorted(local_dir.glob("*.yml")):
+        try:
+            data = yaml.safe_load(path.read_text(encoding="utf-8")) or {}
+        except (OSError, yaml.YAMLError):
+            continue
+        if not isinstance(data, dict) or _engine_unreadable(data):
+            continue
+        out += [(path, data.get("id"), problem) for problem in _engine_local_problems(data)]
+    return out
+
+
+# Local-layer engine warnings already printed in this process: load_profiles()
+# runs many times per launch, and one warning per (file, field) is enough.
+_LOCAL_ENGINE_WARNED: set[str] = set()
+
+
+def _warn_local_engine(path: Path, problem: str) -> None:
+    line = local_engine_warning_line(path, problem)
+    if line not in _LOCAL_ENGINE_WARNED:
+        _LOCAL_ENGINE_WARNED.add(line)
+        _logger().warning(line)
+
+
+def _check_engine_schema(data: dict[str, Any], path: Path) -> None:
+    """The engine schema below the top level, plus `type` and `stability`.
+
+    A curated profile (engines/*.yml) that breaks it fails the load:
+    UnknownProfileKeyError for an unknown nested key, ProfileError for a bad value
+    or shape. A local profile (profiles-local/engines.d/, hand-written on a user's
+    rig) gets a one-line warning per field instead, so a `git pull` that brings
+    these checks never stops a rig from launching; they become errors in the next
+    minor release. The launchers print the same warnings themselves
+    (launch_compat.py local-engine-warnings), since they load at log level ERROR.
+    Unknown top-level, `lineage:` and `effort:` keys were strict before these
+    checks and stay strict for both layers (_engine), and so does a block the
+    factory cannot read (_engine_unreadable)."""
+    rel = path.relative_to(PROFILE_ROOT) if path.is_relative_to(PROFILE_ROOT) else path
+    unreadable = _engine_unreadable(data)
+    if unreadable:
+        msg = f"{rel}: invalid engine profile shape:\n  " + "\n  ".join(unreadable)
+        _logger().error(msg)
+        raise ProfileError(msg)
+    if _is_local_engine_path(path):
+        for problem in _engine_local_problems(data):
+            _warn_local_engine(path, problem)
+        return
+    _check_profile_keys(path, data, set(data), nested=_engine_fixed_blocks(data))   # top level: _engine
+    problems = _engine_value_problems(data)
+    if problems:
+        msg = f"{rel}: invalid engine profile value(s):\n  " + "\n  ".join(problems)
+        _logger().error(msg)
+        raise ProfileError(msg)
+
+
 def _engine(data: dict[str, Any], path: Path) -> EngineProfile:
     _check_profile_keys(path, data, ENGINE_PROFILE_KEYS,
-                        nested={"lineage": (data.get("lineage"), LINEAGE_KEYS)})
+                        nested={"lineage": (data.get("lineage"), LINEAGE_KEYS),
+                        # The pair-scoped keys stay in the allowlist here so the
+                        # specific "move it under by_model:" error from _engine_effort
+                        # is what a user sees, not a generic unknown-key.
+                                "effort": (data.get("effort"),
+                                           ENGINE_EFFORT_KEYS | ENGINE_EFFORT_PAIR_KEYS)})
+    _check_engine_schema(data, path)
     families = _tuple(data.get("supported_model_families"))
     return EngineProfile(
         schema_version=data["schema_version"],
@@ -762,7 +1236,30 @@ def _engine(data: dict[str, Any], path: Path) -> EngineProfile:
         image_env=data.get("image_env"),
         lineage=_lineage(data.get("lineage"), path),
         valid_tp_by_family=_valid_tp_by_family(data.get("valid_tp_by_family"), families, path),
+        effort=_engine_effort(data.get("effort"), path),
+        archived=_is_archived_engine_path(path),
     )
+
+
+def _is_archived_engine_path(path: Path) -> bool:
+    return path.parent.name == "_archived" and path.parent.parent.name == "engines"
+
+
+def _load_engines(root: Path) -> dict[str, Any]:
+    """Curated engines: engines/*.yml, then engines/_archived/*.yml (archived=True).
+
+    An archived profile loads like any other, so a deprecated slug on a retired
+    engine still resolves by name; an id declared in both places is refused rather
+    than letting one copy shadow the other."""
+    active = _load_dir(root, "engines", _engine)
+    archived = _load_dir(root, ARCHIVED_ENGINES_SUBDIR, _engine)
+    both = sorted(set(active) & set(archived))
+    if both:
+        msg = (f"engine id(s) {', '.join(both)} declared in both engines/ and "
+               f"{ARCHIVED_ENGINES_SUBDIR}/: keep one file")
+        _logger().error(msg)
+        raise ProfileError(msg)
+    return {**archived, **active}
 
 
 def _drafter(data: dict[str, Any], path: Path) -> DrafterProfile:
@@ -859,6 +1356,53 @@ def _validate_cross_refs(profiles: Profiles) -> None:
             if compose not in COMPOSE_REGISTRY:
                 failures.append(f"calibration/{cal.model}.yml references unknown compose `{compose}`")
 
+    # #1951: an engine's `effort.by_model.<id>:` entry is a PAIR fact the
+    # gateway render reads by exactly this lookup — a typo'd id or a rung off
+    # the model's ladder silently drops the pair's fold facts from every
+    # render, the "unknown" the design forbids. The whole-catalog guard
+    # (test-effort-profiles check 5) checks the same shapes, but the cockpit
+    # and PR-bundle paths load profiles WITHOUT running the guard suite, so
+    # the cross-refs must live here too (#2055 review it10-2). The pair must
+    # also be routed by some slug, or the fact is unreachable.
+    routed_pairs = {(e.get("model"), e.get("engine"))
+                    for e in get_registry().values()
+                    if e.get("model") and e.get("engine")}
+    for engine_id, eng in profiles.engines.items():
+        by_model = (eng.effort or {}).get("by_model") or {}
+        for model_id, facts in by_model.items():
+            where = f"engines/{engine_id}.yml effort.by_model.{model_id}"
+            model = profiles.models.get(model_id)
+            if model is None:
+                failures.append(
+                    f"{where} is not a known model id. "
+                    f"Available models: {_known(profiles.models)}")
+                continue
+            if (model_id, engine_id) not in routed_pairs:
+                failures.append(
+                    f"{where} names a pair no slug routes — the fact is "
+                    f"unreachable, drop it or fix the id")
+            levels = (model.effort or {}).get("levels") or []
+            if not levels:
+                failures.append(
+                    f"{where} records pair facts for a model with no probed "
+                    f"ladder — a fold has nothing to land on")
+                continue
+            d = facts.get("default_when_unset")
+            if d and d not in levels:
+                failures.append(
+                    f"{where}: default_when_unset {d!r} is not a rung of "
+                    f"the model's ladder {levels}")
+            for src, dst in (facts.get("maps") or {}).items():
+                if dst not in levels:
+                    failures.append(
+                        f"{where}: fold {src}->{dst} lands outside the "
+                        f"model's ladder {levels}")
+            for r in facts.get("refuses") or []:
+                if r not in levels:
+                    failures.append(
+                        f"{where}: refused rung {r!r} is not a rung of the "
+                        f"model's ladder {levels}")
+
     for name, entry in get_registry().items():
         for field_name, table in (
             ("model", profiles.models),
@@ -899,7 +1443,8 @@ def load_profiles(root: Path = PROFILE_ROOT) -> Profiles:
         workloads=_load_dir(root, "workloads", _workload),
         # Local first, core second: core wins a collision (same precedence as
         # the registry — a user cannot redefine a shipped engine out from under us).
-        engines={**_load_local_engines(root), **_load_dir(root, "engines", _engine)},
+        # engines/_archived/ loads with them (EngineProfile.archived).
+        engines={**_load_local_engines(root), **_load_engines(root)},
         drafters=_load_dir(root, "drafters", _drafter),
         calibration=_load_dir(root, "calibration", _calibration),
     )
@@ -923,6 +1468,23 @@ def load_profiles(root: Path = PROFILE_ROOT) -> Profiles:
     log.info("  calibration rows: %s", cal_counts)
     log.info("  compose_registry entries: %d", len(COMPOSE_REGISTRY))
     return profiles
+
+
+def archived_engine_violations(profiles: Profiles, registry: Optional[dict] = None) -> list[str]:
+    """One line per non-deprecated slug whose engine is archived (engines/_archived/).
+
+    Archiving is for engines no live slug runs: a deprecated slug may keep one (it
+    launches by name with --force), anything else must move to a live engine or the
+    profile must come back to engines/. Not checked at load time, so a local slug on
+    a rig keeps launching; test-archived-engines.sh holds the curated catalog to it."""
+    registry = registry if registry is not None else get_registry()
+    out = []
+    for slug, entry in sorted(registry.items()):
+        engine = profiles.engines.get(entry.get("engine"))
+        if engine is not None and engine.archived and entry.get("status") != "deprecated":
+            out.append(f"{slug}: status {entry.get('status')!r} on archived engine "
+                       f"{engine.id} ({ARCHIVED_ENGINES_SUBDIR}/{engine.id}.yml)")
+    return out
 
 
 def _merge_models(root: Path) -> dict[str, Any]:
@@ -993,10 +1555,13 @@ def _load_local_engines(root: Path) -> dict[str, Any]:
     write. Engines were core-only while models beside them already merged a local
     layer; this closes that asymmetry.
 
-    Same schema/factory as core engines, so a broken local engine profile fails
-    as loudly as a broken core one. Absent layer → {} (pristine checkout
-    unchanged). Core wins a collision, matching the registry's precedence: a user
-    cannot silently redefine a shipped engine."""
+    Same schema/factory as core engines. What failed a local profile before the
+    nested engine schema still fails it (unknown top-level / lineage / effort keys,
+    a missing required field); the nested-key, `type` and `stability` checks only
+    WARN for a local profile until the next minor release (_check_engine_schema).
+    Absent layer → {} (pristine checkout unchanged). Core wins a collision,
+    matching the registry's precedence: a user cannot silently redefine a shipped
+    engine."""
     local_dir = Path(root).parent / "profiles-local" / "engines.d"
     if not local_dir.is_dir():
         return {}
@@ -1080,10 +1645,13 @@ def compatible_engines(
     hardware: list[HardwareProfile],
     model: ModelProfile,
     profiles: Optional[Profiles] = None,
+    include_archived: bool = False,
 ) -> list[EngineProfile]:
     profiles = profiles or load_profiles()
     out = []
     for engine in profiles.engines.values():
+        if engine.archived and not include_archived:
+            continue
         if any(hw.sm < engine.min_sm for hw in hardware):
             continue
         if engine.type == "vllm" and model.requires_genesis and not engine.required_genesis:
@@ -1313,6 +1881,32 @@ def fits(
     # overlay also targets sm_86, hence the sm_80 floor here.
     _fp8_ampere_floor = 8.0 if (effective_kv == "fp8_e4m3" and model.family == "qwen4exp") else 8.6
     _fp8w_ampere_kv = _fp8w_ampere_kv or _fp8_ampere_floor == 8.0
+    # vllm-inkling added 2026-11-21: its image (models/inkling-2-mini/vllm-inkling/image/) converts E4M3 in
+    # software on sm_8x (Triton has no fp8e4nv below SM89), validated on a 3090 through switch.sh on the pinned
+    # image 2026-11-22 (one card at 180K, FP8 KV pool 187,450 tokens, verify-full + verify-stress all pass).
+    # Keyed on the ENGINE, not the family: the image is what makes it work, and stock vLLM gates Inkling's FP8
+    # KV to SM12x. (Its weights key, nvfp4-mxfp8, also matches the nvfp4 prefix above, whose FlashInfer
+    # rationale doesn't apply to this model.)
+    _fp8w_ampere_kv = _fp8w_ampere_kv or (effective_kv == "fp8_e4m3" and engine.id == "vllm-inkling")
+    # strata-maya's maya-ik2 (Inkling-2-Mini, Project Maya v1.1.72 on) added 2026-11-23: its own CUDA kernels keep the
+    # cache in E4M3 bytes on every card (IK2_KV=fp8, Maya's default: src/ik2/ik2_main.cu), validated on a 3090 through
+    # switch.sh. Keyed on the engine AND the family: Maya's other engines (maya, maya-ds4, maya-mm3, maya-hy4) keep
+    # their own KV formats and claim no FP8.
+    _fp8w_ampere_kv = _fp8w_ampere_kv or (effective_kv == "fp8_e4m3" and engine.id == "strata-maya"
+                                          and model.family == "inkling2-loop-moe")
+    # strata's strata-inkling (Inkling-2-Mini) added 2026-11-29: `--kv fp8` (kv_fmt 1) keeps the cache in E4M3 bytes
+    # and converts them in the engine's own code on every card (the 0.2.23 binary names the format fp8_e4m3, has
+    # ink2::fp8_e4m3_to_f32 and no E5M2), validated on a 3090 through switch.sh 2026-11-28 (verify-full + verify-stress
+    # all pass). Keyed on the engine AND the family: Strata's Qwen engine has no FP8 KV.
+    _fp8w_ampere_kv = _fp8w_ampere_kv or (effective_kv == "fp8_e4m3" and engine.id == "strata"
+                                          and model.family == "inkling2-loop-moe")
+    # qengine's Qwen4-35B-A3B (QEngine 1.7.0 on: libqflash_q35.so, its Flash-Next engine built with this model's
+    # dimensions) added 2026-12-05: QEngine's own CUDA kernels keep the attention KV in E4M3 bytes on sm_86, as on
+    # Flash-Next (whose family passes above for vLLM's reason), validated on a 3090 through switch.sh 2026-12-05 (both
+    # qengine/qwen4-35b-a3b-* slugs, verify-full all pass). Keyed on the engine AND the family: no other engine in the
+    # catalog claims FP8 KV for qwen4-moe.
+    _fp8w_ampere_kv = _fp8w_ampere_kv or (effective_kv == "fp8_e4m3" and engine.id == "qengine"
+                                          and model.family == "qwen4-moe")
     unsupported_hw = [
         hw.id for hw in hardware
         if effective_kv not in hw.supported_kv_formats

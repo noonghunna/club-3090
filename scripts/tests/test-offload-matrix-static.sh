@@ -1,4 +1,5 @@
 #!/usr/bin/env bash
+# c3-test-tier: unit
 # test-offload-matrix-static — TIER 0 guards for scripts/offload-matrix.sh and its
 # renderer. Nothing here boots a server or touches a GPU; these are the checks that
 # can be made from the source text alone, and they cover the whole class of defect

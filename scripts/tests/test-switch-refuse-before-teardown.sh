@@ -1,4 +1,5 @@
 #!/usr/bin/env bash
+# c3-test-tier: catalog
 # Gate: a launch that switch.sh REFUSES must leave the running slug serving.
 #
 # switch.sh used to tear the running slug down FIRST and refuse afterwards, so a

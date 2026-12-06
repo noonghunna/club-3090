@@ -1,4 +1,4 @@
-# Project Maya — a Strata fork for GLM-5.3-Flash on one, two or four cards, DeepSeek-V4.1-Flash on two, and MiniMax-M3.1-Flash on one or two
+# Project Maya — a Strata fork for GLM-5.3-Flash on one, two or four cards, DeepSeek-V4.1-Flash on two or four, MiniMax-M3.1-Flash on one, two or four, Hy4-Flash on one to four, and Inkling-2-Mini on one
 
 **Engine id:** `strata-maya` · **Slug prefix:** `strata-maya/` · **Status of its slugs:** 🐣 Incubating · **Requires:** NVIDIA compute capability 7.5+, driver ≥ 580 (CUDA 13), an x86-64 CPU with AVX2, and enough host RAM to hold the experts that don't fit in VRAM (~65 GB for Maya-S on two cards up to ~148 GB for Maya-L on one, measured; less RAM still runs, reading the rest from the model files)
 
@@ -11,36 +11,36 @@ Where the experts live:
 - **host RAM:** a pinned tier sized from the memory free at start;
 - **the model files:** whatever fits in neither, read while it answers.
 
-Each token's RAM-tier experts are split between the CPU (computed in place) and PCIe copies to the GPU, priced per expert at start. On several cards it splits the **layers** (`--layer-split auto`, a placement search over the cards' free VRAM), and on two or more it drafts with the model's own MTP (NextN) block, the cards working on consecutive tokens. No NCCL and no P2P.
+Each token's RAM-tier experts are split between the CPU (computed in place) and PCIe copies to the GPU, priced per expert at start. On several cards it splits the **layers** (`--layer-split auto`, a placement search over the cards' free VRAM), and for GLM on two or more it drafts with the model's own MTP (NextN) block, the cards working on consecutive tokens (Hy4-Flash's `maya-hy4` drafts with its MTP block on one card too). No NCCL and no P2P.
 
 Its profile declares `type: strata` and `lineage.relation: fork` (base `strata`); its id carries the family prefix, so the tooling knows it as engine kind `strata` (`scripts/lib/engine-kind.sh`): container names `strata-maya-…`, image `strata-maya-club3090`.
 
 ## Image
 
 Maya publishes no image and no Linux engine: `maya.sh` compiles on the user's PC. From v1.1.53 its repository has a recipe for building an image yourself ([`docs/DOCKER.md`](https://github.com/mw00/project-maya/blob/main/docs/DOCKER.md), adapted from ours in [mw00/project-maya#808](https://github.com/mw00/project-maya/pull/808)), but no published image. So club-3090 builds `ghcr.io/noonghunna/strata-maya-club3090` for each release, an image-provenance exception recorded in [ADDING_ENGINES.md](../ADDING_ENGINES.md).
-- **Build:** our own Dockerfile compiles the engines (`maya` for GLM, `maya-ds4` for DeepSeek since #1801, `maya-mm3` for MiniMax-M3.1-Flash in the releases that define it, v1.1.29 on) the way `maya.py` does, with upstream's `STRATA_PORTABLE=ON` (ggml's CPU code for an AVX2 baseline instead of the build machine's CPU) and a fixed arch list. The runtime stage carries the release's files, llama.cpp's `gguf-py` and the server's Python packages.
+- **Build:** our own Dockerfile compiles the engines (`maya` for GLM, `maya-ds4` for DeepSeek since #1801, `maya-mm3` for MiniMax-M3.1-Flash in the releases that define it, v1.1.29 on, `maya-hy4` for Hy4-Flash, v1.1.68 on) the way `maya.py` does, with upstream's `STRATA_PORTABLE=ON` (ggml's CPU code for an AVX2 baseline instead of the build machine's CPU) and a fixed arch list. The runtime stage carries the release's files, llama.cpp's `gguf-py` and the server's Python packages.
 - **Archs:** `75;80;86;89;120` (RTX 20–50 and the A-series). V100 needs CUDA 12, which this image can't build; Maya's own setup builds it natively.
-- **Text only:** neither the vision encoder nor the DFlash2 drafter (CC BY-NC-ND weights) is in the image.
+- **GLM is text only:** neither GLM's vision encoder nor its DFlash2 drafter (CC BY-NC-ND weights) is in the image. Hy4-Flash's vision tower is part of `maya-hy4`.
 - **Recipe, checks, publishing and pin flow:** [models/glm-5.3-flash/strata-maya/image/](../../models/glm-5.3-flash/strata-maya/image/README.md).
 
 The profile pins a digest, and the launchers inject it as `STRATA_MAYA_IMAGE`. Export `STRATA_MAYA_IMAGE` in the shell to try another build for one launch; a saved value loses to the pin.
 
 **Bumping:** the maintainer publishes a release from the rig with `build.sh --tag <vX.Y.Z> --push` (`:<tag>`, `:sha-<commit>`), but publishing doesn't pin. What moving the pin checks, and when to skip a release: [the bump runbook](../NIGHTLY_BUMP_RUNBOOK.md#strata-and-project-maya-the-bump-rule).
 
-A release that renames a flag the launchers pass (`serve/server.py`, `tools/iq_pack.py`; for DeepSeek, `maya-ds4` and `tools/ds4/pack_gguf.py`; for MiniMax, `maya-mm3` and `tools/mm3/pack_gguf.py`) fails the image build, so the recipe and the launchers move together.
+A release that renames a flag the launchers pass (`serve/server.py`, `tools/iq_pack.py`; for DeepSeek, `maya-ds4` and `tools/ds4/pack_gguf.py`; for MiniMax, `maya-mm3` and `tools/mm3/pack_gguf.py`; for Hy4-Flash, `maya-hy4` and `tools/hy4/pack_gguf.py`) fails the image build, so the recipe and the launchers move together.
 
 ## Slugs
 
 | Quant | Single (1 card) | Dual (2 cards) | Multi4 (4 cards) |
 |---|---|---|---|
 | **Maya-S v2** (`maya-s`, IQ2_XXS experts, 96.5 GB) | `strata-maya/glm53-flash-single-maya-s` · 8027 | `strata-maya/glm53-flash-dual-maya-s` · 8026 | `strata-maya/glm53-flash-multi4-maya-s` · 8028 |
-| **Maya-S24** (`maya-s24`, Maya-S v2's IQ2_XXS experts with Q4_K attention and shared experts, 94.7 GB) | — | `strata-maya/glm53-flash-dual-maya-s24` · 8194 | — |
+| **Maya-S24** (`maya-s24`, Maya-S v2's IQ2_XXS experts with Q4_K attention and shared experts, 94.7 GB) | — | `strata-maya/glm53-flash-dual-maya-s24` · 8194 | `strata-maya/glm53-flash-multi4-maya-s24` · 8207 |
 | **Maya-M** (`maya-m`, IQ2_S experts, 116 GB) | `strata-maya/glm53-flash-single-maya-m` · 8035 | `strata-maya/glm53-flash-dual-maya-m` · 8029 | `strata-maya/glm53-flash-multi4-maya-m` · 8037 |
 | **Maya-L** (`maya-l`, IQ3_S experts, 156.3 GB) | `strata-maya/glm53-flash-single-maya-l` · 8044 | `strata-maya/glm53-flash-dual-maya-l` · 8043 | `strata-maya/glm53-flash-multi4-maya-l` · 8045 |
 
 - **Weights:** Maya's own quants from `peasantsmith/GLM-5.3-Flash-Maya-GGUF` (revision `f16ee4ba`), one folder per quant under `glm-5.3-flash-maya-gguf/`. Each carries the MTP draft block. Upstream's quality figures (KL against the FP8 model on held-out text, its own harness): Maya-L 0.188, Maya-M 0.291, Maya-S 0.428. Smaller quants fit more experts in VRAM, so they decode faster.
 - **multi4 is never booted on the reference rig** (two cards): community-validated by design. Its numbers come from community reports.
-- **One card has no drafting:** the MTP block runs only on two or more GPUs.
+- **One card has no drafting:** GLM's MTP block runs only on two or more GPUs (Hy4-Flash's drafts on one card too).
 
 **Data volume:** `strata-maya-data` under the data directory (`~/.local/share/club-3090` by default; `STRATA_MAYA_DATA_DIR` overrides), one folder per quant: a symlink per shard, Maya's pack (its index of the model files, ~1 GB, written next to the shards as the engine expects) and the config.
 
@@ -55,7 +55,7 @@ Measurements, with dates and settings, are in each compose's header and in [BENC
 ## What club-3090 adds
 
 - **A launcher for every compose** (`models/glm-5.3-flash/strata-maya/launcher/`: `maya-entrypoint.sh` and `maya_prepare.py`). Maya's own setup isn't used in the image. The model folder is mounted read-only, but Maya writes its pack next to the shards, so the launcher links the shards into a folder of their own on the data volume, checks their SHA-256 there, builds the pack with Maya's `tools/iq_pack.py` (and stamps it as `maya.py` does, so a changed shard rebuilds it), writes the config and starts `serve/server.py` on the cards `MAYA_GPUS` names. The compose passes the quant as the launcher's one argument, not as a setting, so no saved value can point a slug at another quant's pack.
-- **Calibration knobs:** `MAYA_PCIE_SHARE` and `MAYA_CPU_LANE` become the engine's `STRATA_GLM_PCIE_SHARE` / `STRATA_GLM_CPU_LANE` when set. They are what Maya's own calibration tunes for a PC; the composes ship the engine's own choice. See [Tuning for your PC](#tuning-for-your-pc).
+- **Calibration knobs:** `MAYA_PCIE_SHARE` and `MAYA_CPU_LANE` become the engine's `MAYA_GLM_PCIE_SHARE` / `MAYA_GLM_CPU_LANE` when set (the launcher exports them under those names; until 2026-11-17 it used the older `STRATA_GLM_*` names, which Maya maps to these). They are what Maya's own calibration tunes for a PC; the composes ship the engine's own choice. See [Tuning for your PC](#tuning-for-your-pc).
 - **Launch settings, written into Maya's config at every boot** (`launcher/maya_settings.py`). The launcher writes `maya.json` afresh at each start, so a setting you remove is gone at the next boot. A bad value stops the boot with the reason, before the SHA-256 check. `REASONING_EFFORT`, `ENABLE_THINKING` and `CONTEXT` are catalogued, so `bash scripts/switch.sh --set <slug> REASONING_EFFORT=high` saves them for one slug; save the others with `bash scripts/settings.sh set TEMP=0.7` (they apply to every slug that reads them) or give them as a shell prefix.
 
   | Setting | Maya config | Values | Unset |
@@ -71,50 +71,11 @@ Measurements, with dates and settings, are in each compose's header and in [BENC
 
   A request's own fields always win over these defaults, and so do the Chat settings saved from Maya's web page (`maya.shared-settings.json` next to the config): they fill effort and sampling before the config does. Two settings don't apply. `SPEC_N`: Maya's `--spec` is documented for its DFlash2 drafter, which the image doesn't carry, not for GLM's MTP block. `MAX_TOKENS`: the server takes a default output cap only from those saved Chat settings; `max_tokens` in `maya.json` is the vision encoder's. A request with no `max_tokens` runs to the end of the context.
 - **Model load/unload endpoints (`MAYA_MODEL_MANAGEMENT`).** From v1.1.47 Maya serves llama.cpp's `/models/load`, `/models/unload` and `/models/sse` by default (Open WebUI's Models page uses them; so can any API client or command). These composes set no API key and publish on `BIND_HOST` (default `0.0.0.0`), so anyone who can reach the port can unload the model. The composes forward `MAYA_MODEL_MANAGEMENT`, which Maya's server reads ahead of its config: `MAYA_MODEL_MANAGEMENT=0` turns the endpoints off (they answer 404), and unset keeps Maya's default, on. From v1.1.50 the same setting also covers Maya's model API (`/api/tags`, `/api/ps`, `/api/show`, `/api/chat`, `/api/generate`, `/api/pull`, `/api/delete`). Without an API key, that model API takes a download, a delete or a model switch only from a client on the same machine as the server, which in a container is the container itself, so through the published port those answer 403. Maya's web page has its own routes for the same jobs (`/api/models/switch`, `/api/models/delete`, `/api/models/leftovers`): `MAYA_MODEL_MANAGEMENT` doesn't cover them, and without an API key they take any JSON request that doesn't come from another website. In these containers they find nothing to act on, and answer 400. A delete or a switch names a `maya-*.json` config other than the running one, and each slug's data folder holds only its own config (the GLM slugs' is `maya.json`). Deleting the running model, or switching away from it, needs Maya's own start script, which the image doesn't use. And "files no model uses" are looked for only in the models folders Maya's setup downloads into, which these containers don't have. An `/api/chat` request's `keep_alive` sets how long the model stays loaded once idle, so a client of that API can make it unload; the next request loads it again.
-- **v1.1.54 to v1.1.56 (pinned 2026-11-07), what reaches these slugs:**
-  - **GLM on two cards:** v1.1.56 fixes the drafting decode that since v1.1.52 could crash ("illegal memory access") or slow to a crawl on some two-GPU PCs. A two-GPU split drafts as in v1.1.51 again (mw00/project-maya#860).
-  - **GLM KV:** from v1.1.55 the attention's latent cache is INT8 by default (`MAYA_GLM_KV_INT8`, which Maya's own setup already wrote for new installs): half the cache's VRAM. Upstream checked it against the full model: the same quality as 16 bits, and no looping. With `KV` unset the GLM slugs now run INT8; `KV=fp16` keeps 16 bits.
-  - **GLM sampling:** a sampled request without a `seed` gets a fresh random seed (v1.1.56, #845), so asking again gives a different answer. A `seed` in the request still repeats exactly.
-  - **DeepSeek:** the loop guard now also catches DeepSeek's repeated tool calls; before, it never fired there (#844).
-  - **The server, every model:**
-    - `/v1/responses` accepts what Codex CLI sends (v1.1.55, #726): grouped tools, built-in tools Maya can't run left out, `reasoning.summary`, encrypted reasoning.
-    - Files arrive as text through OpenAI `file` / Responses `input_file` parts and Anthropic `document` blocks (v1.1.56, #837).
-    - Web-chat answers run to the end and are kept for a day in `answers/` next to the config, on the data volume (v1.1.55).
-    - A re-sent conversation is prepared by increment, with the same token ids (`MAYA_PROMPT_MEMO`, on).
-  - **Packs:** from v1.1.56 the pack tool keeps GLM's expert selection bias in F32 (#861) for packs built from then on. A pack already on the data volume keeps the rounded bias until `REPACK=1`.
+- **Settings forwarded since v1.1.54** (`MAYA_GLM_P2P` from v1.1.54 to v1.1.56, the rest from v1.1.66 and v1.1.67). Each release's notes, with what it changed and what it didn't forward, are in [changelogs/STRATA_MAYA.md](changelogs/STRATA_MAYA.md), and the next bump's notes go there too:
   - **Newly forwarded:** `MAYA_GLM_P2P` on the GLM dual and multi4 composes (unset = off). With `=1`, the layer split sends its token states GPU to GPU on any pair the driver grants peer access, not only the MI50. Upstream says the answers are the same. On the reference rig (P2P on) the engine logged `glm settings from the environment: MAYA_GLM_P2P=1` and verify-full passed, with no speed gain visible: the best decode stat of one verify-full run was 53.4 tok/s against 56.3 without it.
-  - **Not forwarded:**
-    - AMD-only, EXL3-only and Pascal-only switches, which don't reach these GGUF slugs on NVIDIA.
-    - DeepSeek's new prompt and loading defaults (`DS4_AI_RUN`, `MAYA_DS4_AR2`, `MAYA_DS4_LOAD_INTERLEAVE`): speed only, the same answers.
-    - `MAYA_PROMPT_MEMO`: the same token ids.
-- **v1.1.57 (pinned 2026-11-09), what reaches these slugs:**
-  - **The server, every model:** a SIGTERM or Ctrl+C right as the server was waiting could hang it for good; it now stops. `docker stop`, which the slugs' teardown runs, sends SIGTERM.
-  - **Maya's own model API** (`/api/chat`, `/api/generate`): `"think": false` now turns thinking off; before, thinking stayed on for every model. The OpenAI, Responses and Anthropic APIs weren't affected.
-  - **DeepSeek:** a video in a request gets a clear 400 ("reads pictures, not videos") instead of an encoder error, or being dropped beside a picture.
-  - **Prompt path:** the release also changes headers the GLM prompt path shares (`moe_mmq.hpp`, `glm_kv_stream.hpp`), so the bump ran a long-prompt needle: 72,139 tokens on the dual Maya-L slug, found.
-  - **Not forwarded:** the release's new settings (`MAYA_GLM_IDX_FP16`, `MAYA_GLM_DSA_GRAPHS`, `MAYA_GLM_LANE_ROW4`, `MAYA_GLM_NGRAM_DRAFT` / `_MIN` / `_MAX`, `MAYA_GLM_PROMPT_CACHE_*`, `MAYA_GLM_SPLIT_CARDS`) are GLM-5.3 (744B)'s own, in upstream's `docs/SETTINGS.md`. No slug serves that model: its UD-IQ2_M files are 238.6 GB, and upstream recommends about 256 GB of VRAM and RAM together.
-- **v1.1.58 to v1.1.61 (pinned 2026-11-13), what reaches these slugs:**
-  - **GLM-5.3-Flash drafting (v1.1.58):** Q5_K weights take the fast multi-token path (the same answers), and answers in Chinese, Japanese, Korean and other scripts are drafted again.
-  - **The server, every model:**
-    - The loop guard no longer keeps a finished short answer going, and an answer it does keep continues on a new paragraph (v1.1.58, #921).
-    - Responses API pictures with any `detail` value are accepted (v1.1.58, #914).
-    - With `--parallel` and fair slices, one waiting request pauses one running answer, not all of them (v1.1.59). It doesn't reach these slugs: the launcher writes no `--parallel` (one conversation at a time).
-  - **MiniMax (v1.1.61):** on one GPU the prompt lookup is on by default: where an answer repeats earlier text (code edits, tool-call arguments, quotes), the tokens that followed it are checked in one step. Upstream measured code and tool calls about 6% faster with DSpark on. It reaches the single MiniMax slug, which this bump didn't boot. On two GPUs it stays opt-in (`--suffix-draft 3`), which the dual slug doesn't set.
-  - **DeepSeek:**
-    - On NVIDIA tensor-parallel pairs, the prompt all-reduce goes GPU to GPU again, as in v1.1.54 (v1.1.59). Our DeepSeek slugs run a layer split unless `MAYA_TP=2` is set, and `MAYA_DS4_HIP_PEER_AR` isn't forwarded.
-    - A failed `DS4_LENT_RAM_GB` copy no longer makes every request fail with HTTP 400 (v1.1.59, #884).
-  - **Packs:** v1.1.58 keeps the 744B GLM-5.3's Q8_0 attention weights in Q8_0. That is `tools/strata/glm_dsa_pack.py`; GLM-5.3-Flash's packer (`tools/iq_pack.py`) is unchanged, so a Flash pack on the data volume is reused (the bump's boot logged `pack up to date`).
-  - **The API key variable:** the server's `--api-key` now defaults to `$MAYA_API_KEY` (it was `$STRATA_API_KEY`). Our launcher passes neither, so the slugs stay keyless as before.
-  - **Not forwarded:**
-    - The release's new settings:
-      - `MAYA_GLM_PREFILL_STABLE`: GLM prompts that don't depend on what the expert cache holds, for A/B checks; opt-in, about 2-5% slower prompts.
-      - `MAYA_GLM_ROUTE_AFFINITY`: Turbo's routing on the 744B GLM-5.3; it changes the answers.
-      - `MAYA_GLM_PIN_ROOM_MB`: Windows only.
-      - `MAYA_DS4_LOOKUP_TRUST` / `MAYA_MM3_LOOKUP_TRUST`: on by default, and they apply only with `--suffix-draft`.
-      - `DS4_STREAM_ONE_WARM`: DeepSeek's one-GPU path, on by default.
-    - DeepSeek's opt-in fast prompt reading (`--fast-prefill on`; the answers can shift).
-    - The opt-in refusal ablation.
-    - The AMD-only and EXL3-only changes, and v1.1.60 as a whole (AMD, an EXL3 quant, DFlash2 for the 744B GLM-5.3).
+  - **Newly forwarded** (unset = Maya's own, which is what the slugs ran before):
+    - **The idle sleeps** (v1.1.66, mw00/project-maya#951): `MAYA_GLM_SERVICE_NAP_US` / `MAYA_GLM_SERVICE_SLEEP_MS` on the 11 GLM composes, `MAYA_DS4_SERVICE_NAP_US` / `MAYA_DS4_SERVICE_SLEEP_MS` on the 3 DeepSeek ones. They set how long an idle engine's service thread sleeps between looks for work: the short nap (microseconds, 1 to 10,000; default 100), then the longer sleep after a longer quiet (milliseconds, 1 to 1,000; default 2). A value outside the range is brought to the nearer end, and a non-number keeps the default. Longer sleeps lower a waiting server's CPU use; the first token after a pause can wait up to one sleep. For example `MAYA_GLM_SERVICE_SLEEP_MS=20 bash scripts/switch.sh --force strata-maya/glm53-flash-dual-maya-l`, or `bash scripts/settings.sh set MAYA_GLM_SERVICE_SLEEP_MS=20` to keep it for every launch. `switch.sh --set` takes only the catalogued launch settings, so it refuses these, as it does the other engine pass-throughs.
+    - **Two GLM diagnostics**, off by default, on the 11 GLM composes. `MAYA_GLM_PREFILL_CHECK=1` (v1.1.66) checks every stage of a prompt layer and names the one that faulted; prompts are slower while it's on, and the engine log says `MAYA_GLM_PREFILL_CHECK is on`. `MAYA_GLM_TIER_VERIFY=1` (v1.1.67) checks GLM's expert tables after every token and reports an entry that points at the wrong place. Both only report.
 - **Runtime numbers from `/metrics`.** Maya serves Strata's `/metrics` document (its version in `engine.maya_version`), but its draft counts are only in its engine log (`/data/<quant>/maya.log`, "glm spec: N of M drafts accepted"). Given the container, `scripts/lib/strata_metrics.py` sums them, so `health.sh`, `verify-full` (its MTP acceptance check), `bench.sh` and `report.sh` read Maya's drafts the way they read Strata's.
 - **The club conventions:** the `CLUB3090_RESTART` knob, `BIND_HOST` / `ESTATE_PORT` / `ESTATE_CONTAINER` / `ESTATE_GPUS`, and the host GID plus `umask 0002` on the data volume.
 
@@ -122,14 +83,15 @@ Measurements, with dates and settings, are in each compose's header and in [BENC
 
 Maya also runs DeepSeek-V4.1-Flash-1017 on a second engine of its own, `maya-ds4` (`src/ds4`): tensor parallel or a layer split, every CPU-side expert copied into RAM at load when it fits (`--mmap-experts auto`, no demand store), a DSpark drafter and the model's two Engram hash-table layers. From v1.1.27 it reads [ISTA-DASLab's GSQ-RCO GGUF](https://huggingface.co/ISTA-DASLab/DeepSeek-V4.1-Flash-1017-GSQ-RCO-GGUF), which no other engine in the catalog serves, and unsloth's GGUF quants, of which Maya's own setup lists [UD-IQ3_S](https://huggingface.co/unsloth/DeepSeek-V4.1-Flash-1017-GGUF) (`--ds4-quant gguf-iq3_s`). From v1.1.22 it lists its **own** two quants of it too — `--ds4-quant maya-s` and `maya-xs` ([peasantsmith/DeepSeek-V4.1-Flash-1017-Maya-GGUF](https://huggingface.co/peasantsmith/DeepSeek-V4.1-Flash-1017-Maya-GGUF)) — and Maya-XS is the one a ~92 GB host can hold.
 
-| Quant | Dual (2 cards) |
-|---|---|
-| **ISTA GSQ-RCO IQ2_XXS** (`ista-iq2-xxs`: experts IQ1_M / IQ2_XXS / IQ2_XS, dense Q5_K, 138.2 GB + the 110.6 GB IQ4_NL Engram file) | `strata-maya/deepseek41-flash-dual-ista-iq2-xxs` · 8047 |
-| **unsloth UD-IQ3_S** (`ud-iq3-s`: experts IQ2_S / IQ3_XXS / IQ3_S / Q3_K / MXFP4 by layer, dense Q8_0 / BF16, 8 shards, 423.6 GB with the 161.3 GB Q6_K Engram shard; needs ~229 GB of host RAM) | `strata-maya/deepseek41-flash-dual-ud-iq3-s` · 8089 |
-| **Maya Maya-XS v2** (`maya-xs`: every routed expert IQ1_S with error-feedback rounding, dense Q8_0, 3 shards, 116.8 GB + the 161.3 GB Q6_K Engram pair it shares with Maya-S; Maya's manifest says 121 GB of VRAM + RAM hold it, its 4.3 GB drafter included — the DeepSeek quant for a host with ~92 GB of RAM) | `strata-maya/deepseek41-flash-dual-maya-xs` · 8146 |
-| **Maya Maya-S** (`maya-s`: routed experts IQ2_XXS gate/up + IQ3_XXS down, dense Q8_0, 4 backbone shards 178.2 GB + the 161.3 GB Q6_K Engram pair, shards 5-6 of the same split, 339.5 GB; its own 8.0 GB DSpark drafter; Maya's card: 92.6% the same top token as the original, +3.2% next-token loss; ~190 GB of host RAM on the one rig measured) | `strata-maya/deepseek41-flash-dual-maya-s` · 8206 |
+| Quant | Dual (2 cards) | Multi4 (4 cards) |
+|---|---|---|
+| **ISTA GSQ-RCO IQ2_XXS** (`ista-iq2-xxs`: experts IQ1_M / IQ2_XXS / IQ2_XS, dense Q5_K, 138.2 GB + the 110.6 GB IQ4_NL Engram file) | `strata-maya/deepseek41-flash-dual-ista-iq2-xxs` · 8047 | — |
+| **unsloth UD-IQ3_S** (`ud-iq3-s`: experts IQ2_S / IQ3_XXS / IQ3_S / Q3_K / MXFP4 by layer, dense Q8_0 / BF16, 8 shards, 423.6 GB with the 161.3 GB Q6_K Engram shard; needs ~229 GB of host RAM) | `strata-maya/deepseek41-flash-dual-ud-iq3-s` · 8089 | `strata-maya/deepseek41-flash-multi4-ud-iq3-s` · 8208 |
+| **Maya Maya-XS v2** (`maya-xs`: every routed expert IQ1_S with error-feedback rounding, dense Q8_0, 3 shards, 116.8 GB + the 161.3 GB Q6_K Engram pair it shares with Maya-S; Maya's manifest says 121 GB of VRAM + RAM hold it, its 4.3 GB drafter included — the DeepSeek quant for a host with ~92 GB of RAM) | `strata-maya/deepseek41-flash-dual-maya-xs` · 8146 | — |
+| **Maya Maya-S** (`maya-s`: routed experts IQ2_XXS gate/up + IQ3_XXS down, dense Q8_0, 4 backbone shards 178.2 GB + the 161.3 GB Q6_K Engram pair, shards 5-6 of the same split, 339.5 GB; its own 8.0 GB DSpark drafter; Maya's card: 92.6% the same top token as the original, +3.2% next-token loss; ~190 GB of host RAM on the one rig measured) | `strata-maya/deepseek41-flash-dual-maya-s` · 8206 | — |
 
 - **Layer split, not tensor parallel.** The slug runs `--tp 1` on two GPUs: each card holds its own layers with whole experts. With `--tp 2` both cards hold the same experts, each split between them, so the card that also carries the drafter and the head fills first and the other keeps ~4 GB it can't use. Measured on two 3090s (2026-10-25, hand-run local test images, the same pack, drafter and expert profile; tok/s narrative / code / 6K prompt): `--tp 2` 44.71 / 51.03 / 488, layer split 41.08 / 48.54 / 755. Prompts read 55% faster for 5–8% less decode, which favours agents that re-read long prompts. `MAYA_TP=2` runs tensor parallel instead.
+- **Four cards** (`strata-maya/deepseek41-flash-multi4-ud-iq3-s`; never booted on the reference rig: multi4 is community-validated by design). It runs the same layer split over four cards (`MAYA_TP=1`). Tensor parallel there is opt-in, and with UD-IQ3_S `MAYA_TP=4` alone does not form a group: the experts' down projections include Q3_K (256-value blocks, layers 10–14), which can't split DeepSeek's FFN width of 2,304 into four whole parts (nor in two, and the 64 attention heads rule out three), so the engine logs `tensor parallel 4 -> 1` and runs the layer split (`ds4_model.cu`; the width and types from the pack's `--pack-info`). `MAYA_TP=4 MAYA_DS4_TP_GGUF_UNEVEN=1` forms the four-wide group, whole blocks 3 / 2 / 2 / 2 a member: the shape Hazelhof measured for Maya-XS and ISTA on four RTX 5080s ([#2047](https://github.com/noonghunna/club-3090/issues/2047), [#2054](https://github.com/noonghunna/club-3090/issues/2054)), not with this quant. Its host RAM figure is the dual slug's 229 GB, as an upper bound: four cards hold more experts in VRAM, so the CPU lane to copy is smaller.
 - **Measured on the slug** (2026-10-25, v1.1.28 image, through `switch.sh`, `bench.sh` on its own boot, 65,536 context, a freshly seeded expert profile, 24 CPU threads, the cards capped at 230 W): 45.34 / 52.46 tok/s decode (narrative / code), 799 / 911 / 1,055 tok/s prefill @6K / @10K / @60K, 82.7% of drafts kept, 23,700 MiB VRAM a card, host RAM 106 GB (MemAvailable fall, decimal). First start ready in 183 s (the SHA-256 check took 2 min), a later one in 56 s from a cold page cache. Tensor parallel was not re-measured on the slug. **At stock power** (370 / 420 W, 2026-10-26, its own boot): prefill 1,045 / 1,186 / 1,390 tok/s (+30–32%), decode 45.79 / 50.97 (the same within noise). Prompt reading is GPU-bound; decode is set by the CPU lane, so the power cap costs only prefill.
 - **Measured on the UD-IQ3_S slug** (2026-11-02, v1.1.48 image, through `switch.sh`, `bench.sh` on its own boot, 65,536 context, 24 CPU threads, the cards capped at 230 W, no drafter): 34.68 / 33.44 tok/s decode, 557 tok/s prefill @10K, 24,102 / 24,104 MiB VRAM, host RAM 229 GB (all 218.2 GB of the CPU lane's experts copied). First start ready in 352 s (the SHA-256 check of 424 GB), a later one in 112 s. **Closer to the original than ISTA's quant:** on one 4,096-token sequence, ISTA's KL from UD-IQ3_S was 0.151 against UD-IQ3_S's own run-to-run 0.008, its top token differed at 14.8% of positions (3.5% run to run), and its perplexity was 4.97 against 4.56. That uses UD-IQ3_S as the reference, so it doesn't place ISTA on Maya's own chart (UD-IQ3_S 0.061, Q8 0.047 from the full-precision model; its scorer isn't public).
 - **Drafter:** peasantsmith's `dspark-xs2` (Maya-XS's 2-bit DSpark drafter, 4.25 GB, from [peasantsmith/DeepSeek-V4.1-Flash-1017-Maya-GGUF](https://huggingface.co/peasantsmith/DeepSeek-V4.1-Flash-1017-Maya-GGUF)), mounted at `/dspark`. Maya's pack reads Maya's drafter format only, not unsloth's dspark GGUF. ISTA's GGUF carries no DSpark geometry, and Maya v1.1.27–v1.1.28's pack builder then writes 0, so the drafter would load and never draft. The launcher writes DeepSeek-V4.1-Flash's own values into the pack when it says 0 ([UPSTREAM.md](../UPSTREAM.md)). The draft block is 5, from that geometry; `maya-ds4` has no depth flag, so `SPEC_N` doesn't apply here either. The UD-IQ3_S slug runs **no drafter**: on two 3090s neither Maya's pinned `dspark.bin` (MXFP4 experts) nor `dspark-xs2` sped it up (20-token prompt, 256 tokens, warm pass, 2026-11-02: off 38.6, `dspark.bin` 39.5, `dspark-xs2` 38.5 tok/s, ~80% of drafts kept), and the drafter's experts cost 4–8 GB more RAM. Its pack is built without one and the launcher passes `--dspark off`.
@@ -153,10 +115,11 @@ Maya also runs DeepSeek-V4.1-Flash-1017 on a second engine of its own, `maya-ds4
 
 Maya runs MiniMaxAI's [MiniMax-M3.1-Flash](https://huggingface.co/MiniMaxAI/MiniMax-M3.1-Flash) (428B MoE, 23B active a token: 128 routed experts top-4 plus a shared one, 3 leading dense layers, a block-sparse attention indexer in every layer, 1M native context) on a third engine, `maya-mm3` (`src/mm3`, from v1.1.29; mw00/project-maya#477). The slugs serve Project Maya's own GGUF quant of it, from v1.1.30.
 
-| Quant | Single (1 card) | Dual (2 cards) |
-|---|---|---|
-| **Maya-S** (`maya-s`: routed experts IQ2_XXS, the most sensitive IQ2_XS / IQ2_S / IQ3_XXS, ~2.1 bits; attention and indexers Q8_0, the rest Q6_K; 3 shards + the indexers side file, 122.5 GB) | `strata-maya/minimax31-flash-single-maya-s` · 8118 | `strata-maya/minimax31-flash-dual-maya-s` · 8059 |
+| Quant | Single (1 card) | Dual (2 cards) | Multi4 (4 cards) |
+|---|---|---|---|
+| **Maya-S** (`maya-s`: routed experts IQ2_XXS, the most sensitive IQ2_XS / IQ2_S / IQ3_XXS, ~2.1 bits; attention and indexers Q8_0, the rest Q6_K; 3 shards + the indexers side file, 122.5 GB) | `strata-maya/minimax31-flash-single-maya-s` · 8118 | `strata-maya/minimax31-flash-dual-maya-s` · 8059 | `strata-maya/minimax31-flash-multi4-maya-s` · 8209 |
 
+- **Four cards** (`strata-maya/minimax31-flash-multi4-maya-s`; never booted on the reference rig: multi4 is community-validated by design): the same layer split over four cards (a GGUF pack has no other), DSpark on the last card. Its host RAM figure is the dual slug's 102 GB, as an upper bound: four cards hold more experts in VRAM, and the ~13 GB of pinned K / V at 204,800 is the same on any card count.
 - **⚠️ License:** the MiniMax Community License (`LICENSE` in the weights' repo): free for non-commercial use, commercial use has conditions.
 - **Weights:** [peasantsmith/MiniMax-M3.1-Flash-Maya-GGUF](https://huggingface.co/peasantsmith/MiniMax-M3.1-Flash-Maya-GGUF) @`4b40cc79`, `Maya-S/` (mounted at `/gguf`) and `dspark/` (mounted at `/companions/dspark`). The dense layers 0–2's sparse-attention indexers sit in a side file, `MiniMax-M3.1-Flash-Maya-S-maya-indexers.gguf`, beside the shards: Maya's pack reads both, and stock llama.cpp loads the shards alone. Maya's own setup takes the drafter from Mia-AiLab's EXL3 repo (`tools/mm3/download.json`); the GGUF repo's `dspark/` is the same files, every one hashed equal (2026-10-27).
 - **Launcher** (`models/minimax-m3.1-flash/strata-maya/launcher/`: `mm3-entrypoint.sh`, `mm3_prepare.py`, `mm3_settings.py`). The launcher:
@@ -196,6 +159,82 @@ Maya runs MiniMaxAI's [MiniMax-M3.1-Flash](https://huggingface.co/MiniMaxAI/Mini
   - The first starts (v1.1.30, DSpark off) were ready in 72 s (dual) and 48 s (single).
   - Not measured yet: quality.
 
+## Hy4-Flash (maya-hy4)
+
+Maya runs Tencent's [Hy4-Flash](https://huggingface.co/tencent/Hy4-flash) on a fifth engine, `maya-hy4` (`src/hy4`, from v1.1.68), using Project Maya's own GGUF quants. The model is a 220B MoE with 42 layers:
+- layer 0 dense, the others with 512 routed experts (16 a token) plus a shared one;
+- MLA attention, with a sliding window on most layers and 12 indexed sparse-attention layers;
+- four Engram n-gram layers;
+- an MTP block, vision, and 1M native context.
+
+| Quant | Single (1 card) | Dual (2 cards) | Multi3 (3 cards) | Multi4 (4 cards) |
+|---|---|---|---|---|
+| **Maya-XS** (`maya-xs`, IQ2_XXS experts, Q6_K attention; model shard 44.8 GB) | `strata-maya/hy4-flash-single-maya-xs` · 8210 | `strata-maya/hy4-flash-dual-maya-xs` · 8214 | `…-multi3-maya-xs` · 8218 | `…-multi4-maya-xs` · 8222 |
+| **Maya-S** (`maya-s`, IQ2_XXS experts on layers 1–23, IQ3_XXS on 24–41; 53.0 GB) | `strata-maya/hy4-flash-single-maya-s` · 8211 | `strata-maya/hy4-flash-dual-maya-s` · 8215 | `…-multi3-maya-s` · 8219 | `…-multi4-maya-s` · 8223 |
+| **Maya-M** (`maya-m`, IQ3_XXS experts, IQ4_XS on 7 layers, Q8_0 attention; 68.4 GB) | `strata-maya/hy4-flash-single-maya-m` · 8212 | `strata-maya/hy4-flash-dual-maya-m` · 8216 | `…-multi3-maya-m` · 8220 | `…-multi4-maya-m` · 8224 |
+| **Maya-L** (`maya-l`, IQ4_XS experts, Q5_K on 5 layers, Q8_0 attention; 89.5 GB) | `strata-maya/hy4-flash-single-maya-l` · 8213 | `strata-maya/hy4-flash-dual-maya-l` · 8217 | `…-multi3-maya-l` · 8221 | `…-multi4-maya-l` · 8225 |
+
+- **⚠️ License:** the Tencent Hy License (`LICENSE` in the weights' repo, `LICENSE.hy4-flash` in Maya's).
+- **Weights:** [peasantsmith/Hy4-Flash-Maya-GGUF](https://huggingface.co/peasantsmith/Hy4-Flash-Maya-GGUF) @`9d73294d`. Each size's own file is its model shard (00001). Every size's folder also holds the same three shared files:
+  - shard 00002, the n-gram table (63.4 GB);
+  - the MTP block (`mtp/Hy4-Flash-mtp-BF16.gguf_file`, 7.5 GB);
+  - the vision tower (`Maya-XS/mmproj-Hy4-Flash-Maya-XS.gguf`, 0.8 GB).
+
+  Keep one copy of each. The catalog names the table by its `Maya-XS/` copy, and every compose mounts the shared files under its own size's names. All four sizes with the shared files take 327 GB.
+- **Not downloaded:** the repo also has a DFly2 drafter for each size (0.7–0.9 GB). From v1.1.69 `maya-hy4` can draft with it (`--dfly2`, on one GPU; several GPUs keep the MTP block), but these slugs draft with the MTP block and don't mount it.
+- **Launcher** (`models/hy4-flash/strata-maya/launcher/`: `hy4-entrypoint.sh`, `hy4_prepare.py`, `hy4_settings.py`). The launcher:
+  - checks the four files' SHA-256 against Maya's manifest, once;
+  - builds the pack with `tools/hy4/pack_gguf.py` on the data volume (`/data/hy4-maya-<size>/pack`, an index: no weights are copied);
+  - writes `maya-hy4.json` afresh at every boot and starts the server.
+
+  With the files in the page cache, the first start was ready in 60–80 s and later ones in 16 s.
+- **Placement:** everything that isn't a routed expert sits in VRAM with the cache. The card fills the rest with the most-routed experts, and a CPU lane computes the others from the memory-mapped model file.
+- **Tensor parallel:** `maya-hy4`'s `--tp auto` tries, in order (v1.1.70 on, read from `src/hy4/hy4_model.cu`):
+  1. tensor parallel with every routed expert in VRAM, over all the cards and then one card fewer down to two, each with F16 cache rows and then, under `KV=auto`, 8-bit rows;
+  2. on three or more cards, tensor parallel with the CPU lane: each card keeps the experts its VRAM takes (whole, the most routed first), the CPU computes the rest for a token and sends them to the cards for a prompt chunk, and the cache is in 8-bit rows under `KV=auto`. Maya's settings doc gives it where the group holds half the routed experts or more. Two cards skip this step, because their prompts read faster on the layer split;
+  3. the layer split.
+
+  On four or five cards each routed expert stays whole on one card, because its six 256-value blocks don't split evenly. On 2 × 3090 step 1 never fits: a member needs 24.3 / 28.5 / 36.3 / 47.1 GB for XS / S / M / L. So the dual slugs run the layer split, as before. Step 2 and the one-card-fewer tries are new in v1.1.70 (v1.1.69 took tensor parallel only where every expert fit on all the cards); the multi3 and multi4 slugs haven't been booted on the reference rig, so which step each size lands on is not measured.
+
+  The composes pass maya-hy4's own settings for this through, unset by default: `HY4_TP_LANE=0` skips step 2 (v1.1.69's choice) and `=1` takes it on two cards too (the dual slugs pass only this one); `HY4_TP_DOWN=0` skips the one-card-fewer tries; `HY4_TP_EXPERTS=slices` or `unsplit` sets how a group shares an expert. The engine's `tensor parallel not taken (…)` line names the setting it read.
+- **Drafter:** the MTP block, **on**, including on one card (GLM's `maya` drafts only on two or more). `DRAFTING=off` turns it off.
+- **K / V:** `KV=auto` (F16 latent rows, 8-bit where F16 doesn't fit), or `f16` / `q8`. They live in VRAM: the engine's KV streaming (`--kv-streaming`, v1.1.69 on) keeps the indexed layers' cache in RAM and only its newest positions in VRAM, but it's off by default and the launcher doesn't set it, so a longer context leaves fewer experts in VRAM.
+- **The n-gram table** is read from the disk a row at a time while the model answers, so Maya says to keep it on an SSD. `HY4_EG_POPULATE=1` maps it into the page cache at start instead.
+- **Settings:** as for the other Maya slugs, with Hy4-Flash's:
+  - **Effort:** `high` by default. Hy4-Flash thinks at high or not at all, so `low` / `medium` / `xhigh` / `max` run at high (the boot log says so). `none`, or `ENABLE_THINKING=false`, turns thinking off.
+  - **Sampling and name:** temperature 0.9 / top_p 1.0; the name is `hy4-flash`.
+  - **More:** `KV`, `DRAFTING` (`on` / `off`), `VISION` (`off` drops the tower; from v1.1.69 a picture borrows the prompt buffers, so it frees no VRAM), `THREADS` (`--cpu-threads`, half the CPUs by default), `HY4_EG_POPULATE` (`0` / `1`).
+- **Context:** 262,144. Maya has run its quants end to end up to 32K; on the reference rig `verify-stress` on the dual Maya-XS slug (v1.1.69) recalled a needle at every rung of its ceiling ladder, up to 240,107 tokens. The model reaches 1M; `CONTEXT` sets another. The cache sits in VRAM, so at 262K a card keeps fewer experts: 2–9% on one card and 24–57% on two, against 5–16% and 28–64% at 32K on v1.1.68.
+- **One request at a time:** `maya-hy4` has no `--parallel` yet.
+- **Checked on the reference rig** (2026-11-20, v1.1.68 image `3815b467`, 230 W): every single and dual slug, each on its own boot, booted through `switch.sh` and passed `verify-full` (9 passed, 0 failed, vision 4/4). The dual slugs were then benched with `bench.sh`, each on its own boot (v1.1.69 image `08b8a471`, 262,144 context, thinking off): narrative / code 42.83 / 58.69 tok/s on Maya-XS, 40.19 / 51.48 on Maya-S, 32.65 / 43.65 on Maya-M and 32.30 / 45.14 on Maya-L, with prefill at 10K tokens 765 / 703 / 634 / 528 tok/s and 70.6–71.7% of the MTP drafts kept. The single slugs aren't benched yet.
+  - Not benched yet.
+  - Quality per Maya's model card (same top token / KL against full precision): XS 88.5% / 0.16, S 91.8% / 0.072, M 93.6% / 0.046, L 96.6% / 0.012.
+  - multi3 and multi4 are community-validated by design.
+
+## Inkling-2-Mini (maya-ik2)
+
+Maya runs Thinking Machines' Inkling-2-Mini on a sixth engine, `maya-ik2` (`src/ik2`, from v1.1.72; a supported model upstream from v1.1.79, which dropped the "experimental preview" label). It reads unsloth's GGUF in place: there is no pack. The model is a 26B looped MoE (layers 6–17 run three times), with 128 experts per layer and 8 active per token, and a DSpark drafter of its own.
+
+| Quant | Single (1 card) |
+|---|---|
+| **unsloth UD-Q4_K_XL** (`unsloth-ud-q4kxl`: NVFP4 experts on layers 0–19, their original bits, Q8_0 on 20–23 and the dense weights; 17.63 GB) | `strata-maya/inkling-2-mini-single-ud-q4kxl` · 8230 |
+
+- **Weights:** the files Maya's own setup downloads (`tools/ik2/download.json`):
+  - the model from `unsloth/Inkling-2-Mini-GGUF` at revision `ae9327c5`;
+  - the drafter, unsloth's GGUF of the model's own DSpark drafter (0.40 GB), from Maya's `peasantsmith/Inkling-2-Mini-Maya-GGUF` at revision `37027719`.
+
+  Both are under `inkling-2-mini-gguf/unsloth-ud-q4kxl/`, and the launcher checks their SHA-256 against Maya's manifest once.
+- **The image has to build `maya-ik2`.** The recipe builds it in releases that define it, and `build.sh` checks that the image has it and that it takes every flag the launcher passes.
+- **The launcher** is the model's own, in `models/inkling-2-mini/strata-maya/launcher/`. It exports the tokenizer from the GGUF with thinkingmachines' own chat template, as Maya's setup does. That goes to the data volume, since the model folder is mounted read-only. It also writes `maya-ik2.json` there.
+- **Effort reaches the template by name**, through thinkingmachines' `effort_map`: none 0.0, minimal 0.1, low 0.2, medium 0.7, high 0.9, and 0.99 for xhigh and max. `none` turns thinking off: measured on an IPv4-validator prompt at temperature 0, no reasoning at `none` (and, up to v1.1.80, none at `minimal` on that prompt; from v1.1.82 `minimal` reaches the template as 0.1 and reasons a little, mw00/project-maya#1129), 1,033 characters at `low`, 1,962 at `medium`, 3,777 at `high`, 3,002 at `xhigh` and `max`. That differs from the same model on the vllm-inkling slugs, where `none` (0.0) still reasons. The default is `high`. There's no thinking-budget setting: the server cuts a reasoning block at a `</think>` token, which Inkling's typed segments don't use.
+- **Measured again on v1.1.82 and v1.1.83** (2026-11-27, the same IPv4 prompt at temperature 0, one card): no reasoning at `none`, 609 characters at `minimal`, 721 at `low`, 1,315 at `medium`, 1,958 at `high` (and with no effort sent), the same on both versions. At `xhigh` the answer repeats a 55-token block and Maya's loop guard ends it at about 1,700 tokens, also on both. That is greedy decoding at that effort; the slug's default sampling was not probed. The figures above are from an earlier release.
+- **Placement (v1.1.83):** where the experts don't all fit, the VRAM now holds whole layers, the looped ones first (`IK2_TIER_ORDER=picks` gives v1.1.82's placement). On one 24 GB card with UD-Q4_K_XL every expert fits (expert cache 100% hit), so the slug isn't affected.
+- **v1.1.84's Inkling changes are opt-ins for other cards**, off by default and not forwarded by the compose: `IK2_FLASH_TURING`, `IK2_PA70_TURING` (RTX 20 prompt attention), `IK2_PF_GPU1`, `IK2_PF_PEER`, `IK2_PF_HOST`, `IK2_DRAFT_GPU` (a model split over two cards), `IK2_PROF`, and a build for AMD on Windows. Upstream: with none set, the answers are the same tokens. bench.sh on its own boot on v1.1.84 (2026-11-28, GPU0, 230 W): 101.07 / 126.76 tok/s narrative / code against v1.1.83's 99.85 / 128.65 on the same card, prefill 2,054 / 1,709 tok/s at 10K / 90K (v1.1.83: 2,094 / 1,764), drafts accepted 50.0%: the same within one boot each.
+- **Drafting is auto.** At the first start, `maya-ik2` measures which decodes fastest on the card: no drafting, the prompt lookup, the drafter, or both. It keeps the choice in `ik2-drafting.txt` on the data volume, so a new container doesn't measure again. `DRAFTING=on` or `off` sets it by hand.
+- **The KV cache is FP8 (E4M3)**, Maya's default; `KV=f16` keeps 16 bits.
+- **Text only:** pictures need Maya's separate `maya-vision` encoder, which our image doesn't build.
+- **One request at a time:** Maya's setup leaves `--parallel` off, and with it set, `maya-ik2` turns drafting off.
+
 ## Tuning for your PC
 
 Maya's calibration measures decode at a few splits of each token's RAM-tier experts between the CPU and the PCIe link, and at fewer CPU threads, then keeps the fastest. It takes about 10–15 minutes, because the model loads first. Boot the slug you want to tune first and let it come up: the calibration reads the config that boot wrote, and all the topologies of one quant share its folder on the data volume, so a config last written by the one-card slug tunes one card. Then stop it, since the calibration needs the GPUs to itself. For `strata-maya/glm53-flash-single-maya-s`:
@@ -213,13 +252,13 @@ rm -f "$f"
 
 For another slug, use its compose and its quant's folder (`/data/maya-m/…`, `/data/maya-l/…`).
 - **Keep `--no-start`.** Without it Maya starts a server when it finishes, from the config our launcher wrote: listening on every address in the container, with no API key.
-- **It prints** each split and thread count it tried, then the settings it changed, e.g. `tuned for this PC: STRATA_GLM_PCIE_SHARE=0.10 (32.3 tok/s)`, or that the engine's own settings are already the fastest here.
+- **It prints** each split and thread count it tried, then the settings it changed, e.g. `tuned for this PC: MAYA_GLM_PCIE_SHARE=0.10 (32.3 tok/s)`, or that the engine's own settings are already the fastest here.
 - **The `down`** removes the network the one-off run created; without it, each tuned quant leaves one behind.
-- **Save what it printed as settings**, because the launcher writes Maya's config afresh at every boot and drops what the tuning wrote there. `STRATA_GLM_PCIE_SHARE` becomes `MAYA_PCIE_SHARE` and `STRATA_GLM_CPU_LANE` becomes `MAYA_CPU_LANE`: `bash scripts/settings.sh set MAYA_PCIE_SHARE=0.10`. Every Maya slug reads a saved value, whatever its quant or card count, so save the result of the slug you run. `switch.sh --set` doesn't accept these two settings yet.
+- **Save what it printed as settings**, because the launcher writes Maya's config afresh at every boot and drops what the tuning wrote there. `MAYA_GLM_PCIE_SHARE` becomes `MAYA_PCIE_SHARE` and `MAYA_GLM_CPU_LANE` becomes `MAYA_CPU_LANE`: `bash scripts/settings.sh set MAYA_PCIE_SHARE=0.10`. Every Maya slug reads a saved value, whatever its quant or card count, so save the result of the slug you run. `switch.sh --set` doesn't accept these two settings yet.
 
 ## Known gaps
 
 - **Quality:** not validated here (no 8-pack yet); the KL figures above are upstream's.
 - **Reasoning:** GLM-5.3's template thinks by default. Maya's server closes the thinking block when a request sends `enable_thinking: false` or `reasoning_effort: none`, unlike the llama.cpp GLM slugs, where thinking can't be turned off. The server default for requests that name none is effort `max`, as on the other GLM-5.3-Flash slugs (Maya's own setup writes `high`), with Maya's own 32K reasoning budget. `REASONING_EFFORT`, `ENABLE_THINKING` and `THINKING_BUDGET` change these server-side (above). `thinking-budget.sh` (per-effort budgets) doesn't apply: Maya has one budget for every effort.
-- **Vision and DFlash2:** not in the image. Maya's DFlash2 drafter (+12% on two cards, +19% on one 3090, by upstream's measurements) has CC BY-NC-ND weights.
+- **GLM's vision and DFlash2:** not in the image (Hy4-Flash's vision is). Maya's DFlash2 drafter (+12% on two cards, +19% on one 3090, by upstream's measurements) has CC BY-NC-ND weights.
 - **Platforms:** x86-64 only. DGX Spark (ARM) can't run it. V100s need a native build (CUDA 12).

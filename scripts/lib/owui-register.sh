@@ -62,7 +62,8 @@ except Exception: print(""); raise SystemExit
 print(",".join(sorted({str(v["port"]) for v in d.get("variants",[]) if v.get("port")})))
 ' 2>/dev/null || printf "")"
 
-if ! docker ps --format '{{.Names}}' 2>/dev/null | command grep -qx "$OWUI"; then
+if ! { _owui_names="$(docker ps --format '{{.Names}}' 2>/dev/null)" \
+       && command grep -qx "$OWUI" <<<"$_owui_names"; }; then
   log "Open WebUI ('$OWUI') not running — skipping (it's optional; start OWUI + re-run with --owui to wire)."
   exit 0
 fi

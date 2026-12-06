@@ -9,7 +9,7 @@
 
 **Current state (2026-10-20): SGLang IS shipped** — 23 registered `sgl/` slugs, all `🧪 experimental`:
 12 for Qwen3.8-27B (single/dual/multi4/multi8) and 11 for ThinkingCap-Qwen3.8-27B (dual/multi4/multi8).
-Stock `lmsysorg/sglang:v0.5.22` plus two install-script patches of ours on every SGLang compose
+Stock `lmsysorg/sglang` at the `sglang-stable.yml` pin (v0.5.23 since 2026-11-03) plus two install-script patches of ours on every SGLang compose
 (`scripts/lib/profiles/patches.yml`): the AutoRound W4A8 kernel, ON by default since 2026-09-19 (`W4A8=0`
 reverts to W4A16), and the effort thinking budget (#1603, 2026-10-10).
 
@@ -21,7 +21,7 @@ described the 2026-05 Qwen3.6-27B investigation. That is now [archived below](#a
 | What | State |
 |---|---|
 | Shipped composes | 24: Qwen3.8-27B 13 (11 registered) + ThinkingCap-Qwen3.8-27B 11 (replicas, all registered); all experimental |
-| Engine | stock `v0.5.20`, no patches required |
+| Engine | stock image at the `sglang-stable.yml` pin (v0.5.23) plus our two install-script patches (W4A8, effort budget) |
 | Tiers | `fast` (MTP n=4) · `superfast` (DFlash2) · `max`/`supermax` (fp8 weights) |
 | cuda-graph on Ampere | ✅ **works** — captures decode to bs=24 (the 2026-05 hang is gone) |
 | Concurrency | `MAX_RUNNING_REQUESTS` 2 on dual-fast and multi4/multi8, 1 on dual-max and dual-superfast; the engine also clamps to `K // r` (r=5 with MTP + extra_buffer) |
@@ -126,7 +126,7 @@ page_first_direct` are not needed; nor are a patch or `--enable-mixed-chunk`. Fl
 (#1340).
 
 Shipped as the opt-in `KV_OFFLOAD_GB` knob (plus `KV_OFFLOAD_DISK` / `KV_OFFLOAD_DIR` /
-`KV_OFFLOAD_DISK_GB`) on `sgl/qwen38-27b-dual-fast` only. The other sgl slugs are not probed yet.
+`KV_OFFLOAD_DISK_GB`) on the four dual MTP composes (`sgl/qwen38-27b-dual-fast`, `-dual-max` and their ThinkingCap replicas). The DFlash2 and multi-card composes don't wire it.
 
 | trap | detail |
 |---|---|
@@ -221,7 +221,7 @@ These each produced a wrong number for us; they are cheap to avoid and expensive
 | `mamba_*_tokens` gauges are **state slots**, not tokens | the name lies |
 | `mamba_used` **excludes** evictable entries | `K = used + available + evictable` |
 
-Detail and dates: [`learnings/sglang-engine.md`](../../../learnings/sglang-engine.md) 2026-09-14.
+Detail and dates: the 2026-09-14 metrics probe on the reference rig (not published).
 
 ---
 

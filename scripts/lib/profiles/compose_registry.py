@@ -79,7 +79,8 @@ def _entry(
     act_format="16bit",
     # True when the slug's compose is wired for the W4A8 int8-activation knob AND
     # its weights are positive-symmetric int4 (the c3 serve-confirm checkbox reads
-    # this to offer VLLM_MARLIN_INPUT_DTYPE=int8 per-launch). #609.
+    # this to offer the knob per-launch through the W4A8 gate). #609. On vLLM
+    # v0.34.0+ the knob serves --quantization humming (vllm-humming-w4a8).
     act8_capable=False,
     # Weight-offload backend when the slug serves a model too large to fit VRAM
     # by paging expert/layer weights to host RAM. None = fully resident (the
@@ -98,7 +99,7 @@ def _entry(
     # llama.cpp
     # CPU-computed expert offload (weights stay in RAM, only activations cross
     # PCIe); "prefetch" = vLLM bulk layer prefetch. Surfaced as the c3 catalog
-    # "offload" column. First used by the Laguna 118B-MoE offload slugs.
+    # "offload" column.
     offload=None,
     # True when the compose runs an adaptive expert cache (llama.cpp `--moe-cache`):
     # hot CPU-resident experts are held in spare VRAM and served from there instead

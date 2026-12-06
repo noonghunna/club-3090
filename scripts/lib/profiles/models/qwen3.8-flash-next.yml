@@ -81,6 +81,29 @@ requires_genesis: false
 # SUMMED. Reading one pool's `used=N/N` as the device total under-reports badly.
 # ---------------------------------------------------------------------------
 
+# #1951 — the reasoning-effort surface, written down ONCE here; the gateway
+# render and the omp overrides read this instead of restating it. The compose
+# keeps the DEFAULT — note the Strata and bucko-vllm routes deliberately leave
+# REASONING_EFFORT unset and so run at xhigh (their engines'
+# `by_model.qwen3.8-flash-next.default_when_unset`); that is a per-route
+# default, not this ladder.
+effort:
+  levels: [low, medium, xhigh]
+  template_kwarg: true    # llama.cpp and Project Maya also read chat_template_kwargs.reasoning_effort
+  budget_map: true        # effort_budget.py LEVELS == this ladder (pinned by test-effort-profiles)
+  evidence: >-
+    Same template family as qwen3.8-27b: the vLLM composes mount
+    models/qwen3.8-27b/vllm/patches/qwen38-reasoning-effort-template and the
+    llamacpp-club3090 moecache compose the GGUF twin
+    (models/qwen3.8-flash-next/llamacpp-club3090/compose/dual/unsloth-ud-q4kxl/moecache.yml:110)
+    — both fold high->xhigh, minimal->low and max->xhigh, then raise_exception
+    on anything still outside low|medium|xhigh (`none` inside chat_template_kwargs,
+    unrecognized strings). A top-level reasoning_effort "none" never reaches the
+    template on llama.cpp and runs at xhigh (PROVENANCE.md, "`none` does not turn
+    thinking off on this engine").
+    Wire-probed 2026-10-20 (qwen3.8-27b/llama-cpp/patches/
+    qwen38-gguf-reasoning-effort-template/PROVENANCE.md, the byte-identical template).
+
 weights:
   unsloth-ud-q4kxl:
     path: qwen3.8-flash-next-gguf/UD-Q4_K_XL
@@ -477,7 +500,7 @@ weights:
       - UD-IQ4_XS/Qwen3.8-Flash-Next-UD-IQ4_XS-00003-of-00004.gguf
       - UD-IQ4_XS/Qwen3.8-Flash-Next-UD-IQ4_XS-00004-of-00004.gguf
     verify_glob: "UD-IQ4_XS/*.gguf"
-    manual_note: "Unsloth's Dynamic v3.1 UD-IQ4_XS of Qwen3.8-Flash-Next (revision d9620119, 2026-11-04): 4 shards, 93.67 GB; shard 4 is the 28.8 GB per-layer embedding (n-gram) table, byte-identical to UD-IQ3_XXS's and UD-Q4_K_XL's (sha256 5de8b5db...). Experts mostly IQ4_XS with Q5_0 in 33 layers (Strata 0.2.11 added Q5_0). ⚠️ Shard 2 (49.6 GB) is close to huggingface_hub's 50 GB single-file limit: /opt/ai/hf-download.sh prefetches every large shard with curl range-resume and checks its sha256. Served by Strata as --family unsloth --model UD-IQ4_XS-v31."
+    manual_note: "Unsloth's Dynamic v3.1 UD-IQ4_XS of Qwen3.8-Flash-Next (revision d9620119, 2026-11-04): 4 shards, 93.67 GB; shard 4 is the 28.8 GB per-layer embedding (n-gram) table, byte-identical to UD-IQ3_XXS's and UD-Q4_K_XL's (sha256 5de8b5db...). Experts mostly IQ4_XS with Q5_0 in 33 layers (Strata 0.2.11 added Q5_0). ⚠️ Shard 2 (49.6 GB) is close to huggingface_hub's 50 GB single-file limit for the classic download path; setup.sh sends any file over it through its resilience ladder (resumable curl, sha256-checked). Served by Strata as --family unsloth --model UD-IQ4_XS-v31."
   unsloth-ud-iq3xxs:
     path: qwen3.8-flash-next-gguf/UD-IQ3_XXS
     local_subdir: qwen3.8-flash-next-gguf

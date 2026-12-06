@@ -1,4 +1,5 @@
 #!/usr/bin/env bash
+# c3-test-tier: unit
 # setup-ai-studio.sh skip-path regression (#715 gap 5).
 #
 # The invariant: SKIP_BUILD / SKIP_DOWNLOAD skip ONLY the build / download —

@@ -1,4 +1,5 @@
 #!/usr/bin/env bash
+# c3-test-tier: unit
 # Guard: served-model resolution prefers the LOADED model and never trusts a
 # non-model response — and verify-stress counts tokens when usage is null.
 #

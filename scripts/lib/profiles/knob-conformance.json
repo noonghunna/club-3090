@@ -103,6 +103,18 @@
    "REASONING_EFFORT": true,
    "THINKING_BUDGETS": "the per-effort budget knobs name Qwen3.8's levels (low / medium / xhigh, effort_budget.py LEVELS); its levels are low / high / max"
   },
+  "hy4-flash": {
+   "evidence": "Hy4-Flash's own chat template (the GGUF's tokenizer.chat_template, which tools/hy4/pack_gguf.py copies into the pack's tokenizer/; Maya's copy serve/fixtures/hy4_flash/chat_template.jinja): reasoning_effort high / max / no_think, unknown levels taken as high; serve/frontend.py renders thinking off (enable_thinking false, or reasoning_effort none) as no_think and every other level as high",
+   "ENABLE_THINKING": true,
+   "REASONING_EFFORT": true,
+   "THINKING_BUDGETS": "the per-effort budget knobs are effort_budget.py's, which only the vLLM / SGLang composes run; Maya's server takes one budget for every level (THINKING_BUDGET)"
+  },
+  "inkling-2-mini": {
+   "evidence": "thinkingmachines/Inkling-2-Mini chat_template.jinja: reasoning_effort none / minimal / low / medium / high / xhigh / max or a number in [0.0, 0.99]; no enable_thinking",
+   "ENABLE_THINKING": "its template has no enable_thinking, and nothing turns its reasoning off (reasoning_effort none is 0.0, which still reasons); REASONING_EFFORT covers the dial",
+   "REASONING_EFFORT": true,
+   "THINKING_BUDGETS": "the per-effort budget knobs name Qwen3.8's levels (low / medium / xhigh, effort_budget.py LEVELS); its levels are none / minimal / low / medium / high / xhigh / max or a number"
+  },
   "inkling-small": {
    "evidence": "unsloth/Inkling-Small-GGUF tokenizer.chat_template (GGUF header): reasoning_effort none ... max or a number; no enable_thinking",
    "ENABLE_THINKING": "its template has no enable_thinking (thinking off is reasoning_effort none, which REASONING_EFFORT already covers)",
@@ -163,6 +175,12 @@
    "REASONING_EFFORT": true,
    "THINKING_BUDGETS": true
   },
+  "qwen4-35b-a3b": {
+   "evidence": "upstream models/templates/Qwen4-35B-A3B.jinja (read in the llama.cpp checkout — the shipped GGUF embeds the same template natively): enable_thinking true|false|none (else raise), reasoning_effort xhigh|high|low|off with default('high'), and the template raises on a conflicting pair (thinking true + effort off, thinking false + any other effort)",
+   "ENABLE_THINKING": true,
+   "REASONING_EFFORT": "the template's reasoning_effort is real and per-request (wire-probed 2026-12-04: a top-level field and a chat_template_kwarg both reach it), but it does not apply as a LAUNCH knob here: llama.cpp injects a server-side --reasoning-effort into EVERY request, and this template RAISES on enable_thinking=false paired with any other effort, so a compose-level default turns the stack's thinking-off switch into an HTTP 500. The compose carries no such flag; the deployment default is the engine pair's default_when_unset (engines/llama-cpp-local.yml).",
+   "THINKING_BUDGETS": "the per-effort budget knobs are effort_budget.py's (Qwen3.8's levels), which only the vLLM / SGLang composes run; llama.cpp takes one --reasoning-budget for every level"
+  },
   "thinkingcap-27b": {
    "evidence": "LeaderboardModel1/ThinkingCap-Qwen3.6-27B-AutoRound-W4A16-Tuning chat_template.jinja: enable_thinking",
    "ENABLE_THINKING": true,
@@ -208,6 +226,43 @@
    "source": {
     "file": "docs/engines/STRATA_MAYA.md",
     "contains": "Maya's `--spec` is documented for its DFlash2 drafter"
+   }
+  },
+  {
+   "knobs": [
+    "REASONING_EFFORT",
+    "SPEC_N"
+   ],
+   "match": {
+    "engine": [
+     "strata"
+    ],
+    "model": [
+     "inkling-2-mini"
+    ]
+   },
+   "why": "Our launcher doesn't set Strata's Inkling default effort (the server's STRATA_INKLING_EFFORT, low unless set; requests choose their own from 0.2.21), and strata-inkling's DSpark drafter is built into the SQ-20 file with no depth setting (--spec is the Flash-Next engine's flag)",
+   "source": {
+    "file": "docs/engines/STRATA.md",
+    "contains": "the slug takes no effort, thinking or budget setting of its own"
+   }
+  },
+  {
+   "knobs": [
+    "SPEC_N"
+   ],
+   "match": {
+    "engine": [
+     "qengine"
+    ],
+    "model": [
+     "inkling-2-mini"
+    ]
+   },
+   "why": "QEngine's Inkling drafter takes no draft depth: it drafts up to 7 tokens a step with its own confidence stop (INK_TAU, from the drafter file), and INK_DRAFTER=0, QEngine's own name, turns it off",
+   "source": {
+    "file": "docs/engines/QENGINE.md",
+    "contains": "the Inkling drafter has no depth setting"
    }
   }
  ],

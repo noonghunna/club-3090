@@ -59,18 +59,31 @@ FAKE_SCENARIO:
   no_ignore_eos   healthy, but a request carrying ignore_eos gets HTTP 400 with
                   maya-mm3's reason ("ignore_eos: this engine does not apply token
                   biases"); min_tokens alone is served. FAKE_400_MSG rewords the 400
+  honours_force   healthy, but a forced request (ignore_eos or min_tokens) runs to its
+                  max_tokens, as vLLM / llama.cpp / QEngine do: the positive control for
+                  bench.sh's decode-at-depth reading.
+  ignores_force   healthy, takes ignore_eos and min_tokens, and still ends after 4 tokens,
+                  as Strata does (and Maya's Inkling engine with min_tokens), unless the
+                  prompt asks for a long answer (bench.sh's LONG_ANSWER_ASK).
   stream_error    healthy start, then the stream ends on an ERROR CHUNK, the way
                   Project Maya v1.1.65 ends an answer the engine faulted on (#827):
                   a few content deltas, data: {"error": {...}} with no choices,
                   the usage chunk and [DONE]. bench.sh must count the run as a
                   failed request, not a short normal one
+  reasoning_first the first half of every streamed answer arrives as REASONING in
+                  vLLM >= 0.34's field (choices[0].delta.reasoning; `reasoning_content`
+                  is only a deprecated input name there), slowly (FAKE_REASONING_DELAY,
+                  default 0.02 s per chunk), then the rest as content. TTFT must land on
+                  the FIRST reasoning chunk, not on the first answer token (2026-11-21:
+                  Inkling-2-Mini on vLLM read 2-8 s TTFT on a 27-token prompt)
   engine_422      every completion gets HTTP 422 with Maya's engine_error body,
                   whose reason carries the digits 400 (a position): the prefill
                   calibrator must report it as a FAIL, not 'exceeds the served
                   context'
   ctx_400         every completion gets llama.cpp's own over-context 400
-                  (exceed_context_size_error), whose wording names none of the
-                  phrases bench.sh matches: only the status says it is context
+                  (exceed_context_size_error). Its wording is what bench.sh matches
+                  today ("available context size"); the status is NOT a criterion —
+                  a 400 for any other reason must stay a FAIL (case 24).
   probefail       the n_layer line NEVER appears, so the layer probe times out --
                   and the process IGNORES SIGTERM, the way a real server does
                   while still inside model load. Only a probe that escalates past
@@ -100,6 +113,10 @@ SLOTS = [int(s) for s in os.environ.get("FAKE_SLOTS", "742,337").split(",")]
 # heuristic bench.sh used to size haystacks with is a per-tokenizer guess, and a
 # ratio of 1.0 would hide the very overshoot item 7 exists to fix.
 TOK_PER_WORD = float(os.environ.get("FAKE_TOK_PER_WORD", "1.375"))
+# Prompt-token ceiling above which a request is refused with the engine's over-context
+# 400 (0 = never). test-bench-capture's clamp case drives a small /props window with an
+# inflating tokenizer so the calibrator's own request is what crosses it.
+OVERFLOW_TOKS = int(os.environ.get("FAKE_OVERFLOW_TOKS", "0"))
 SHORT_EOS    = int(os.environ.get("FAKE_SHORT_EOS", "6"))
 FIRE_EVERY   = int(os.environ.get("FAKE_FIRE_EVERY", "4"))   # low_fire: 1 in N
 EXPERT_KIB   = int(os.environ.get("FAKE_EXPERT_KIB", "1536"))
@@ -107,6 +124,7 @@ EXPERT_KIB   = int(os.environ.get("FAKE_EXPERT_KIB", "1536"))
 # needs a measured phase LONGER than the 1 Hz dmon sample period raises it, since
 # a phase shorter than the sample period genuinely contains no samples.
 TOK_DELAY    = float(os.environ.get("FAKE_TOKEN_DELAY", "0.002"))
+REASON_DELAY = float(os.environ.get("FAKE_REASONING_DELAY", "0.02"))
 # Per-canvas denoise cost for the canvas/canvas_mixed scenarios. Spent BEFORE the
 # block becomes visible, which is what collapses the decode window to zero width.
 CANVAS_DELAY = float(os.environ.get("FAKE_CANVAS_DELAY", "0.05"))
@@ -116,7 +134,15 @@ CANVAS_DELAY = float(os.environ.get("FAKE_CANVAS_DELAY", "0.05"))
 # reports pasted it as one. A CSV here cycles the logged rate through such a
 # sample so the plausibility gate can be driven end to end.
 PP_JITTER    = [float(x) for x in os.environ.get("FAKE_PP_JITTER", "").split(",") if x.strip()]
+# Requests are numbered when they ARRIVE, and every per-request choice below
+# (jitter value, canvas shape, low_fire) reads that request's own number, never
+# the live counter. This is a ThreadingHTTPServer: a handler that read
+# `_req_n[0]` after its stream ended picked up the NEXT request's number
+# whenever the client was faster than the handler thread. Two consecutive
+# requests then logged the same jitter value, so the scrape saw 13,13 instead
+# of 13,8044 (GitHub's runner, 2026-12-02).
 _req_n       = [0]
+_req_lock    = threading.Lock()
 
 
 def fake_tokens(text):
@@ -145,7 +171,9 @@ def opt(name, default=None):
     return argv[argv.index(name) + 1] if name in argv else default
 host = opt("--host", "127.0.0.1")
 port = int(opt("--port", "8080"))
-ctx  = int(opt("-c", "4096"))
+# FAKE_CTX lets a test set the served window without touching argv (the -c value the
+# real server's own banner/fingerprint would carry): /props answers with this.
+ctx  = int(os.environ.get("FAKE_CTX") or opt("-c", "4096"))
 
 # FAKE_PID_FILE: write our OWN pid where the caller can read it.
 # `$!` from the launching shell is NOT reliable here — the shebang plus an `env`
@@ -314,7 +342,9 @@ class H(BaseHTTPRequestHandler):
                         "(./maya.sh --setup)"), "type": "invalid_request_error"}}, code=400)
             return
 
-        _req_n[0] += 1
+        with _req_lock:
+            _req_n[0] += 1
+            rid = _req_n[0]                # THIS request's number (see _req_lock)
         if SC == "maya":
             log("maya ds4 serve: drafts 100 of 107 kept; 7 rejected")
         # Which endpoint was actually driven — bench.sh's ENDPOINT knob is only
@@ -324,12 +354,32 @@ class H(BaseHTTPRequestHandler):
         prompt_text = req.get("prompt") if raw_completion else "".join(
             str(m.get("content", "")) for m in (req.get("messages") or []))
         want_usage = bool((req.get("stream_options") or {}).get("include_usage"))
+        # FAKE_OVERFLOW_TOKS: the shape a real over-context rejection has on a server
+        # whose window is smaller than the request — every request whose counted prompt
+        # plus requested completion exceeds it answers with the engine's over-context 400
+        # (llama.cpp's wording, which is what bench.sh matches), and nothing else changes.
+        # A calibrator that inflates its own measured request walks straight into this.
+        if OVERFLOW_TOKS > 0 and SC not in ("ctx_400", "req_errors", "engine_422"):
+            _pt = fake_tokens(str(prompt_text or ""))
+            if _pt + int(req.get("max_tokens", TOKS) or 0) > OVERFLOW_TOKS:
+                log(f"[fake] overflow: prompt {_pt} + gen {req.get('max_tokens')} > {OVERFLOW_TOKS}")
+                self._json({"error": {"code": 400, "type": "exceed_context_size_error",
+                            "message": "the request exceeds the available context size, try increasing it"}},
+                           code=400)
+                return
         try:
             gen = int(req.get("max_tokens", TOKS))
         except Exception:
             gen = TOKS
+        long_ask = "keep writing until you are stopped" in str(prompt_text or "")
+        if long_ask:
+            log("[fake] long-answer prompt")
         if SC == "no_tokens":
             emit = 0
+        elif SC == "honours_force" and (req.get("ignore_eos") or req.get("min_tokens")):
+            emit = gen
+        elif SC == "ignores_force":
+            emit = gen if long_ask else min(gen, 4)
         elif SC == "short_eos":
             # EOSes far below max_tokens no matter what was asked for — a chat-tuned
             # model answering briefly. Degenerates a 5-run shape to n=1 in silence.
@@ -345,7 +395,7 @@ class H(BaseHTTPRequestHandler):
         if SC == "canvas":
             canvas = max(emit, 1)                       # everything in one block
         elif SC == "canvas_mixed":
-            canvas = max(emit, 1) if _req_n[0] % 2 == 1 else max(emit // 2, 1)
+            canvas = max(emit, 1) if rid % 2 == 1 else max(emit // 2, 1)
 
         self.send_response(200)
         self.send_header("Content-Type", "text/event-stream")
@@ -354,6 +404,28 @@ class H(BaseHTTPRequestHandler):
         def chunk(s: str):
             b = s.encode()
             self.wfile.write(f"{len(b):X}\r\n".encode() + b + b"\r\n"); self.wfile.flush()
+        # Per-request timings the sweep scrapes for server-side decode TPS. Logged
+        # BEFORE the stream's last chunks, as llama-server prints its timings
+        # before it sends the final response: once the client has seen the end of
+        # a request, its lines are in the log. Logged after the end, a bench that
+        # scraped the moment its last run returned could miss that run's line.
+        timed = [False]
+        def log_timings():
+            timed[0] = True
+            ptoks = fake_tokens(str(prompt_text or ""))
+            pp_rate = PP_JITTER[(rid - 1) % len(PP_JITTER)] if PP_JITTER else ptoks * 1.0
+            log(f"print_timing: prompt eval time = 1000.00 ms / {ptoks} tokens "
+                f"( 1.00 ms per token, {pp_rate:.2f} tokens per second)")
+            log(f"print_timing: eval time = 1000.00 ms / {max(emit,1)} tokens "
+                f"( 1.00 ms per token, {max(emit,1)*2.5:.2f} tokens per second)")
+            # low_fire: HIGH acceptance, but the drafter only fires on a minority of
+            # requests. Acceptance without that base rate is a deception (measured:
+            # 0.992 acceptance on 5 of ~20 requests, zero on novel content).
+            if SC == "low_fire":
+                if rid % FIRE_EVERY == 0:
+                    log("draft acceptance = 0.992")
+            else:
+                log("draft acceptance = 0.951")
         try:
             if canvas:
                 i = 0
@@ -373,15 +445,18 @@ class H(BaseHTTPRequestHandler):
             for i in emit_loop:
                 if raw_completion:
                     d = {"choices": [{"text": f"tok{i} "}]}
+                elif SC == "reasoning_first" and i < emit // 2:
+                    d = {"choices": [{"delta": {"reasoning": f"thought{i} "}}]}
                 else:
                     d = {"choices": [{"delta": {"content": f"tok{i} "}}]}
                 chunk("data: " + json.dumps(d) + "\n\n")
-                time.sleep(TOK_DELAY)
+                time.sleep(REASON_DELAY if (SC == "reasoning_first" and i < emit // 2) else TOK_DELAY)
             if SC == "stream_error":
                 # Maya's StreamJob: the fault becomes a choices-less error chunk
                 chunk("data: " + json.dumps({"error": {"type": "server_error",
                       "message": "the engine stopped this answer on an error at position 14003"}}) + "\n\n")
                 emit = min(emit, 4)
+            log_timings()
             if want_usage:
                 # ONLY when asked. The sweep's driver indexes choices[0]
                 # unconditionally and would raise IndexError on a choices-less
@@ -397,21 +472,8 @@ class H(BaseHTTPRequestHandler):
             chunk("")                              # terminating 0-length chunk
         except (BrokenPipeError, ConnectionResetError):
             pass
-        # per-request timings the sweep scrapes for server-side decode TPS
-        ptoks = fake_tokens(str(prompt_text or ""))
-        pp_rate = PP_JITTER[(_req_n[0] - 1) % len(PP_JITTER)] if PP_JITTER else ptoks * 1.0
-        log(f"print_timing: prompt eval time = 1000.00 ms / {ptoks} tokens "
-            f"( 1.00 ms per token, {pp_rate:.2f} tokens per second)")
-        log(f"print_timing: eval time = 1000.00 ms / {max(emit,1)} tokens "
-            f"( 1.00 ms per token, {max(emit,1)*2.5:.2f} tokens per second)")
-        # low_fire: HIGH acceptance, but the drafter only fires on a minority of
-        # requests. Acceptance without that base rate is a deception (measured:
-        # 0.992 acceptance on 5 of ~20 requests, zero on novel content).
-        if SC == "low_fire":
-            if _req_n[0] % FIRE_EVERY == 0:
-                log("draft acceptance = 0.992")
-        else:
-            log("draft acceptance = 0.951")
+        if not timed[0]:                           # the client went away mid-stream
+            log_timings()
 
 if SC == "hang":
     while True:

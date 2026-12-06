@@ -1,4 +1,5 @@
 #!/usr/bin/env bash
+# c3-test-tier: catalog
 # test-qengine-kv-bits.sh — QEngine's opt-in 4-bit KV cache reaches the engine, and stays off by default.
 #
 # WHY: QEngine 1.3.6 reads QE_KV_BITS (the 27B, libqengine.so) and FLASH_KV_BITS (Flash-Next,

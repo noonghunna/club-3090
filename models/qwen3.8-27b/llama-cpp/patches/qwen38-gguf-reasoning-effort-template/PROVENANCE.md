@@ -98,6 +98,33 @@ The stock-template 500 was not re-measured on Flash-Next: it follows from the id
 (the raise is in the template, not the engine). On this instruct server a top-level `none` with no
 `enable_thinking` renders thinking closed, because the server's own `--reasoning off` applies.
 
+## Re-measured on v1.1.0 (b12774), 2026-11-29
+
+`llamacpp/qwen38-27b-single-iq4xs` on the `llama-cpp-local` pin, image
+`ghcr.io/ggml-org/llama.cpp@sha256:207146b5…` (`llama-server --version`: `1.1.0-dev (build 12774,
+commit 171527522)`), booted with `switch.sh --force`, with the compose's
+`LLAMA_ARG_CHAT_TEMPLATE_KWARGS={"reasoning_effort":"medium"}` in effect. Nothing changed from
+2026-10-20. Two changes in v1.1.0 touch this path (`docs/UPSTREAM.md`, the v1.1.0 pin row):
+ggml-org/llama.cpp#32763 passes `reasoning_effort: "none"` only to templates that support it, and
+ggml-org/llama.cpp#32332 answers the levels a template rejects with 400. Neither changes anything on this template.
+
+| request | `POST /apply-template` | `/v1/chat/completions` |
+|---|---|---|
+| no effort | the compose's `medium` | 200, reasoning |
+| top-level `none` | byte for byte `xhigh`, think block open | 200, reasoning |
+| top-level `xhigh`, `high`, `max`; `xhigh` in kwargs | identical to each other | 200 (`xhigh` and `max` sent) |
+| top-level `low`, `minimal`; `low` in kwargs | identical to each other, different from `medium` and `xhigh` | 200 (`low` and `minimal` sent) |
+| `none` in `chat_template_kwargs` | 500, the template's raise | 500 |
+| `bogus`, both forms | 500 | 500 |
+| `chat_template_kwargs: {"enable_thinking": false}` | think block closed (`<think>\n\n</think>`) | 200, no `reasoning_content` (3 tokens) |
+
+`GET /props` → `chat_template_caps` lists `reasoning_effort_levels` `["low", "medium", "max"]` and
+an empty `reasoning_effort_rejected`. The clamp makes `max` and `minimal` render, so #32332's 400
+has nothing to answer, and an unknown name still gets the template's 500. `none` is in neither
+list, and a top-level `none` still renders as the template's own `xhigh`, above the compose's
+`medium`. So `none` still does not turn thinking off on this engine;
+`chat_template_kwargs: {"enable_thinking": false}` does.
+
 ## Why not reuse the vLLM template
 
 It is built from Qwen's safetensors `chat_template.jinja`, which differs from the GGUF's:

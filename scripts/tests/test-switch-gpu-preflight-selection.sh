@@ -1,4 +1,5 @@
 #!/usr/bin/env bash
+# c3-test-tier: catalog
 # test-switch-gpu-preflight-selection — switch.sh's free-memory preflight checks the cards
 # a selection names, whether it names them by index or by UUID.
 #
@@ -41,14 +42,15 @@ chmod +x "$T/bin/nvidia-smi"
 
 # run <NVIDIA_VISIBLE_DEVICES|-unset-> → "pass" or "refused", stderr in $T/err
 run() {
-  PATH="$T/bin:$PATH" SEL="$1" bash -c '
+  local last
+  last="$(PATH="$T/bin:$PATH" SEL="$1" bash -c '
     unset CUDA_VISIBLE_DEVICES NVIDIA_VISIBLE_DEVICES FORCE
     [ "$SEL" = "-unset-" ] || export NVIDIA_VISIBLE_DEVICES="$SEL" CUDA_VISIBLE_DEVICES="$SEL"
     VARIANT=test/slug
     . "$1"
     gpu_preflight
     echo pass
-  ' _ "$T/fn.sh" 2>"$T/err" | tail -1 | command grep -qx pass && echo pass || echo refused
+  ' _ "$T/fn.sh" 2>"$T/err" | tail -1)" && command grep -qx pass <<<"$last" && echo pass || echo refused
 }
 
 # Positive controls first: the stub's busy card is caught, and free cards pass.

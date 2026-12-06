@@ -1,4 +1,5 @@
 #!/usr/bin/env bash
+# c3-test-tier: unit
 # Test for verify-stress.sh ceiling ladder (#199) — validates:
 #   1. get_n_ctx() reads llama.cpp /props → default_generation_settings.n_ctx (nested)
 #   2. get_n_ctx() falls back to top-level n_ctx (some llama.cpp forks)
@@ -184,7 +185,7 @@ assert_eq "get_n_ctx: QEngine Flash-Next's boot log (ready, context)" "131072" \
 assert_eq "get_n_ctx: a restarted QEngine container: the last boot's context" "65536" \
   "$(qe_ctx "$QE_IMG" '[qflash 46s] ready, context 262144\n[qflash 51s] ready, context 65536\n' qengine-qwen38-flash-next-dual)"
 assert_eq "get_n_ctx: the same words in a non-QEngine container's log are not read" "0" \
-  "$(qe_ctx "vllm/vllm-openai:v0.33.0" 'ready, context 131072\n' some-vllm)"
+  "$(qe_ctx "vllm/vllm-openai:v0.34.0" 'ready, context 131072\n' some-vllm)"
 assert_eq "get_n_ctx: CONTAINER=none reads no container log" "0" \
   "$(qe_ctx "$QE_IMG" '[qflash 46s] ready, context 262144\n' none)"
 rm -rf "$qe_dir"
@@ -307,7 +308,7 @@ case "$*" in
   *-i\ 0*memory.free*|*memory.free*-i\ 0*) printf "381\n" ;;
   *memory.free*)
     # When -i is passed, only return that GPU's value
-    if echo "$*" | grep -q '\-i'; then
+    if command grep -q '\-i' <<<"$*"; then
       gpu="$(echo "$*" | sed 's/.*-i *\([^ ]*\).*/\1/')"
       case "$gpu" in
         0) printf "381\n" ;;

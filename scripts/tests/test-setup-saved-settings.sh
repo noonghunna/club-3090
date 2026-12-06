@@ -1,4 +1,5 @@
 #!/usr/bin/env bash
+# c3-test-tier: catalog
 # test-setup-saved-settings — setup.sh saves settings through the ONE writer (club-3090#1466, 1c).
 #
 # setup.sh writes two settings, and both used to land in files of their own:

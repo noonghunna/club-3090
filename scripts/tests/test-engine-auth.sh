@@ -1,4 +1,5 @@
 #!/usr/bin/env bash
+# c3-test-tier: catalog
 #
 export PYTHONUTF8="${PYTHONUTF8:-1}"
 # test-engine-auth — scripts/lib/engine-auth.sh sends an engine's API key with our requests, and only
@@ -16,7 +17,8 @@ export PYTHONUTF8="${PYTHONUTF8:-1}"
 #   4. The other delivery paths: every python request in the bench / verify-stress / bench-agentic /
 #      concurrency_probe / soak-helper / compaction / deep-context chain goes through
 #      scripts/lib/engine_http.py — which resolves the key from the URL through the helpers
-#      (401-lazily, §4b) — never a re-derived key; strata_metrics.py, switch.sh's wait_ready and
+#      (401-lazily, §4b; the estate launcher's readiness check too) — never a re-derived key;
+#      strata_metrics.py, switch.sh's wait_ready and
 #      Open WebUI registration read the key the helper found; the chain's shells enable it for the
 #      URL or CONTAINER they settle on; quality-test.sh's --api-key fallback reads CLUB_ENGINE_API_KEY.
 #
@@ -49,7 +51,7 @@ case "$name" in
   strata-nokey)  img=ghcr.io/niko1221/strata:0.2.1-cuda13;          env='' ;;
   strata-old)    img=ghcr.io/noonghunna/strata-club3090:v0.1.45;     env='' ;;
   maya)          img=ghcr.io/noonghunna/strata-maya-club3090:v1.1.17; env='MAYA_GPUS=0,1' ;;
-  vllm-keyed)    img=vllm/vllm-openai:v0.33.0;                       env='API_KEY=not-for-us-0000000000' ;;
+  vllm-keyed)    img=vllm/vllm-openai:v0.34.0;                       env='API_KEY=not-for-us-0000000000' ;;
   *) echo "Error: No such object: $name" >&2; exit 1 ;;
 esac
 case "$fmt" in
@@ -107,7 +109,8 @@ pass "after enable: curl sends exactly the key (subshells too); children get CLU
 got="$(bash -c 'source scripts/lib/engine-auth.sh; club_engine_auth_enable vllm-keyed; printf "%s|%s" "$(type -t curl)" "$(curl -s "$1")"' _ "$U")"
 [[ "$got" == "file|none" ]] || fail "with no key, curl must stay the real curl and send nothing ($got)"
 pass "with no key (a vLLM container): curl untouched, no header"
-bash -c 'source scripts/lib/engine-auth.sh; club_engine_auth_enable strata-new; declare -f curl' | command grep -q -F '@<(printf' \
+{ _curl_fn="$(bash -c 'source scripts/lib/engine-auth.sh; club_engine_auth_enable strata-new; declare -f curl')" \
+  && command grep -q -F '@<(printf' <<<"$_curl_fn"; } \
   || fail "the header must come from a process substitution, never the command line"
 pass "the key reaches curl through a process substitution, not its command line"
 
@@ -205,6 +208,24 @@ PY
 )"
 [[ "$got" == none ]] || fail "engine_http sent a key to a server that never asked for one ($got)"
 pass "engine_http: a server that does not 401 sees the identical keyless request"
+
+# The estate launcher's readiness check (launch.sh --estate-file, pod.sh up) goes through engine_http
+# too. A bare probe never saw a Strata instance ready (401 until it gets its key), so the boot waited
+# out its whole timeout on a healthy server. Positive and negative control: the keyed server reads
+# ready only when its container (and so its key) can be found.
+estate_ready() { python3 - "$1" <<'PY'
+import sys; sys.path.insert(0, "."); import scripts.lib.profiles.estate_cli as ec
+print(ec.endpoint_ready(int(sys.argv[1])))
+PY
+}
+! command grep -q -E 'urllib\.request\.urlopen\(' scripts/lib/profiles/estate_cli.py \
+  || fail "estate_cli.py: a request bypasses engine_http.urlopen"
+[[ "$(estate_ready "$(cat "$tmp/port401")")" == True ]] \
+  || fail "estate endpoint_ready: a keyed engine never read ready (its 401 did not resolve the container's key)"
+[[ "$(FAKE_ENGINE_PORT=1 estate_ready "$(cat "$tmp/port401")")" == False ]] \
+  || fail "estate endpoint_ready: a 401 with no container to take a key from must stay not-ready"
+[[ "$(estate_ready "$(cat "$tmp/port")")" == True ]] || fail "estate endpoint_ready: a keyless engine no longer reads ready"
+pass "estate endpoint_ready: a keyed engine is ready with its container's key, a keyless one as before"
 
 # club_engine_auth_enable_for_url: the shell half — URL in, container+key resolved by the helpers.
 got="$(bash -c 'source scripts/lib/engine-auth.sh; club_engine_auth_enable_for_url "$1"; curl -s "$1"' _ "$U2")"

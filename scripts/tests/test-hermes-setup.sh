@@ -1,4 +1,5 @@
 #!/usr/bin/env bash
+# c3-test-tier: unit
 # test-hermes-setup — scripts/hermes-setup.sh manages ONE `club` provider in Hermes
 # Agent's config.yaml, from a snapshot of the gateway, and touches nothing else.
 #

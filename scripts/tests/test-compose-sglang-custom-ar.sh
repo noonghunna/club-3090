@@ -1,4 +1,5 @@
 #!/usr/bin/env bash
+# c3-test-tier: catalog
 # test-compose-sglang-custom-ar — the SGLang composes' custom all-reduce gate (#2008).
 #
 # SGLang runs its own all-reduce kernel (V2) only where every card pair is NVLink; over PCIe it falls

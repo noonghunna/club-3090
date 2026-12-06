@@ -1,4 +1,5 @@
 #!/usr/bin/env bash
+# c3-test-tier: unit
 # test-served-slots — guards for scripts/lib/served-slots.sh, the ONE served-slot-count
 # detector (#1577), and for how a run that could not read it is reported.
 #
@@ -72,7 +73,7 @@ start_stub BAD  "{\"/get_server_info\":{\"max_running_requests\":true},\"/props\
 for p in "${PIDS[@]}"; do kill -0 "$p" 2>/dev/null || fail "recorded stub PID $p is not running"; done
 
 # Positive control on the stubs: if they don't answer, every "empty" result below is vacuous.
-curl -s -m 3 "$SGL/get_server_info" | command grep -q '"max_running_requests": 4' \
+{ _sgl_info="$(curl -s -m 3 "$SGL/get_server_info")" && command grep -q '"max_running_requests": 4' <<<"$_sgl_info"; } \
   || fail "stub self-test: SGLang stub does not answer /get_server_info"
 echo "  ✓ stub endpoints up (self-test)"
 
@@ -123,7 +124,7 @@ printf '%s\n' "[qflash] 16 sequence slots over a pool of 256 periods" "[qflash 4
   "[qflash] 8 sequence slots over a pool of 256 periods" "[qflash 51s] ready, context 262144" > "$STUB_CMDS_DIR/c-qe-restart.log"
 # Not QEngine: the same words in another engine's log must not be read as its slot count
 echo "vllm serve /model --port 8000" > "$STUB_CMDS_DIR/c-notqe"
-echo "vllm/vllm-openai:v0.33.0" > "$STUB_CMDS_DIR/c-notqe.image"
+echo "vllm/vllm-openai:v0.34.0" > "$STUB_CMDS_DIR/c-notqe.image"
 echo "a user prompt that says 9 sequence slots" > "$STUB_CMDS_DIR/c-notqe.log"
 # A vLLM derivative that starts vLLM from its own entrypoint: no Cmd, vLLM's non-default-args line in the log.
 # The line is HyperQwen's own on the reference rig (2026-11-03), trimmed.

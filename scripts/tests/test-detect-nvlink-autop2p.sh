@@ -1,4 +1,5 @@
 #!/usr/bin/env bash
+# c3-test-tier: unit
 # detect_nvlink.sh `auto` mode must auto-enable PCIe P2P when nvidia-smi reports
 # P2P=OK between all pairs (a patched consumer-GPU driver on a P2P-capable layout),
 # and MUST stay off when P2P is unavailable (stock driver → CNS, or cards on

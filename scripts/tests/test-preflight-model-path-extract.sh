@@ -1,4 +1,5 @@
 #!/usr/bin/env bash
+# c3-test-tier: catalog
 #
 # Guard for preflight.sh's in-container model-path extractor (club-3090#1306).
 #
@@ -31,7 +32,8 @@ EXTRACT() { command grep -hv '^[[:space:]]*#' "$@" 2>/dev/null \
 
 # --- 1. the live regex in preflight.sh must exclude backslash ---------------
 if command grep -c 'cache/huggingface/\[\^' "${ROOT}/scripts/preflight.sh" >/dev/null 2>&1 \
-   && command grep 'cache/huggingface/\[\^' "${ROOT}/scripts/preflight.sh" | command grep -q '\\\\'; then
+   && { _extractor="$(command grep 'cache/huggingface/\[\^' "${ROOT}/scripts/preflight.sh")" \
+        && command grep -q '\\\\' <<<"$_extractor"; }; then
   ok "preflight.sh's extractor excludes backslash"
 else
   bad "preflight extractor excludes backslash" "a backslash inside the character class" "not excluded"

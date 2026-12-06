@@ -1,4 +1,5 @@
 #!/usr/bin/env bash
+# c3-test-tier: catalog
 # test-compose-env-declared-unused.sh — the INVERSE of
 # test-compose-entrypoint-env-declared.sh: a compose may not declare a
 # SCRIPT-LEVEL knob that nothing reads.
@@ -71,6 +72,14 @@ ENGINE_EXACT = {"PATH", "HOME", "HOSTNAME", "LD_LIBRARY_PATH", "PWD", "IFS",
                 # 0.2.10's reply-only penalty window
                 "STRATA_PCIE_AUTO_SPLIT", "STRATA_PCIE_K_RULE", "STRATA_PCIE_SHARE_MAX",
                 "STRATA_PENALTY_PROMPT",
+                # 0.2.17: the route tail skip (off unless set; 7 turns it on) and the two-card CPU prefill share
+                "STRATA_ROUTE_TAIL_SKIP", "STRATA_SPLIT_CPU_SHARE",
+                # 0.2.23: the DFlash 2 drafter file for Inkling (Strata's inkling_family.dflash2_sidecar and the
+                # strata-inkling 0.1.70 engine both read it)
+                "STRATA_INK_DFLASH2",
+                # Strata's image entrypoint (/opt/strata/entrypoint.sh) passes DRAFTING as `strata launch --drafting`
+                # (the Inkling slug sets it; Maya's launchers read their own DRAFTING in the repo)
+                "DRAFTING",
                 # from 1.3.2
                 "FLASH_PFB_ALIAS", "FLASH_PREFIX_GB", "FLASH_YARN", "FLASH_LEND_CHECK",
                 # 1.3.2's copy-engine prefill pipeline switch (#1841)
@@ -79,9 +88,18 @@ ENGINE_EXACT = {"PATH", "HOME", "HOSTNAME", "LD_LIBRARY_PATH", "PWD", "IFS",
                 "FLASH_RUN_TIMEOUT_S",
                 # 1.3.4's parallel mode (tensor parallel / layer pipeline)
                 "FLASH_PAR", "FLASH_GRAPH_MB", "FLASH_PFGRAPH_WINDOW", "FLASH_ATTN_DMIN",
+                # QEngine's Inkling engine (libqinkling.so) and server read these (1.6.0 on); named one by one,
+                # like FLASH_ above
+                "INK_SLOTS", "INK_DRAFTER", "INK_DRAFTER_FILE", "INK_DENSE8", "INK_DENSE8_FILE", "INK_MAX_CTX",
+                "INK_BG_REARM", "INK_ADMIT_REPLY_ROWS", "INK_ARCHIVE_SYNC_ROWS",
                 # 1.3.5: the VRAM-pressure handling, the start-up context fit, kernel preload, repeatable text
                 "FLASH_VRAM_ADAPT", "FLASH_VRAM_LOW_MB", "FLASH_VRAM_TARGET_MB", "FLASH_CTX_FIT",
                 "FLASH_PRELOAD", "FLASH_ATTN_CHUNK",
+                # 1.7.0: Qwen4-35B-A3B's two-card prefill (D3), read by its engine (libqflash_q35.so)
+                "FLASH_PP_CP", "FLASH_CP_MIN_TOKENS", "FLASH_CP_PRIO", "FLASH_DFLASH",
+                # the share of each K / V array the big-batch tails may take (src/flash/flash.cu, env_double;
+                # 0.05 turns the tails off in D3 for bpx03/QEngine#60)
+                "FLASH_PFB_ALIAS_FRAC",
                 # 1.3.5.8: an idle conversation above every generating one leaves VRAM after this many seconds
                 # (src/flash/flash_capi.cpp, env_double)
                 "FLASH_EC_RECLAIM_ABOVE_S",
@@ -99,7 +117,16 @@ ENGINE_EXACT = {"PATH", "HOME", "HOSTNAME", "LD_LIBRARY_PATH", "PWD", "IFS",
                 # ... and these, each found in the v1.1.65 image (build/maya-ds4; the last two in
                 # serve/ too): the PCIe lane rule (#956), the TP prompt flow, TP groups of 3, kept conversations
                 "DS4_STREAM_TIE", "DS4_FLOW_TP", "DS4_TP_UNEVEN_HEADS", "MAYA_DS4_SLOT_KEEP",
-                "MAYA_DS4_KEEP_THINKING"}
+                "MAYA_DS4_KEEP_THINKING",
+                # ... and these, read at the v1.1.67 tag (56b5216a): the idle sleeps (v1.1.66, #951;
+                # src/core/glm_fast_path.cu, src/ds4/ds4_model.cu via ds4_env) and two GLM diagnostics
+                # (src/core/glm_prefill.cu, src/core/glm_fast_path.cu)
+                "MAYA_GLM_SERVICE_NAP_US", "MAYA_GLM_SERVICE_SLEEP_MS",
+                "MAYA_DS4_SERVICE_NAP_US", "MAYA_DS4_SERVICE_SLEEP_MS",
+                "MAYA_GLM_PREFILL_CHECK", "MAYA_GLM_TIER_VERIFY",
+                # ... and these, read at the v1.1.70 tag (b6632a0b) by maya-hy4 (src/hy4/hy4_model.cu, getenv):
+                # tensor parallel with the CPU lane (#1068), one card fewer (#1078), unsplit experts (#1062)
+                "HY4_TP_LANE", "HY4_TP_DOWN", "HY4_TP_EXPERTS"}
 
 # DEBT REGISTER — each entry must name WHY the dead knob is deliberate.
 # Shrink it; never grow it silently. An entry here means a documented knob is

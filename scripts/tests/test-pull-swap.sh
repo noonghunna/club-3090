@@ -1,4 +1,5 @@
 #!/usr/bin/env bash
+# c3-test-tier: unit
 # Pull-Gate — `pull.sh --profile-like ... --dry-run --json` SHAPE contract.
 #
 # Exercises the ADDITIVE `--json` emit on the evaluate-only gate and asserts:

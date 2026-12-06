@@ -1,4 +1,5 @@
 #!/usr/bin/env bash
+# c3-test-tier: catalog
 # test-catalog-baseline — the baseline induction tool's contract
 # (catalog-baselines slice 2, scripts/catalog-baseline.sh).
 #

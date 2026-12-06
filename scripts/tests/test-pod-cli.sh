@@ -1,4 +1,5 @@
 #!/usr/bin/env bash
+# c3-test-tier: unit
 # test-pod-cli.sh — scripts/pod.sh + the estate_cli pod verbs
 # (#610 Phase A′). Runs hardware-free via CLUB3090_FAKE_GPUS (kv-calc prices
 # by card NAME, no real GPU needed) so CI exercises the full lifecycle:

@@ -1,4 +1,6 @@
 #!/usr/bin/env bash
+# c3-test-tier: unit
+# c3-test-lane: serial-net
 # Guard for verify-full's [10/10] vision check.
 #
 # Exists because a gate that only ever passes is worthless: the vision check was
@@ -61,7 +63,7 @@ expect(){ # $1=mode $2=regex that MUST appear on the vision line $3=label
   local out
   out="$(URL="http://127.0.0.1:$PORT" MODEL=mock-model CONTAINER=none \
         timeout 180 bash "$ROOT/scripts/verify-full.sh" 2>&1 | grep -aA1 '\[10/10\]')"
-  if printf '%s' "$out" | grep -qaE "$2"; then
+  if command grep -qaE "$2" <<<"$out"; then
     echo "  ✅ $3"
   else
     echo "  ❌ $3 — expected /$2/, got:"; printf '%s\n' "$out" | sed 's/^/       /'

@@ -9,25 +9,98 @@ lineage:
   base: null
   base_version: null
   source: "https://github.com/Niko1221/Strata"
-  source_ref: "d2f096475817d4666c364c820b0ca830f751cfc5"
+  source_ref: "117c554a849ee34b46be7055de552d32fb1aa2b1"
   chain: []
-  delta: "Independent C++/CUDA engine for Qwen3.8-Flash-Next with its own Python server and Terminal; uses ggml's CPU backend and llama.cpp's mtmd/gguf-py as libraries. Pinned to the image upstream publishes (ghcr.io/niko1221/strata:<release>-cuda13, from 0.2.1 on), built from its signed engine packages"
+  delta: "Independent C++/CUDA engine for Qwen3.8-Flash-Next (and, on its strata-inkling engine in the same image, Inkling-2-Mini) with its own Python server and Terminal; uses ggml's CPU backend and llama.cpp's mtmd/gguf-py as libraries. Pinned to the image upstream publishes (ghcr.io/niko1221/strata:<release>-cuda13, from 0.2.1 on), built from its signed engine packages"
 image_env: STRATA_IMAGE
 install:
   method: docker_image
   # Upstream's own image `<release>-cuda13` (RTX 20-50, driver >= 580), built by their docker-images
   # workflow from the signed engine packages; the engine version is its com.strata.engine label.
   # scripts/strata-pin-bump.sh writes the two pin- lines (the first earlier pin is the rollback).
-  # pin-current: 0.2.13 · upstream d2f09647 · engine 0.1.59 · pinned 2026-11-09 · booted strata/qwen3.8-flash-next-ud-iq4xs-dual (ready 48 s, verify-full 8/0, draft acceptance 0.98 over 195 drafted; Auto still runs the standard DFlash2 drafter, --draft dflash2 --spec 6 --draft-conf 0.35, each flag once on the engine's command line, as 0.2.13 changes the DFlash2 defaults only on Strix Halo and 48 GB+ Blackwell cards; MemAvailable 140.8 GiB at ready, swap 0.9 GiB after). 0.2.13.1 (Control 0.1.59.1, an Intel Arc fix for the Linux app) has no -cuda13 image and doesn't reach us
-  # pin-earlier: 0.2.12 `c3a85342…` (upstream 146df3c4, engine 0.1.58, 2026-11-07); 0.2.11 `871e1e79…` (upstream c3b3f503, engine 0.1.57, 2026-11-05); 0.2.9 `83e37db8…` (upstream c62d5e3a, engine 0.1.55, 2026-10-31); 0.2.8 `27f04a74…` (upstream 870aedd9, engine 0.1.54, 2026-10-30); 0.2.7 `db96cd9b…` (upstream 5e8a4cca, engine 0.1.52, 2026-10-27); 0.2.3 `d39ca9fc…` (upstream 5c8dd322, engine 0.1.48, 2026-10-23); 0.2.2 `17e96f76…` (upstream 011c9e60, engine 0.1.47, 2026-10-22); 0.2.1 `a0398afb…` (upstream 90767252, engine 0.1.46, #1764, 2026-10-20); club-3090's own builds of upstream's Dockerfile (strata-club3090): v0.1.45 `75deea40…` (2026-10-17), v0.1.44.1 `fb97d83b…` (2026-10-14), v0.1.43.1 `7f8643c8…` (2026-10-13, the one that also carried sm_90)
-  spec: ghcr.io/niko1221/strata@sha256:b6e1876515d5663047a7cd8dfee5223c8b2d117710eb2a9c285a433fb6e4a703
+  # pin-current: 0.2.27 · upstream 117c554a · engine 0.1.73 · pinned 2026-12-05 · booted strata/inkling-2-mini-sq20-single (bench.sh, then verify-full)
+  # pin-earlier: 0.2.24 `153358bd…` (upstream 70ac2f24, engine 0.1.72, 2026-12-04); 0.2.23 `547f0781…` (upstream 4560d037, engine 0.1.69, 2026-11-28); 0.2.22 `bd66d4d3…` (upstream b28ca95e, engine 0.1.69, 2026-11-27); 0.2.21 `992c38a2…` (upstream d46f5f26, engine 0.1.67, 2026-11-24); 0.2.19 `5cf423c2…` (upstream c6f6427d, engine 0.1.65, 2026-11-23); 0.2.17 `51d39e3f…` (upstream 12d491da, engine 0.1.63, 2026-11-20); 0.2.13 `b6e18765…` (upstream d2f09647, engine 0.1.59, 2026-11-09); 0.2.12 `c3a85342…` (upstream 146df3c4, engine 0.1.58, 2026-11-07); 0.2.11 `871e1e79…` (upstream c3b3f503, engine 0.1.57, 2026-11-05); 0.2.9 `83e37db8…` (upstream c62d5e3a, engine 0.1.55, 2026-10-31); 0.2.8 `27f04a74…` (upstream 870aedd9, engine 0.1.54, 2026-10-30); 0.2.7 `db96cd9b…` (upstream 5e8a4cca, engine 0.1.52, 2026-10-27); 0.2.3 `d39ca9fc…` (upstream 5c8dd322, engine 0.1.48, 2026-10-23); 0.2.2 `17e96f76…` (upstream 011c9e60, engine 0.1.47, 2026-10-22); 0.2.1 `a0398afb…` (upstream 90767252, engine 0.1.46, #1764, 2026-10-20); club-3090's own builds of upstream's Dockerfile (strata-club3090): v0.1.45 `75deea40…` (2026-10-17), v0.1.44.1 `fb97d83b…` (2026-10-14), v0.1.43.1 `7f8643c8…` (2026-10-13, the one that also carried sm_90)
+  spec: ghcr.io/niko1221/strata@sha256:b6dd088e08ccf41c6332e5b7e07dbc2789e49813eedd9d7b748e1ee5cff3e42b
 supported_model_families:
-  - qwen4exp              # Qwen3.8-Flash-Next family: Strata is written for this model only
+  - qwen4exp              # Qwen3.8-Flash-Next family (the Strata engine itself)
+  - inkling2-loop-moe     # Inkling-2-Mini, on Strata's strata-inkling engine (shipped in the image since 0.2.19)
 supported_weight_formats:
   - gguf                  # ISTA-DASLab GSQ-RCO i-quants (+ Unsloth UD-Q4_K_XL, experimental)
+  - strata                # Strata's own .strata builds (Inkling-2-Mini SQ-20)
 supported_kv_formats:
   - q8_0                  # nearest catalog token for Strata's int8 KV (--kv int8), MEASURED 2026-10-06
+  - fp16                  # strata-inkling's own default KV with host KV offload (kv_fmt 0), MEASURED 2026-11-23
+  - fp8_e4m3              # strata-inkling --kv fp8 (kv_fmt 1; the engine's fp8_e4m3), the Inkling slug's default, MEASURED 2026-11-28
 supported_drafters: []    # MTP is Strata's built-in draft layer (--spec), not a club drafter
+# #1951 — what this engine changes about effort. The Flash-Next Strata
+# composes leave REASONING_EFFORT unset ON PURPOSE (#1951 decision 2026-11-06:
+# these routes stay at the template's xhigh), so default_when_unset is
+# load-bearing for the render. The wire off switch is PROBED (2026-11-15,
+# qwen3.8-flash-next-iq3s-dual :8018): a request's reasoning_effort none
+# answers with no thinking block, so off_switch/supports_none are declared.
+effort:
+  off_switch: "none"
+  supports_none: true
+  by_model:
+    qwen3.8-flash-next:
+      default_when_unset: xhigh
+      supports_none: true
+      maps: {high: xhigh, max: xhigh}
+      evidence: >-
+        docs/engines/STRATA.md "Reasoning and sampling defaults": with no
+        settings, a request that names no effort runs at the checkpoint
+        template's `reasoning_effort|default('xhigh')`, and `high` also maps to
+        `xhigh`. This fold table is NOT the one the same model gets on
+        vllm-stable, which also folds minimal->low. The request path's accepted
+        set is the pinned image's own `EFFORT` table
+        (`terminal/serve/frontend.py`: none/off/minimal/disabled/false -> off,
+        low, medium, high -> xhigh, xhigh, max -> xhigh, maximum -> xhigh);
+        `effort_kwargs` raises only for a name outside that table, and its 400
+        text "use none, low, medium or high" lists FEWER names than the server
+        accepts. The one check that does refuse `xhigh` is
+        `clean_shared_defaults` (`server.py` ~9220), which validates the saved
+        defaults of `POST /settings`, not a request. CORRECTION 2026-11-17
+        (review of #2091): the 2026-11-15 reading that `xhigh`/`max` 400 as
+        request names — and with it `refuses: [xhigh]` and the claim that a
+        client echoing the unset default back gets a 400 — is superseded.
+        Re-measured 2026-11-17 on this rig's qwen3.8-flash-next-iq3s-dual
+        (:8018, the same slug and pinned image 0.2.13, b6e18765): `none`,
+        `low`, `medium`, `high`, `xhigh`, `max` and `maximum` all answer 200
+        with real reasoning content; only a name outside the table (`extreme`)
+        400s. And `POST /settings` with `xhigh` or `max` 400s with exactly
+        "reasoning_effort: none, low, medium or high" — the only 400 that
+        rejects those two names. The pair's none claim stands from the
+        2026-11-15 probe: reasoning_effort none -> 0 chars of
+        reasoning_content (low -> 214).
+    inkling-2-mini:
+      default_when_unset: low
+      supports_none: true
+      evidence: >-
+        From 0.2.21 (engine 0.1.67) Strata's Inkling dialect
+        (terminal/serve/inkling_dialect.py) hands the request's effort to the
+        template: EFFORT_LEVEL none 0.0, minimal 0.1, low 0.2, medium 0.7, high
+        0.9, xhigh and max 0.99. A request that names none gets DEFAULT_EFFORT,
+        the server's STRATA_INKLING_EFFORT or else "low" (our launcher doesn't
+        set it). reasoning_effort none and enable_thinking false are level 0,
+        with enable_thinking false in the template, so thinking is off. A name
+        outside its EFFORT table raises ("unknown reasoning effort"). Measured
+        2026-11-24 on strata/inkling-2-mini-sq20-single (0.2.21's image), an
+        IPv4-validator prompt at temperature 0, reasoning_content chars
+        (completion tokens): none 0 (129), minimal 929 (427), low 1,274 (563),
+        medium 1,548 (602), high 2,510 (924), xhigh 2,883 (1,074); unset gave
+        exactly low's 1,274 (563). Top-level reasoning_effort and
+        chat_template_kwargs gave the same. HISTORY: in 0.2.19 and 0.2.20 the
+        dialect overwrote every request's effort with "none" (normalize_effort()
+        returned "none"); measured 2026-11-23 on 0.2.20's image, verify-full's
+        thinking check got no reasoning on either question.
+  evidence: >-
+    Engine-wide (off_switch / supports_none): measured 2026-11-15 on
+    qwen3.8-flash-next-iq3s-dual (:8018) — reasoning_effort none -> 0 chars of
+    reasoning_content (low -> 214). Measured on that one pair; it is the
+    server's request handling, not a template property. The 400 wording is
+    under-inclusive of the accepted set — see the pair's evidence and its
+    2026-11-17 correction.
+
 notes: >
   Strata (github.com/Niko1221/Strata, MIT): its own C++/CUDA engine for Qwen3.8-Flash-Next plus a
   Python server and a Terminal (`strata launch`), not a llama.cpp fork; it uses ggml's CPU backend

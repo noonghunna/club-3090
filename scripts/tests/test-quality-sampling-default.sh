@@ -1,4 +1,6 @@
 #!/usr/bin/env bash
+# c3-test-tier: unit
+# c3-test-lane: serial-results
 #
 export PYTHONUTF8="${PYTHONUTF8:-1}"
 # test-quality-sampling-default — guards #1579's decision: quality numbers measure the model AS
