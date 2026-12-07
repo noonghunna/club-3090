@@ -312,6 +312,37 @@ output. The 8-pack on two cards (this conversion with the n-gram table from the 
 off and 127 / 135 on (pass at 1 / 3), level with the vLLM slug on the same export (112 / 122, 130 / 134). The folder
 README has what each vendored file is and when to drop it.
 
+## Activation steering
+
+QEngine can steer a model with control vectors while serving: a direction per layer is added to the residual stream
+(`add`) or its component removed from it (`project`, which is how refusal removal, "abliteration", works without
+changing the weights). Upstream documents it in `docs/advanced.md` → Activation steering. Every QEngine compose
+passes the settings through and mounts a vectors folder; nothing changes unless you set them.
+
+| Setting | What it does |
+|---|---|
+| `QE_STEERING=1` / `<name>` | loads the included vectors and yours, and makes that vector every request's default (`1`: the included `refusal_projection`); unset or `0`: none |
+| your vectors | llama.cpp control-vector `.gguf` files, each with its `.json` sidecar, in `~/.local/share/club-3090/qengine-vectors/` (the launcher creates it; `QE_VECTORS_DIR` moves it), mounted at `/vectors` |
+| `QE_STEER`, `QE_STEER_DIR`, `QE_STEER_DEFAULT`, `QE_STEER_META`, `QE_STEER_MODEL_CHECK` | QEngine's own variables, passed through; they win over `QE_STEERING` |
+
+A request picks a vector or turns steering off with a `steering` field: `"steering": "<name>"`, `{"vector": "<name>",
+"mode": "project", "scale": 0.5}` or `false`. Requests with different steering batch together, and cached prompts are
+kept apart by steering. `GET /v1/steering` lists what loaded.
+
+| Model on QEngine | Steering | Included vector |
+|---|---|---|
+| Qwen3.8-Flash-Next | ✅ | `refusal_projection` (project, layers 8-33), off by default |
+| Qwen3.8-27B | ✅ | none: your own |
+| Inkling-2-Mini | ✅ (layers are its 48 layer visits) | none: your own |
+| Qwen4-35B-A3B | 🟡 the code path is present, untested upstream | none: your own |
+
+- **Safety:** upstream's notes on the included vector: it removes a refusal direction, so the model declines far fewer
+  requests; that removes a safety behaviour, and you are responsible for what the model outputs with it on. It also
+  shifts ordinary outputs slightly; every published number is measured with steering off.
+- **Your own vectors** carry `compatibility.model` naming the checkpoint (its `qengine_checkpoint`) or QEngine refuses
+  them (`QE_STEER_MODEL_CHECK=0` skips that check). A vector asked for by name that can't load stops the start with the
+  reason; one that merely fails a check is listed under `dropped`.
+
 ## Thinking and effort
 
 Our knobs reach QEngine through its server flags (in `QE_EXTRA_ARGS`) or its own variables:

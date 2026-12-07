@@ -93,6 +93,15 @@
 # `switch.sh --set` saves only our knobs for this slug; it refuses QEngine's own names, because they aren't
 # catalogued launch settings. Set those for one launch, or for every QEngine slug:
 #   FLASH_MAX_SEQS=2 bash scripts/switch.sh --force qengine/qwen4-35b-a3b-single-autoround
+# Activation steering (upstream docs/advanced.md → Activation steering; off unless set): a control vector is added to,
+# or projected out of, the residual stream at chosen layers, per request ("steering": "<name>" | {"vector", "mode",
+# "scale", "layers"} | false). Vectors load at start:
+#   QE_STEERING=1 | <name>  load the included vectors plus yours and make that one every request's default; 0 / unset: none
+#   QE_VECTORS_DIR          your own vectors (llama.cpp control-vector .gguf + its .json sidecar), mounted at /vectors;
+#                           default <data dir>/qengine-vectors (~/.local/share/club-3090/qengine-vectors), made by the launcher
+#   QE_STEER, QE_STEER_DIR, QE_STEER_DEFAULT, QE_STEER_META, QE_STEER_MODEL_CHECK  QEngine's own, passed through (they win
+#                           over QE_STEERING)
+#   This model: upstream lists the code path as present but untested, with no vector included: your own only.
 services:
   qengine-qwen4-35b-a3b-single-autoround:
     image: ${QENGINE_IMAGE:-ghcr.io/bpx03/qengine@sha256:9357b49f4bfcee79d766d9c2581b81a51b56d73bcecba83acbf5ce2c25bea5a8}
@@ -130,6 +139,8 @@ services:
       - ${MODEL_DIR:-../../../../../../models-cache}/qwen4-35b-a3b-dflash2:/app/models/Qwen4-35B-A3B-DFlash2:ro
       # ~/.cache/qengine: tune tables, stats, logs and the one-engine-per-GPU locks
       - ${CLUB3090_ENGINE_CACHE_DIR:-../../../cache}/qengine:/root/.cache/qengine
+      # your own steering vectors (header: QE_VECTORS_DIR); QEngine's entrypoint loads /vectors when QE_STEERING is set
+      - ${QE_VECTORS_DIR:-${CLUB3090_DATA_DIR:-../../../../../..}/qengine-vectors}:/vectors:ro
     environment:
       # the card as the container numbers it (device_ids above picks which)
       - QE_GPUS=0
@@ -180,6 +191,13 @@ services:
       - QE_LOOP_GUARD_PENALTY
       - QE_LOOP_GUARD_THINK
       - QE_METRICS_PORT
+      # activation steering (header): QEngine's entrypoint and server read these
+      - QE_STEERING
+      - QE_STEER
+      - QE_STEER_DIR
+      - QE_STEER_DEFAULT
+      - QE_STEER_META
+      - QE_STEER_MODEL_CHECK
       - QE_EXTRA_ARGS
       # our launch knobs, mapped onto QEngine's flags by the entrypoint below
       - ENABLE_THINKING
