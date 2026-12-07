@@ -203,6 +203,15 @@
 # they aren't catalogued launch settings. Set those for one launch, or for every QEngine slug:
 #   QE_MAX_SEQS=32 bash scripts/switch.sh --force qengine/qwen38-27b-dual
 #   bash scripts/settings.sh set QE_KV_ARCHIVE_GB=8
+# Activation steering (upstream docs/advanced.md → Activation steering; off unless set): a control vector is added to,
+# or projected out of, the residual stream at chosen layers, per request ("steering": "<name>" | {"vector", "mode",
+# "scale", "layers"} | false). Vectors load at start:
+#   QE_STEERING=1 | <name>  load the included vectors plus yours and make that one every request's default; 0 / unset: none
+#   QE_VECTORS_DIR          your own vectors (llama.cpp control-vector .gguf + its .json sidecar), mounted at /vectors;
+#                           default <data dir>/qengine-vectors (~/.local/share/club-3090/qengine-vectors), made by the launcher
+#   QE_STEER, QE_STEER_DIR, QE_STEER_DEFAULT, QE_STEER_META, QE_STEER_MODEL_CHECK  QEngine's own, passed through (they win
+#                           over QE_STEERING)
+#   This model: supported, no vector included: your own only (its sidecar's compatibility.model names this checkpoint).
 services:
   qengine-qwen38-27b-dual:
     image: ${QENGINE_IMAGE:-ghcr.io/bpx03/qengine@sha256:9357b49f4bfcee79d766d9c2581b81a51b56d73bcecba83acbf5ce2c25bea5a8}
@@ -232,6 +241,8 @@ services:
       # ~/.cache/qengine: the GEMM tune table, the KV split, stats, logs, the one-engine-per-GPU locks and
       # (1.3.2 on) the release assets it downloads
       - ${CLUB3090_ENGINE_CACHE_DIR:-../../../cache}/qengine:/root/.cache/qengine
+      # your own steering vectors (header: QE_VECTORS_DIR); QEngine's entrypoint loads /vectors when QE_STEERING is set
+      - ${QE_VECTORS_DIR:-${CLUB3090_DATA_DIR:-../../../../../..}/qengine-vectors}:/vectors:ro
       # the effort -> thinking-budget map, the same file the vLLM and SGLang composes mount
       - ../../../../../../scripts/lib/effort_budget.py:/etc/club3090/effort_budget.py:ro
       # KV_OFFLOAD_DISK=1: QEngine's disk cache, in qengine-qwen3.8-27b/ under this folder
@@ -262,6 +273,13 @@ services:
       - QE_LOOP_GUARD_PENALTY
       - QE_LOOP_GUARD_THINK
       - QE_METRICS_PORT
+      # activation steering (header): QEngine's entrypoint and server read these
+      - QE_STEERING
+      - QE_STEER
+      - QE_STEER_DIR
+      - QE_STEER_DEFAULT
+      - QE_STEER_META
+      - QE_STEER_MODEL_CHECK
       - QE_HANG_S
       - QE_THINKING_BUDGET
       - QE_THINK_TAIL
