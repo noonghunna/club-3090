@@ -6,6 +6,8 @@ ternary build), ExLlamaV3, and engines built for one model: Strata, Project Maya
 HyperQwen ([`docs/engines/`](docs/engines/README.md)). Pick a model for your card count, launch it with
 one command, and get an OpenAI-compatible API.
 
+Our Project Maya image carries Maya's Qwen4 engine, under its own attribution licence: Qwen4 engine by Peasant Smith / Project Maya - https://github.com/mw00/project-maya
+
 > 📣 **The newest slugs, numbers and caveats are posted in [Announcements](https://github.com/noonghunna/club-3090/discussions/categories/announcements) first.** The repo docs catch up afterwards, so when a page here and an announcement disagree, the announcement is newer. The card pages below link each slug to its announcement thread.
 
 ## Pick your path

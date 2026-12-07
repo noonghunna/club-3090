@@ -31,6 +31,9 @@
 #      - DeepSeek's engine build/maya-ds4 is there, its libraries resolve, and it and
 #        tools/ds4/pack_gguf.py offer every flag our DeepSeek launcher passes; its seed expert
 #        profile (data/expert-profile-ds4.bin) is there;
+#      - Qwen4-35B-A3B's engine build/maya-qwen4moe (v1.2.0 on) resolves, its --help lists every flag our Qwen4 launcher
+#        passes, its --version prints the Attribution Notice our docs show (Q4_NOTICE), its cubins cover every arch,
+#        and its licence and tokenizer tools are there;
 #      - gguf-py imports and the pack builder indexes the release's synthetic GLM-5 model;
 #      - every package in the release's setup.py PY_PACKAGES (less cmake / ninja) is installed in
 #        the .venv at a version it accepts;
@@ -71,6 +74,13 @@ REQUIRED_HY4_PACK_FLAGS="${REQUIRED_HY4_PACK_FLAGS:---model --out --mmproj --mtp
 # build/maya-ik2 (v1.1.72 on; required where the release's CMakeLists.txt defines it). maya-ik2 stops at a flag it does
 # not know; --serve is the server's own
 REQUIRED_IK2_FLAGS="${REQUIRED_IK2_FLAGS:---model --max-context --draft --drafting --threads --serve}"
+# ... and the Qwen4-35B-A3B launcher's (models/qwen4-35b-a3b/strata-maya/launcher/, the slug that runs maya-qwen4moe), for
+# build/maya-qwen4moe (v1.2.0 on; required where the release's cmake/qwen4moe.cmake defines it), read from its --help as
+# Maya's own setup does (tools/qwen4moe_setup.py flags_in_help)
+REQUIRED_Q4_FLAGS="${REQUIRED_Q4_FLAGS:---serve --model --max-context --kv --backend --drafting --cal-file --mmproj}"
+# The notice the Qwen4 engine's licence (Project Maya Attribution License 1.0) asks club-3090 to show; maya-qwen4moe
+# --version prints it as its second line. A release that changes it changes what README.md and the docs must say.
+Q4_NOTICE="Qwen4 engine by Peasant Smith / Project Maya - https://github.com/mw00/project-maya"
 
 TAG="" PUSH=0 FORCE=0 VERIFY="" JOBS=""
 usage() { awk 'NR > 1 && !/^#/ {exit} NR > 1 {sub(/^# ?/, ""); print}' "$0"; }
@@ -266,6 +276,42 @@ $absent"
     say "check: maya-ik2 resolves and takes every flag the Inkling-2-Mini launcher passes; its tokenizer tools are there"
   fi
 
+  # Qwen4-35B-A3B's engine (its strata-maya slug; Maya v1.2.0 on, defined in cmake/qwen4moe.cmake): required where the
+  # release defines it. It picks its CUDA archs itself, uncached, so the archs check above says nothing about it: its
+  # cubins are listed at build time (cuobjdump) and every arch of CUDA_ARCHITECTURES must be among them
+  if "${run[@]}" grep "$ref" -q -s -E '^ *add_executable\(maya-qwen4moe ' /opt/maya/cmake/qwen4moe.cmake; then
+    local q4=/opt/maya/build/maya-qwen4moe
+    "${run[@]}" test "$ref" -x "$q4" || die "$ref has no $q4 although the release's cmake/qwen4moe.cmake defines maya-qwen4moe"
+    missing="$("${run[@]}" ldd "$ref" "$q4" | command grep 'not found' \
+               | command grep -v -E 'libcuda\.so|libnvidia' || true)"
+    [[ -z "$missing" ]] || die "libraries of $q4 missing from the image:
+$missing"
+    # (its exit status for --help is not part of the check: what it lists is)
+    help="$("${run[@]}" "$q4" "$ref" --help 2>&1 || true)"
+    command grep -q -- '--serve' <<<"$help" || die "$q4 --help printed no usage:
+$help"
+    absent=""
+    for f in $REQUIRED_Q4_FLAGS; do
+      command grep -q -E -- "(^|[^a-z-])$f([^a-z-]|$)" <<<"$help" || absent="$absent $f"
+    done
+    [[ -z "$absent" ]] || die "maya-qwen4moe --help no longer lists:$absent (update the Qwen4-35B-A3B launcher before taking this release)"
+    local notice
+    notice="$("${run[@]}" "$q4" "$ref" --version 2>&1 | sed -n 2p || true)"
+    [[ "$notice" == "$Q4_NOTICE" ]] || die "maya-qwen4moe --version's notice is now '$notice', not '$Q4_NOTICE':
+the licence's Attribution Notice changed, so README.md, docs/engines/STRATA_MAYA.md and the Qwen4 slug must change with it"
+    local cubins arch
+    cubins="$("${run[@]}" cat "$ref" /opt/club3090/qwen4moe-cubins.txt)" || die "$ref has no /opt/club3090/qwen4moe-cubins.txt"
+    for arch in ${CUDA_ARCHITECTURES//;/ }; do
+      command grep -q -E "\.sm_${arch}\.cubin" <<<"$cubins" \
+        || die "maya-qwen4moe has no sm_${arch} code (its cubins: $(command grep -o -E 'sm_[0-9]+' <<<"$cubins" | sort -u | tr '\n' ' '))"
+    done
+    "${run[@]}" test "$ref" -f /opt/maya/src/qwen4moe/LICENSE -a -f /opt/maya/serve/qwen4_tokenizer.py \
+      -a -f /opt/maya/tools/qwen4moe_setup.py -a -f /opt/maya/tools/qwen4/chat_template.jinja \
+      -a -f /opt/maya/tools/qwen4/download.json \
+      || die "the release lacks src/qwen4moe/LICENSE, serve/qwen4_tokenizer.py, tools/qwen4moe_setup.py, tools/qwen4/chat_template.jinja or tools/qwen4/download.json (the licence ships with the engine; the Qwen4 launcher reads the rest)"
+    say "check: maya-qwen4moe resolves, lists every flag the Qwen4-35B-A3B launcher passes, prints the licence's notice, has code for archs $CUDA_ARCHITECTURES; its licence and tokenizer tools are there"
+  fi
+
   # the launcher's first start builds a pack. gguf-py must import as the tools find it, and the pack
   # builder must index the release's own 12 MB synthetic GLM-5 model with the flags the launcher passes.
   # That model carries no tokenizer, so the builder's last step (the tokenizer) can't run on it: the
@@ -374,11 +420,11 @@ docker build --pull -f "$here/Dockerfile" \
   --build-arg "LLAMA_CPP_COMMIT=$llama" \
   ${JOBS:+--build-arg "JOBS=$JOBS"} \
   --label "org.opencontainers.image.title=strata-maya-club3090" \
-  --label "org.opencontainers.image.description=Project Maya $TAG (a Strata fork for GLM-5.3-Flash) built by club-3090 at the release commit, text only, ggml's CPU code for an AVX2 baseline" \
+  --label "org.opencontainers.image.description=Project Maya $TAG (a Strata fork: GLM-5.3-Flash and Maya's other engines) built by club-3090 at the release commit, ggml's CPU code for an AVX2 baseline. Qwen4 engine by Peasant Smith / Project Maya - https://github.com/mw00/project-maya" \
   --label "org.opencontainers.image.source=https://github.com/noonghunna/club-3090" \
   --label "org.opencontainers.image.revision=$recipe_commit" \
   --label "org.opencontainers.image.version=$TAG" \
-  --label "org.opencontainers.image.licenses=MIT" \
+  --label "org.opencontainers.image.licenses=MIT AND LicenseRef-Maya-Attribution-1.0" \
   --label "club3090.upstream.source=$REPO_URL" \
   --label "club3090.upstream.revision=$commit" \
   --label "club3090.recipe=https://github.com/noonghunna/club-3090/tree/$recipe_commit/models/glm-5.3-flash/strata-maya/image" \
