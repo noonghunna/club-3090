@@ -101,4 +101,4 @@ Sections named here (the Hy4-Flash section's tensor-parallel bullet, the setting
   - **Boot**, on the reference rig:
     - the slug: `strata-maya/inkling-2-mini-single-ud-q4kxl` on GPU0 (the one-slug rule's pick);
     - ready in 36 s; `bench.sh` 125.67 / 181.21 tok/s (narrative / code), then `verify-full` 8 ✓ / 0 ✗;
-    - v1.1.93 on the same card benched 107.41 / 144.31 (one boot each).
+    - v1.1.93 benched 107.41 / 144.31 on the same card, but at 230 W against 390 W here, so the two aren't comparable (corrected in the Qwen4 slug's PR; the #2267 PR body said "same card" without the caps).

@@ -1,0 +1,109 @@
+# ===========================================================================
+# Profile (at-a-glance):
+#   Model:     Qwen4-35B-A3B — unsloth's UD-Q4_K_XL GGUF (unsloth/Qwen4-35B-A3B-GGUF @85a51187: 24.72 GB main part, the
+#              routed experts Q4_K / Q5_K / Q6_K, attention, DeltaNet and the shared expert Q8_0, the MTP block Q5_K;
+#              the second part is the 11.52 GB IQ4_NL n-gram table), the files Maya's own setup pins (tools/qwen4/download.json, v1.2.5). The launcher checks their SHA-256 once
+#   Engine:    Project Maya (the release engines/strata-maya.yml pins) — its maya-qwen4moe engine, v1.2.0 on, in
+#              club-3090's image ghcr.io/noonghunna/strata-maya-club3090 (pinned by digest); club-3090's launcher
+#              (../../../launcher/) writes the config.
+#              Qwen4 engine by Peasant Smith / Project Maya - https://github.com/mw00/project-maya
+#   Topology:  Single 3090 (GPU0; ESTATE_GPUS picks another). maya-qwen4moe computes on one card; the experts VRAM
+#              does not hold stay in host RAM and are read in place, and the n-gram table stays in RAM (16 rows a token)
+#   Drafter:   MTP — the model's own block in the main part, with --drafting auto (maya-qwen4moe measures at its first
+#              start whether drafting pays on this PC and keeps the answer in its calibration file on the data volume)
+#   KV:        Q8_0 (--kv q8, Maya's default on the GPU; KV=f16 keeps 16 bits)
+#   Vision:    no (v1.2.5's GPU backend reads tokens only: pictures need maya-qwen4moe's CPU backend, which logs
+#              "pictures are off, text only" when given the reader on CUDA)
+#   Max ctx:   262144. NOT 131072, Maya's own setup default: at 131072 the same card takes a faster prompt path
+#              (~228 tok/s) that returns NaN logits on the first long prompt (5,592 tokens) and on every request after
+#              it until a restart; at 262144 prompts are read at ~85-90 tok/s and recalled (5.6K, 26K; 2026-12-07)
+#   Genesis:   N/A — Genesis is Qwen3-Next-specific
+#   Status:    🐣 Incubating
+#   Caveats:   Not gate-passing: quality unmeasured (8-pack pending), verify-stress not run (at ~85 tok/s its ladder
+#              takes hours), and upstream calls the GPU path a preview (answers can differ slightly from Maya's CPU
+#              reference). SLOW PROMPTS: ~85-90 tok/s (a 10K prompt ~2 min, 90K ~19 min): 29% of the routed experts
+#              sit in host RAM, computed on the CPU lane. Needs VRAM_RESERVE_GB=5 (the default): without it v1.2.5 stops
+#              out of memory at start on a 24 GB card (mw00/project-maya#1606). Needs Maya v1.2.0 or newer in an image
+#              whose recipe builds maya-qwen4moe (club-3090's, from v1.2.5). Text only; one request at a time; one card
+#              only (no tensor or expert parallel). The first start checks 36 GB of SHA-256 and measures drafting
+#              before it says ready. Linux, NVIDIA RTX 20 and newer (the image's archs).
+#              MEASURED 2026-12-07, one RTX 3090 (GPU0) at 390 W, through switch.sh on the pinned v1.2.5 image
+#              (dfdbf3db): ready 8 s (36 s on the first start: SHA-256, tokenizer, drafting measured off 50.1 / mtp
+#              46.3 / lookup 48.4 tok/s); 7,302 of 10,240 routed experts in VRAM, 22,970 MiB on the card, host RAM -9
+#              GiB at ready; bench.sh (its own boot, the same build) 49.19 / 50.03 tok/s narrative / code, TTFT 27 ms,
+#              prefill 89 / 83 tok/s at 10K / 90K; verify-full all pass (vision: text only; MTP: drafting off); needles
+#              recalled at 5.6K and 26K tokens; effort probed (off / low / high / max, medium = high).
+#   Best for:  Qwen4-35B-A3B on ONE 3090 from the GGUF the strata dual slug also reads
+# ---------------------------------------------------------------------------
+# CPU-Offload-Host-RAM-GB: 12
+#   ⤷ MEASURED 2026-12-07 on one 3090 at 262,144: MemAvailable fell 9 GiB at ready and 10 GiB after a 26K prompt
+#     (the 5.9 GB of routed experts VRAM does not hold, the KV pages in pinned RAM; the n-gram table is read in
+#     place, page cache only). 12 leaves room for a longer prompt's KV pages.
+# ---------------------------------------------------------------------------
+# Project Maya (github.com/mw00/project-maya) runs Qwen4-35B-A3B on its own maya-qwen4moe engine: see
+# docs/engines/STRATA_MAYA.md. The other Qwen4-35B-A3B slugs are on vllm-qwen4 (../../../../vllm-qwen4/), QEngine
+# (../../../../qengine/), Strata (../../../../strata/) and llama.cpp (../../../../llama-cpp/).
+#   bash scripts/switch.sh --force strata-maya/qwen4-35b-a3b-single-ud-q4kxl
+# The launcher checks the files' SHA-256 once, exports the tokenizer (the GGUF's own chat template) on the data volume,
+# writes the config and starts Maya's server. The effort reaches the template as its "Reasoning effort is set to X."
+# line (off, low, high, max; medium reads as high).
+services:
+  strata-maya:
+    image: ${STRATA_MAYA_IMAGE:-ghcr.io/noonghunna/strata-maya-club3090@sha256:dfdbf3dbc1181910cefea3581b33904f8f0e5005629dbf1b9ff81627e8057b96}
+    container_name: ${ESTATE_CONTAINER:-strata-maya-qwen4-35b-a3b-single-ud-q4kxl}
+    restart: ${CLUB3090_RESTART:-unless-stopped}
+    # root, with the launcher's group: what Maya writes to the data volume stays removable by the user
+    # (the entrypoint sets umask 0002)
+    user: "0:${DOCKER_GID:-1000}"
+    entrypoint: ["/bin/sh", "/opt/club3090/q4-entrypoint.sh", "qwen4-ud-q4_k_xl"]
+    ulimits:
+      memlock: -1            # Maya pins (locks) host memory for the GPUs
+    ports:
+      - "${BIND_HOST:-0.0.0.0}:${ESTATE_PORT:-${PORT:-8239}}:8080"
+    environment:
+      CONTEXT: "${CONTEXT:-262144}"
+      SETUP_ONLY: "${SETUP_ONLY:-0}"
+      REPACK: "${REPACK:-0}"
+      VERIFY: "${VERIFY:-1}"
+      MAYA_GPUS: "${MAYA_GPUS:-0}"
+      # Maya's server defaults, written into maya-qwen4.json at every boot by q4_prepare.py
+      # (launcher/q4_settings.py maps each; ENABLE_THINKING=false is effort off); unset = effort high, sampling
+      # 1.0 / 0.95 / 20 / 0, the name
+      # qwen4-35b-a3b, drafting auto, the cache in Q8_0, the loop guard on (Maya's own)
+      REASONING_EFFORT:
+      ENABLE_THINKING:
+      TEMP:
+      TOP_P:
+      TOP_K:
+      MIN_P:
+      PRESENCE_PENALTY:
+      REPEAT_PENALTY:
+      SERVED_NAME:
+      LOOP_GUARD:
+      KV:
+      DRAFTING:
+      THREADS:
+      # GB of the card left free by maya-qwen4moe's placement (--reserve-gb); unset = 5: with less, v1.2.5 runs out
+      # of VRAM on a 24 GB card (launcher/q4_settings.py)
+      VRAM_RESERVE_GB:
+      # Maya's model load/unload endpoints and its model API (/api/tags, /api/ps, /api/chat, ...). This compose sets
+      # no API key, so anyone who reaches the port can unload the model; /api/pull, /api/delete and a model
+      # switch are refused from outside the container. MAYA_MODEL_MANAGEMENT=0 turns all of them off
+      MAYA_MODEL_MANAGEMENT:
+      # the entrypoint passes --host 0.0.0.0 and --port 8080 itself
+    volumes:
+      # each file under the name Maya's setup gives it in the model's folder (the two parts side by side: the engine
+      # reads the n-gram table from the second)
+      - "${MODEL_DIR:-../../../../../../models-cache}/qwen4-35b-a3b-gguf/unsloth-ud-q4kxl/UD-Q4_K_XL/Qwen4-35B-A3B-UD-Q4_K_XL-00001-of-00002.gguf:/gguf/UD-Q4_K_XL/Qwen4-35B-A3B-UD-Q4_K_XL-00001-of-00002.gguf:ro"
+      - "${MODEL_DIR:-../../../../../../models-cache}/qwen4-35b-a3b-gguf/unsloth-ud-q4kxl/UD-Q4_K_XL/Qwen4-35B-A3B-UD-Q4_K_XL-00002-of-00002.gguf:/gguf/UD-Q4_K_XL/Qwen4-35B-A3B-UD-Q4_K_XL-00002-of-00002.gguf:ro"
+      # one folder per quant (the tokenizer, the calibration store, the config, the engine's log); the launchers put
+      # it under ~/.local/share/club-3090, beside the other Maya models' folders
+      - "${STRATA_MAYA_DATA_DIR:-${CLUB3090_DATA_DIR:-../../..}/strata-maya-data}:/data"
+      - "../../../launcher:/opt/club3090:ro"
+    deploy:
+      resources:
+        reservations:
+          devices:
+            - driver: nvidia
+              device_ids: ['${ESTATE_GPUS:-${CUDA_VISIBLE_DEVICES:-0}}']
+              capabilities: [gpu]

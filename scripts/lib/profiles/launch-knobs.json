@@ -877,6 +877,46 @@
        ]
       }
      ]
+    },
+    {
+     "match": {
+      "engine": [
+       "strata"
+      ],
+      "model": [
+       "qwen4-35b-a3b"
+      ],
+      "compose_contains": "q4-entrypoint.sh"
+     },
+     "enforced": "boot",
+     "min": 4096,
+     "source": {
+      "file": "models/qwen4-35b-a3b/strata-maya/launcher/q4_settings.py",
+      "what": "context(): CONTEXT must be a whole number >= 4096 or the boot exits 2 (settings() calls it, so a bad value stops before the SHA-256 check); the prepare script writes it into the run config's engine args as --max-context"
+     },
+     "checks": [
+      {
+       "kind": "program",
+       "compose": "models/qwen4-35b-a3b/strata-maya/compose/single/unsloth-ud-q4kxl/mtp.yml",
+       "program": "models/qwen4-35b-a3b/strata-maya/launcher/q4_settings.py",
+       "args": [
+        "validate"
+       ],
+       "accept": [
+        "4096",
+        "65536",
+        "131072",
+        "262144"
+       ],
+       "reject": [
+        "0",
+        "4095",
+        "-1",
+        "x",
+        "64K"
+       ]
+      }
+     ]
     }
    ],
    "interacts": [
@@ -1505,6 +1545,51 @@
        "kind": "program",
        "compose": "models/hy4-flash/strata-maya/compose/dual/maya-l/mtp.yml",
        "program": "models/hy4-flash/strata-maya/launcher/hy4_settings.py",
+       "args": [
+        "validate"
+       ],
+       "accept": [
+        "true",
+        "false"
+       ],
+       "reject": [
+        "off",
+        "no",
+        "1",
+        "TRUE"
+       ]
+      }
+     ]
+    },
+    {
+     "match": {
+      "engine": [
+       "strata"
+      ],
+      "model": [
+       "qwen4-35b-a3b"
+      ],
+      "compose_contains": "q4-entrypoint.sh"
+     },
+     "enforced": "boot",
+     "values": [
+      "true",
+      "false"
+     ],
+     "spelling": {
+      "on": "true",
+      "off": "false"
+     },
+     "default": "",
+     "source": {
+      "file": "models/qwen4-35b-a3b/strata-maya/launcher/q4_settings.py",
+      "what": "false -> \"reasoning_effort\": \"off\" in maya-qwen4.json (Qwen4's thinking-off level; wins over REASONING_EFFORT with a note); true leaves the effort; anything else stops the boot"
+     },
+     "checks": [
+      {
+       "kind": "program",
+       "compose": "models/qwen4-35b-a3b/strata-maya/compose/single/unsloth-ud-q4kxl/mtp.yml",
+       "program": "models/qwen4-35b-a3b/strata-maya/launcher/q4_settings.py",
        "args": [
         "validate"
        ],
@@ -2462,6 +2547,59 @@
         "HIGH",
         "0.5",
         "off"
+       ]
+      }
+     ]
+    },
+    {
+     "match": {
+      "engine": [
+       "strata"
+      ],
+      "model": [
+       "qwen4-35b-a3b"
+      ],
+      "compose_contains": "q4-entrypoint.sh"
+     },
+     "enforced": "boot",
+     "values": [
+      "off",
+      "none",
+      "minimal",
+      "low",
+      "medium",
+      "high",
+      "xhigh",
+      "max"
+     ],
+     "default": "",
+     "source": {
+      "file": "models/qwen4-35b-a3b/strata-maya/launcher/q4_settings.py",
+      "what": "settings(): REASONING_EFFORT must be one of Maya's Qwen4 levels (off, none, minimal, low, medium, high, xhigh, max; off/none/minimal turn thinking off, medium reads as high, xhigh as max) or the boot exits 2; unset, the config's reasoning_effort is high (the model's own default, Maya's setup's)"
+     },
+     "checks": [
+      {
+       "kind": "program",
+       "compose": "models/qwen4-35b-a3b/strata-maya/compose/single/unsloth-ud-q4kxl/mtp.yml",
+       "program": "models/qwen4-35b-a3b/strata-maya/launcher/q4_settings.py",
+       "args": [
+        "validate"
+       ],
+       "accept": [
+        "off",
+        "none",
+        "minimal",
+        "low",
+        "medium",
+        "high",
+        "xhigh",
+        "max"
+       ],
+       "reject": [
+        "auto",
+        "HIGH",
+        "0.5",
+        "think"
        ]
       }
      ]
