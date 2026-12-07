@@ -2,7 +2,11 @@
 
 `ghcr.io/noonghunna/strata-maya-club3090` is [Project Maya](https://github.com/mw00/project-maya) (MIT),
 a fork of [Strata](https://github.com/Niko1221/Strata) for GLM-5.3-Flash (and, with engines of their own,
-DeepSeek-V4.1-Flash-1017 on `maya-ds4`, MiniMax-M3.1-Flash on `maya-mm3`, Hy4-Flash on `maya-hy4` and Inkling-2-Mini on `maya-ik2`), built by us for each release.
+DeepSeek-V4.1-Flash-1017 on `maya-ds4`, MiniMax-M3.1-Flash on `maya-mm3`, Hy4-Flash on `maya-hy4`, Inkling-2-Mini on `maya-ik2`
+and, from Maya v1.2.0, Qwen4-35B-A3B on `maya-qwen4moe`), built by us for each release.
+The Qwen4 engine is not MIT: it is under the Project Maya Attribution License 1.0, which asks for this notice wherever
+club-3090 describes its engines (README.md's first section, docs/engines/, the image's description label):
+Qwen4 engine by Peasant Smith / Project Maya - https://github.com/mw00/project-maya
 Maya publishes no image and no Linux engine (its `maya.sh` compiles on the user's PC). From v1.1.53 its
 repository has a recipe for building an image yourself ([`docs/DOCKER.md`](https://github.com/mw00/project-maya/blob/main/docs/DOCKER.md),
 adapted from this one in [mw00/project-maya#808](https://github.com/mw00/project-maya/pull/808)), but no published

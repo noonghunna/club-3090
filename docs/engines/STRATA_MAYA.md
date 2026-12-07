@@ -1,10 +1,12 @@
 # Project Maya — a Strata fork for GLM-5.3-Flash on one, two or four cards, DeepSeek-V4.1-Flash on two or four, MiniMax-M3.1-Flash on one, two or four, Hy4-Flash on one to four, and Inkling-2-Mini on one
 
+**Qwen4 engine:** Qwen4 engine by Peasant Smith / Project Maya - https://github.com/mw00/project-maya (`maya-qwen4moe`, in club-3090's image from Maya v1.2.5; the [licence](#licence) asks for this line)
+
 **Engine id:** `strata-maya` · **Slug prefix:** `strata-maya/` · **Status of its slugs:** 🐣 Incubating · **Requires:** NVIDIA compute capability 7.5+, driver ≥ 580 (CUDA 13), an x86-64 CPU with AVX2, and enough host RAM to hold the experts that don't fit in VRAM (~65 GB for Maya-S on two cards up to ~148 GB for Maya-L on one, measured; less RAM still runs, reading the rest from the model files)
 
 ## What it is
 
-[Project Maya](https://github.com/mw00/project-maya) (MIT, mw00) is a fork of [Strata](https://github.com/Niko1221/Strata) rewritten for one model, Z.ai's GLM-5.3-Flash (320.76B MoE), with its own quants ([peasantsmith/GLM-5.3-Flash-Maya-GGUF](https://huggingface.co/peasantsmith/GLM-5.3-Flash-Maya-GGUF)). It keeps Strata's shape: a C++/CUDA engine (`build/maya`; `build/strata` before v1.1.16) with ggml's CPU backend as a library, and a Python server (`serve/server.py`) on port 8080 with an OpenAI API (`/v1/chat/completions`), an Anthropic one (`/v1/messages`) and a dashboard.
+[Project Maya](https://github.com/mw00/project-maya) (MIT except its Qwen4 engine, see [Licence](#licence); mw00) is a fork of [Strata](https://github.com/Niko1221/Strata) rewritten for one model, Z.ai's GLM-5.3-Flash (320.76B MoE), with its own quants ([peasantsmith/GLM-5.3-Flash-Maya-GGUF](https://huggingface.co/peasantsmith/GLM-5.3-Flash-Maya-GGUF)). It keeps Strata's shape: a C++/CUDA engine (`build/maya`; `build/strata` before v1.1.16) with ggml's CPU backend as a library, and a Python server (`serve/server.py`) on port 8080 with an OpenAI API (`/v1/chat/completions`), an Anthropic one (`/v1/messages`) and a dashboard.
 
 Where the experts live:
 - **VRAM:** a per-layer expert pool on each card, filled from a shipped routing profile and promoted as it runs;
@@ -19,6 +21,7 @@ Its profile declares `type: strata` and `lineage.relation: fork` (base `strata`)
 
 Maya publishes no image and no Linux engine: `maya.sh` compiles on the user's PC. From v1.1.53 its repository has a recipe for building an image yourself ([`docs/DOCKER.md`](https://github.com/mw00/project-maya/blob/main/docs/DOCKER.md), adapted from ours in [mw00/project-maya#808](https://github.com/mw00/project-maya/pull/808)), but no published image. So club-3090 builds `ghcr.io/noonghunna/strata-maya-club3090` for each release, an image-provenance exception recorded in [ADDING_ENGINES.md](../ADDING_ENGINES.md).
 - **Build:** our own Dockerfile compiles the engines (`maya` for GLM, `maya-ds4` for DeepSeek since #1801, `maya-mm3` for MiniMax-M3.1-Flash in the releases that define it, v1.1.29 on, `maya-hy4` for Hy4-Flash, v1.1.68 on) the way `maya.py` does, with upstream's `STRATA_PORTABLE=ON` (ggml's CPU code for an AVX2 baseline instead of the build machine's CPU) and a fixed arch list. The runtime stage carries the release's files, llama.cpp's `gguf-py` and the server's Python packages.
+- **Qwen4-35B-A3B's engine:** `maya-qwen4moe` (Maya v1.2.0 on), built from `cmake/qwen4moe.cmake` with the same archs; build.sh checks its cubins cover each one.
 - **Archs:** `75;80;86;89;120` (RTX 20–50 and the A-series). V100 needs CUDA 12, which this image can't build; Maya's own setup builds it natively.
 - **GLM is text only:** neither GLM's vision encoder nor its DFlash2 drafter (CC BY-NC-ND weights) is in the image. Hy4-Flash's vision tower is part of `maya-hy4`.
 - **Recipe, checks, publishing and pin flow:** [models/glm-5.3-flash/strata-maya/image/](../../models/glm-5.3-flash/strata-maya/image/README.md).
@@ -27,7 +30,21 @@ The profile pins a digest, and the launchers inject it as `STRATA_MAYA_IMAGE`. E
 
 **Bumping:** the maintainer publishes a release from the rig with `build.sh --tag <vX.Y.Z> --push` (`:<tag>`, `:sha-<commit>`), but publishing doesn't pin. What moving the pin checks, and when to skip a release: [the bump runbook](../NIGHTLY_BUMP_RUNBOOK.md#strata-and-project-maya-the-bump-rule).
 
-A release that renames a flag the launchers pass (`serve/server.py`, `tools/iq_pack.py`; for DeepSeek, `maya-ds4` and `tools/ds4/pack_gguf.py`; for MiniMax, `maya-mm3` and `tools/mm3/pack_gguf.py`; for Hy4-Flash, `maya-hy4` and `tools/hy4/pack_gguf.py`) fails the image build, so the recipe and the launchers move together.
+A release that renames a flag the launchers pass (`serve/server.py`, `tools/iq_pack.py`; for DeepSeek, `maya-ds4` and `tools/ds4/pack_gguf.py`; for MiniMax, `maya-mm3` and `tools/mm3/pack_gguf.py`; for Hy4-Flash, `maya-hy4` and `tools/hy4/pack_gguf.py`; for Inkling-2-Mini, `maya-ik2`; for Qwen4-35B-A3B, `maya-qwen4moe`) fails the image build, so the recipe and the launchers move together.
+
+## Licence
+
+Maya is MIT, except its Qwen4 engine (`maya-qwen4moe`: `src/qwen4moe/`, `tools/qwen4/`, `docs/qwen4moe/`,
+`cmake/qwen4moe.cmake`; Maya v1.2.0 on), which is under the **Project Maya Attribution License 1.0**: MIT plus the
+condition that whatever includes the engine and is made available to others shows its notice where it describes itself
+or its engines. club-3090's image carries the whole release tree from Maya v1.2.5 on, so club-3090 shows it here, in
+the README's first section, on the [engines index](README.md) and in the Qwen4 slug's description:
+
+> Qwen4 engine by Peasant Smith / Project Maya - https://github.com/mw00/project-maya
+
+The licence files stay in the image (`/opt/maya/src/qwen4moe/LICENSE`, and `maya-qwen4moe --licence` prints it), and
+`maya-qwen4moe --version` prints the notice as its second line. build.sh stops a build whose notice no longer matches
+the one above. Maya's own map of which path is under which licence: [LICENSES.md](https://github.com/mw00/project-maya/blob/main/LICENSES.md).
 
 ## Slugs
 

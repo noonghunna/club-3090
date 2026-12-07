@@ -14,6 +14,10 @@
 # Three engines: `maya` (GLM-5.3-Flash) and, when the release has them, `maya-ds4` (DeepSeek-V4.1-Flash-1017,
 # Maya's src/ds4 engine with its own tools/ds4 pack builder) and `maya-mm3` (MiniMax-M3.1-Flash, src/mm3, with
 # tools/mm3's pack builders; v1.1.29 on).
+# Licences: Maya is MIT except its Qwen4 engine, `maya-qwen4moe` (v1.2.0 on: src/qwen4moe, tools/qwen4, docs/qwen4moe,
+# cmake/qwen4moe.cmake), which is under the Project Maya Attribution License 1.0 (Maya's LICENSES.md). Its licence files
+# stay in the image, and club-3090 shows the notice it asks for:
+#   Qwen4 engine by Peasant Smith / Project Maya - https://github.com/mw00/project-maya
 
 ARG CUDA_VERSION=13.0.0
 
@@ -42,15 +46,19 @@ RUN test -n "$LLAMA_CPP_COMMIT" \
 
 # The build options are MAYA_X from v1.1.75 (STRATA_X before; v1.1.75 still takes STRATA_X, as MAYA_X, and drops
 # the STRATA_X entry from the cache, which build.sh's check reads): the release's own spelling is used
+# (the configure's output is kept in /tmp/configure.log: maya-qwen4moe chooses its CUDA archs itself, uncached, and says
+# which in one line that build.sh reads)
 RUN o=STRATA; grep -q -E '^ *option\(MAYA_PORTABLE ' /src/CMakeLists.txt && o=MAYA; \
     cmake -S /src -B /build -G Ninja -DCMAKE_BUILD_TYPE=Release \
         -D${o}_ENABLE_CUDA=ON "-DCMAKE_CUDA_ARCHITECTURES=${CUDA_ARCHITECTURES}" \
         -D${o}_NATIVE_EXPERTS=ON -D${o}_BUILD_TESTS=OFF -D${o}_PORTABLE=ON \
         -D${o}_GGML_DIR=/llama.cpp \
-        -DCMAKE_C_COMPILER_LAUNCHER=ccache -DCMAKE_CXX_COMPILER_LAUNCHER=ccache -DCMAKE_CUDA_COMPILER_LAUNCHER=ccache
+        -DCMAKE_C_COMPILER_LAUNCHER=ccache -DCMAKE_CXX_COMPILER_LAUNCHER=ccache -DCMAKE_CUDA_COMPILER_LAUNCHER=ccache \
+        > /tmp/configure.log 2>&1 || { cat /tmp/configure.log; exit 1; }; cat /tmp/configure.log
 # The engines' targets: `maya` since v1.1.16, `strata` before (v1.1.16 renamed the programs after Maya),
-# and DeepSeek's `maya-ds4`, MiniMax's `maya-mm3`, Hy4-Flash's `maya-hy4` and Inkling-2-Mini's `maya-ik2` (v1.1.72 on) beside it in the releases that define them (build.sh
-# checks they are there)
+# and DeepSeek's `maya-ds4`, MiniMax's `maya-mm3`, Hy4-Flash's `maya-hy4`, Inkling-2-Mini's `maya-ik2` (v1.1.72 on) and
+# Qwen4-35B-A3B's `maya-qwen4moe` (v1.2.0 on, defined in cmake/qwen4moe.cmake) beside it in the releases that define
+# them (build.sh checks they are there)
 # (the ccache statistics of this build go to the build log: build.sh's caller can see what the cache saved)
 RUN --mount=type=cache,id=strata-maya-ccache,target=/root/.cache/ccache \
     ccache --zero-stats >/dev/null; \
@@ -59,6 +67,7 @@ RUN --mount=type=cache,id=strata-maya-ccache,target=/root/.cache/ccache \
     grep -q -E '^ *add_executable\(maya-mm3 ' /src/CMakeLists.txt && target="$target maya-mm3"; \
     grep -q -E '^ *add_executable\(maya-hy4 ' /src/CMakeLists.txt && target="$target maya-hy4"; \
     grep -q -E '^ *add_executable\(maya-ik2 ' /src/CMakeLists.txt && target="$target maya-ik2"; \
+    grep -q -s -E '^ *add_executable\(maya-qwen4moe ' /src/cmake/qwen4moe.cmake && target="$target maya-qwen4moe"; \
     echo "$target" > /tmp/engine-targets; \
     jobs="${JOBS:-$(( $(nproc) / 2 ))}"; [ "$jobs" -ge 1 ] || jobs=1; \
     for t in $target; do cmake --build /build --target "$t" -j "$jobs" || exit 1; done; \
@@ -67,7 +76,10 @@ RUN --mount=type=cache,id=strata-maya-ccache,target=/root/.cache/ccache \
 RUN mkdir -p /out/bin && for t in $(cat /tmp/engine-targets); do cp "/build/$t" "/out/bin/$t" || exit 1; done \
     && grep -E '^((STRATA|MAYA)_PORTABLE|GGML_NATIVE|GGML_AVX[A-Z0-9_]*|GGML_FMA|GGML_F16C|GGML_BMI2|GGML_AMX_[A-Z0-9_]*):' \
          /build/CMakeCache.txt | sed 's/^/build /' > /out/maya-cpu-flags.txt \
-    && sed -n 's/^CMAKE_CUDA_ARCHITECTURES:[A-Z]*=//p' /build/CMakeCache.txt > /out/cuda-architectures.txt
+    && sed -n 's/^CMAKE_CUDA_ARCHITECTURES:[A-Z]*=//p' /build/CMakeCache.txt > /out/cuda-architectures.txt \
+    && { grep -E '^-- maya-qwen4moe: CUDA kernels for ' /tmp/configure.log || true; } > /out/qwen4moe-configure.txt \
+    && { if [ -x /out/bin/maya-qwen4moe ]; then cuobjdump --list-elf /out/bin/maya-qwen4moe; fi; } \
+         > /out/qwen4moe-cubins.txt
 
 FROM nvidia/cuda:${CUDA_VERSION}-runtime-ubuntu24.04
 ENV DEBIAN_FRONTEND=noninteractive PYTHONUNBUFFERED=1 LANG=C.UTF-8 \
@@ -105,9 +117,11 @@ RUN python3 -m venv /opt/maya/.venv \
     && /opt/maya/.venv/bin/pip install --no-cache-dir -r /opt/club3090/maya-py-packages.txt \
     && /opt/maya/.venv/bin/pip freeze > /opt/club3090/maya-pip-freeze.txt
 # the engines under the release's own names: /opt/maya/build/maya (v1.1.16 on) or /opt/maya/build/strata,
-# /opt/maya/build/maya-ds4, /opt/maya/build/maya-mm3, /opt/maya/build/maya-hy4 and /opt/maya/build/maya-ik2
+# /opt/maya/build/maya-ds4, /opt/maya/build/maya-mm3, /opt/maya/build/maya-hy4, /opt/maya/build/maya-ik2 and
+# /opt/maya/build/maya-qwen4moe
 COPY --from=build /out/bin/ /opt/maya/build/
-COPY --from=build /out/maya-cpu-flags.txt /out/cuda-architectures.txt /opt/club3090/
+COPY --from=build /out/maya-cpu-flags.txt /out/cuda-architectures.txt /out/qwen4moe-configure.txt \
+     /out/qwen4moe-cubins.txt /opt/club3090/
 
 WORKDIR /opt/maya
 # No entrypoint of our own in the image: the composes mount the launcher
