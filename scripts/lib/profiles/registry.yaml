@@ -5085,6 +5085,74 @@ entries:
     gateway: false
     serve_aliases: []
     required_sm: 8.6
+  qengine/qwen4-35b-a3b-single-autoround:
+    origin: core
+    model: qwen4-35b-a3b
+    weights_variant: autoround-int4-fp8ple
+    workload: long-ctx-single
+    engine: qengine
+    drafter: null
+    spec_method: mtp
+    kv_format: fp8_e4m3
+    act_format: 16bit
+    act8_capable: false
+    offload: engine
+    moe_cache: false
+    host_ram_gb: 30
+    kv_offload: null
+    chat_template: native
+    tp: 1
+    max_ctx: 262144
+    max_num_seqs: 16
+    mem_util: null
+    compose_path: models/qwen4-35b-a3b/qengine/compose/single/autoround-int4-fp8ple/mtp.yml
+    requires_nvlink: false
+    requires_homogeneous_arch: false
+    required_engine_features: []
+    default_port: 8237
+    kvcalc_key: SKIP
+    status: incubating
+    status_note: "club-3090's AutoRound W4A16 export (wasifb/Qwen4-35B-A3B-AutoRound-W4A16, the vLLM slug's download) on QEngine 1.7.3's Qwen4 engine, converted at the first start (models/qwen4-35b-a3b/qengine/patches/qengine-convert/: QEngine's converter + bpx03/QEngine#76; about 2 minutes, 40 GB more); the shared expert is RTN INT4, the one part not served as published (bpx03/QEngine#75). Negative AutoRound scales are exact on QEngine (sign-flip test, 2026-12-07); 8-pack on two cards 111 / 123 off, 127 / 135 on (pass at 1 / 3), level with the vLLM slug. Same engine settings as qengine/qwen4-35b-a3b-single."
+    weights_companions:
+      - radixark-dflash2
+      - autoround-int4-fp8ple-qengine
+    gateway: false
+    serve_aliases: []
+    required_sm: 8.6
+  qengine/qwen4-35b-a3b-dual-autoround:
+    origin: core
+    model: qwen4-35b-a3b
+    weights_variant: autoround-int4-fp8ple
+    workload: multi-stream-tenant
+    engine: qengine
+    drafter: null
+    spec_method: mtp
+    kv_format: fp8_e4m3
+    act_format: 16bit
+    act8_capable: false
+    offload: engine
+    moe_cache: false
+    host_ram_gb: 30
+    kv_offload: null
+    chat_template: native
+    tp: 2
+    max_ctx: 262144
+    max_num_seqs: 16
+    mem_util: null
+    compose_path: models/qwen4-35b-a3b/qengine/compose/dual/autoround-int4-fp8ple/mtp.yml
+    requires_nvlink: false
+    requires_homogeneous_arch: false
+    required_engine_features: []
+    default_port: 8238
+    kvcalc_key: SKIP
+    status: incubating
+    status_note: "club-3090's AutoRound W4A16 export (wasifb/Qwen4-35B-A3B-AutoRound-W4A16, the vLLM slug's download) on QEngine 1.7.3's Qwen4 engine, converted at the first start (models/qwen4-35b-a3b/qengine/patches/qengine-convert/: QEngine's converter + bpx03/QEngine#76; about 2 minutes, 40 GB more); the shared expert is RTN INT4, the one part not served as published (bpx03/QEngine#75). Negative AutoRound scales are exact on QEngine (sign-flip test, 2026-12-07); 8-pack on two cards 111 / 123 off, 127 / 135 on (pass at 1 / 3), level with the vLLM slug. Same engine settings as qengine/qwen4-35b-a3b-dual (D3 + DFlash2)."
+    weights_companions:
+      - radixark-dflash2
+      - autoround-int4-fp8ple-qengine
+    gateway: false
+    serve_aliases: []
+    required_sm: 8.6
   strata/qwen4-35b-a3b-balanced-single:
     origin: core
     model: qwen4-35b-a3b

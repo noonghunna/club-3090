@@ -2183,3 +2183,44 @@ patches:
       criticality: "EXCEPTION CLASS (AGENTS.md upstream-first; maintainer decision 2026-12-06, catalogued with the slug): a community-authored engine patch that is a capacity gain, not a crash fix. Against W4A8 alone at the same MTP n=1 (2026-12-04, one boot each), it takes one card from 92,928 tokens of context to 223,872 (200,192 at the compose's n=2) and decode from 158.8 / 175.0 to 187.8 / 205.5 tok/s."
       drop_when: "The slug moves to vllm-stable once a vLLM release carries vllm-project/vllm#71659 (maintainer 2026-12-06); whether the W8 hooks follow it there is decided then. Also gone if vLLM gains int8 LM-head / hyper-connection / shared-expert weights natively."
     status: verified
+  - id: qengine-qwen4-autoround-convert
+    model: [qwen4-35b-a3b]
+    files:
+      - models/qwen4-35b-a3b/qengine/patches/qengine-convert/prepare.sh
+      - models/qwen4-35b-a3b/qengine/patches/qengine-convert/README.md
+      - models/qwen4-35b-a3b/qengine/patches/qengine-convert/LICENSE
+      - models/qwen4-35b-a3b/qengine/patches/qengine-convert/tools/convert_flash_next.py
+      - models/qwen4-35b-a3b/qengine/patches/qengine-convert/tools/convert_ngram_fp8.py
+      - models/qwen4-35b-a3b/qengine/patches/qengine-convert/tools/qformats/__init__.py
+      - models/qwen4-35b-a3b/qengine/patches/qengine-convert/tools/qformats/families.py
+      - models/qwen4-35b-a3b/qengine/patches/qengine-convert/tools/qformats/sources.py
+      - models/qwen4-35b-a3b/qengine/patches/qengine-convert/tools/qformats/st.py
+      - models/qwen4-35b-a3b/qengine/patches/qengine-convert/tools/qformats/targets.py
+    load_bearing_when:
+      - composes: [qengine/qwen4-35b-a3b-single-autoround, qengine/qwen4-35b-a3b-dual-autoround]
+        reason: "QEngine reads only its own layout and its image ships no converter. prepare.sh converts wasifb/Qwen4-35B-A3B-AutoRound-W4A16 at the first start with QEngine v1.7.3's tools/ plus bpx03/QEngine#76: 1.7.3's convert_flash_next.py stops on the export's quantized MTP block ('W4A16 tensors this converter does not handle') and convert_ngram_fp8.py assumes Flash-Next's [2500012, 160] table and an F32 scale, where Qwen4's is [1250028, 128] with a BF16 scale. Without it neither slug has a model to serve."
+        evidence: "models/qwen4-35b-a3b/qengine/patches/qengine-convert/README.md; bpx03/QEngine#75 (sign-flip invariance byte-identical, verify-full, 8-pack 111 / 123 off and 127 / 135 on, 2026-12-07); the compose headers' MEASURED blocks"
+    delivery:
+      dockerfile_bake: false
+      entrypoint_invoke: true
+      genesis: false
+    delivery_gaps: []
+    delivery_mechanism: install_script
+    delivery_spec:
+      script: models/qwen4-35b-a3b/qengine/patches/qengine-convert/prepare.sh
+      mounted_at: /opt/qe-convert
+      invoke: QE_CONVERT_SRC=/app/models/autoround bash /opt/qe-convert/prepare.sh
+      invoked_before: qengine-entrypoint
+      wired_at: [volumes, entrypoint]
+      note: "tools/qformats/*.py are v1.7.3's files unchanged (token_rank.bin is setup.sh's download into the converted folder, the autoround-int4-fp8ple-qengine weights companion); tools/convert_flash_next.py and tools/convert_ngram_fp8.py are v1.7.3 + bpx03/QEngine#76 at fa36a177. prepare.sh is ours: it converts once and leaves a marker naming the converter and a fingerprint of the download, so a later start skips straight to the server."
+    drift_guard:
+      kind: boot
+      check: "On the pinned qengine image: the first start of either slug converts (40 layers + MTP, every sampled INT4 matrix bit-exact, or prepare.sh stops the start), writes the marker, and the server passes verify-full with vision 4/4; the next start skips the conversion."
+      on_fail: hard-refuse
+    capability: autoround-import
+    foundational: false
+    upstream:
+      ref: "bpx03/QEngine#76 (the two tool changes, open; filed by us 2026-12-07) with the data and three policy questions in bpx03/QEngine#75"
+      status: open
+      drop_when: "A QEngine release carries #76 in whatever shape upstream takes it: replace tools/ with that release's files and bump TOOL_ID in prepare.sh. The folder stays (the image ships no converter); it just stops carrying anything that isn't upstream's."
+    status: verified
