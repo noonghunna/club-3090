@@ -233,7 +233,9 @@ weights:
     format: autoround
     status: incubating
     hf_repo: wasifb/Qwen4-35B-A3B-AutoRound-W4A16
-    revision: 5c860bf013e71e72589f3e2eae02185d07730119
+    # 94890df0 (2026-12-07): Qwen's updated MTP layer (only model_extra_tensors.safetensors, the card and the build
+    # record changed; 5c860bf0 has the previous MTP)
+    revision: 94890df033ac16534955285550e784ce76967b57
     engine: vllm-qwen4
     kind: main
     verify_glob: '*.safetensors'

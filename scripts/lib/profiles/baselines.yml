@@ -831,7 +831,9 @@ baselines:
     # defaults; the converted folder was current). bench.sh then verify-full.sh (all pass, vision 4/4). Decode-class
     # means; wall 315.74 / 495.11. On 1.7.3 the day before (the first start, which converted in 48 s): 326.22 /
     # 511.56, prefill 10,225 / 9,017. 8-pack (two cards, the same conversion with the n-gram table from BF16):
-    # 111 / 123 off, 127 / 135 on (pass at 1 / 3).
+    # 111 / 123 off, 127 / 135 on (pass at 1 / 3). With Qwen's updated MTP (the weights at @94890df0, 2026-12-07, a test
+    # conversion, the same card and settings): 322.47 / 492.77 (level; code CV 9%), prefill 9,855 / 9,386, verify-full
+    # acceptance length 5.11 (was 4.69): code drafts mostly with DFlash2 here, so the MTP update shows in acceptance.
     narr_tps: 319.80
     code_tps: 507.08
     ttft_ms: 38
@@ -895,16 +897,18 @@ baselines:
     # Owed before a promotion gate: soak-continuous and quality-test.sh.
 
   vllm/qwen4-35b-a3b-single-fast:
-    # 2026-12-06 — bench.sh, verify-full.sh and verify-stress.sh on a fresh boot through switch.sh (vLLM's day-0 Qwen4
-    # image, engine vllm-qwen4, GPU0, the compose's defaults: W4A8 humming + the W8 overlays, FP8 KV, MTP n=2, 200,192).
-    # Decode-class means; wall 192.78 / 227.09. verify-stress: every probe passes, recall to 183,535, but 722 MB free at
-    # the ceiling (< 1,024 MB agent-safety threshold). The rig's BENCHMARKS.md has the row.
-    narr_tps: 200.77
-    code_tps: 239.92
-    ttft_ms: 190
-    prefill_tps: { 10k: 9731, 90k: 9324 }
+    # 2026-12-07 — bench.sh then verify-full.sh on a fresh boot through switch.sh with Qwen's updated MTP (the weights at
+    # @94890df0, whose only weights change is model_extra_tensors.safetensors), the compose's defaults (MTP n=2, GPU0,
+    # 390 W). Decode-class means; wall 202.65 / 244.16; MTP acceptance length 2.38. Before, on @5c860bf0 (2026-12-06):
+    # 200.77 / 239.92 decode, wall 192.78 / 227.09, prefill 9,731 / 9,324, acceptance length 2.18; verify-stress then:
+    # every probe passes, recall to 183,535, but 722 MB free at the ceiling (< 1,024 MB agent-safety threshold), not
+    # re-run on the new MTP (same context, same weights otherwise).
+    narr_tps: 210.82
+    code_tps: 258.25
+    ttft_ms: 182
+    prefill_tps: { 10k: 9898, 90k: 9308 }
     ctx_validated: { tokens: 183535, niah: "clean@183K" }
-    date: 2026-12-06
+    date: 2026-12-07
     engine_pin: "vllm/vllm-openai@sha256:63a160daa7b2c7eac713d2097c6d84d52d4ccf9a935788acdd610a563d39d286"
     rig: "1x3090-pcie"
     power_cap_w: [390]
