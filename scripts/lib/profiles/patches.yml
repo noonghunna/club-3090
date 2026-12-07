@@ -2215,7 +2215,7 @@ patches:
       note: "tools/qformats/*.py are v1.7.3's files unchanged (token_rank.bin is setup.sh's download into the converted folder, the autoround-int4-fp8ple-qengine weights companion); tools/convert_flash_next.py and tools/convert_ngram_fp8.py are v1.7.3 + bpx03/QEngine#76 at fa36a177. prepare.sh is ours: it converts once and leaves a marker naming the converter and a fingerprint of the download, so a later start skips straight to the server."
     drift_guard:
       kind: boot
-      check: "On the pinned qengine image: the first start of either slug converts (40 layers + MTP, every sampled INT4 matrix bit-exact, or prepare.sh stops the start), writes the marker, and the server passes verify-full with vision 4/4; the next start skips the conversion."
+      check: "On the pinned qengine image: the first start of either slug converts (40 layers + MTP, every sampled INT4 matrix bit-exact, or prepare.sh stops the start), writes the marker, and the server passes verify-full with vision 4/4; the next start skips the conversion. scripts/check-patches-on-image.py runs prepare.sh with no model folders mounted: it imports the vendored tools with the image's python (numpy, torch) and runs both tools' --help."
       on_fail: hard-refuse
     capability: autoround-import
     foundational: false

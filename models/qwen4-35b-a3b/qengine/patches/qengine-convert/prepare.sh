@@ -21,6 +21,23 @@ HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 RANK="${QE_TOKEN_RANK:-$DST/token_rank.bin}"
 TOOL_ID="QEngine v1.7.3 tools + bpx03/QEngine#76 @fa36a177"
 
+# With neither model folder mounted, this is scripts/check-patches-on-image.py checking the vendored tools against a
+# QEngine image (no weights, no GPU, no network): import them with the image's python and run both tools' --help. A
+# real start always mounts both folders (the compose, and preflight requires them to exist).
+if [ ! -e "$SRC" ] && [ ! -e "$DST" ]; then
+  python3 - "$HERE/tools" <<'PY'
+import sys
+sys.path.insert(0, sys.argv[1])
+import numpy, torch  # noqa: F401  (the converter's dependencies, from the image)
+from qformats import families, sources, st, targets  # noqa: F401
+print(f"[prepare] tools import on this image (numpy {numpy.__version__}, torch {torch.__version__})", file=sys.stderr)
+PY
+  python3 "$HERE/tools/convert_flash_next.py" --help >/dev/null
+  python3 "$HERE/tools/convert_ngram_fp8.py" --help >/dev/null
+  echo "[prepare] no model folders mounted: tool check only, both tools run on this image ($TOOL_ID)" >&2
+  exit 0
+fi
+
 for f in config.json model.safetensors.index.json quantization_config.json \
          tokenizer-compat/tokenizer.json tokenizer-compat/chat_template.jinja tokenizer-compat/tokenizer_config.json; do
   if [ ! -f "$SRC/$f" ]; then
