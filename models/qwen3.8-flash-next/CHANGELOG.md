@@ -205,6 +205,12 @@ changed with the first. The composes change only their image pin; the new switch
 booted on this bump (the one-slug rule boots `qengine/qwen4-35b-a3b-single`). Notes:
 `docs/engines/changelogs/QENGINE.md`.
 
+## 2026-12-07 — QEngine 1.7.4 for the `qengine/qwen38-flash-next-*` slugs
+
+The `qengine` pin moves from 1.7.3 to 1.7.4 (`1.7.4-vision`, `sha256:9357b49f…`). Flash-Next shares 1.7.4's engine changes: a reply at its thinking budget closes inside the batched decode step, tool / JSON-schema / logprobs / stop-sequence replies no longer step alone (upstream, 3 cards at 8 conversations: 744 → 882 tok/s), stop-sequence rollback with several conversations no longer re-processes a token, and archive pinning no longer stalls. The composes change
+only their image pin and Engine line. Not booted on this bump (the one-slug rule boots
+`qengine/qwen4-35b-a3b-single-autoround`). Notes: `docs/engines/changelogs/QENGINE.md`.
+
 ## 2026-12-06 — QEngine 1.7.3 for the `qengine/qwen38-flash-next-*` slugs
 
 The `qengine` pin moves from 1.7.2 to 1.7.3 (`1.7.3-vision`, `sha256:b8ac5743…`). Flash-Next shares the engine
