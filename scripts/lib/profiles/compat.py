@@ -1964,9 +1964,16 @@ def fits(
         ok("C13")
 
     weight_meta = model.weights.get(effective_weights)
+    # qengine × qwen4-moe × autoround, added 2026-12-07: QEngine's image reads only its own layout, but the
+    # qengine/qwen4-35b-a3b-*-autoround composes convert the AutoRound export at their first start
+    # (models/qwen4-35b-a3b/qengine/patches/qengine-convert/, QEngine's converter + bpx03/QEngine#76). Keyed on the
+    # engine, the family AND the format, so no other model reaches QEngine with AutoRound weights through it (the 27B
+    # would need QEngine's own importer, which no slug runs).
+    _converted_at_start = (engine.id == "qengine" and model.family == "qwen4-moe"
+                           and (weight_meta or {}).get("format") == "autoround")
     if weight_meta is None:
         fail("C14", f"weights_variant={effective_weights} not in model.weights {list(model.weights)}")
-    elif weight_meta.get("format") not in engine.supported_weight_formats:
+    elif weight_meta.get("format") not in engine.supported_weight_formats and not _converted_at_start:
         fail(
             "C14",
             f"model.weights.{effective_weights}.format={weight_meta.get('format')} not in "

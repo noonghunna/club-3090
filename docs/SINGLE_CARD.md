@@ -55,10 +55,11 @@ before you put an agent on it.
 | **Qwen3.8-Flash-Next (MoE, Qwen)** | `strata/qwen3.8-flash-next-iq3s-single` | 🐣 incubating | 131072 | [single/ista-iq3s/base.yml](../models/qwen3.8-flash-next/strata/compose/single/ista-iq3s/base.yml) | [#1700](https://github.com/noonghunna/club-3090/discussions/1700) | host RAM ≥ 93 GB |
 |  | `strata/qwen3.8-flash-next-swift15-abliterated-iq3s-single` | 🐣 incubating | 131072 | [single/sc117-swift15-abliterated-iq3s/base.yml](../models/qwen3.8-flash-next/strata/compose/single/sc117-swift15-abliterated-iq3s/base.yml) | [#1700](https://github.com/noonghunna/club-3090/discussions/1700) | host RAM ≥ 93 GB |
 | **Qwen4 35B A3B (MoE, hyper-connections, QSA indexer, PLE n-gram table)** | `qengine/qwen4-35b-a3b-single` | 🐣 incubating | 262144 | [single/qengine-int4-denseint8/mtp.yml](../models/qwen4-35b-a3b/qengine/compose/single/qengine-int4-denseint8/mtp.yml) | — | host RAM ≥ 30 GB |
+|  | `qengine/qwen4-35b-a3b-single-autoround` | 🐣 incubating | 262144 | [single/autoround-int4-fp8ple/mtp.yml](../models/qwen4-35b-a3b/qengine/compose/single/autoround-int4-fp8ple/mtp.yml) | — | host RAM ≥ 30 GB |
 |  | `strata/qwen4-35b-a3b-balanced-single` | 🐣 incubating | 262144 | [single/strata-balanced/mtp.yml](../models/qwen4-35b-a3b/strata/compose/single/strata-balanced/mtp.yml) | [#1700](https://github.com/noonghunna/club-3090/discussions/1700) | host RAM ≥ 34 GB |
 |  | `vllm/qwen4-35b-a3b-single-fast` | 🐣 incubating | 200192 | [single/autoround-int4-fp8ple/humming-w8-mtp.yml](../models/qwen4-35b-a3b/vllm-qwen4/compose/single/autoround-int4-fp8ple/humming-w8-mtp.yml) | — | host RAM ≥ 8 GB |
 
-35 slugs. ⭐ = the model's default for this topology (`bash scripts/switch.sh <model>/default`). Generated from the registry by `tools/docs/slug_tables.py`; don't edit by hand.
+36 slugs. ⭐ = the model's default for this topology (`bash scripts/switch.sh <model>/default`). Generated from the registry by `tools/docs/slug_tables.py`; don't edit by hand.
 <!-- END GENERATED: slug-table single -->
 
 ## Launch

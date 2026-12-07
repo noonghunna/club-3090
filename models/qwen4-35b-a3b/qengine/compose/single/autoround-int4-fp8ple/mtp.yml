@@ -1,0 +1,258 @@
+# ===========================================================================
+# Profile (at-a-glance):
+#   Model:     Qwen4-35B-A3B — our AutoRound W4A16 export (wasifb/Qwen4-35B-A3B-AutoRound-W4A16, the same download as
+#              vllm/qwen4-35b-a3b-single-fast), converted to QEngine's layout at the first start: the routed and MTP
+#              experts and the GDN projections keep the export's INT4 codes, attention and PLE k/v load as INT8, the
+#              n-gram table is INT8 from the export's FP8 one, the shared expert RTN INT4 (Caveats)
+#   Engine:    QEngine 1.7.3 (bpx03; upstream's stable release; 1.7.0 was the first with this model): its
+#              Flash-Next engine built with Qwen4's dimensions (libqflash_q35.so), in the author's own image
+#              ghcr.io/bpx03/qengine (source 7058ef91, the :vision image the engine profile pins)
+#   Topology:  Single 3090 (the model on one 24 GB card, part of the expert groups in pinned host RAM; the n-gram
+#              table in pinned host RAM)
+#   Drafter:   DFlash2 (RadixArk's block drafter, up to 7 drafts a step) and MTP (up to 2; SPEC_N sets the most,
+#              0 turns MTP off): QEngine 1.7.2+ switches each conversation between them by how many drafts are
+#              accepted, so code mostly drafts with DFlash2 and prose and concurrent conversations with MTP.
+#              FLASH_DFLASH=0 keeps MTP only. Plus lookup drafts from the conversation history
+#   KV:        fp8_e4m3 (QEngine's attention KV; 10 of the 40 layers grow KV)
+#   Vision:    yes (VISION=0 turns it off): the vision weights wait in pinned host RAM and use the card
+#              only while an image is encoded
+#   Max ctx:   262144 (QEngine's default; from 1.7.1 up to the model's native 1M through
+#              QE_EXTRA_ARGS="--max-ctx 1M", about 512K on one card at 16 slots per upstream; not measured here)
+#   Genesis:   N/A — Genesis is Qwen3-Next-specific
+#   Status:    🐣 Incubating
+#   Caveats:   The first start converts the export with QEngine v1.7.3's converter plus our bpx03/QEngine#76, which
+#              QEngine's image doesn't ship (../../../patches/qengine-convert/, README there): about 2 minutes and
+#              40 GB written to qwen4-35b-a3b-autoround-int4-fp8ple-qengine/ next to the download; later starts skip
+#              it. The shared expert is the one part not served as published: QEngine 1.7.3 refuses a BF16 shared
+#              expert next to INT4 experts, so it is RTN INT4 (relative error 0.14-0.19 per matrix; bpx03/QEngine#75).
+#              Negative AutoRound scales are exact on QEngine's INT4 kernels: a sign-flip copy of the converted
+#              folder gave byte-identical greedy output (2026-12-07). Quality: the 8-pack on two cards (this
+#              conversion with the n-gram table from the BF16 original; every other file the same) 111 / 123
+#              thinking off, 127 / 135 on (pass at 1 / 3), level with the vLLM slug on the same export (112 / 122,
+#              130 / 134). Effort and thinking budget as qengine/qwen4-35b-a3b-single: low | high | xhigh, default
+#              high, no budget map.
+#              MEASURED 2026-12-07 on one 3090 at 390 W (QEngine 1.7.3, defaults, through switch.sh): the first start
+#              converted in 48 s (40 layers + MTP, sampled matrices bit-exact) and was ready in 114 s; 33,480 of
+#              40,960 expert groups on the card, 7,480 (3.03 GB) in pinned host RAM. bench.sh on that boot
+#              326.22 / 511.56 tok/s narrative / code (decode means; wall 321.79 / 499.37), prefill 10,225 / 9,017
+#              tok/s @10K / 90K (first token 0.99 / 9.98 s), peak 23,874 MiB, acceptance length 2.56; then
+#              verify-full all pass with vision 4/4 (acceptance length 4.69). No verify-stress or soak yet.
+#   Best for:  our AutoRound export on one 3090 at QEngine's decode speed
+# ---------------------------------------------------------------------------
+# CPU-Offload-Host-RAM-GB: 30
+#   ⤷ As qengine/qwen4-35b-a3b-single (MEASURED there 2026-12-05: 29.4 GB fixed at ready with the archive off, of it
+#     2.7 GB of host-backed expert groups): here 7,480 groups (3.03 GB) are host-backed, 0.3 GB more, so 30 holds.
+#     The conversion at the first start runs before the server and holds a few GB while it does.
+# Requires-min-vram-gb: 24
+# Requires-min-gpu-count: 1
+# Tensor-parallel: 1
+#
+# The engine, settings and knobs of qengine/qwen4-35b-a3b-single (checkpoint A); only the weights differ. The first
+# start runs ../../../patches/qengine-convert/prepare.sh inside the image: it checks the download, converts it into
+# qwen4-35b-a3b-autoround-int4-fp8ple-qengine/ and leaves a marker naming the converter and the download, so a later
+# start goes straight to the server and a changed download is converted again. Every sampled INT4 matrix must come
+# through bit for bit, or the start stops.
+#
+#   bash scripts/setup.sh qengine/qwen4-35b-a3b-single-autoround       # 42.4 GB, shared with the vLLM slug
+#   bash scripts/switch.sh --force qengine/qwen4-35b-a3b-single-autoround
+#
+# The engine opens every .safetensors file in the model folder: the converted folder holds only the converter's
+# files, and prepare.sh won't convert into one that holds anything else.
+#
+# Knobs (ours, mapped onto QEngine's flags and variables by the entrypoint below):
+#   ENABLE_THINKING   true (default) | false: --think 1 | 0, the default for requests that set none
+#   REASONING_EFFORT  high (default, the model card's own) | low | xhigh: QE_REASONING_EFFORT, the default
+#                     effort for requests that send none (a request's own effort wins)
+#   SPEC_N=<n>        --mtp-k, the most MTP drafts a step (unset = QEngine's 2 for this model); 0 = no MTP
+#                     (lookup drafts stay on; FLASH_LOOKUP=0 turns them off)
+#   VISION            1 (default) | 0: --vision 1 | 0, image input (OpenAI image_url, Anthropic image blocks)
+#   QE_RECONVERT      1 = convert the download again at this start (otherwise only when it or the converter changed)
+#   QE_CONVERT_WORKERS  worker processes for the conversion (unset: 8 for the n-gram table, 4 for the layers)
+# QEngine's own settings, passed through when set (its defaults otherwise; upstream docs/models/
+# qwen3.8-flash-next.md and qwen4-35b-a3b.md: this model runs the Flash-Next engine and reads its FLASH_*
+# names). docs/engines/QENGINE.md has what each one does:
+#   FLASH_MAX_SEQS, FLASH_KV_ARCHIVE_GB, FLASH_KV_BITS, FLASH_NGRAM_PIN, FLASH_EC_MARGIN_MB, FLASH_LOOKUP,
+#   FLASH_DFLASH, FLASH_KV, FLASH_KV_RAM_TOKENS, FLASH_PFB_BIG, FLASH_EC_RECLAIM_S, FLASH_EC_RECLAIM_ABOVE_S,
+#   FLASH_MAX_PREFILLS, FLASH_GUARD_MAX, FLASH_PFB_ALIAS, FLASH_PREFIX_GB, FLASH_YARN, FLASH_RUN_TIMEOUT_S,
+#   FLASH_GRAPH_MB, FLASH_PFGRAPH_WINDOW, FLASH_ATTN_DMIN, FLASH_VRAM_ADAPT, FLASH_VRAM_LOW_MB,
+#   FLASH_VRAM_TARGET_MB, FLASH_CTX_FIT, FLASH_PRELOAD, FLASH_ATTN_CHUNK, QE_HANG_S, QE_THINKING_BUDGET,
+#   QE_THINK_TAIL, QE_EMPTY_RETRY, QE_HOST_RESERVE_GB, QE_RAM_WAIT_S, QE_LOAD_DROP, QE_MEM_MARGIN_GB,
+#   QE_PRESENCE_PENALTY, QE_FREQUENCY_PENALTY, QE_LOOP_GUARD_TURNS, QE_LOOP_GUARD_NOTE,
+#   QE_LOOP_GUARD_PENALTY, QE_LOOP_GUARD_THINK, QE_METRICS_PORT, QE_EXTRA_ARGS (more server/app.py flags,
+#   after ours)
+#   QE_THINKING_BUDGET  a number applies to every thinking request; a map per effort needs a `high` entry
+#                     for this model (low:N,high:N,xhigh:N), or the default effort gets no budget
+#   QE_PRESENCE_PENALTY  from 1.3.5.3 a request that sends no sampler values gets the model card's row for
+#                     its mode (thinking 1.0 / 0.95 / 20 / 0; non-thinking 0.7 / 0.80 / 20 / 0, presence 1.5,
+#                     the same rows as Qwen4's card); once set, one value for BOTH modes
+# `switch.sh --set` saves only our knobs for this slug; it refuses QEngine's own names, because they aren't
+# catalogued launch settings. Set those for one launch, or for every QEngine slug:
+#   FLASH_MAX_SEQS=2 bash scripts/switch.sh --force qengine/qwen4-35b-a3b-single-autoround
+services:
+  qengine-qwen4-35b-a3b-single-autoround:
+    image: ${QENGINE_IMAGE:-ghcr.io/bpx03/qengine@sha256:b8ac5743a33e24479c40f9ce981256e4484afca8cf6e9c7263d0ef6a0a2fa5ae}
+    # qengine- is the container prefix our tooling discovers the engine by
+    container_name: "${ESTATE_CONTAINER:-qengine-qwen4-35b-a3b-single-autoround}"
+    user: "0:${DOCKER_GID:-1000}"
+    restart: ${CLUB3090_RESTART:-unless-stopped}
+    # upstream's docker run: --ipc=host --ulimit memlock=-1 (the engine pins the n-gram table and its archive)
+    ipc: host
+    ulimits:
+      memlock: -1
+    stop_grace_period: 30s
+    ports:
+      - "${BIND_HOST:-0.0.0.0}:${ESTATE_PORT:-${PORT:-8237}}:8080"
+    deploy:
+      resources:
+        reservations:
+          devices:
+            - driver: nvidia
+              # the container sees only the chosen card, numbered 0 (QE_GPUS below)
+              device_ids: ['${ESTATE_GPUS:-${CUDA_VISIBLE_DEVICES:-0}}']
+              capabilities: [gpu]
+    volumes:
+      # wasifb/Qwen4-35B-A3B-AutoRound-W4A16 as downloaded (weights variant autoround-int4-fp8ple; the vLLM slug's
+      # folder, read only)
+      - ${MODEL_DIR:-../../../../../../models-cache}/qwen4-35b-a3b-autoround-int4-fp8ple:/app/models/autoround:ro
+      # the folder QEngine serves (weights companion autoround-int4-fp8ple-qengine): setup.sh puts QEngine's MTP draft
+      # vocabulary (token_rank.bin, 1 MB) in it, and prepare.sh converts the export into it at the first start
+      - ${MODEL_DIR:-../../../../../../models-cache}/qwen4-35b-a3b-autoround-int4-fp8ple-qengine:/app/models/Qwen4-35B-A3B-QE
+      # the converter (QEngine v1.7.3's tools/ + bpx03/QEngine#76) and prepare.sh: ../../../patches/qengine-convert/README.md
+      - ../../../patches/qengine-convert:/opt/qe-convert:ro
+      # RadixArk/Qwen4-35B-A3B-Dflash2 (weights variant radixark-dflash2): QEngine 1.7.2+ reads the DFlash2 drafter
+      # from this sibling of the checkpoint. A folder that isn't downloaded is empty here, and QEngine then
+      # drafts with the MTP head only (its start-up line says so)
+      - ${MODEL_DIR:-../../../../../../models-cache}/qwen4-35b-a3b-dflash2:/app/models/Qwen4-35B-A3B-DFlash2:ro
+      # ~/.cache/qengine: tune tables, stats, logs and the one-engine-per-GPU locks
+      - ${CLUB3090_ENGINE_CACHE_DIR:-../../../cache}/qengine:/root/.cache/qengine
+    environment:
+      # the card as the container numbers it (device_ids above picks which)
+      - QE_GPUS=0
+      - QE_PORT=8080
+      - QE_MODEL=/app/models/Qwen4-35B-A3B-QE
+      # the first start's conversion (prepare.sh)
+      - QE_RECONVERT
+      - QE_CONVERT_WORKERS
+      - FLASH_MAX_SEQS
+      - FLASH_KV_ARCHIVE_GB
+      - FLASH_KV_BITS
+      - FLASH_NGRAM_PIN
+      - FLASH_EC_MARGIN_MB
+      - FLASH_LOOKUP
+      - FLASH_DFLASH
+      - FLASH_KV
+      - FLASH_KV_RAM_TOKENS
+      - FLASH_PFB_BIG
+      - FLASH_EC_RECLAIM_S
+      - FLASH_EC_RECLAIM_ABOVE_S
+      - FLASH_MAX_PREFILLS
+      - FLASH_GUARD_MAX
+      - FLASH_PFB_ALIAS
+      - FLASH_PREFIX_GB
+      - FLASH_YARN
+      - FLASH_RUN_TIMEOUT_S
+      - FLASH_GRAPH_MB
+      - FLASH_PFGRAPH_WINDOW
+      - FLASH_ATTN_DMIN
+      - FLASH_VRAM_ADAPT
+      - FLASH_VRAM_LOW_MB
+      - FLASH_VRAM_TARGET_MB
+      - FLASH_CTX_FIT
+      - FLASH_PRELOAD
+      - FLASH_ATTN_CHUNK
+      - QE_HANG_S
+      - QE_THINKING_BUDGET
+      - QE_THINK_TAIL
+      - QE_EMPTY_RETRY
+      - QE_HOST_RESERVE_GB
+      - QE_RAM_WAIT_S
+      - QE_LOAD_DROP
+      - QE_MEM_MARGIN_GB
+      - QE_PRESENCE_PENALTY
+      - QE_FREQUENCY_PENALTY
+      - QE_LOOP_GUARD_TURNS
+      - QE_LOOP_GUARD_NOTE
+      - QE_LOOP_GUARD_PENALTY
+      - QE_LOOP_GUARD_THINK
+      - QE_METRICS_PORT
+      - QE_EXTRA_ARGS
+      # our launch knobs, mapped onto QEngine's flags by the entrypoint below
+      - ENABLE_THINKING
+      - REASONING_EFFORT
+      - SPEC_N
+      - VISION
+    entrypoint:
+      - bash
+      - -c
+      - |
+        umask 0002
+        set -euo pipefail
+        # QEngine runs Qwen4-35B-A3B from 1.7.0 (libqflash_q35.so); an older image would start the 27B engine on it.
+        if [ ! -f /app/build/libqflash_q35.so ]; then
+          echo "[qwen4] this image has no Qwen4-35B-A3B engine (build/libqflash_q35.so): QEngine runs it from 1.7.0." >&2
+          echo "[qwen4] Fix: the image engines/qengine.yml pins (QEngine 1.7.0 or later); see docs/engines/QENGINE.md." >&2
+          exit 1
+        fi
+        # The first start converts the AutoRound export into QEngine's layout; later starts find it current.
+        QE_CONVERT_SRC=/app/models/autoround bash /opt/qe-convert/prepare.sh
+        _args=()
+        # The model id every Qwen4-35B-A3B slug serves, so the gateway routes and omp's effort overrides
+        # (scripts/omp-setup.sh) apply; QEngine's own default is qwen4-35b-a3b-qengine.
+        _args+=( --served-name qwen4-35b-a3b )
+        # ENABLE_THINKING (our knob) -> --think 1|0, QEngine's default for requests that set none.
+        _think="$${ENABLE_THINKING:-true}"
+        case "$$_think" in
+          true)  _args+=(--think 1) ;;
+          false) _args+=(--think 0) ;;
+          *) echo "[thinking] ENABLE_THINKING='$$_think' must be true or false" >&2; exit 1 ;;
+        esac
+        echo "[thinking] default enable_thinking=$$_think (a request's own setting wins)" >&2
+        # SPEC_N (our knob) -> --mtp-k, the most MTP drafts a step. Unset keeps QEngine's 2 for this model.
+        if [ -n "$${SPEC_N:-}" ]; then
+          case "$$SPEC_N" in
+            *[!0-9]*) echo "[spec] SPEC_N='$$SPEC_N' is not a non-negative integer." >&2
+                      echo "[spec] Fix: SPEC_N=<n> sets the most MTP drafts a step; SPEC_N=0 turns MTP off." >&2
+                      exit 1 ;;
+          esac
+          _args+=(--mtp-k "$$SPEC_N")
+          if [ "$$SPEC_N" -eq 0 ]; then
+            echo "[spec] MTP OFF (SPEC_N=0); lookup drafts stay on unless FLASH_LOOKUP=0" >&2
+          else
+            echo "[spec] MTP ON, at most $$SPEC_N drafts a step (SPEC_N)" >&2
+          fi
+        fi
+        # REASONING_EFFORT (our knob) -> QE_REASONING_EFFORT, QEngine's default effort for requests that send none.
+        # The model's own template knows xhigh | high | low (and off, which is thinking off: ENABLE_THINKING=false);
+        # unset, it is the card's default, high. With thinking off the server drops the effort (the template refuses
+        # an effort next to enable_thinking=false).
+        _reff="$${REASONING_EFFORT:-high}"
+        case "$$_reff" in low|high|xhigh) : ;; *) echo "[reasoning] REASONING_EFFORT='$$_reff' must be low|high|xhigh" >&2; exit 1 ;; esac
+        export QE_REASONING_EFFORT="$$_reff"
+        echo "[reasoning] default reasoning_effort=$$_reff (QE_REASONING_EFFORT; a request's own effort wins)" >&2
+        # VISION (our knob) -> --vision 1|0: image input. Needs the :vision image (PyTorch); engines/qengine.yml pins it.
+        _vis="$${VISION:-1}"
+        case "$$_vis" in
+          1) if ! python3 -c 'import importlib.util, sys; sys.exit(importlib.util.find_spec("torch") is None)'; then
+               echo "[vision] VISION=1, but this image has no PyTorch for the vision encoder." >&2
+               echo "[vision] Fix: VISION=0, or QEngine's :<release>-vision image (the one engines/qengine.yml pins)." >&2
+               exit 1
+             fi
+             _args+=(--vision 1) ;;
+          0) _args+=(--vision 0) ;;
+          *) echo "[vision] VISION='$$_vis' must be 1 or 0" >&2; exit 1 ;;
+        esac
+        echo "[vision] image input $$( [ "$$_vis" = 1 ] && echo on || echo off ) (VISION=$$_vis)" >&2
+        # The engine library makes ~/.cache/qengine/locks 0755 whatever the umask; group-writable, the
+        # lock files it leaves in the shared engine cache stay removable by the user.
+        mkdir -p /root/.cache/qengine/locks && chmod g+w /root/.cache/qengine/locks
+        # Ours first, so a flag in QE_EXTRA_ARGS wins (server/app.py takes the last one).
+        export QE_EXTRA_ARGS="$${_args[*]} $${QE_EXTRA_ARGS:-}"
+        exec /usr/local/bin/qengine-entrypoint
+    healthcheck:
+      # The image has no curl. The container's own hostname, not loopback, so a bad bind
+      # address can't look healthy.
+      test: ["CMD-SHELL", "python3 -c \"import os, urllib.request; urllib.request.urlopen('http://' + os.environ['HOSTNAME'] + ':8080/health', timeout=4)\""]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 900s

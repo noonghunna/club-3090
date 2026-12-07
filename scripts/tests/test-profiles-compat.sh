@@ -319,6 +319,22 @@ r = fits([p.hardware["rtx-3090"], p.hardware["rtx-3090"]], p.models["nanbeige4.3
 assert "C5" not in r.diagnostics["constraints_failed"], r.reasons
 PY
 
+run_test "C14 weights format: QEngine takes Qwen4-35B-A3B's AutoRound export (converted at the first start) and nothing else's" <<'PY'
+from scripts.lib.profiles.compat import load_profiles, fits
+p = load_profiles()
+hw1 = [p.hardware["rtx-3090"]]
+# The qengine/qwen4-35b-a3b-*-autoround composes convert the AutoRound export at their first start; the allowance is
+# keyed on the engine, the family AND the format.
+r = fits(hw1, p.models["qwen4-35b-a3b"], p.workloads["long-ctx-single"], p.engines["qengine"], kv_format="fp8_e4m3", tp=1, weights_variant="autoround-int4-fp8ple", project_vram=False)
+assert "C14" not in r.diagnostics["constraints_failed"], r.reasons
+assert "autoround" not in p.engines["qengine"].supported_weight_formats, p.engines["qengine"].supported_weight_formats
+# Negative controls: the same format on another engine of the family, and a GGUF on QEngine, stay refused.
+r = fits(hw1, p.models["qwen4-35b-a3b"], p.workloads["long-ctx-single"], p.engines["strata"], kv_format="fp8_e4m3", tp=1, weights_variant="autoround-int4-fp8ple", project_vram=False)
+assert "C14" in r.diagnostics["constraints_failed"], r.reasons
+r = fits(hw1, p.models["qwen4-35b-a3b"], p.workloads["long-ctx-single"], p.engines["qengine"], kv_format="fp8_e4m3", tp=1, weights_variant="unsloth-ud-q4km", project_vram=False)
+assert "C14" in r.diagnostics["constraints_failed"], r.reasons
+PY
+
 run_test "C5 hardware KV support: Ampere ALLOWS fp8_e4m3 for Qwen4-35B-A3B on QEngine only" <<'PY'
 from scripts.lib.profiles.compat import load_profiles, fits
 p = load_profiles()

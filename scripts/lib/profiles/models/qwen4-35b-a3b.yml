@@ -264,7 +264,25 @@ weights:
       - preprocessor_config.json
       - processor_config.json
       - video_preprocessor_config.json
-    manual_note: "🐣 club-3090's AutoRound W4A16 of Qwen4-35B-A3B (int4 g128 symmetric, 200 iterations, 512 × 2048-token pile-10k samples; the n-gram table, PLE projections, sparse-attention indexer and hyper-connection mixers kept unquantized), with Qwen's own FP8 n-gram table (from Qwen/Qwen4-35B-A3B-FP8) in place of the BF16 one: 42.4 GB. Published at wasifb/Qwen4-35B-A3B-AutoRound-W4A16 (Apache-2.0, as the base model; not gated). The vllm-qwen4 slug serves it W4A8 through humming, with a config overlay that keeps the indexer out of humming."
+      # the HF tokenizer and chat template; QEngine's converter copies them (the qengine/*-autoround slugs)
+      - tokenizer-compat/chat_template.jinja
+      - tokenizer-compat/tokenizer.json
+      - tokenizer-compat/tokenizer_config.json
+    manual_note: "🐣 club-3090's AutoRound W4A16 of Qwen4-35B-A3B (int4 g128 symmetric, 200 iterations, 512 × 2048-token pile-10k samples; the n-gram table, PLE projections, sparse-attention indexer and hyper-connection mixers kept unquantized), with Qwen's own FP8 n-gram table (from Qwen/Qwen4-35B-A3B-FP8) in place of the BF16 one: 42.4 GB. Published at wasifb/Qwen4-35B-A3B-AutoRound-W4A16 (Apache-2.0, as the base model; not gated). The vllm-qwen4 slug serves it W4A8 through humming, with a config overlay that keeps the indexer out of humming. The qengine/qwen4-35b-a3b-*-autoround slugs convert it at their first start into qwen4-35b-a3b-autoround-int4-fp8ple-qengine/ (about 40 GB more; models/qwen4-35b-a3b/qengine/patches/qengine-convert/)."
+  autoround-int4-fp8ple-qengine:
+    path: qwen4-35b-a3b-autoround-int4-fp8ple-qengine
+    local_subdir: qwen4-35b-a3b-autoround-int4-fp8ple-qengine
+    size_gb: 0.001
+    format: bin
+    status: incubating
+    hf_repo: bpx03/Qwen4-35B-A3B-INT4-DenseINT8-QEngine
+    revision: 4e1657809ec6988422a95d03cbc9455884a6beb8
+    engine: qengine
+    kind: companion
+    files:
+      - token_rank.bin
+    verify_glob: token_rank.bin
+    manual_note: "The folder the qengine/qwen4-35b-a3b-*-autoround slugs serve: setup.sh puts QEngine's MTP draft vocabulary in it (token_rank.bin, 1 MB, the same bytes as data/flash-next/token_rank.bin in QEngine's source, fetched from checkpoint A's repo because QEngine's image doesn't ship it), and the first start converts the autoround-int4-fp8ple export into it (about 40 GB more; models/qwen4-35b-a3b/qengine/patches/qengine-convert/). weights.sh removes only token_rank.bin: delete the folder to free the converted files."
 default_weight_variant: unsloth-ud-q4km
 compatible_drafters:
   - qwen-mtp-builtin        # the head is embedded in this GGUF — what the shipped slug runs

@@ -142,6 +142,8 @@ The shutdown saves took 2.3–13.1 s (2.37 GB for the first conversation). After
 | `qengine/inkling-2-mini-single` | Inkling-2-Mini, `thinkingmachines/Inkling-2-Mini` (`nvfp4-mxfp8`, shared with the vllm-inkling slugs) + `bpx03/Inkling-2-Mini-QEngine` (`qengine-int8-dspark`, 1.29 GB) | 8231 | one card, 2 slots at 124,896 tokens each (QEngine's one-card default), DSpark drafts, bf16 KV, text only; 🐣 Incubating, QEngine 1.6.0+ |
 | `qengine/qwen4-35b-a3b-single` | Qwen4-35B-A3B, `bpx03/Qwen4-35B-A3B-INT4-DenseINT8-QEngine` (`qengine-int4-denseint8`, 45.9 GB) | 8232 | one card, 16 slots over one 262K window, MTP up to 2 drafts a step |
 | `qengine/qwen4-35b-a3b-dual` | the same weights | 8233 | two cards: TP2 decode and D3 prefill (the K / V tails off for #60), 16 slots over a pool of 831,488 tokens with the DFlash2 drafter, MTP up to 2 drafts a step |
+| `qengine/qwen4-35b-a3b-single-autoround` | Qwen4-35B-A3B, our `wasifb/Qwen4-35B-A3B-AutoRound-W4A16` (`autoround-int4-fp8ple`, 42.4 GB, the vLLM slug's download), converted at the first start into `qwen4-35b-a3b-autoround-int4-fp8ple-qengine/` (about 40 GB) | 8237 | as `qengine/qwen4-35b-a3b-single`; 🐣 Incubating |
+| `qengine/qwen4-35b-a3b-dual-autoround` | the same weights | 8238 | as `qengine/qwen4-35b-a3b-dual`; 🐣 Incubating |
 
 The 27B slug is ⚠️ Production w/ caveats from 2026-10-31: eddietheengineer's rebench on a 3090 + 3090 Ti (#1862, QEngine 1.3) passed the full gate (verify-full, verify-stress 8/8 with the ceiling ladder to 240K, both soaks, the 8-pack at 108 / 132 of 150), and its caveats are the licence and that the gate ran on other rigs, not this one. bpx03, QEngine's author, ran the same gate on 1.3.5.5 on two 3090s at stock power with our scripts at `3e395893` ([#1979](https://github.com/noonghunna/club-3090/issues/1979)): verify-full, verify-stress 8/8 with the ladder to 240,664 tokens, both soaks (0 silent, 0 MiB growth), the 8-pack at 110 / 131 of 150, all passing; bench 197.8 / 312.9 tok/s decode ([BENCHMARKS.md](../../BENCHMARKS.md)). The Flash-Next slug stays 🐣 Incubating. The 27B slug was booted and benched on 2026-10-28 on two 3090s at 230 W: 147.2 / 216.3 tok/s decode (narrative / code), 2,430 prefill @10K and 1,786 @90K, MTP acceptance length 3.4, 23.4 GB a card, verify-full 8 + 2 n/a ([BENCHMARKS.md](../../BENCHMARKS.md)). The Flash-Next slug was booted and benched the same day: 164.0 / 170.6 tok/s decode, 1,921 prefill @10K and 2,373 @90K, MTP acceptance length 2.8, 24.1 GB a card, host RAM 88 GB at ready (up to ~114 GB as the archive fills), verify-full 8 + 2 n/a. Benched again on 2026-11-02 on 1.3.4.2 with the new default weights, at the slug's 8 slots with vision on: 165.5 / 158.4 decode, 1,879 prefill @10K and 3,615 @90K, MTP acceptance length 2.9, 23.9 GB a card, host RAM 93.5 GB at ready (the header's figure is 94 from that date).
 
@@ -279,6 +281,36 @@ The slug runs QEngine's default D3 since 2026-12-06 (plain TP2 before), on 1.7.2
 **No thinking budget per effort.** QEngine keys its budget map by the effort the prompt renders, and its start-up probe doesn't recognise this template's efforts, so it matches them as sent. Our `THINKING_BUDGET_*` map has `low`, `medium` and `xhigh` entries, none for `high`, this model's default. Measured with `QE_THINKING_BUDGET=low:64,medium:64,xhigh:64`: `xhigh` took its entry, `high` ran unbounded (`budget_from: none`). So the composes set no map. `QE_THINKING_BUDGET` passes through: a single number applies to every thinking request, and a map needs a `high` entry.
 
 **Sampling:** a request that sends no sampler values gets the card's row for its mode (thinking 1.0 / 0.95 / 20 / 0; non-thinking 0.7 / 0.80 / 20 / 0 with presence 1.5), the same rows as Qwen4's card. bench.sh sends no presence penalty, so its thinking-off runs get 1.5.
+
+### Our AutoRound export on QEngine (`qengine/qwen4-35b-a3b-single-autoround`, `-dual-autoround`)
+
+The same engine and settings as the two slugs above, serving our AutoRound W4A16 export instead of checkpoint A: the
+download `vllm/qwen4-35b-a3b-single-fast` already uses. QEngine reads only its own layout and its image ships no
+converter, so the composes run `models/qwen4-35b-a3b/qengine/patches/qengine-convert/prepare.sh` once, at the first
+start: QEngine v1.7.3's converter with our [bpx03/QEngine#76](https://github.com/bpx03/QEngine/pull/76), about a minute
+on the reference rig, writing `qwen4-35b-a3b-autoround-int4-fp8ple-qengine/` next to the download. `setup.sh` creates
+that folder with QEngine's MTP draft vocabulary in it (`token_rank.bin`, 1 MB, the `autoround-int4-fp8ple-qengine`
+weights companion); later starts find its marker and skip the conversion.
+
+| Part | Served as |
+|---|---|
+| Routed and MTP experts, GDN projections | the export's INT4 codes as they are |
+| Attention q/k/v/o, PLE key / value | INT8 at load (from the export's INT4 values and BF16) |
+| n-gram table | INT8 from the export's FP8 table |
+| Shared expert | RTN INT4: QEngine 1.7.3 refuses a BF16 shared expert next to INT4 experts ([bpx03/QEngine#75](https://github.com/bpx03/QEngine/issues/75)) |
+
+Measured 2026-12-07 (QEngine 1.7.3, 390 W, through `switch.sh`), bench.sh decode-class means:
+
+| Slug | Narrative / code tok/s | Prefill @10K / 90K | verify-full |
+|---|---|---|---|
+| single | 326.22 / 511.56 | 10,225 / 9,017 | all pass, vision 4/4 |
+| dual (D3 + DFlash2) | 418.85 / 611.94 | 16,097 / 16,956 | all pass, vision 4/4 |
+
+AutoRound folds the sign into the scale (about half its scales are negative). On QEngine's INT4 kernels that is exact: a
+copy of the converted folder with every negative-scale group negated (codes and scale) gave byte-identical greedy
+output. The 8-pack on two cards (this conversion with the n-gram table from the BF16 original) scored 111 / 123 thinking
+off and 127 / 135 on (pass at 1 / 3), level with the vLLM slug on the same export (112 / 122, 130 / 134). The folder
+README has what each vendored file is and when to drop it.
 
 ## Thinking and effort
 
