@@ -1,14 +1,17 @@
 # ===========================================================================
 # Profile (at-a-glance):
 #   Model:     Qwen4-35B-A3B (club-3090 AutoRound W4A16 + Qwen's own FP8 n-gram table;
-#              HF wasifb/Qwen4-35B-A3B-AutoRound-W4A16 @5c860bf0), served W4A8 + INT8 heads:
+#              HF wasifb/Qwen4-35B-A3B-AutoRound-W4A16 @94890df0, Qwen's 2026-12-07 MTP), served W4A8 + INT8 heads:
 #              --quantization humming with int8 activations, int8 per-channel LM head /
 #              hyper-connections / shared experts, input embedding in pinned host memory.
 #   Overlays:  ../../../patches/ (whole-file copies tied to the pinned digest; README there):
 #              vllm-humming-w4a8 (vllm#68194 fix = PR vllm#68202, vllm#68195 ours, a_dtype log),
 #              club3090-w8 (lulakien's W8 kernel + our Qwen4 hooks), config-humming.json
 #   Topology:  Single card (RTX 3090 24 GB), TP=1
-#   Drafter:   MTP n=2 (the checkpoint's own head; SPEC_N=<n>, SPEC_N=0 or SPEC=off disables). n=2 measured best: n=1/2/3/4 =
+#   Drafter:   MTP n=2 (the checkpoint's own head; SPEC_N=<n>, SPEC_N=0 or SPEC=off disables). With Qwen's updated MTP
+#              (2026-12-07, @94890df0): n=2/3/4 = 210.8/204.6/197.9 narr, 258.3/281.3/283.9 code, acceptance length
+#              2.38/2.84/2.98 (n=3 needs MAX_MODEL_LEN=181000, n=4 178000). n=2 stays the default (best prose, most
+#              context); SPEC_N=3 MAX_MODEL_LEN=181000 for code-heavy work. The previous MTP (@5c860bf0): n=1/2/3/4 =
 #              188/195/179/165 narr, 205/225/214/206 code; acceptance 80/60/44/34%
 #   KV:        fp8_e4m3
 #   Vision:    no (--limit-mm-per-prompt image 0 / video 0)
@@ -34,7 +37,10 @@
 #              2.18, 23,356 MiB at its peak. verify-full all pass (vision skipped: off). verify-stress: every probe
 #              passes and the ceiling ladder recalls to 183,535 tokens (91%); the VRAM-margin check is the one
 #              under its threshold (722 MB). MemAvailable fell 7.1 GB at its lowest.
-#   Best for:  one-card Qwen4, fastest + longest: ~195/225 tok/s at 200K, ~10K tok/s prefill
+#              MEASURED 2026-12-07 with Qwen's updated MTP (@94890df0's model_extra_tensors, the compose's defaults,
+#              GPU0, 390 W, its own boot): bench.sh 202.65 / 244.16 wall (decode 210.82 / 258.25, +5.0 / +7.6%),
+#              prefill 9,898 / 9,308, MTP acceptance length 2.38 (was 2.18); verify-full all pass.
+#   Best for:  one-card Qwen4, fastest + longest: ~211/258 tok/s at 200K, ~10K tok/s prefill
 # ---------------------------------------------------------------------------
 # Requires-min-vram-gb: 24
 # Requires-min-gpu-count: 1

@@ -18,7 +18,7 @@ It is temporary by design (maintainer, 2026-12-06): when a vLLM release carries 
 
 | Slug | Cards | Port | Weights | Notes |
 |---|---|---|---|---|
-| `vllm/qwen4-35b-a3b-single-fast` | 1 | 8241 | `autoround-int4-fp8ple`: club-3090's AutoRound W4A16 with Qwen's own FP8 n-gram table (`wasifb/Qwen4-35B-A3B-AutoRound-W4A16` @`5c860bf0`) | W4A8 (humming, int8 activations) plus int8 LM head, hyper-connections and shared experts, the input embedding in pinned host memory; FP8 KV; MTP n=2; 200,192 tokens on one card |
+| `vllm/qwen4-35b-a3b-single-fast` | 1 | 8241 | `autoround-int4-fp8ple`: club-3090's AutoRound W4A16 with Qwen's own FP8 n-gram table (`wasifb/Qwen4-35B-A3B-AutoRound-W4A16` @`94890df0`, with Qwen's 2026-12-07 MTP) | W4A8 (humming, int8 activations) plus int8 LM head, hyper-connections and shared experts, the input embedding in pinned host memory; FP8 KV; MTP n=2; 200,192 tokens on one card |
 
 Measurements, with dates and settings, are in the compose header and the slug's baselines row.
 

@@ -8,8 +8,10 @@
 #   QE_MODEL         the folder QEngine serves, written here (default /app/models/Qwen4-35B-A3B-QE)
 #   QE_RECONVERT=1   convert again even when the folder is current
 #
-# The folder is current when its marker names this converter and the source's index and config:
-# a later start skips straight to the server. The converter is QEngine v1.7.3's tools/ with
+# The folder is current when its marker names this converter and the source's index, config and MTP layer
+# (model_extra_tensors.safetensors): a later start skips straight to the server. The MTP file is hashed because an
+# MTP-only update (Qwen's of 2026-12-07, wasifb/Qwen4-35B-A3B-AutoRound-W4A16 @94890df0) changes neither the index
+# nor the config, and is the same size; the other shards are identified by the index. The converter is QEngine v1.7.3's tools/ with
 # bpx03/QEngine#76 (README.md here). It reads every tensor, keeps every INT4 code as it is,
 # builds the INT8 n-gram table from the export's FP8 table, and keeps PLE k/v BF16 (INT8 at
 # load). Only the shared expert is RTN-quantized to INT4, the converter's default: QEngine
@@ -51,7 +53,8 @@ if [ ! -f "$RANK" ]; then
   echo "[prepare] Fix: bash scripts/setup.sh <this slug> (1 MB from bpx03/Qwen4-35B-A3B-INT4-DenseINT8-QEngine)." >&2
   exit 1
 fi
-src_id="$(cat "$SRC/model.safetensors.index.json" "$SRC/config.json" | sha256sum | cut -c1-16)"
+src_id="$(cat "$SRC/model.safetensors.index.json" "$SRC/config.json" "$SRC/model_extra_tensors.safetensors" \
+  | sha256sum | cut -c1-16)"
 want="$TOOL_ID · source $src_id"
 mark="$DST/.club3090-prepared"
 if [ "${QE_RECONVERT:-0}" != 1 ] && [ -f "$mark" ] && [ "$(cat "$mark")" = "$want" ]; then
