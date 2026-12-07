@@ -179,6 +179,17 @@ MOUNTED_READERS = (
         },
     },
     {
+        # the Qwen4-35B-A3B Project Maya compose's entrypoint (maya-qwen4moe): q4_prepare.py writes these into
+        # maya-qwen4.json at every boot through q4_settings.py, which refuses a bad value (exit 1, before the SHA-256 check)
+        "invoke": '"/opt/club3090/q4-entrypoint.sh"',
+        "file": "models/qwen4-35b-a3b/strata-maya/launcher/q4_settings.py",
+        "knobs": {
+            "REASONING_EFFORT": None,
+            "ENABLE_THINKING": None,
+            "CONTEXT": None,          # checked here; q4_prepare.py writes it into maya-qwen4.json's --max-context
+        },
+    },
+    {
         # the bucko-vllm composes' own default-thinking-budget patch (patches.yml
         # bucko-default-thinking-budget): reads the floor the compose declares
         "invoke": "python3 /etc/club3090/thinking-budget/apply.py",

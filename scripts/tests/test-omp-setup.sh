@@ -199,7 +199,7 @@ PER_ID_ENGINES = {
     "hy4-flash": {"strata-maya"},
     "inkling-2-mini": {"qengine", "strata-maya", "vllm-inkling"},
     "inkling-2-mini-sq-20": {"strata"},
-    "qwen4-35b-a3b": {"llama-cpp-local", "qengine", "vllm-qwen4"},
+    "qwen4-35b-a3b": {"llama-cpp-local", "qengine", "strata-maya", "vllm-qwen4"},
     "qwen4-35b-a3b-balanced": {"strata"},
     "qwen4-35b-a3b-ud-q4_k_xl": {"strata"},
 }

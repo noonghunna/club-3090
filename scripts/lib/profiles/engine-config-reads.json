@@ -391,6 +391,65 @@
     "loop_guard": "loop_guard_setting(), from main(): svc.loop_guard (serve/loop_guard.py)",
     "env": "child_env(): the config's env is exported into the engine's environment; maya-ik2 reads IK2_KV at start, and the server only sets IK2_DRAFT_FILE where the config doesn't (setdefault)"
    }
+  },
+  "strata-maya:q4": {
+   "engine_profile": "scripts/lib/profiles/engines/strata-maya.yml",
+   "verified_image": "ghcr.io/noonghunna/strata-maya-club3090@sha256:dfdbf3dbc1181910cefea3581b33904f8f0e5005629dbf1b9ff81627e8057b96",
+   "render": "maya_q4_prepare",
+   "programs": [
+    "models/qwen4-35b-a3b/strata-maya/launcher/q4_settings.py",
+    "models/qwen4-35b-a3b/strata-maya/launcher/q4_prepare.py"
+   ],
+   "settings": {
+    "REASONING_EFFORT": "low",
+    "ENABLE_THINKING": "false",
+    "TEMP": "0.7",
+    "TOP_P": "0.9",
+    "TOP_K": "10",
+    "MIN_P": "0.05",
+    "PRESENCE_PENALTY": "0.5",
+    "REPEAT_PENALTY": "1.1",
+    "CONTEXT": "16384",
+    "SERVED_NAME": "llm",
+    "LOOP_GUARD": "false",
+    "KV": "f16",
+    "DRAFTING": "off",
+    "THREADS": "7",
+    "VRAM_RESERVE_GB": "3"
+   },
+   "setup_only": {},
+   "server": "/opt/maya/serve/server.py",
+   "engine_help": [
+    "/bin/sh",
+    "-c",
+    "/opt/maya/build/maya-qwen4moe --help 2>&1 | sed 's/, --/\\n  --/g'"
+   ],
+   "config_receivers": [
+    "cfg",
+    "cfg or {}"
+   ],
+   "config_scopes": [
+    "main",
+    "sampling_defaults_from_config",
+    "loop_guard_setting",
+    "child_env"
+   ],
+   "reads": {
+    "reasoning_effort": "main(): svc.default_effort (Qwen4's template takes it as the system turn's \"Reasoning effort is set to X.\" line; off turns thinking off)",
+    "sampling.temperature": "sampling_defaults_from_config(): a default for requests that leave the field out",
+    "sampling.top_p": "sampling_defaults_from_config()",
+    "sampling.top_k": "sampling_defaults_from_config()",
+    "sampling.min_p": "sampling_defaults_from_config()",
+    "sampling.presence_penalty": "sampling_defaults_from_config()",
+    "sampling.repetition_penalty": "sampling_defaults_from_config()",
+    "args:--max-context": "maya-qwen4moe's own flag (listed by its --help): the cache's capacity",
+    "args:--kv": "maya-qwen4moe's own flag: q8 | f16, the GPU cache's type",
+    "args:--drafting": "maya-qwen4moe's own flag: auto (measured at the first start, kept in --cal-file) | on | off | mtp | lookup | mtp+lookup",
+    "args:--cpu-threads": "maya-qwen4moe's own flag: the CPU lane's threads (the experts VRAM doesn't hold run there)",
+    "model_name": "main(): the served name (/v1/models, /props, every answer's model field)",
+    "loop_guard": "loop_guard_setting(), from main(): svc.loop_guard (serve/loop_guard.py)",
+    "args:--reserve-gb": "maya-qwen4moe's own flag (its --help: --gpus L, --reserve-gb G, --layer-split V): GB of the card its placement leaves free"
+   }
   }
  },
  "not_config_writers": {

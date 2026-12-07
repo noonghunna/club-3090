@@ -1,6 +1,6 @@
 schema_version: 1
 id: strata-maya
-display_name: Project Maya (a Strata fork for GLM-5.3-Flash, DeepSeek-V4.1-Flash, MiniMax-M3.1-Flash, Hy4-Flash and Inkling-2-Mini; club-3090's image of the upstream release)
+display_name: Project Maya (a Strata fork for GLM-5.3-Flash, DeepSeek-V4.1-Flash, MiniMax-M3.1-Flash, Hy4-Flash, Inkling-2-Mini and Qwen4-35B-A3B; club-3090's image of the upstream release; Qwen4 engine by Peasant Smith / Project Maya - https://github.com/mw00/project-maya)
 type: strata
 stability: experimental
 min_sm: 7.5
@@ -27,6 +27,8 @@ supported_model_families:
   - minimax-m3-moe        # MiniMax-M3.1-Flash: the `maya-mm3` engine (Project Maya v1.1.29 on)
   - hy4-moe               # Hy4-Flash: the `maya-hy4` engine (Project Maya v1.1.68 on)
   - inkling2-loop-moe     # Inkling-2-Mini: the `maya-ik2` engine (Project Maya v1.1.72 on)
+  - qwen4-moe             # Qwen4-35B-A3B: the `maya-qwen4moe` engine (Project Maya v1.2.0 on; the Project Maya Attribution
+                          # License 1.0, docs/engines/STRATA_MAYA.md "Licence")
 supported_weight_formats:
   - gguf                  # Project Maya's own quants (Maya-S / Maya-M / Maya-L); ISTA's GSQ-RCO GGUF of DeepSeek-V4.1-Flash
   - maya-dspark           # Maya's DSpark drafter format (drafter_pack.py's .bin + .json), read by tools/ds4/pack_gguf.py
@@ -36,12 +38,14 @@ supported_kv_formats:
   - int8_per_token_head   # maya-mm3's default K / V: each token's row per KV head in INT8 with its own scale
                           # (128 + 4 bytes; maya.py MM3_KV_BYTES), streamed from pinned RAM
   - fp8_e4m3              # maya-ik2's cache (IK2_KV=fp8, E4M3: Maya's default; IK2_KV=f16 keeps 16 bits)
+  - q8_0                  # maya-qwen4moe's cache on the GPU (--kv q8, Q8_0 blocks: Maya's default; --kv f16 keeps 16 bits)
 supported_drafters:
   - dspark                # DeepSeek-V4.1-Flash's DSpark drafter (maya-ds4 --dspark on) and MiniMax-M3.1-Flash's
                           # (maya-mm3 --dspark on; Maya's own setup leaves it off); Inkling-2-Mini's on maya-ik2
                           # (v1.1.80 bench, 2026-11-25). GLM's MTP is the model's own NextN block (two or more
                           # GPUs), not a club drafter
   - mtp_gguf              # Hy4-Flash's MTP block, a GGUF of its own (maya-hy4 --mtp; drafter maya-hy4-mtp)
+  - mtp                   # Qwen4-35B-A3B's own MTP block, read from the main GGUF by maya-qwen4moe (--drafting auto)
 # #1951 — what this engine changes about effort. The Maya slugs' composes
 # leave REASONING_EFFORT unset (empty) on purpose, so default_when_unset is
 # load-bearing for the render. The wire off switch is PROBED (2026-11-15,
@@ -103,6 +107,19 @@ effort:
         Re-probed 2026-11-27 on the pinned v1.1.82 digest (070656df): minimal now reaches the template as 0.1 and
         reasons a little (mw00/project-maya#1129: 'minimal' had reached the model as thinking off), 118 chars on a
         one-line arithmetic question; none still 0 chars, unset (high) 199, and an unknown level gets HTTP 400.
+    qwen4-35b-a3b:
+      default_when_unset: high
+      supports_none: true
+      maps: {medium: high, max: xhigh}
+      evidence: >-
+        q4_settings.py, Qwen4-35B-A3B's own launcher on this engine (maya-qwen4moe): DEFAULT_EFFORT = "high", written
+        as the config's reasoning_effort when REASONING_EFFORT is unset; ENABLE_THINKING=false writes "off". Maya's
+        server writes the level into the system turn as "Reasoning effort is set to X." (docs/QWEN4.md: off / none /
+        minimal, low, high, max = xhigh; medium reads as high). Wire-probed 2026-12-07 on
+        strata-maya/qwen4-35b-a3b-single-ud-q4kxl (:8239, a local v1.2.5 image of club-3090's recipe), an
+        IPv4-validator prompt at temperature 0: off, none, minimal and chat_template_kwargs enable_thinking false -> 0
+        chars of reasoning_content (311 completion tokens); low 753 (352); unset, medium and high 1,940 (812); xhigh
+        and max 1,836 (759), the same answer; an unknown level ("ultra") -> HTTP 400.
   evidence: >-
     Engine-wide (off_switch / supports_none): all three launchers on this engine
     map a request's `none` to thinking off — maya_settings.py EFFORTS (:46),

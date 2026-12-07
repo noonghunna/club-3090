@@ -826,6 +826,25 @@ baselines:
         source: "https://github.com/noonghunna/club-3090/issues/2228"
         submitted_by: "eddietheengineer"
         tier: submitted
+  strata-maya/qwen4-35b-a3b-single-ud-q4kxl:
+    # 2026-12-07 — bench.sh on its own boot through switch.sh (GPU0, 390 W, context 262144 then, VRAM_RESERVE_GB=5,
+    # drafting auto measured off). Run on the local check build of Maya v1.2.5 from #2266's recipe: the pushed image
+    # (the pin, below) reused its build layers, so the engine binaries are the same; only the labels differ.
+    # Decode-class means; wall 49.13 / 49.95. 7,302 of 10,240 routed experts in VRAM, the rest in host RAM: the CPU
+    # lane computes them, so prompts are read at ~85 tok/s (10K ~117 s to the first token, 90K 1,127 s).
+    narr_tps: 49.19
+    code_tps: 50.03
+    ttft_ms: 27
+    prefill_tps: { 10k: 89, 90k: 83 }
+    date: 2026-12-07
+    engine_pin: "ghcr.io/noonghunna/strata-maya-club3090@sha256:dfdbf3dbc1181910cefea3581b33904f8f0e5005629dbf1b9ff81627e8057b96"
+    rig: "1x3090-pcie"
+    power_cap_w: [390]
+    submitted_by: "noonghunna"
+    tier: local
+    # Owed before a promotion gate: soak-continuous, the 8-pack; a re-bench once mw00/project-maya#1606 lets the
+    # reserve drop.
+
   qengine/qwen4-35b-a3b-single-autoround:
     # 2026-12-07 — QEngine 1.7.4's one-slug boot through switch.sh (GPU0, 390 W, DFlash2 + MTP: the compose's
     # defaults; the converted folder was current). bench.sh then verify-full.sh (all pass, vision 4/4). Decode-class
