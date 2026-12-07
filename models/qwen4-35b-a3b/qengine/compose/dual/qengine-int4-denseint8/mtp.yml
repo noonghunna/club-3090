@@ -23,7 +23,7 @@
 #   Caveats:   QEngine 1.7.0-1.7.2 corrupted some long-prompt replies on two cards (below; bpx03/QEngine#60,
 #              docs/UPSTREAM.md): the guard that keeps prefill batches above 6,144 rows off the K / V arrays' tails
 #              capped the pool at one context (kv_bound_rows), so once a two-card pool was ~93-96 % full those
-#              batches overwrote stored KV. 1.7.3, pinned here, fixes it, and the compose runs QEngine's own
+#              batches overwrote stored KV. 1.7.3 fixes it (1.7.4, pinned here, keeps the fix), and the compose runs QEngine's own
 #              big-batch settings again (the 1.7.2 workaround, FLASH_PFB_ALIAS_FRAC=0.05 and FLASH_PFB_BIG=4096 with
 #              FLASH_PAR=tp, is gone): re-tested 2026-12-06 with the tails in use and the pool full, 0 of 28 in D3
 #              without the drafter, the shape that failed 5 of 23 on 1.7.2, and 0 of 28 in plain TP2 (below). With
