@@ -83,3 +83,22 @@ Sections named here (the Hy4-Flash section's tensor-parallel bullet, the setting
     - the slug: `strata-maya/inkling-2-mini-single-ud-q4kxl` on GPU0 (the one-slug rule's pick);
     - ready in 36 s; `bench.sh` 107.41 / 144.31 tok/s (narrative / code), then `verify-full` 8 ✓ / 0 ✗;
     - on the same card, v1.1.84 benched 101.07 / 126.76.
+- **v1.2.5 (pinned 2026-12-07; v1.1.94 and v1.2.0 to v1.2.4 not pinned), what reaches these slugs:**
+  - **The image now carries Maya's Qwen4 engine**, `maya-qwen4moe` (v1.2.0 on), under the Project Maya Attribution License 1.0 (the recipe builds it from #2266; [STRATA_MAYA.md → Licence](../STRATA_MAYA.md#licence)). Qwen4 engine by Peasant Smith / Project Maya - https://github.com/mw00/project-maya. No slug runs it yet.
+  - **Inkling-2-Mini:**
+    - Requests with a small `max_tokens` (1,024 or less, no thinking budget) keep room for the answer (v1.1.94, mw00/project-maya#1397); answers to such requests can differ from v1.1.93's.
+    - The session cache picks up resumed and branched conversations (v1.1.94, mw00/project-maya#1497); it needs `IK2_SESSION_CACHE_GB`, which the compose doesn't set.
+    - A start at a very long context with experts in RAM no longer crashes (v1.2.5, mw00/project-maya#1582); our one-card slug holds every expert, so this doesn't apply.
+  - **GLM-5.3-Flash:**
+    - After a thinking budget closed the thinking, the model's own second `</think>` ends it there (v1.1.94, mw00/project-maya#1286, on by default; `MAYA_LATE_CLOSE=0` turns it off).
+    - Tool calls carrying raw GLM markup for undeclared parameters are refused as errors (v1.1.94, mw00/project-maya#1412).
+    - Prompts with pictures reuse the conversation before the picture (mw00/project-maya#1334); our GLM slugs are text only.
+    - On splits of three or more GPUs the same request gets the same answer on every start (v1.1.94; `MAYA_GLM_WIN_PROV=0` gives the old behaviour): the multi4 GLM slugs' answers can differ from v1.1.93's.
+  - **DeepSeek-V4.1-Flash:** thinking after an early close goes to the reasoning (v1.1.94, mw00/project-maya#1392, on by default; the first 400 characters of an answer are held back a moment); a CPU worker pool runs one batch at a time (mw00/project-maya#1421); deadlock and error-message fixes in diagnostic builds and expert loads (v1.2.5, mw00/project-maya#1555, mw00/project-maya#1549), and `MAYA_DS4_BAR1_GB` (not forwarded).
+  - **Hy4-Flash:** three `--tp` thread-safety fixes, one a deadlock at the first dispatch (v1.1.94, mw00/project-maya#1371); `--tp 2` decode +3-4% upstream (mw00/project-maya#1310, mw00/project-maya#1312, mw00/project-maya#1316); an `HY4_PP` + `HY4_STREAM_PIPE` lock fix (v1.2.5, mw00/project-maya#1355).
+  - **The server, every model:** an engine that stops with an error of its own is no longer reported as out of RAM (v1.1.94 mw00/project-maya#1306, v1.2.5 mw00/project-maya#1533).
+  - **Not forwarded:** the opt-in switches of v1.1.94 (`MAYA_GLM_ROLE_STOP`, `IK2_CHECKPOINTS`, `IK2_LEND`, `--layer-split` for Ling, `MAYA_LING_RAM_HEADROOM_GB`, `HY4_MTP_Q4K`, `DS4_INDEX_TC`), Intel Arc and AMD support, Ling, and the Windows setup fixes.
+  - **Boot**, on the reference rig:
+    - the slug: `strata-maya/inkling-2-mini-single-ud-q4kxl` on GPU0 (the one-slug rule's pick);
+    - ready in 36 s; `bench.sh` 125.67 / 181.21 tok/s (narrative / code), then `verify-full` 8 ✓ / 0 ✗;
+    - v1.1.93 on the same card benched 107.41 / 144.31 (one boot each).
