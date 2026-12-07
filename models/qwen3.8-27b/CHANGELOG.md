@@ -12,6 +12,12 @@ DFlash2 at 7 tokens included). It also brings xgrammar fixes on the tool-call pa
 bounded). The compose changes only its image pin and Engine line. Not booted: the slug's checkpoint isn't on the
 reference rig.
 
+## 2026-12-07 — QEngine 1.7.4 for the `qengine/qwen38-27b-*` slugs
+
+The `qengine` pin moves from 1.7.3 to 1.7.4 (`1.7.4-vision`, `sha256:9357b49f…`). The 27B engine shares the archive-pinning fix (one slow host-memory registration no longer pauses archive pinning for 30 s); 1.7.4's batched-decode and Qwen4 / Flash-Next changes don't touch it. The composes change
+only their image pin and Engine line. Not booted on this bump (the one-slug rule boots
+`qengine/qwen4-35b-a3b-single-autoround`). Notes: `docs/engines/changelogs/QENGINE.md`.
+
 ## 2026-12-06 — QEngine 1.7.3 for the `qengine/qwen38-27b-*` slugs
 
 The `qengine` pin moves from 1.7.2 to 1.7.3 (`1.7.3-vision`, `sha256:b8ac5743…`). The server is 1.7.2's. The 27B

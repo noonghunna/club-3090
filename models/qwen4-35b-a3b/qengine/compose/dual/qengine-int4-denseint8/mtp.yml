@@ -3,9 +3,9 @@
 #   Model:     Qwen4-35B-A3B — bpx03's QEngine checkpoint A (bpx03/Qwen4-35B-A3B-INT4-DenseINT8-QEngine):
 #              routed experts, shared expert and per-layer embeddings INT4 group 128 (GPTQ), the dense
 #              layers INT8, the original MTP head, the INT8 n-gram table, the vision tower (45.9 GB)
-#   Engine:    QEngine 1.7.3 (bpx03; upstream's stable release; 1.7.0 was the first with this model): its
+#   Engine:    QEngine 1.7.4 (bpx03; upstream's stable release; 1.7.0 was the first with this model): its
 #              Flash-Next engine built with Qwen4's dimensions (libqflash_q35.so), in the author's own image
-#              ghcr.io/bpx03/qengine (source 7058ef91, the :vision image the engine profile pins)
+#              ghcr.io/bpx03/qengine (source 3fe0a6b0, the :vision image the engine profile pins)
 #   Topology:  Dual 3090 (QEngine's default: tensor parallel decode, plus D3, both cards prefilling a prompt of
 #              6,144+ uncached tokens together, 4,097+ while another conversation decodes (1.7.3; 7,168 before);
 #              GPU-to-GPU P2P when the driver grants it, else a host path; FLASH_PAR=tp: plain TP2)
@@ -159,7 +159,7 @@
 #   FLASH_PAR=tp bash scripts/switch.sh --force qengine/qwen4-35b-a3b-dual     # plain TP2, the biggest KV pool
 services:
   qengine-qwen4-35b-a3b-dual:
-    image: ${QENGINE_IMAGE:-ghcr.io/bpx03/qengine@sha256:b8ac5743a33e24479c40f9ce981256e4484afca8cf6e9c7263d0ef6a0a2fa5ae}
+    image: ${QENGINE_IMAGE:-ghcr.io/bpx03/qengine@sha256:9357b49f4bfcee79d766d9c2581b81a51b56d73bcecba83acbf5ce2c25bea5a8}
     # qengine- is the container prefix our tooling discovers the engine by
     container_name: "${ESTATE_CONTAINER:-qengine-qwen4-35b-a3b-dual}"
     user: "0:${DOCKER_GID:-1000}"

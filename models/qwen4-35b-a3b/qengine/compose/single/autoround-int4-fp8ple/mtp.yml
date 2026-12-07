@@ -4,9 +4,9 @@
 #              vllm/qwen4-35b-a3b-single-fast), converted to QEngine's layout at the first start: the routed and MTP
 #              experts and the GDN projections keep the export's INT4 codes, attention and PLE k/v load as INT8, the
 #              n-gram table is INT8 from the export's FP8 one, the shared expert RTN INT4 (Caveats)
-#   Engine:    QEngine 1.7.3 (bpx03; upstream's stable release; 1.7.0 was the first with this model): its
+#   Engine:    QEngine 1.7.4 (bpx03; upstream's stable release; 1.7.0 was the first with this model): its
 #              Flash-Next engine built with Qwen4's dimensions (libqflash_q35.so), in the author's own image
-#              ghcr.io/bpx03/qengine (source 7058ef91, the :vision image the engine profile pins)
+#              ghcr.io/bpx03/qengine (source 3fe0a6b0, the :vision image the engine profile pins)
 #   Topology:  Single 3090 (the model on one 24 GB card, part of the expert groups in pinned host RAM; the n-gram
 #              table in pinned host RAM)
 #   Drafter:   DFlash2 (RadixArk's block drafter, up to 7 drafts a step) and MTP (up to 2; SPEC_N sets the most,
@@ -37,6 +37,11 @@
 #              326.22 / 511.56 tok/s narrative / code (decode means; wall 321.79 / 499.37), prefill 10,225 / 9,017
 #              tok/s @10K / 90K (first token 0.99 / 9.98 s), peak 23,874 MiB, acceptance length 2.56; then
 #              verify-full all pass with vision 4/4 (acceptance length 4.69). No verify-stress or soak yet.
+#              MEASURED 2026-12-07 on QEngine 1.7.4 (the pin bump's one-slug boot, GPU0, 390 W): the folder was current,
+#              ready in 69 s; 33,402 groups on the card, 7,558 (3.06 GB) host-backed. bench.sh 319.80 / 507.08 tok/s
+#              (decode means; wall 315.74 / 495.11), prefill 9,852 / 9,278 @10K / 90K (first token 0.99 / 10.06 s), peak
+#              23,866 MiB; verify-full all pass with vision 4/4 (acceptance length 4.69). Level with 1.7.3 for one
+#              conversation; 1.7.4's gains are with several at once (upstream's notes), not measured here.
 #   Best for:  our AutoRound export on one 3090 at QEngine's decode speed
 # ---------------------------------------------------------------------------
 # CPU-Offload-Host-RAM-GB: 30
@@ -90,7 +95,7 @@
 #   FLASH_MAX_SEQS=2 bash scripts/switch.sh --force qengine/qwen4-35b-a3b-single-autoround
 services:
   qengine-qwen4-35b-a3b-single-autoround:
-    image: ${QENGINE_IMAGE:-ghcr.io/bpx03/qengine@sha256:b8ac5743a33e24479c40f9ce981256e4484afca8cf6e9c7263d0ef6a0a2fa5ae}
+    image: ${QENGINE_IMAGE:-ghcr.io/bpx03/qengine@sha256:9357b49f4bfcee79d766d9c2581b81a51b56d73bcecba83acbf5ce2c25bea5a8}
     # qengine- is the container prefix our tooling discovers the engine by
     container_name: "${ESTATE_CONTAINER:-qengine-qwen4-35b-a3b-single-autoround}"
     user: "0:${DOCKER_GID:-1000}"
