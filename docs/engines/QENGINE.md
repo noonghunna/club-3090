@@ -308,6 +308,7 @@ Measured on `qengine/qwen4-35b-a3b-single-autoround` (2026-12-07/08): the reques
 - Every reply in the 1.5 rows called its tool with valid arguments.
 - Live, with both as server defaults: 0 of 3 omp sessions narrated (worst thinking block 2-4 lines), against 2 of 3 at the card's sampler; the agent made as many tool calls.
 - A request's own `presence_penalty` and budget win over these defaults.
+- **The cost: stray Chinese words in the thinking.** Higher presence brings the language mixing the model card warns about. Across 636 replays of the same English request (QEngine and vLLM, FP8 and W4A16), the thinking held a Chinese word in 2 of 260 replies at presence 0 and in 15 of 266 at 1.25-1.5 (Fisher p = 0.002). These are single words mid-sentence, also on the FP8 checkpoint with no drafter. The answers stayed English, and the quality packs didn't show it ([#2280](https://github.com/noonghunna/club-3090/issues/2280)). We keep 1.5 because no lower value removed the narration; `QE_SAMPLING_THINKING=presence_penalty=0` restores the card's row.
 - vLLM (`vllm/qwen4-35b-a3b-single-fast`) sets the same thinking presence and a 16384-token thinking floor ([VLLM_QWEN4.md](VLLM_QWEN4.md)). On the same request, 30 replays: no reply ran to the cap without a tool call (5 of 10 at the card's sampler), 2 of 30 still narrated more than 50 lines.
 
 ### Our AutoRound export on QEngine (`qengine/qwen4-35b-a3b-single-autoround`, `-dual-autoround`)
