@@ -783,7 +783,7 @@ patches:
     # Patch B of the reasoning budget chosen by effort (2026-10-09). The engine-neutral half is
     # scripts/lib/effort_budget.py, mounted at /etc/club3090/effort_budget.py like
     # scripts/detect_nvlink.sh — a repo script, not a patches/ artifact, so it has no entry here.
-    model: [qwen3.8-27b, thinkingcap-qwen3.8-27b]
+    model: [qwen3.8-27b, thinkingcap-qwen3.8-27b, qwen4-35b-a3b]
     files:
       - models/qwen3.8-27b/vllm/patches/vllm-effort-budget
     load_bearing_when:
@@ -827,6 +827,7 @@ patches:
           - vllm/thinkingcap38-27b-multi8-supermax
           - vllm/thinkingcap38-27b-multi8-ultrafast
           - vllm/thinkingcap38-27b-multi8-ultramax
+          - vllm/qwen4-35b-a3b-single-fast
         reason: "vLLM enforces thinking_token_budget per request but never picks one from reasoning_effort, so a client that can only send an effort (the OpenAI API's only reasoning control, i.e. most coding agents) reasons unbounded. The hook — ONE call before `request.to_sampling_params(` in OpenAIServingChat._create_chat_completion — sets the budget the compose maps to the effort in use (top-level reasoning_effort > chat_template_kwargs > the server default; high/max -> xhigh, minimal -> low; thinking off -> none) when the request set none. Covers /v1/chat/completions and /v1/messages (AnthropicServingMessages funnels through the same function and sets thinking.budget_tokens first, so an explicit budget wins). Reads vLLM's merged chat-template kwargs (_effective_chat_template_kwargs), so a top-level effort on an ENABLE_THINKING=false server — which vLLM turns into thinking ON — gets its budget. Compose defaults low 4096 / medium 16384 / xhigh 32768 (maintainer-set 2026-10-09), THINKING_BUDGET_* override, THINKING_BUDGETS=off disables. /v1/chat/completions/batch, Responses and completions are NOT hooked — they get the floor from vllm-default-thinking-budget."
         evidence: "models/qwen3.8-27b/vllm/patches/vllm-effort-budget/README.md; selftest.sh (glue vs vLLM's real ChatCompletionRequest / _effective_chat_template_kwargs / to_sampling_params and the Anthropic converter)"
     delivery:               # DEPRECATED/READ-ONLY (test-only) — see header
@@ -857,7 +858,7 @@ patches:
   - id: vllm-default-thinking-budget
     # Patch D of the reasoning budget chosen by effort (2026-10-09): the floor. Ported from the
     # bucko local layer's default-thinking-budget/apply.py (same anchor).
-    model: [qwen3.8-27b, thinkingcap-qwen3.8-27b]
+    model: [qwen3.8-27b, thinkingcap-qwen3.8-27b, qwen4-35b-a3b]
     files:
       - models/qwen3.8-27b/vllm/patches/vllm-default-thinking-budget
     load_bearing_when:
@@ -901,6 +902,7 @@ patches:
           - vllm/thinkingcap38-27b-multi8-supermax
           - vllm/thinkingcap38-27b-multi8-ultrafast
           - vllm/thinkingcap38-27b-multi8-ultramax
+          - vllm/qwen4-35b-a3b-single-fast
         reason: "--override-generation-config cannot set thinking_token_budget (get_diff_sampling_param's allowlist drops it — vllm#54469), so every endpoint patch B does not hook — Responses API (whose budget field the gateway drops), /v1/completions, /v1/chat/completions/batch — reasons unbounded. SamplingParams.__post_init__ now falls back to $CLUB3090_DEFAULT_THINKING_TOKEN_BUDGET, which the compose's effort_budget.py shell-env exports as the budget of its default effort (REASONING_EFFORT, default low -> 4096, maintainer-set 2026-10-09). An explicit request budget (and B's map budget, set on the request first) wins; trace-replay requests get none. It also budgets thinking-OFF requests: inert there (the Qwen3.8 thinking-off prompt holds a closed think block; V2 _thinking_budget_kernel returns when last_start <= last_end) — proven offline on the real V2 kernel under the Triton interpreter. Costs: both V2 budget kernels now run on every decode step (unmeasured); #58231 exposure widens to any request that overrides top_k to 0/-1 with top_p<1 under spec decode."
         evidence: "models/qwen3.8-27b/vllm/patches/vllm-default-thinking-budget/README.md; selftest.sh; scripts/lib/profiles-local/.../bucko-vllm/patches/default-thinking-budget (validated local original)"
     delivery:               # DEPRECATED/READ-ONLY (test-only) — see header
@@ -915,7 +917,7 @@ patches:
       invoke: "bash /etc/club3090/default-thinking-budget/install.sh"
       invoked_before: vllm-serve
       wired_at: [volumes, entrypoint]
-      note: "Runs after the shell-env line (which exports or, with THINKING_BUDGETS=off, unsets CLUB3090_DEFAULT_THINKING_TOKEN_BUDGET). Validates the env first (non-integer -> boot refused before anything is patched; empty -> patched but inert), then inserts the floor after the 3-line `self.thinking_token_budget = validate_thinking_token_budget(` statement: marker present -> AST-verified no-op; anchor missing / not unique -> boot REFUSED naming the anchor and the README's re-anchor steps. Requires --reasoning-parser (a budget without one is refused per request); all 39 wired composes pass qwen3. Boot log: one `[vllm-default-thinking-budget] applied: ... floor=N` or `already applied` line."
+      note: "Runs after the shell-env line (which exports or, with THINKING_BUDGETS=off, unsets CLUB3090_DEFAULT_THINKING_TOKEN_BUDGET). Validates the env first (non-integer -> boot refused before anything is patched; empty -> patched but inert), then inserts the floor after the 3-line `self.thinking_token_budget = validate_thinking_token_budget(` statement: marker present -> AST-verified no-op; anchor missing / not unique -> boot REFUSED naming the anchor and the README's re-anchor steps. Requires --reasoning-parser (a budget without one is refused per request); every wired compose passes one (qwen3; qwen4 on vllm/qwen4-35b-a3b-single-fast, wired 2026-12-08 with its own high rung: low 8192 / medium 16384 / high 16384 / xhigh 32768; on that image's Rust frontend only this floor applies, 16384 for every request, because patch B's chat hook is not on its request path). Boot log: one `[vllm-default-thinking-budget] applied: ... floor=N` or `already applied` line."
     drift_guard:
       kind: boot
       check: "bash models/qwen3.8-27b/vllm/patches/vllm-default-thinking-budget/selftest.sh vllm/vllm-openai:v0.32.0 — offline, no GPU: the compose's shell-env line exports the floor, install twice (2nd byte-identical no-op), AST placement + positive control, the floor on real SamplingParams / Responses / completions / an unhooked chat request / msgpack round trip, thinking-off inertness on the real V2 kernel (Triton CPU interpreter) with thinking-on positive controls, and the negative controls (non-integer floor / duplicated anchor / removed anchor each refuse). Live: scripts/probe-effort-budget.sh (Responses -> floor; thinking off -> no reasoning, no stray </think>)."

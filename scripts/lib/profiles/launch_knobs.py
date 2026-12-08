@@ -86,9 +86,12 @@ MOUNTED_READERS = (
         "knobs": {
             "THINKING_BUDGET_LOW": "--low",
             "THINKING_BUDGET_MEDIUM": "--medium",
+            "THINKING_BUDGET_HIGH": "--high",
             "THINKING_BUDGET_XHIGH": "--xhigh",
             "THINKING_BUDGETS": None,
         },
+        # read only on a line that passes the flag: the optional rung exists only where the compose declares it
+        "only_with_arg": ("THINKING_BUDGET_HIGH",),
     },
     {
         # the Strata composes' entrypoint (#1695 follow-up): it runs strata_config.py, which
@@ -791,6 +794,8 @@ def scan_compose_text(text: str, names) -> dict[str, KnobUse]:
                 continue
             for nm, arg in reader["knobs"].items():
                 if nm not in uses:
+                    continue
+                if nm in reader.get("only_with_arg", ()) and not re.search(re.escape(arg) + r"\s", ln):
                     continue
                 uses[nm].mounted.append(idx + 1)
                 m = re.search(re.escape(arg) + r"""\s+(["']?)([^\s"'$]+)\1(?=\s|\)|$)""", ln) if arg else None
