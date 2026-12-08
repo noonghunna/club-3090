@@ -676,10 +676,17 @@ run_check "thinking" check_thinking
 # (0 = the slug declares no default). budget_source() in the server names the
 # source of each request's budget: request | effort:<level> | default | none.
 #
-# The metrics port is not published, so a container is read from inside it;
-# a bare-metal server is read from QE_STATS_URL. An engine that exposes no
-# thinking block (vLLM, llama.cpp) skips with a visible reason — never a
-# silent pass.
+# Only QEngine keeps that account, so other engines skip by name (their budgets
+# are checked by scripts/probe-effort-budget.sh). The metrics port is not
+# published, so a container is read from inside it; a bare-metal QEngine is read
+# from QE_STATS_URL, which also overrides the engine detection.
+#
+# The budget is 64 tokens (THINK_ENDS_BUDGET overrides). At 200, Qwen4-35B-A3B
+# usually ended its thinking on its own just under the budget (167-194 tokens on
+# this question), so the close was never exercised and the step failed a healthy
+# server. Thinking that ends on its own within the budget is not a failure: the
+# reasoning-token count in `usage` tells it apart from a budget that was ignored,
+# and part 1 then skips with that reason.
 # --------------------------------------------------------------------
 think_stats() {
   local py='import sys,json,urllib.request
@@ -699,26 +706,32 @@ print(json.dumps(t) if isinstance(t, dict) else "")'
 
 check_thinking_ends() {
   echo "[8/11] Thinking ends — an explicit budget is enforced, the slug default reaches requests that send none ..."
-  local s0 s1 k src
-  s0="$(think_stats)"
-  if [[ -z "$s0" ]]; then
-    skip "no engine thinking account (metrics port unreachable — set QE_STATS_URL for a bare-metal server)"
+  if [[ -z "${QE_STATS_URL:-}" && "${ENGINE_KIND:-}" != "qengine" ]]; then
+    skip "engine ${ENGINE_KIND:-unknown}: this step reads QEngine's thinking counters and does not check this engine's budget (scripts/probe-effort-budget.sh checks vLLM and SGLang budgets)"
     return 0
   fi
-  # Reuse step 7's detection: a slug whose thinking never engages has nothing to cap.
+  local s0 s1 src
+  s0="$(think_stats)"
+  if [[ -z "$s0" ]]; then
+    skip "no thinking account from QEngine's metrics port (a bare-metal server: set QE_STATS_URL)"
+    return 0
+  fi
+  # A build without the budget surface (no budget_default in the thinking block) has nothing to check.
   if ! printf '%s' "$s0" | python3 -c 'import sys,json; sys.exit(0 if json.load(sys.stdin).get("budget_default") is not None else 1)' 2>/dev/null; then
-    skip "this engine reports no thinking budget surface"
+    skip "this QEngine build reports no thinking budget surface"
     return 0
   fi
 
   local q="A tank is filled by pipe A in 6 hours and pipe B in 9 hours, while pipe C empties it in 12 hours. Starting empty, A and B run together for 2 hours, then C is also opened. How many more hours until the tank is full? Give the answer as a fraction."
-  local budget=200
+  local budget="${THINK_ENDS_BUDGET:-64}"
   local body resp
   body="{\"model\": \"${MODEL}\", \"messages\": [{\"role\": \"user\", \"content\": \"${q}\"}], \"max_tokens\": 2048, \"temperature\": 0.3, ${THINK_ON_STD}\"chat_template_kwargs\": ${THINK_ON_KW}, \"thinking_token_budget\": ${budget}}"
   resp="$(curl -sf -m 180 "${URL}/v1/chat/completions" -H "Content-Type: application/json" -d "$body")" \
     || { fail "budgeted thinking request failed" "Check server logs."; return 1; }
   s1="$(think_stats)"
 
+  # Reasoning-token count: usage.completion_tokens_details.reasoning_tokens (QEngine reports it), else
+  # usage.reasoning_tokens; "-" when neither is there.
   local parsed
   parsed="$(printf '%s' "$resp" | python3 -c '
 import sys, json
@@ -728,9 +741,13 @@ r = m.get("reasoning") or m.get("reasoning_content") or ""
 c = m.get("content") or ""
 fin = d["choices"][0].get("finish_reason")
 tc = m.get("tool_calls") or []
-print(f"{len(r)}|{len(c)}|{len(tc)}|{fin}")' 2>/dev/null)" || { fail "couldn't parse the budgeted reply" "$(printf '%s' "$resp" | head -c 300)"; return 1; }
-  local r_len c_len n_tc fin
-  IFS='|' read -r r_len c_len n_tc fin <<< "$parsed"
+u = d.get("usage") or {}
+rt = (u.get("completion_tokens_details") or {}).get("reasoning_tokens")
+if rt is None:
+    rt = u.get("reasoning_tokens")
+print(f"{len(r)}|{len(c)}|{len(tc)}|{fin}|{rt if isinstance(rt, int) else chr(45)}")' 2>/dev/null)" || { fail "couldn't parse the budgeted reply" "$(printf '%s' "$resp" | head -c 300)"; return 1; }
+  local r_len c_len n_tc fin r_tok
+  IFS='|' read -r r_len c_len n_tc fin r_tok <<< "$parsed"
 
   if [[ "${r_len:-0}" == "0" ]]; then
     skip "no reasoning on this slug (thinking did not engage; step 7 covers engagement)"
@@ -738,27 +755,51 @@ print(f"{len(r)}|{len(c)}|{len(tc)}|{fin}")' 2>/dev/null)" || { fail "couldn't p
   fi
   # Part 1 — an explicit budget is enforced. The engine's counter separates a
   # budget close from a max_tokens close, which is the whole point of the check.
-  local fb0 fb1 ef0 ef1
-  fb0="$(printf '%s' "$s0" | python3 -c 'import sys,json; print(json.load(sys.stdin).get("forced_budget",0))' 2>/dev/null)"
-  fb1="$(printf '%s' "$s1" | python3 -c 'import sys,json; print(json.load(sys.stdin).get("forced_budget",0))' 2>/dev/null)"
-  ef0="$(printf '%s' "$s0" | python3 -c 'import sys,json; print(json.load(sys.stdin).get("empty_after_forced_close",0))' 2>/dev/null)"
-  ef1="$(printf '%s' "$s1" | python3 -c 'import sys,json; print(json.load(sys.stdin).get("empty_after_forced_close",0))' 2>/dev/null)"
-  if [[ "${fb1:-0}" -le "${fb0:-0}" ]]; then
-    fail "a ${budget}-token budget did not force a close (forced_budget ${fb0:-?} -> ${fb1:-?})" \
-         "The reply reasoned ${r_len} chars and ended finish=${fin}; a budget close is counted separately from a max_tokens close in /api/stats thinking.forced_budget."
+  local counts fb0 fb1 ef0 ef1 req_d
+  counts="$(python3 -c '
+import sys, json
+a, b = json.loads(sys.argv[1]), json.loads(sys.argv[2])
+g = lambda d, k: int(d.get(k) or 0)
+req = int((b.get("budget_from") or {}).get("request", 0)) - int((a.get("budget_from") or {}).get("request", 0))
+print(g(a, "forced_budget"), g(b, "forced_budget"), g(a, "empty_after_forced_close"), g(b, "empty_after_forced_close"), req)' "$s0" "${s1:-null}" 2>/dev/null)" \
+    || { fail "couldn't read the thinking counters after the budgeted request" "think_stats returned: $(printf '%s' "$s1" | head -c 200)"; return 1; }
+  read -r fb0 fb1 ef0 ef1 req_d <<< "$counts"
+  if [[ "$req_d" -lt 1 ]]; then
+    fail "the request's thinking_token_budget was not counted as a request budget (budget_from.request +${req_d})" \
+         "QEngine's budget_source() should name 'request' for a thinking_token_budget field; the budget never reached the request."
     return 1
   fi
-  if [[ "${ef1:-0}" -gt "${ef0:-0}" ]]; then
-    fail "a forced close left the reply empty (empty_after_forced_close ${ef0:-?} -> ${ef1:-?})" \
-         "The budget cuts thinking but no answer follows — the failure mode this step exists for."
+  local answered=1
+  [[ "${c_len:-0}" == "0" && "${n_tc:-0}" == "0" ]] && answered=0
+  if [[ "$fb1" -gt "$fb0" ]]; then
+    if [[ "$ef1" -gt "$ef0" ]]; then
+      fail "a forced close left the reply empty (empty_after_forced_close ${ef0} -> ${ef1})" \
+           "The budget cuts thinking but no answer follows — the failure mode this step exists for."
+      return 1
+    fi
+    if [[ "$answered" == "0" ]]; then
+      fail "budget close fired but neither content nor a tool call followed (finish=${fin})" \
+           "reasoning ${r_len} chars, content 0, tool_calls 0. See #2052."
+      return 1
+    fi
+    pass "explicit ${budget}-token budget enforced: forced_budget ${fb0} -> ${fb1}, reasoning ${r_tok} tokens, answer ${c_len} chars / ${n_tc} tool call(s)"
+  elif [[ "$r_tok" =~ ^[0-9]+$ ]] && (( r_tok <= budget + 8 )); then
+    # Ended on its own within the budget (+8: tokens a drafter can accept past it in one step).
+    if [[ "$answered" == "0" ]]; then
+      fail "thinking ended on its own (${r_tok} tokens) but neither content nor a tool call followed (finish=${fin})" \
+           "reasoning ${r_len} chars, content 0, tool_calls 0. See #2052."
+      return 1
+    fi
+    skip "part 1: thinking ended on its own at ${r_tok} tokens, within the ${budget}-token budget, so the close was not exercised (a smaller THINK_ENDS_BUDGET exercises it)"
+  elif [[ "$r_tok" =~ ^[0-9]+$ ]]; then
+    fail "a ${budget}-token budget was not enforced: the reply reasoned ${r_tok} tokens with no forced close (forced_budget ${fb0} -> ${fb1})" \
+         "The request's budget was counted (budget_from.request +${req_d}) but thinking ran past it; finish=${fin}."
+    return 1
+  else
+    fail "a ${budget}-token budget did not force a close (forced_budget ${fb0} -> ${fb1}), and the reply reports no reasoning-token count" \
+         "Without usage.completion_tokens_details.reasoning_tokens a natural end can't be told from an ignored budget; reasoning ${r_len} chars, finish=${fin}."
     return 1
   fi
-  if [[ "${c_len:-0}" == "0" ]] && [[ "${n_tc:-0}" == "0" ]]; then
-    fail "budget close fired but neither content nor a tool call followed (finish=${fin})" \
-         "reasoning ${r_len} chars, content 0, tool_calls 0. See #2052."
-    return 1
-  fi
-  pass "explicit budget enforced: forced_budget ${fb0} -> ${fb1}, reasoning ${r_len} chars, answer ${c_len} chars / ${n_tc} tool call(s)"
 
   # Part 2 — the slug's own default reaches a request that sends none.
   local bdef
@@ -777,7 +818,7 @@ import sys, json
 a = json.loads(sys.argv[1]).get("budget_from") or {}
 b = json.loads(sys.argv[2]).get("budget_from") or {}
 new = {k: v - a.get(k, 0) for k, v in b.items() if v != a.get(k, 0)}
-print(",".join(k for k in new if k != "none") or ("none" if new else ""))' "$s1" "$s2" 2>/dev/null)"
+print(",".join(k for k in new if k != "none") or ("none" if new else ""))' "$s1" "${s2:-null}" 2>/dev/null)"
   case "$src" in
     "") fail "the no-budget request recorded no budget source" \
             "budget_from did not move; the default (${bdef}) is declared but never applied." ;;
@@ -788,7 +829,7 @@ print(",".join(k for k in new if k != "none") or ("none" if new else ""))' "$s1"
 }
 run_check "thinking_ends" check_thinking_ends
 # --------------------------------------------------------------------
-# 8. Output quality / cascade detection — 2K-token completion, scan
+# 9. Output quality / cascade detection — 2K-token completion, scan
 #    for the silent <tool_call> inline cascade (MTP × TurboQuant bug)
 #    and for repetitive degeneracy (stale-draft / sampling collapse).
 # --------------------------------------------------------------------
@@ -867,7 +908,7 @@ except Exception as e:
 run_check "output_quality" check_output_quality
 
 # --------------------------------------------------------------------
-# 9. MTP acceptance length — assert spec-decode is contributing.
+# 10. MTP acceptance length — assert spec-decode is contributing.
 #    The default floor is 2.0 (target_only baseline = 1.0); production Qwen
 #    profiles see AL 3.4-3.8 with n=3. MTP_ACCEPT_MIN permits a profile-specific
 #    measured floor when a shallower drafter is independently throughput-positive.
