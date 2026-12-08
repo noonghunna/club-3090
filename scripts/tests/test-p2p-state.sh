@@ -661,4 +661,46 @@ out="$(p2p_verdict 2 nvlink unknown)";       assert_contains "$out" "the bridge 
 out="$(p2p_verdict 2 nvlink off sglang)";    assert_contains "$out" "⚠ interconnect WARN"   # a real off signal still warns
 echo "  ✓ SGLang with no readable engagement signal: can't tell, not idle (#2008)"
 
+# Current vLLM logs nothing when its custom all-reduce comes up; what it prints is one
+# backend line per process group. Real lines (TP=2, MoE model, 2x3090 + NVLink): with the
+# kernel live, 'tp:0' lists CUSTOM and 'ep:0', printed LAST, lists PYNCCL alone. Read as
+# no signal, a live NVLink boot got "the bridge is idle"; read as the last line, it got off.
+VB_TP_ON="(Worker pid=227) INFO 12-06 15:07:00 [cuda_communicator.py:380] Using ['CUSTOM', 'PYNCCL'] all-reduce backends (in dispatch order) for group 'tp:0' out of potential backends: ['FLASHINFER_PCIE_IPC', 'FLASHINFER', 'NCCL_SYMM_MEM', 'QUICK_REDUCE', 'AITER_CUSTOM', 'CUSTOM', 'SYMM_MEM', 'PYNCCL']."
+VB_TP_OFF="(Worker pid=227) INFO 12-05 18:48:35 [cuda_communicator.py:380] Using ['PYNCCL'] all-reduce backends (in dispatch order) for group 'tp:0' out of potential backends: ['FLASHINFER_PCIE_IPC', 'FLASHINFER', 'NCCL_SYMM_MEM', 'QUICK_REDUCE', 'AITER_CUSTOM', 'CUSTOM', 'SYMM_MEM', 'PYNCCL']."
+VB_EP="(Worker pid=227) INFO 12-06 15:07:00 [cuda_communicator.py:380] Using ['PYNCCL'] all-reduce backends (in dispatch order) for group 'ep:0' out of potential backends: ['FLASHINFER_PCIE_IPC', 'FLASHINFER', 'NCCL_SYMM_MEM', 'QUICK_REDUCE', 'AITER_CUSTOM', 'CUSTOM', 'SYMM_MEM', 'PYNCCL']."
+VB_ETP="(Worker pid=227) INFO 12-06 15:07:00 [cuda_communicator.py:380] Using ['CUSTOM', 'PYNCCL'] all-reduce backends (in dispatch order) for group 'etp:0' out of potential backends: ['CUSTOM', 'PYNCCL']."
+# A fork's wording of the same line (other file, an extra potential backend).
+VB_FORK="(Worker pid=721) INFO 11-14 21:19:16 [communicator.py:330] Using ['CUSTOM', 'PYNCCL'] all-reduce backends (in dispatch order) for group 'tp:0' out of potential backends: ['FLASHINFER_PCIE_IPC', 'FLASHINFER', 'NCCL_SYMM_MEM', 'QUICK_REDUCE', 'AITER_CUSTOM', 'HOSTSHM', 'CUSTOM', 'SYMM_MEM', 'PYNCCL']."
+VB_OP_ARGS="(EngineCore pid=135) INFO 12-05 18:48:27 [core.py:156] Initializing a V1 LLM engine (v0.1.dev26393+gf247de72b) with config: model='/models/model', disable_custom_all_reduce=True, quantization=compressed-tensors"
+vb() { printf '%s\n' "$@" | p2p_engine_log_evidence | p2p_classify_engagement; }
+
+# The reader reduces each line to group + live backends; the "potential" list, which names
+# CUSTOM on every line, must not leak into it.
+_ev="$(printf '%s\n' "$VB_TP_ON" "$VB_EP" | p2p_engine_log_evidence)"
+[[ "$_ev" == $'[vllm] AR group=tp:0 backends=CUSTOM,PYNCCL\n[vllm] AR group=ep:0 backends=PYNCCL' ]] || fail "backend lines not reduced to group + live backends: $_ev"
+[[ "$(printf '%s\n' "$VB_FORK" | p2p_engine_log_evidence)" == "[vllm] AR group=tp:0 backends=CUSTOM,PYNCCL" ]] || fail "fork wording of the backend line not read"
+
+r="$(vb "$VB_TP_ON" "$VB_EP")";            [[ "$r" == "on" ]] || fail "tp:0 lists CUSTOM, ep:0 last with PYNCCL -> on (got $r)"
+r="$(vb "$VB_FORK")";                      [[ "$r" == "on" ]] || fail "fork wording, tp:0 lists CUSTOM -> on (got $r)"
+r="$(vb "$VB_OP_ARGS" "$VB_TP_OFF" "$VB_EP")"; [[ "$r" == "nccl_only_operator" ]] || fail "--disable-custom-all-reduce, tp:0 PYNCCL -> nccl_only_operator (got $r)"
+r="$(vb "$VB_ETP")";                       [[ "$r" == "unknown" ]] || fail "'etp:0' is not the TP group; alone it says nothing (got $r)"
+r="$(vb "$VB_TP_OFF" "$VB_ETP")";          [[ "$r" == "nccl_only_gated" ]] || fail "tp:0 without CUSTOM, no cause, must not read on via etp:0 (got $r)"
+# Several boots in one log: the last tp line is the running one.
+r="$(vb "$VB_TP_ON" "$VB_EP" "$VB_TP_OFF" "$VB_EP")"; [[ "$r" == "nccl_only_gated" ]] || fail "last boot has no CUSTOM -> not on (got $r)"
+r="$(vb "$VB_TP_OFF" "$VB_EP" "$VB_TP_ON" "$VB_EP")"; [[ "$r" == "on" ]] || fail "last boot lists CUSTOM -> on (got $r)"
+# A veto from another group or an earlier boot does not outvote the TP group's own line.
+r="$(vb "$V_WORLD" "$VB_TP_ON")";          [[ "$r" == "on" ]] || fail "tp:0 lists CUSTOM beside another group's veto -> on (got $r)"
+# Against our STATE line: the engine's answer wins, and the cause comes from where it is stated.
+r="$(printf '%s\n%s' "$S_ON" "$(printf '%s\n' "$VB_TP_OFF" | p2p_engine_log_evidence)" | p2p_classify_engagement)"
+[[ "$r" == "nccl_only_gated" ]] || fail "STATE kernel=on but tp:0 without CUSTOM -> not on (got $r)"
+r="$(printf '%s\n%s' "$S_OP" "$(printf '%s\n' "$VB_TP_OFF" | p2p_engine_log_evidence)" | p2p_classify_engagement)"
+[[ "$r" == "nccl_only_operator" ]] || fail "STATE cause=operator, tp:0 without CUSTOM -> nccl_only_operator (got $r)"
+r="$(printf '%s\n%s' "${S_ON/gate=none/gate=expected_veto}" "$(printf '%s\n' "$VB_TP_ON" | p2p_engine_log_evidence)" | p2p_classify_engagement)"
+[[ "$r" == "on" ]] || fail "a predicted veto that did not happen (tp:0 lists CUSTOM) -> on (got $r)"
+r="$(printf '%s\n%s' "$S_OFF" "$(printf '%s\n' "$VB_TP_ON" | p2p_engine_log_evidence)" | p2p_classify_engagement)"
+[[ "$r" == "off" ]] || fail "STATE transport=off still decides off (got $r)"
+out="$(p2p_verdict 2 nvlink "$(vb "$VB_TP_ON" "$VB_EP")" vllm)"
+assert_contains "$out" "✓ interconnect: NVLink engaged (custom all-reduce ON)"
+echo "  ✓ vLLM's per-group backend line: the TP group decides, ep/etp and the potential list don't"
+
 echo "test-p2p-state: ok"
