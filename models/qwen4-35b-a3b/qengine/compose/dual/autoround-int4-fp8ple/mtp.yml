@@ -79,11 +79,22 @@
 #   FLASH_VRAM_TARGET_MB, FLASH_CTX_FIT, FLASH_PRELOAD, FLASH_ATTN_CHUNK, FLASH_COMM, FLASH_PAR, QE_DECODE_COMM,
 #   QE_COMM_CACHE, QE_COMM_CHECK, QE_COMM_TAX_SEVERE, QE_COMM_TAX_1NODE, QE_P2P, QE_HANG_S, QE_THINKING_BUDGET,
 #   QE_THINK_TAIL, QE_EMPTY_RETRY, QE_HOST_RESERVE_GB, QE_RAM_WAIT_S, QE_LOAD_DROP, QE_MEM_MARGIN_GB,
-#   QE_PRESENCE_PENALTY, QE_FREQUENCY_PENALTY, QE_LOOP_GUARD_TURNS, QE_LOOP_GUARD_NOTE,
+#   QE_SAMPLING_THINKING, QE_PRESENCE_PENALTY, QE_FREQUENCY_PENALTY, QE_LOOP_GUARD_TURNS, QE_LOOP_GUARD_NOTE,
 #   QE_LOOP_GUARD_PENALTY, QE_LOOP_GUARD_THINK, QE_METRICS_PORT, QE_EXTRA_ARGS (more server/app.py flags,
 #   after ours)
-#   QE_THINKING_BUDGET  a number applies to every thinking request; a map per effort needs a `high` entry
-#                     for this model (low:N,high:N,xhigh:N), or the default effort gets no budget
+#   QE_THINKING_BUDGET  default here low:8192,high:16384,xhigh:32768: thinking tokens by effort, for requests
+#                     that send no budget of their own (a request's thinking_budget / thinking_token_budget wins).
+#                     At the budget the server writes a one-line wrap-up and </think>, and the model answers or
+#                     calls its tool. A map needs a `high` entry for this model, or the default effort gets none;
+#                     a number applies to every effort; 0 = no budget
+#   QE_SAMPLING_THINKING  default here presence_penalty=1.5: the thinking row's presence penalty only (QEngine's
+#                     per-mode defaults; the other thinking values stay the card's 1.0 / 0.95 / 20 / 0, and the
+#                     non-thinking row keeps its 1.5). With the card's 0, Qwen4 narrates in agent sessions that send
+#                     their earlier thinking back: "I'm going to run the command now", hundreds of times before
+#                     the tool call. 1.5 + the budget above took 17 of 30 replays with >50 such lines to 0 of 30
+#                     (0 of 30 at effort high too) and kept ordinary narration: a median of 10-12 "let me ..." lines
+#                     a reply. 0.75-1.25 still left 8-20 % (docs/engines/QENGINE.md "Qwen4 narration"). A request's own
+#                     presence_penalty wins; presence_penalty=0 = the card's row
 #   FLASH_PAR            auto here (QEngine's default: D3 on two cards). tp = plain TP2 for every prompt: the
 #                        biggest KV pool, slower long-prompt prefill
 #   FLASH_PP_CP          only with FLASH_PAR=auto: D3, the two-card prefill of long prompts (1 on two cards);
@@ -101,7 +112,8 @@
 #                        behind one port, each conversation on one card (for many parallel conversations)
 #   QE_PRESENCE_PENALTY  from 1.3.5.3 a request that sends no sampler values gets the model card's row for
 #                     its mode (thinking 1.0 / 0.95 / 20 / 0; non-thinking 0.7 / 0.80 / 20 / 0, presence 1.5,
-#                     the same rows as Qwen4's card); once set, one value for BOTH modes
+#                     the same rows as Qwen4's card); once set, one value for BOTH modes (for thinking it replaces
+#                     the QE_SAMPLING_THINKING default above)
 # `switch.sh --set` saves only our knobs for this slug; it refuses QEngine's own names, because they aren't
 # catalogued launch settings. Set those for one launch, or for every QEngine slug:
 #   FLASH_PAR=tp bash scripts/switch.sh --force qengine/qwen4-35b-a3b-dual-autoround     # plain TP2, the biggest KV pool
@@ -203,13 +215,14 @@ services:
       - QE_P2P
       - QE_REPLICAS
       - QE_HANG_S
-      - QE_THINKING_BUDGET
+      - QE_THINKING_BUDGET=${QE_THINKING_BUDGET:-low:8192,high:16384,xhigh:32768}
       - QE_THINK_TAIL
       - QE_EMPTY_RETRY
       - QE_HOST_RESERVE_GB
       - QE_RAM_WAIT_S
       - QE_LOAD_DROP
       - QE_MEM_MARGIN_GB
+      - QE_SAMPLING_THINKING=${QE_SAMPLING_THINKING:-presence_penalty=1.5}
       - QE_PRESENCE_PENALTY
       - QE_FREQUENCY_PENALTY
       - QE_LOOP_GUARD_TURNS

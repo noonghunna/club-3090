@@ -278,9 +278,34 @@ The slug runs QEngine's default D3 since 2026-12-06 (plain TP2 before), on 1.7.2
 - `reasoning_effort: off` with thinking on is HTTP 400 (the template's "Conflicting thinking settings"). With thinking off, the server drops the effort.
 - Measured: with `REASONING_EFFORT=low`, a request without an effort reasoned exactly as one sending `low`.
 
-**No thinking budget per effort.** QEngine keys its budget map by the effort the prompt renders, and its start-up probe doesn't recognise this template's efforts, so it matches them as sent. Our `THINKING_BUDGET_*` map has `low`, `medium` and `xhigh` entries, none for `high`, this model's default. Measured with `QE_THINKING_BUDGET=low:64,medium:64,xhigh:64`: `xhigh` took its entry, `high` ran unbounded (`budget_from: none`). So the composes set no map. `QE_THINKING_BUDGET` passes through: a single number applies to every thinking request, and a map needs a `high` entry.
+**Thinking budget by effort (default since 2026-12-08).** QEngine keys its budget map by the effort the prompt renders, and its start-up probe doesn't recognise this template's efforts, so it matches them as sent. The shared `THINKING_BUDGET_*` ladder of the Qwen3.8 slugs has `low`, `medium` and `xhigh` entries and none for `high`, this model's default. Measured with `QE_THINKING_BUDGET=low:64,medium:64,xhigh:64`: `xhigh` took its entry, `high` ran unbounded (`budget_from: none`). So the composes set QEngine's own map, with a `high` entry: `QE_THINKING_BUDGET=low:8192,high:16384,xhigh:32768` (`medium` is folded into `high` and `max` into `xhigh` before the lookup). At the budget the server writes a one-line wrap-up and `</think>`, and the model answers or calls its tool (`think 8218/8192 (request), forced close (budget, 28 tokens)` in the log). A request's own `thinking_budget` / `thinking_token_budget` wins; `QE_THINKING_BUDGET=0` turns it off, and a single number applies to every effort.
 
-**Sampling:** a request that sends no sampler values gets the card's row for its mode (thinking 1.0 / 0.95 / 20 / 0; non-thinking 0.7 / 0.80 / 20 / 0 with presence 1.5), the same rows as Qwen4's card. bench.sh sends no presence penalty, so its thinking-off runs get 1.5.
+**Sampling:** a request that sends no sampler values gets the card's row for its mode (thinking 1.0 / 0.95 / 20 / 0; non-thinking 0.7 / 0.80 / 20 / 0 with presence 1.5), the same rows as Qwen4's card, except one value: the composes set the thinking row's presence penalty to 1.5 (`QE_SAMPLING_THINKING=presence_penalty=1.5`, QEngine's per-mode default; next section). QEngine fills each sampler field a request leaves out from its mode's row, so a client that sends only a temperature keeps the rest. bench.sh sends no presence penalty, so its runs get 1.5 in both modes. `QE_SAMPLING_THINKING=presence_penalty=0` restores the card's thinking row; `QE_PRESENCE_PENALTY` sets one value for both modes.
+
+#### Qwen4 narration in agent sessions
+
+With the card's thinking sampler (presence 0), Qwen4-35B-A3B narrates in an agent session whose client sends each step's earlier thinking back: `reasoning_content` with `preserve_thinking: true`, which oh-my-pi does when it talks straight to a local server. When a step keeps hitting obstacles (a refused `sudo`, a file it can't read), the thinking turns into "Alright, I'm going to run the command now. / OK, I really need to just run this. / …": hundreds or thousands of lines before the tool call. In live omp sessions on `qengine/qwen4-35b-a3b-single-autoround` (the PCIe task of a user report, 5 turns each), 2 of 3 sessions did it at the card's sampler, with one thinking block of 1,348 such lines.
+
+It is the model, not one quant or engine: checkpoint A and our AutoRound export both do it, on QEngine and on vLLM. QEngine force-closes thinking near `max_tokens` (`QE_THINK_TAIL`), so a looping reply still ends in a tool call; vLLM has no such close, and on the same request 5 of 10 replies ran to the token cap inside thinking.
+
+Measured on `qengine/qwen4-35b-a3b-single-autoround` (2026-12-07/08): the request a live session sent when it started narrating (68K tokens, effort `low`), replayed 30 times per setting; "heavy" = more than 50 "about to run it" lines in one reply.
+
+| Thinking presence | Budget | Heavy | Lines p50 / p75 / max | Reply tokens p50 / p90 |
+|---|---|---|---|---|
+| 0 (the card) | none | 17 / 30 | 111 / 766 / 1,693 | 10.6K / 31.3K |
+| 0 | low 8192 | 10 / 30 | 35 / 73 / 167 | 8.5K / 8.7K |
+| 0.5 | low 8192 | 8 / 30 | 22 / 57 / 208 | 8.5K / 8.7K |
+| 0.75 | low 8192 | 3 / 30 | 24 / 35 / 79 | 6.4K / 8.7K |
+| 1.0 | low 8192 | 6 / 30 | 25 / 43 / 98 | 6.1K / 8.7K |
+| 1.25 | low 8192 | 5 / 60 | 13-20 / 18-31 / 139 | 4.8-7.2K / 8.7K |
+| **1.5** | **low 8192** | **0 / 30** | **10 / 25 / 44** | **4.2K / 7.9K** |
+| 1.5, effort `high` | high 16384 | 0 / 30 | 12 / 17 / 37 | 5.0K |
+| 0, effort `high` | none | 17 / 30 | 85 / 612 / 1,873 | 25.8K / 31.8K |
+
+- The budget bounds the narration but doesn't stop it; the presence penalty does. Only 1.5 had no heavy reply at either effort, and it keeps ordinary narration (a median of 10-12 lines).
+- Every reply in the 1.5 rows called its tool with valid arguments.
+- Live, with both as server defaults: 0 of 3 omp sessions narrated (worst thinking block 2-4 lines), against 2 of 3 at the card's sampler; the agent made as many tool calls.
+- A request's own `presence_penalty` and budget win over these defaults.
 
 ### Our AutoRound export on QEngine (`qengine/qwen4-35b-a3b-single-autoround`, `-dual-autoround`)
 
