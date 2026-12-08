@@ -101,7 +101,8 @@
 # decode (TP2), and by QEngine's default D3 for long prompts: a prompt with at least 6,144 uncached tokens
 # (4,097 while another conversation decodes; 7,168 before 1.7.3) is prefilled by both cards at once, then handed to TP2 decode. With FLASH_PP_CP=0 a pipeline prefill
 # (layers 0-19 / 20-39, prompts of 20,480 uncached tokens or more) takes D3's place; both borrow a band of
-# the KV pool. This compose runs QEngine's default, D3; FLASH_PAR=tp gives plain TP2 for every prompt. KV pool, measured
+# the KV pool. This compose runs QEngine's default, D3; FLASH_PAR=tp gives plain TP2 for every prompt. On cards
+# under 20 GB, or when D3 doesn't fit after the load, QEngine turns it off by itself (FLASH_PP_A_MIN_GB) and runs plain TP2 (#2241). KV pool, measured
 # here: 879,616 tokens with D3, 1,236,992 with the pipeline prefill, 1,620,992 with plain TP2 (with the
 # DFlash2 drafter: 831,488 with D3, 1,572,864 with plain TP2).
 # Upstream on two RTX 3090s (1.7.0 pre-release, server defaults, club-3090 bench tools, power not stated):
@@ -303,7 +304,9 @@ services:
         if [ "$${FLASH_PAR:-}" = tp ]; then
           echo "[par] plain TP2 (FLASH_PAR=tp): no D3, no pipeline prefill" >&2
         else
-          echo "[par] FLASH_PAR=$${FLASH_PAR:-}: D3 for long prompts (QEngine's two-card default)" >&2
+          # QEngine turns D3 off on cards under 20 GB (FLASH_PP_A_MIN_GB) or when it doesn't fit, and runs plain TP2 (#2241), so
+          # this line doesn't promise D3: QEngine's own "parallel mode:" line says which it chose.
+          echo "[par] FLASH_PAR=$${FLASH_PAR:-auto}: QEngine's two-card default, D3 for long prompts where it fits (never on cards under 20 GB), else plain TP2; QEngine's parallel mode line says which" >&2
         fi
         _args=()
         # The model id every Qwen4-35B-A3B slug serves, so the gateway routes and omp's effort overrides
