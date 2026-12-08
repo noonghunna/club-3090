@@ -73,7 +73,7 @@ step2() {   # $1=spec fixture $2=log fixture [VAR=VAL ...] → "<pass|fail|skip>
     export PATH="${TMP}/bin:${PATH}" STUB_SPEC="$spec" STUB_LOG="$log"
     ENGINE_KIND=vllm CONTAINER=c
     for kv in "$@"; do export "${kv?}"; done
-    check_patches | command grep -v '^\[2/10\]'
+    check_patches | command grep -v '^\[2/11\]'
   )
 }
 
