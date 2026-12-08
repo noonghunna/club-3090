@@ -62,6 +62,16 @@ if [ "${QE_RECONVERT:-0}" != 1 ] && [ -f "$mark" ] && [ "$(cat "$mark")" = "$wan
   exit 0
 fi
 
+# The converter needs PyTorch, which QEngine's :<release>-vision image has and its text image (:<release>) doesn't
+# (#2275). Check before anything is removed or written: without it the folder's files are deleted, the 20.8 GB n-gram
+# step runs, and only then does the layer step die on a bare `import torch` that names no image. A folder
+# converted once is current, so the text image can serve it (with VISION=0) without reaching this check.
+if ! python3 -c 'import importlib.util, sys; sys.exit(importlib.util.find_spec("torch") is None)'; then
+  echo "[prepare] converting the AutoRound export needs PyTorch, and this image has none (QEngine's text image ships without it)." >&2
+  echo "[prepare] Fix: the :<release>-vision image the slug pins (engines/qengine.yml), e.g. unset QENGINE_IMAGE; once converted, the folder serves on either image." >&2
+  exit 1
+fi
+
 # The folder is this slug's own: group-writable, so the user can remove it without root.
 chgrp "$(id -g)" "$DST" 2>/dev/null || true
 chmod 2775 "$DST" 2>/dev/null || true

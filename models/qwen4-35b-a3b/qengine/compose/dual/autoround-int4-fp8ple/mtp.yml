@@ -261,7 +261,9 @@ services:
         if [ "$${FLASH_PAR:-}" = tp ]; then
           echo "[par] plain TP2 (FLASH_PAR=tp): no D3, no pipeline prefill" >&2
         else
-          echo "[par] FLASH_PAR=$${FLASH_PAR:-}: D3 for long prompts (QEngine's two-card default)" >&2
+          # QEngine turns D3 off on cards under 20 GB (FLASH_PP_A_MIN_GB) or when it doesn't fit, and runs plain TP2 (#2241), so
+          # this line doesn't promise D3: QEngine's own "parallel mode:" line says which it chose.
+          echo "[par] FLASH_PAR=$${FLASH_PAR:-auto}: QEngine's two-card default, D3 for long prompts where it fits (never on cards under 20 GB), else plain TP2; QEngine's parallel mode line says which" >&2
         fi
         _args=()
         # The model id every Qwen4-35B-A3B slug serves, so the gateway routes and omp's effort overrides
