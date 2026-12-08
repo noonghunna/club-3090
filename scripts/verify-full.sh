@@ -276,7 +276,7 @@ echo ""
 # 1. Server reachable
 # --------------------------------------------------------------------
 check_server() {
-  echo "[1/10] Server reachable on /v1/models ..."
+  echo "[1/11] Server reachable on /v1/models ..."
   if curl -sf -m 5 "${URL}/v1/models" >/dev/null 2>&1; then
     pass "server is serving"
   else
@@ -290,7 +290,7 @@ run_check "server" check_server
 # 2. Genesis patches applied
 # --------------------------------------------------------------------
 check_patches() {
-  echo "[2/10] Genesis patches applied ..."
+  echo "[2/11] Genesis patches applied ..."
   # Genesis is a vLLM-only patcher. Skip cleanly on other engines instead of
   # leaving the user wondering whether "no Genesis marker" means a real
   # problem or a category error.
@@ -354,11 +354,11 @@ run_check "patches" check_patches
 # Cold-start warmup (not a scored check)
 # --------------------------------------------------------------------
 # The first real inference after a multi-minute boot pays cudagraph/JIT
-# compile for that shape. Without this, [3/10] (a 30s-capped request) is the
+# compile for that shape. Without this, [3/11] (a 30s-capped request) is the
 # one that eats the cold start and false-fails while every later check passes
 # on the now-warm engine. Fire one discard-result request with a generous cap
 # so all *scored* checks reflect warm-engine behavior. Failure here is
-# non-fatal (a real outage still surfaces on [3/10]).
+# non-fatal (a real outage still surfaces on [3/11]).
 echo "[warmup] priming engine (cold cudagraph/JIT, up to 180s, not scored) ..."
 curl -sf -m 180 "${URL}/v1/chat/completions" \
   -H "Content-Type: application/json" \
@@ -368,13 +368,13 @@ curl -sf -m 180 "${URL}/v1/chat/completions" \
     \"max_tokens\": 1,
     \"temperature\": 0.0,
     ${THINK_OFF_STD}\"chat_template_kwargs\": ${THINK_OFF_KW}
-  }" >/dev/null 2>&1 && echo "[warmup] engine warm" || echo "[warmup] warmup request did not return in 180s — [3/10] will surface a real outage if present"
+  }" >/dev/null 2>&1 && echo "[warmup] engine warm" || echo "[warmup] warmup request did not return in 180s — [3/11] will surface a real outage if present"
 
 # --------------------------------------------------------------------
 # 3. Basic completion — Paris sanity
 # --------------------------------------------------------------------
 check_basic() {
-  echo "[3/10] Basic completion — capital of France ..."
+  echo "[3/11] Basic completion — capital of France ..."
   local resp
   resp="$(curl -sf -m ${TMO_BASIC} "${URL}/v1/chat/completions" \
     -H "Content-Type: application/json" \
@@ -400,7 +400,7 @@ run_check "basic" check_basic
 # 4. Tool calling
 # --------------------------------------------------------------------
 check_tools() {
-  echo "[4/10] Tool calling ..."
+  echo "[4/11] Tool calling ..."
   if [[ "${SKIP_TOOLS:-0}" == "1" ]]; then
     skip "SKIP_TOOLS=1 (expected for default config — see README Known issue)"
     return 0
@@ -468,7 +468,7 @@ run_check "tools" check_tools
 # 5. Streaming — SSE chunks add up to coherent text
 # --------------------------------------------------------------------
 check_streaming() {
-  echo "[5/10] Streaming (SSE) ..."
+  echo "[5/11] Streaming (SSE) ..."
   # Collect streamed chunks for 15 seconds max
   local stream_out
   stream_out="$(curl -sf -m ${TMO_STREAM} --no-buffer "${URL}/v1/chat/completions" \
@@ -537,7 +537,7 @@ run_check "streaming" check_streaming
 #    tool_choice=required + MTP is a known-open drop — vLLM#39598, see UPSTREAM.md.
 # --------------------------------------------------------------------
 check_streaming_tools() {
-  echo "[6/10] Streaming tool-calls (thinking-on) ..."
+  echo "[6/11] Streaming tool-calls (thinking-on) ..."
   if [[ "${SKIP_TOOLS:-0}" == "1" ]]; then
     skip "SKIP_TOOLS=1 (expected for default config — see README Known issue)"
     return 0
@@ -593,7 +593,7 @@ run_check "streaming_tools" check_streaming_tools
 # 7. Thinking mode — reasoning + content both populated
 # --------------------------------------------------------------------
 check_thinking() {
-  echo "[7/10] Thinking / reasoning mode ..."
+  echo "[7/11] Thinking / reasoning mode ..."
   # enable_thinking: true (Qwen3 default). A problem that takes a couple of steps:
   # this used to ask "What is 2+2?", which adaptive and concise thinkers
   # (MiMo, ThinkingCap) rightly answer with little or no reasoning, so the check
@@ -665,13 +665,135 @@ print(f'{len(reasoning)}|{len(content)}|{finish}|{(reasoning[:60] or \"(empty)\"
   fi
 }
 run_check "thinking" check_thinking
+
+# --------------------------------------------------------------------
+# 8. Thinking ends — an explicit budget is enforced, and the slug's own
+#    default reaches a request that sends none (club-3090 #2271).
+#
+# The witness is the ENGINE's account, not a text heuristic. /api/stats
+# `thinking` carries requests_with_budget, forced_budget, forced_max_tokens,
+# empty_after_forced_close, budget_from{source: count} and budget_default
+# (0 = the slug declares no default). budget_source() in the server names the
+# source of each request's budget: request | effort:<level> | default | none.
+#
+# The metrics port is not published, so a container is read from inside it;
+# a bare-metal server is read from QE_STATS_URL. An engine that exposes no
+# thinking block (vLLM, llama.cpp) skips with a visible reason — never a
+# silent pass.
+# --------------------------------------------------------------------
+think_stats() {
+  local py='import sys,json,urllib.request
+try:
+    d = json.load(urllib.request.urlopen(sys.argv[1], timeout=6))
+except Exception:
+    sys.exit(3)
+t = d.get("thinking")
+print(json.dumps(t) if isinstance(t, dict) else "")'
+  if [[ -n "${QE_STATS_URL:-}" ]]; then
+    python3 -c "$py" "$QE_STATS_URL" 2>/dev/null
+  elif [[ "${CONTAINER:-}" != "none" ]] && command -v docker >/dev/null 2>&1 \
+       && docker inspect "${CONTAINER}" >/dev/null 2>&1; then
+    docker exec "$CONTAINER" python3 -c "$py" "${QE_STATS_IN_URL:-http://127.0.0.1:9393/api/stats}" 2>/dev/null
+  fi
+}
+
+check_thinking_ends() {
+  echo "[8/11] Thinking ends — an explicit budget is enforced, the slug default reaches requests that send none ..."
+  local s0 s1 k src
+  s0="$(think_stats)"
+  if [[ -z "$s0" ]]; then
+    skip "no engine thinking account (metrics port unreachable — set QE_STATS_URL for a bare-metal server)"
+    return 0
+  fi
+  # Reuse step 7's detection: a slug whose thinking never engages has nothing to cap.
+  if ! printf '%s' "$s0" | python3 -c 'import sys,json; sys.exit(0 if json.load(sys.stdin).get("budget_default") is not None else 1)' 2>/dev/null; then
+    skip "this engine reports no thinking budget surface"
+    return 0
+  fi
+
+  local q="A tank is filled by pipe A in 6 hours and pipe B in 9 hours, while pipe C empties it in 12 hours. Starting empty, A and B run together for 2 hours, then C is also opened. How many more hours until the tank is full? Give the answer as a fraction."
+  local budget=200
+  local body resp
+  body="{\"model\": \"${MODEL}\", \"messages\": [{\"role\": \"user\", \"content\": \"${q}\"}], \"max_tokens\": 2048, \"temperature\": 0.3, ${THINK_ON_STD}\"chat_template_kwargs\": ${THINK_ON_KW}, \"thinking_token_budget\": ${budget}}"
+  resp="$(curl -sf -m 180 "${URL}/v1/chat/completions" -H "Content-Type: application/json" -d "$body")" \
+    || { fail "budgeted thinking request failed" "Check server logs."; return 1; }
+  s1="$(think_stats)"
+
+  local parsed
+  parsed="$(printf '%s' "$resp" | python3 -c '
+import sys, json
+d = json.load(sys.stdin)
+m = d["choices"][0]["message"]
+r = m.get("reasoning") or m.get("reasoning_content") or ""
+c = m.get("content") or ""
+fin = d["choices"][0].get("finish_reason")
+tc = m.get("tool_calls") or []
+print(f"{len(r)}|{len(c)}|{len(tc)}|{fin}")' 2>/dev/null)" || { fail "couldn't parse the budgeted reply" "$(printf '%s' "$resp" | head -c 300)"; return 1; }
+  local r_len c_len n_tc fin
+  IFS='|' read -r r_len c_len n_tc fin <<< "$parsed"
+
+  if [[ "${r_len:-0}" == "0" ]]; then
+    skip "no reasoning on this slug (thinking did not engage; step 7 covers engagement)"
+    return 0
+  fi
+  # Part 1 — an explicit budget is enforced. The engine's counter separates a
+  # budget close from a max_tokens close, which is the whole point of the check.
+  local fb0 fb1 ef0 ef1
+  fb0="$(printf '%s' "$s0" | python3 -c 'import sys,json; print(json.load(sys.stdin).get("forced_budget",0))' 2>/dev/null)"
+  fb1="$(printf '%s' "$s1" | python3 -c 'import sys,json; print(json.load(sys.stdin).get("forced_budget",0))' 2>/dev/null)"
+  ef0="$(printf '%s' "$s0" | python3 -c 'import sys,json; print(json.load(sys.stdin).get("empty_after_forced_close",0))' 2>/dev/null)"
+  ef1="$(printf '%s' "$s1" | python3 -c 'import sys,json; print(json.load(sys.stdin).get("empty_after_forced_close",0))' 2>/dev/null)"
+  if [[ "${fb1:-0}" -le "${fb0:-0}" ]]; then
+    fail "a ${budget}-token budget did not force a close (forced_budget ${fb0:-?} -> ${fb1:-?})" \
+         "The reply reasoned ${r_len} chars and ended finish=${fin}; a budget close is counted separately from a max_tokens close in /api/stats thinking.forced_budget."
+    return 1
+  fi
+  if [[ "${ef1:-0}" -gt "${ef0:-0}" ]]; then
+    fail "a forced close left the reply empty (empty_after_forced_close ${ef0:-?} -> ${ef1:-?})" \
+         "The budget cuts thinking but no answer follows — the failure mode this step exists for."
+    return 1
+  fi
+  if [[ "${c_len:-0}" == "0" ]] && [[ "${n_tc:-0}" == "0" ]]; then
+    fail "budget close fired but neither content nor a tool call followed (finish=${fin})" \
+         "reasoning ${r_len} chars, content 0, tool_calls 0. See #2052."
+    return 1
+  fi
+  pass "explicit budget enforced: forced_budget ${fb0} -> ${fb1}, reasoning ${r_len} chars, answer ${c_len} chars / ${n_tc} tool call(s)"
+
+  # Part 2 — the slug's own default reaches a request that sends none.
+  local bdef
+  bdef="$(printf '%s' "$s0" | python3 -c 'import sys,json; d=json.load(sys.stdin); print(json.dumps(d.get("budget_default")))' 2>/dev/null)"
+  if [[ "$bdef" == "0" ]]; then
+    skip "this slug declares no default budget (budget_default=0) — part 2 not applicable"
+    return 0
+  fi
+  local body2 resp2 s2
+  body2="{\"model\": \"${MODEL}\", \"messages\": [{\"role\": \"user\", \"content\": \"${q}\"}], \"max_tokens\": 2048, \"temperature\": 0.3, ${THINK_ON_STD}\"chat_template_kwargs\": ${THINK_ON_KW}}"
+  resp2="$(curl -sf -m 180 "${URL}/v1/chat/completions" -H "Content-Type: application/json" -d "$body2")" \
+    || { fail "the no-budget request failed" "Check server logs."; return 1; }
+  s2="$(think_stats)"
+  src="$(python3 -c '
+import sys, json
+a = json.loads(sys.argv[1]).get("budget_from") or {}
+b = json.loads(sys.argv[2]).get("budget_from") or {}
+new = {k: v - a.get(k, 0) for k, v in b.items() if v != a.get(k, 0)}
+print(",".join(k for k in new if k != "none") or ("none" if new else ""))' "$s1" "$s2" 2>/dev/null)"
+  case "$src" in
+    "") fail "the no-budget request recorded no budget source" \
+            "budget_from did not move; the default (${bdef}) is declared but never applied." ;;
+    "none") fail "a request that sends no budget was treated as budget-less despite a declared default" \
+                "budget_from gained only 'none' — the per-effort map or the 'default:' entry is not reaching this request." ;;
+    *) pass "the slug default reached a request that sends none (budget_from += ${src}; budget_default=${bdef})" ;;
+  esac
+}
+run_check "thinking_ends" check_thinking_ends
 # --------------------------------------------------------------------
 # 8. Output quality / cascade detection — 2K-token completion, scan
 #    for the silent <tool_call> inline cascade (MTP × TurboQuant bug)
 #    and for repetitive degeneracy (stale-draft / sampling collapse).
 # --------------------------------------------------------------------
 check_output_quality() {
-  echo "[8/10] Output quality / cascade detection (2K-token completion) ..."
+  echo "[9/11] Output quality / cascade detection (2K-token completion) ..."
   local resp
   # ⚠️ Scaled, not fixed: a 2K-token generation on a CPU-OFFLOAD slug runs at
   # ~10-23 t/s, so it needs 200-400s — DeepSeek-V4-Flash measured 217s and the
@@ -751,7 +873,7 @@ run_check "output_quality" check_output_quality
 #    measured floor when a shallower drafter is independently throughput-positive.
 # --------------------------------------------------------------------
 check_mtp_acceptance() {
-  echo "[9/10] MTP acceptance length threshold ..."
+  echo "[10/11] MTP acceptance length threshold ..."
   # Spec-decode metrics extraction is engine-specific:
   #   vLLM emits "SpecDecoding metrics: Mean acceptance length: N.NN" to stdout
   #   llama.cpp llama-server prints a per-request "draft acceptance = …" line (below)
@@ -1049,14 +1171,14 @@ if ok(o) and ok(a):
 }
 run_check "mtp" check_mtp_acceptance
 
-# ── [10/10] Vision / multimodal ───────────────────────────────────────────────
+# ── [11/11] Vision / multimodal ───────────────────────────────────────────────
 # Capability-PROBED, not inferred from compose/registry: a model configured for
 # vision that is not actually serving it is exactly the failure worth catching
 # (this check exists because a -mmdev default change could not be validated by
 # any existing gate). Scoring reuses the 4-fact ground truth already trusted on
 # this stack. Partial credit FAILS: 1-3/4 is the corruption signature.
 check_vision() {
-  echo "[10/10] Vision / multimodal (image ground truth) ..."
+  echo "[11/11] Vision / multimodal (image ground truth) ..."
   local asset="${VERIFY_VISION_ASSET:-${ROOT_DIR}/scripts/assets/vision-test.png}"
   if [[ ! -f "$asset" ]]; then
     skip "no vision asset at ${asset} (set VERIFY_VISION_ASSET=/path/to.png)"
