@@ -9,7 +9,7 @@
 #              ghcr.io/bpx03/qengine (source 3fe0a6b0, the :vision image the engine profile pins)
 #   Topology:  Single 3090 (the model on one 24 GB card, part of the expert groups in pinned host RAM; the n-gram
 #              table in pinned host RAM)
-#   Drafter:   DFlash2 (RadixArk's block drafter, up to 7 drafts a step) and MTP (up to 2; SPEC_N sets the most,
+#   Drafter:   DFlash2 (RadixArk's block drafter, 5 drafts a step by default) and MTP (up to 2; SPEC_N sets the most,
 #              0 turns MTP off): QEngine 1.7.2+ switches each conversation between them by how many drafts are
 #              accepted, so code mostly drafts with DFlash2 and prose and concurrent conversations with MTP.
 #              FLASH_DFLASH=0 keeps MTP only. Plus lookup drafts from the conversation history

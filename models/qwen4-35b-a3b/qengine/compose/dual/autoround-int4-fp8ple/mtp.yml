@@ -10,7 +10,7 @@
 #   Topology:  Dual 3090 (QEngine's default: tensor parallel decode, plus D3, both cards prefilling a prompt of
 #              6,144+ uncached tokens together, 4,097+ while another conversation decodes; GPU-to-GPU P2P when the
 #              driver grants it, else a host path; FLASH_PAR=tp: plain TP2)
-#   Drafter:   DFlash2 (RadixArk's block drafter, up to 7 drafts a step) and MTP (up to 2; SPEC_N sets the most,
+#   Drafter:   DFlash2 (RadixArk's block drafter, 5 drafts a step by default) and MTP (up to 2; SPEC_N sets the most,
 #              0 turns MTP off): QEngine 1.7.2+ switches each conversation between them by how many drafts are
 #              accepted, so code mostly drafts with DFlash2 and prose and concurrent conversations with MTP.
 #              FLASH_DFLASH=0 keeps MTP only. Plus lookup drafts from the conversation history
