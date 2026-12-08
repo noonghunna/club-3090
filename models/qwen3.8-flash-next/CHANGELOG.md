@@ -205,6 +205,12 @@ changed with the first. The composes change only their image pin; the new switch
 booted on this bump (the one-slug rule boots `qengine/qwen4-35b-a3b-single`). Notes:
 `docs/engines/changelogs/QENGINE.md`.
 
+## 2026-12-08 — QEngine 2.0.0 for the `qengine/qwen38-flash-next-*` slugs
+
+The `qengine` pin moves from 1.7.4 to 2.0.0 (`2.0.0-vision`, `sha256:e43559dd…`). On two cards Flash-Next's large prefill batch goes from 8192 to 10240 rows (`FLASH_PFB_BIG`; upstream, 10K prefill +16 % with P2P). That changes greedy output on long prompts slightly (next-token KL 4.5e-3 / 1.8e-2 on 16K / 100K prompts, top-1 508 of 512); `FLASH_PFB_BIG=8192` restores the old split. The composes change
+only their image pin, Engine line and that comment. Not booted on this bump (the one-slug rule boots
+`qengine/qwen4-35b-a3b-single-autoround`). Notes: `docs/engines/changelogs/QENGINE.md`.
+
 ## 2026-12-07 — QEngine 1.7.4 for the `qengine/qwen38-flash-next-*` slugs
 
 The `qengine` pin moves from 1.7.3 to 1.7.4 (`1.7.4-vision`, `sha256:9357b49f…`). Flash-Next shares 1.7.4's engine changes: a reply at its thinking budget closes inside the batched decode step, tool / JSON-schema / logprobs / stop-sequence replies no longer step alone (upstream, 3 cards at 8 conversations: 744 → 882 tok/s), stop-sequence rollback with several conversations no longer re-processes a token, and archive pinning no longer stalls. The composes change

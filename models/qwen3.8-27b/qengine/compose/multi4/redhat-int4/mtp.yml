@@ -3,8 +3,8 @@
 #   Model:     Qwen3.8-27B — RedHatAI INT4 (compressed-tensors W4A16, group 128, symmetric) with
 #              its MTP head, plus QEngine's fine-tuned MTP head and draft vocabulary (its release
 #              assets, unchanged since v1.0; the server downloads them when they're missing)
-#   Engine:    QEngine 1.7.4 (bpx03; upstream's stable release): its own
-#              C++/CUDA engine and server, the author's own image ghcr.io/bpx03/qengine (source 3fe0a6b0, the
+#   Engine:    QEngine 2.0.0 (bpx03; upstream's stable release): its own
+#              C++/CUDA engine and server, the author's own image ghcr.io/bpx03/qengine (source fb7e324f, the
 #              :vision image: PyTorch for the encoder)
 #   Topology:  Four 3090s PCIe (tensor parallel 4; GPU-to-GPU P2P when the driver grants it) — NOT
 #              the reference rig
@@ -216,7 +216,7 @@
 #   This model: supported, no vector included: your own only (its sidecar's compatibility.model names this checkpoint).
 services:
   qengine-qwen38-27b-multi4:
-    image: ${QENGINE_IMAGE:-ghcr.io/bpx03/qengine@sha256:9357b49f4bfcee79d766d9c2581b81a51b56d73bcecba83acbf5ce2c25bea5a8}
+    image: ${QENGINE_IMAGE:-ghcr.io/bpx03/qengine@sha256:e43559ddae6071903e4240da6861fdf080502980edb1d3ed5ed498ef385730b1}
     # qengine- is the container prefix our tooling discovers the engine by
     container_name: "${ESTATE_CONTAINER:-qengine-qwen38-27b-multi4}"
     user: "0:${DOCKER_GID:-1000}"

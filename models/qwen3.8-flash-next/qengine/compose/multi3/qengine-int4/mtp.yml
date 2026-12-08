@@ -4,8 +4,8 @@
 #              QEngine 1.3.4.1 and later (routed experts INT4 bit-exact; DeltaNet projections INT8; shared
 #              expert INT4 GPTQ; attention and lm_head INT8 at load), the INT8 n-gram table, its INT4 MTP
 #              head (129 GB)
-#   Engine:    QEngine 1.7.4 (bpx03; upstream's stable release): its second
-#              engine, libqflash.so, in the author's own image ghcr.io/bpx03/qengine (source 3fe0a6b0, the
+#   Engine:    QEngine 2.0.0 (bpx03; upstream's stable release): its second
+#              engine, libqflash.so, in the author's own image ghcr.io/bpx03/qengine (source fb7e324f, the
 #              :vision image: PyTorch for the encoder)
 #   Topology:  Three 3090s PCIe (experts split over the cards in 128-wide groups, 176/160/176; tensor
 #              parallel, which FLASH_PAR=auto picks on equal cards with P2P; GPU-to-GPU P2P when the
@@ -154,7 +154,7 @@
 #   FLASH_KV_BITS        4 stores the KV in 4 bits (QEngine 1.3.6 on): 7,488 instead of 13,520 bytes a token,
 #                        about 1.8x the tokens in the same host RAM with FLASH_KV=ram; not lossless (next-token
 #                        KL 4.95e-2 against FP8's 2.52e-2, upstream). Unset: FP8
-#   FLASH_PFB_BIG        rows of a large prefill batch (8192 on two cards from 1.3.2; 4096 on three or
+#   FLASH_PFB_BIG        rows of a large prefill batch (10240 on two cards from 2.0.0, 8192 from 1.3.2; 4096 on three or
 #                        with FLASH_KV=ram). Upstream on two 3090s against 4096: server prefill +5% at 10K
 #                        and +4% at 90K, decode and 8-agent throughput unchanged
 #   FLASH_PFB_ALIAS      1 (default): the rows past 4096 share the unused end of the KV arrays, used
@@ -261,7 +261,7 @@
 #   ordinary outputs slightly (upstream's own notes; every published number is with steering off).
 services:
   qengine-qwen38-flash-next-multi3:
-    image: ${QENGINE_IMAGE:-ghcr.io/bpx03/qengine@sha256:9357b49f4bfcee79d766d9c2581b81a51b56d73bcecba83acbf5ce2c25bea5a8}
+    image: ${QENGINE_IMAGE:-ghcr.io/bpx03/qengine@sha256:e43559ddae6071903e4240da6861fdf080502980edb1d3ed5ed498ef385730b1}
     # qengine- is the container prefix our tooling discovers the engine by
     container_name: "${ESTATE_CONTAINER:-qengine-qwen38-flash-next-multi3}"
     user: "0:${DOCKER_GID:-1000}"
