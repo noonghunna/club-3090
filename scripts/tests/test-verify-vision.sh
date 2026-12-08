@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # c3-test-tier: unit
 # c3-test-lane: serial-net
-# Guard for verify-full's [10/10] vision check.
+# Guard for verify-full's [11/11] vision check.
 #
 # Exists because a gate that only ever passes is worthless: the vision check was
 # added to catch a projector that is configured but not serving, so the cases
@@ -62,7 +62,7 @@ expect(){ # $1=mode $2=regex that MUST appear on the vision line $3=label
   start_mock "$1" || { FAILED=$((FAILED+1)); return; }
   local out
   out="$(URL="http://127.0.0.1:$PORT" MODEL=mock-model CONTAINER=none \
-        timeout 180 bash "$ROOT/scripts/verify-full.sh" 2>&1 | grep -aA1 '\[10/10\]')"
+        timeout 180 bash "$ROOT/scripts/verify-full.sh" 2>&1 | grep -aA1 '\[11/11\]')"
   if command grep -qaE "$2" <<<"$out"; then
     echo "  ✅ $3"
   else
