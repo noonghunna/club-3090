@@ -1,5 +1,5 @@
-# qwen4-35b-a3b — Qwen4 MoE (the arch vLLM does not have yet; llama.cpp does since
-# b12969). Every arch number below was READ from the downloaded artifacts, not from
+# qwen4-35b-a3b — Qwen4 MoE (vLLM main has the arch since vllm#71659, in no release yet;
+# llama.cpp since b12969). Every arch number below was READ from the downloaded artifacts, not from
 # a card or a model page:
 #   config.json   the FP8 checkpoint's (Qwen/Qwen4-35B-A3B-FP8)
 #   GGUF metadata the shipped quant's (unsloth/Qwen4-35B-A3B-GGUF UD-Q4_K_M,
@@ -134,8 +134,10 @@ weights:
     path: qwen4-35b-a3b-fp8
     local_subdir: qwen4-35b-a3b-fp8
     # Qwen's own FP8 checkpoint: 33 shards, 60.20 GB decimal (measured on disk).
-    # Held as the vLLM-ready weights for when vllm#71659 lands — no engine in this
-    # repo runs Qwen4Moe* today, so it is NOT servable here.
+    # No slug serves it. vllm#71659 (Qwen4Moe*) is merged to vLLM main but in no
+    # release yet, so today only the vllm-qwen4 image runs it; that engine's slug uses
+    # autoround-int4-fp8ple instead. Booted on vllm-qwen4 at TP=2 (two 3090s) on
+    # 2026-12-08 as the FP8 reference for the narration-loop A/B.
     size_gb: 60.2
     format: fp8
     status: incubating
