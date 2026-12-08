@@ -11,8 +11,8 @@
 # `bash scripts/verify-stress.sh` (~5-40 min, KV-cache + prefill boundary tests).
 #
 # Checks (in order). A check that doesn't apply to the server SKIPS rather than
-# fails (2 without Genesis, 9 with no drafter, 10 on a text-only model), so the
-# pass mark is "no failures", not 10/10:
+# fails (2 without Genesis, 8 off QEngine, 10 with no drafter, 11 on a text-only
+# model), so the pass mark is "no failures", not 11/11:
 #   1. Server reachable
 #   2. Genesis patches applied (vLLM; skipped where Genesis isn't loaded)
 #   3. Basic completion (Paris)
@@ -21,16 +21,19 @@
 #   6. Streaming tool calls with thinking on — the call must arrive as
 #      delta.tool_calls, not leak into the content as <tool_call> text (#145)
 #   7. Thinking mode — reasoning prompt, verify reasoning + content both populated
-#   8. Output quality / cascade detection — 2K-token completion, scan for
+#   8. Thinking ends (QEngine) — a 64-token thinking_token_budget forces a close
+#      and an answer follows; a request with no budget gets the slug's default.
+#      Judged from QEngine's /api/stats thinking counters; other engines skip
+#   9. Output quality / cascade detection — 2K-token completion, scan for
 #      <tool_call> inline cascade and repetitive degeneracy
-#   9. MTP acceptance length — parse SpecDecoding metrics from docker logs,
+#  10. MTP acceptance length — parse SpecDecoding metrics from docker logs,
 #      assert mean AL >= 2.0, or >= 1.5 with one draft token (sanity that
 #      spec-decode is contributing).
 #      llama.cpp: per-request draft acceptance rate >= LLAMACPP_ACCEPT_MIN
 #      (default 0.30), judged on at least LLAMACPP_DRAFT_MIN_SAMPLE drafted
 #      tokens (default 16); skipped when llama-server runs no drafter.
 #      SGLang, Strata, Project Maya and exl3 each read their own log line
-#  10. Vision — an image with known shapes, colours and a number, 4/4 to pass.
+#  11. Vision — an image with known shapes, colours and a number, 4/4 to pass.
 #      Skipped on a text-only endpoint; fails when a projector (mmproj) is
 #      loaded but the image request doesn't work
 #
