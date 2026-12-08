@@ -31,7 +31,7 @@ BENCH="$ROOT_DIR/scripts/bench.sh"
 LIB="$ROOT_DIR/scripts/lib/capture.sh"
 FIX="$ROOT_DIR/scripts/tests/fixtures/offload-matrix"
 # ⚠️⚠️ FIXTURE PORTS LIVE ABOVE THE PRODUCT'S PORT SPACE, ON PURPOSE.
-# This test binds fake servers across PORT_BASE..PORT_BASE+29. The registry
+# This test binds fake servers across PORT_BASE..PORT_BASE+32. The registry
 # allocates real slug `default_port`s across 8010-8299, so a base inside that
 # span silently collides: any slug parked on one of these 28 ports makes this
 # guard fail WHENEVER THAT MODEL IS SERVING, and the failure reads as a broken
@@ -1651,5 +1651,54 @@ command grep -qE '^=== summary \[prefill-4k\] \(n=2\) ===  \(clamped to [0-9]+ t
 command grep -qE 'FAIL: |SKIP:' "$W" \
   && fail "warmcap: neither run may read as a failure or a skip: $(command grep -m1 -E 'FAIL: |SKIP:' "$W")"
 echo "  ✓ the warm-up is capped in tokens, so a depth the window cannot hold still lands (clamped) instead of dying uncalibrated"
+
+# --- 28. no /props: the window binds from /v1/models and the clamp still engages (#2239) ---
+# The maintainer's case: vLLM and SGLang publish the window only through /v1/models (or
+# SGLang's server info), so a /props-only read failed open and a 4 000-token depth could
+# be sent at a 3 000-token server. Same window as case 27, so the arithmetic is the same
+# — only the source of the bound changes, and the card has to say which source answered.
+# Ports +31.
+SRV_EXTRA_ENV=(NO_PROPS=1 MAX_MODEL_LEN=3000 FAKE_TOK_PER_WORD=0.9 FAKE_OVERFLOW_TOKS=3000)
+run_bench healthy "$((PORT_BASE+31))" "$TMP/noprops.out" \
+  ONLY=narr RUNS=1 WARMUPS=0 PREFILL_PROBE=1 PREFILL_DEPTHS=4000,2000 PREFILL_RUNS=2
+SRV_EXTRA_ENV=()
+N="$TMP/noprops.out"
+command grep -q 'served ctx     : 3000' "$N" \
+  || fail "noprops: bench.sh did not bind the window from /v1/models when /props is absent: $(command grep -m1 'served ctx' "$N")"
+command grep -q 'served ctx src : models' "$N" \
+  || fail "noprops: the card must name the source that answered, or a reader cannot tell which window the bench believed"
+command grep -q 'overflow' "$SRV_LOG" \
+  && fail "noprops: a request crossed the window the /v1/models bound exists to keep it inside ($(command grep -m1 'overflow' "$SRV_LOG"))"
+command grep -qE '^=== summary \[prefill-4k\] \(n=2\) ===  \(clamped to [0-9]+ tokens\)' "$N" \
+  || fail "noprops: the summary must carry the clamp mark: $(command grep -m1 '=== summary \[prefill-4k\]' "$N")"
+ctl="$(command grep -A6 '=== summary \[prefill-2k\]' "$N")"
+command grep -q 'clamp' <<<"$ctl" \
+  && fail "noprops control: a depth inside the window must be sent and reported unchanged"
+command grep -qE 'FAIL: |SKIP:' "$N" \
+  && fail "noprops: neither depth may read as a failure or a skip: $(command grep -m1 -E 'FAIL: |SKIP:' "$N")"
+echo "  ✓ with no /props the clamp binds from /v1/models, the card names the source, and a depth that fits is untouched"
+
+# --- 29. two sources, two answers: /props wins and the other is printed (#2239) ---
+# A llama.cpp-shaped /props saying 4 100 beside a /v1/models saying 1 048 576 is the
+# QEngine shape (props() answers the window it can hold; max_model_len is the configured
+# maximum). The bench must use the smaller — that is the one the server refuses at — and
+# must print the other, so a card is never read as if the two agreed.
+# Ports +32.
+SRV_EXTRA_ENV=(FAKE_CTX=4100 MAX_MODEL_LEN=1048576 FAKE_TOK_PER_WORD=0.9 FAKE_OVERFLOW_TOKS=4200)
+run_bench healthy "$((PORT_BASE+32))" "$TMP/disagree.out" \
+  ONLY=narr RUNS=1 WARMUPS=0 PREFILL_PROBE=1 PREFILL_DEPTHS=4000 PREFILL_RUNS=2
+SRV_EXTRA_ENV=()
+D="$TMP/disagree.out"
+command grep -q 'served ctx     : 4100' "$D" \
+  || fail "disagree: /props must win — it is the window the server will refuse past: $(command grep -m1 'served ctx' "$D")"
+command grep -q 'served ctx note: sources disagree' "$D" \
+  || fail "disagree: the second answer must be printed, not dropped: $(command grep -m1 'served ctx' "$D")"
+command grep -q 'models=1048576' "$D" \
+  || fail "disagree: the note must name the source and its value: $(command grep -m1 'served ctx note' "$D")"
+command grep -q 'served ctx src' "$D" \
+  && fail "disagree: /props is the default source and must not print an extra 'src' line"
+command grep -q 'overflow' "$SRV_LOG" \
+  && fail "disagree: the clamp used the wrong window ($(command grep -m1 'overflow' "$SRV_LOG"))"
+echo "  ✓ with two answers the smaller (/props) binds, both are printed, and no request leaves the window"
 
 echo "test-bench-capture: ok"
