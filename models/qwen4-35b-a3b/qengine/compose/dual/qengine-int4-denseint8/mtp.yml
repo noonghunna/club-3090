@@ -34,9 +34,10 @@
 #              agreement 88.9 %; not measured here. Effort follows the model's own template:
 #              low | high | xhigh, plus off as thinking off; QEngine maps medium -> high, minimal -> low,
 #              max -> xhigh and none -> thinking off, and any other name reaches the template, which
-#              refuses it. No thinking budget per effort: QEngine keys its budget map by the effort the prompt
-#              renders, and our THINKING_BUDGET_* map has no `high` entry, the default here, so the slug
-#              doesn't set one (QE_THINKING_BUDGET passes through; measured on the single slug).
+#              refuses it. Thinking budget by effort since #2273: low 8192 / high 16384 / xhigh 32768
+#              (QE_THINKING_BUDGET below), with thinking-row presence 1.5. The map needs a `high` entry because
+#              QEngine keys it by the effort the prompt renders and high is the default (measured on the single
+#              slug).
 #              MEASURED 2026-12-05 on two 3090s at 390 W with NVLink (QEngine 1.7.1, the defaults then, booted
 #              through switch.sh): ready 40 s, plain TP2, P2P kept for decode and prefill, every expert group on the
 #              cards, 16 slots over a KV pool of 1,620,992 tokens (6.2 windows of 262,144), peak 45,006 MiB over both

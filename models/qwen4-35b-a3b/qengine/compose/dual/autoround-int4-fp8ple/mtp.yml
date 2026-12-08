@@ -31,13 +31,13 @@
 #              conversion with the n-gram table from the BF16 original; every other file the same) 111 / 123
 #              thinking off, 127 / 135 on (pass at 1 / 3), level with the vLLM slug on the same export (112 / 122,
 #              130 / 134). Effort and thinking budget as qengine/qwen4-35b-a3b-dual: low | high | xhigh, default
-#              high, no budget map.
+#              high, budget map low 8192 / high 16384 / xhigh 32768 and thinking-row presence 1.5 (#2273).
 #              MEASURED 2026-12-07 on two 3090s at 390 W with NVLink (QEngine 1.7.3, defaults: D3 + DFlash2, through
 #              switch.sh): the converted folder was current, so the start skipped the conversion (ready in 72 s);
 #              every expert group on the cards, KV pool 869,376 / 873,472 tokens per card. bench.sh on that boot
 #              418.85 / 611.94 tok/s narrative / code (decode means; wall 413.14 / 597.41), prefill 16,097 / 16,956
 #              tok/s @10K / 90K (first token 0.61 / 5.31 s), peak 46,968 MiB over both cards, acceptance length
-#              2.33; then verify-full all pass with vision 4/4 (acceptance length 4.34). No verify-stress or soak yet.
+#              2.33; then verify-full all pass with vision 4/4 (acceptance length 4.34). verify-stress passed 2026-12-08 (#2273); no soak yet.
 #   Best for:  our AutoRound export on two 3090s with D3's fast long-prompt prefill
 # ---------------------------------------------------------------------------
 # CPU-Offload-Host-RAM-GB: 30

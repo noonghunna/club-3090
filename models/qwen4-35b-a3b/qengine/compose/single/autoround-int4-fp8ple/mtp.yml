@@ -30,13 +30,13 @@
 #              conversion with the n-gram table from the BF16 original; every other file the same) 111 / 123
 #              thinking off, 127 / 135 on (pass at 1 / 3), level with the vLLM slug on the same export (112 / 122,
 #              130 / 134). Effort and thinking budget as qengine/qwen4-35b-a3b-single: low | high | xhigh, default
-#              high, no budget map.
+#              high, budget map low 8192 / high 16384 / xhigh 32768 and thinking-row presence 1.5 (#2273).
 #              MEASURED 2026-12-07 on one 3090 at 390 W (QEngine 1.7.3, defaults, through switch.sh): the first start
 #              converted in 48 s (40 layers + MTP, sampled matrices bit-exact) and was ready in 114 s; 33,480 of
 #              40,960 expert groups on the card, 7,480 (3.03 GB) in pinned host RAM. bench.sh on that boot
 #              326.22 / 511.56 tok/s narrative / code (decode means; wall 321.79 / 499.37), prefill 10,225 / 9,017
 #              tok/s @10K / 90K (first token 0.99 / 9.98 s), peak 23,874 MiB, acceptance length 2.56; then
-#              verify-full all pass with vision 4/4 (acceptance length 4.69). No verify-stress or soak yet.
+#              verify-full all pass with vision 4/4 (acceptance length 4.69). verify-stress passed 2026-12-08 (#2273); no soak yet.
 #              MEASURED 2026-12-07 on QEngine 1.7.4 (the pin bump's one-slug boot, GPU0, 390 W): the folder was current,
 #              ready in 69 s; 33,402 groups on the card, 7,558 (3.06 GB) host-backed. bench.sh 319.80 / 507.08 tok/s
 #              (decode means; wall 315.74 / 495.11), prefill 9,852 / 9,278 @10K / 90K (first token 0.99 / 10.06 s), peak
