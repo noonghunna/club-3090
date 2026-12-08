@@ -4,9 +4,9 @@
 #              shipped, read as it is), plus QEngine's two files for it (bpx03/Inkling-2-Mini-QEngine):
 #              the dense attention weights in GPTQ INT8 (dense8.safetensors) and the model's DSpark drafter
 #              fine-tuned on its own outputs (mtp_qe.safetensors)
-#   Engine:    QEngine 1.7.4 (bpx03; upstream's stable release; Inkling-2-Mini from 1.6.0, no longer a preview from
+#   Engine:    QEngine 2.0.0 (bpx03; upstream's stable release; Inkling-2-Mini from 1.6.0, no longer a preview from
 #              1.7.1): its own Inkling engine (libqinkling.so, sm_86 only) and server, the author's own image
-#              ghcr.io/bpx03/qengine (source 3fe0a6b0, the :vision image the engine profile pins; Inkling runs text
+#              ghcr.io/bpx03/qengine (source fb7e324f, the :vision image the engine profile pins; Inkling runs text
 #              only)
 #   Topology:  Single 3090 (one card; QEngine's two-card Inkling needs GPU P2P and isn't a slug here)
 #   Drafter:   DSpark, up to 7 drafts a step, from mtp_qe.safetensors (INK_DRAFTER_FILE); exact for greedy
@@ -89,7 +89,7 @@
 #   This model: supported (steering layers are its 48 layer visits), no vector included: your own only.
 services:
   qengine-inkling-2-mini-single:
-    image: ${QENGINE_IMAGE:-ghcr.io/bpx03/qengine@sha256:9357b49f4bfcee79d766d9c2581b81a51b56d73bcecba83acbf5ce2c25bea5a8}
+    image: ${QENGINE_IMAGE:-ghcr.io/bpx03/qengine@sha256:e43559ddae6071903e4240da6861fdf080502980edb1d3ed5ed498ef385730b1}
     # qengine- is the container prefix our tooling discovers the engine by
     container_name: "${ESTATE_CONTAINER:-qengine-inkling-2-mini-single}"
     user: "0:${DOCKER_GID:-1000}"

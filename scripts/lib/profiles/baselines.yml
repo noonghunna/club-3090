@@ -846,24 +846,25 @@ baselines:
     # reserve drop.
 
   qengine/qwen4-35b-a3b-single-autoround:
-    # 2026-12-07 — QEngine 1.7.4's one-slug boot through switch.sh (GPU0, 390 W, DFlash2 + MTP: the compose's
-    # defaults; the converted folder was current). bench.sh then verify-full.sh (all pass, vision 4/4). Decode-class
-    # means; wall 315.74 / 495.11. On 1.7.3 the day before (the first start, which converted in 48 s): 326.22 /
+    # 2026-12-08 — QEngine 2.0.0's one-slug boot through switch.sh (GPU0, 390 W, DFlash2 + MTP: the compose's
+    # defaults; the converted folder was current). bench.sh then verify-full.sh (all pass, vision 4/4, acceptance
+    # length 5.11). Decode-class means; wall 316.79 / 504.19. On 1.7.4 (2026-12-07, the same slug): 319.80 / 507.08,
+    # prefill 9,852 / 9,278. On 1.7.3 the day before that (the first start, which converted in 48 s): 326.22 /
     # 511.56, prefill 10,225 / 9,017. 8-pack (two cards, the same conversion with the n-gram table from BF16):
     # 111 / 123 off, 127 / 135 on (pass at 1 / 3). With Qwen's updated MTP (the weights at @94890df0, 2026-12-07, a test
     # conversion, the same card and settings): 322.47 / 492.77 (level; code CV 9%), prefill 9,855 / 9,386, verify-full
     # acceptance length 5.11 (was 4.69): code drafts mostly with DFlash2 here, so the MTP update shows in acceptance.
-    narr_tps: 319.80
-    code_tps: 507.08
+    narr_tps: 321.01
+    code_tps: 516.66
     ttft_ms: 38
-    prefill_tps: { 10k: 9852, 90k: 9278 }
-    date: 2026-12-07
-    engine_pin: "ghcr.io/bpx03/qengine@sha256:9357b49f4bfcee79d766d9c2581b81a51b56d73bcecba83acbf5ce2c25bea5a8"
+    prefill_tps: { 10k: 9921, 90k: 9198 }
+    date: 2026-12-08
+    engine_pin: "ghcr.io/bpx03/qengine@sha256:e43559ddae6071903e4240da6861fdf080502980edb1d3ed5ed498ef385730b1"
     rig: "1x3090-pcie"
     power_cap_w: [390]
     submitted_by: "noonghunna"
     tier: local
-    # Owed before a promotion gate: verify-stress, soak-continuous.
+    # Owed before a promotion gate: soak-continuous (verify-stress passed 2026-12-08, #2273).
 
   qengine/qwen4-35b-a3b-dual-autoround:
     # 2026-12-07 — bench.sh then verify-full.sh on a fresh boot through switch.sh (QEngine 1.7.3, two 3090s with an
