@@ -15,12 +15,13 @@ description: >-
   the IQ4_NL one, read on demand, not resident). Hybrid: 30 GDN layers + 10 full
   attention (full_attention_interval=4), 4 hyper-connection streams (low-rank 256),
   QSA indexer (4 heads, k=128, top_k 2048, compress_ratio 4), PLE on layer 2.
-  Native ctx 1048576. NOT servable on vLLM: the `vllm-stable` pin (v0.34.0) knows
-  Qwen4Exp* (Qwen3.8-Flash-Next), not Qwen4Moe* — upstream vllm#71659 is open
-  (docs/UPSTREAM.md). llama.cpp gained the arch 2026-12-03 (ggml-org#33626, tip of
-  tag b12969); the catalog serves it on unsloth's UD-Q4_K_M GGUF, 🧪 experimental —
-  booted and measured 2026-12-04
-  (models/qwen4-35b-a3b/llama-cpp/compose/dual/unsloth-ud-q4km/base.yml).
+  Native ctx 1048576. Served on QEngine (INT4 + INT8-dense and our AutoRound W4A16,
+  single and dual), vllm-qwen4 (vLLM's day-0 Qwen4 image, single card, our AutoRound
+  W4A16), Strata (single and dual), Project Maya (single) and llama.cpp (dual,
+  unsloth's UD-Q4_K_M GGUF, 🧪 experimental). The `vllm-stable` pin (v0.34.0) knows
+  Qwen4Exp* (Qwen3.8-Flash-Next), not Qwen4Moe*: vllm#71659 is merged to main but in
+  no release yet (docs/UPSTREAM.md). llama.cpp gained the arch 2026-12-03
+  (ggml-org#33626, tip of tag b12969).
 # `qwen4-moe`, NOT `qwen4exp`: llama.cpp's GGUF arch STRING is `qwen4exp` for both this
 # model and Qwen3.8-Flash-Next (conversion/qwen4exp.py registers Qwen4Moe* alongside
 # Qwen4Exp*), but they are different models — different MoE geometry, no shared PLE
