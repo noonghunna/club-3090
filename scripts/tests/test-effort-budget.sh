@@ -29,7 +29,7 @@ fail() { echo "✗ $1" >&2; exit 1; }
 pass() { echo "  ✓ $1"; }
 
 # Knobs a developer's shell may carry must not leak into the assertions.
-unset THINKING_BUDGET_LOW THINKING_BUDGET_MEDIUM THINKING_BUDGET_XHIGH THINKING_BUDGETS REASONING_EFFORT \
+unset THINKING_BUDGET_LOW THINKING_BUDGET_MEDIUM THINKING_BUDGET_HIGH THINKING_BUDGET_XHIGH THINKING_BUDGETS REASONING_EFFORT \
       CLUB3090_REASONING_EFFORT_BUDGETS CLUB3090_DEFAULT_THINKING_TOKEN_BUDGET SGLANG_MAX_THINK_TOKENS QE_THINKING_BUDGET
 
 echo "--- 1+2+4. library ---"
@@ -176,6 +176,29 @@ if THINKING_BUDGET_LOW=4k python3 "$EB" "${QA[@]}" >/tmp/eb-qe-out.$$ 2>/dev/nul
 [[ ! -s /tmp/eb-qe-out.$$ ]] || { rm -f /tmp/eb-qe-out.$$; fail "a refused qengine knob must print nothing on stdout"; }
 rm -f /tmp/eb-qe-out.$$
 pass "qengine: a bad knob exits non-zero with nothing on stdout"
+
+echo "--- 3c. the optional high rung (a template whose high is an effort of its own: Qwen4-35B-A3B) ---"
+Q4=(shell-env --engine vllm --default-effort high --low 8192 --medium 16384 --high 16384 --xhigh 32768)
+( _eb="$(python3 "$EB" "${Q4[@]}" 2>/dev/null)" || exit 1; eval "$_eb"
+  [[ "$CLUB3090_DEFAULT_THINKING_TOKEN_BUDGET" == 16384 ]] || exit 3
+  python3 -c 'import json,os,sys; m=json.loads(os.environ["CLUB3090_REASONING_EFFORT_BUDGETS"]); sys.exit(0 if (m["high"],m["xhigh"],m["max"],m["minimal"])==(16384,32768,32768,8192) else 4)' ) \
+  || fail "--high must give high a budget of its own (not xhigh's) and be the floor for default effort high"
+pass "vllm: --high 16384 is its own rung, xhigh/max keep 32768, the floor follows default effort high"
+( _eb="$(THINKING_BUDGET_HIGH=12000 python3 "$EB" "${Q4[@]}" 2>/dev/null)" || exit 1; eval "$_eb"
+  python3 -c 'import json,os,sys; sys.exit(0 if json.loads(os.environ["CLUB3090_REASONING_EFFORT_BUDGETS"])["high"]==12000 else 1)' ) \
+  || fail "THINKING_BUDGET_HIGH must override --high"
+pass "vllm: THINKING_BUDGET_HIGH overrides --high"
+( export THINKING_BUDGET_HIGH=9000; _eb="$(python3 "$EB" "${ARGS[@]}" 2>/dev/null)" || exit 1; eval "$_eb"
+  python3 -c 'import json,os,sys; m=json.loads(os.environ["CLUB3090_REASONING_EFFORT_BUDGETS"]); sys.exit(0 if m["high"]==m["xhigh"]==16384 else 1)' ) \
+  || fail "without --high the rung doesn't exist: THINKING_BUDGET_HIGH must not change a Qwen3.8 map (high stays xhigh's)"
+pass "vllm: no --high in the compose, THINKING_BUDGET_HIGH ignored (the rung is the compose's)"
+[[ "$(python3 "$EB" shell-env --engine qengine --default-effort high --low 8192 --medium 16384 --high 32768 --xhigh 32768 2>/dev/null)" \
+   == "export QE_THINKING_BUDGET='low:8192,medium:16384,high:32768,xhigh:32768'" ]] \
+  || fail "qengine: a given high rung must be written out even when it equals xhigh (or QEngine leaves high unbounded)"
+pass "qengine: high:N is in the map whenever the rung is given, even equal to xhigh"
+[[ "$(python3 "$EB" "${QA[@]}" 2>/dev/null)" == "export QE_THINKING_BUDGET='low:4096,medium:16384,xhigh:32768'" ]] \
+  || fail "qengine: without --high the map must stay exactly the Qwen3.8 one"
+pass "qengine: no --high, no high entry (the Qwen3.8 map unchanged)"
 
 echo "--- 4. readback-budget (the wrapper's view) ---"
 log="$(printf '%s\n' "boot 1" \

@@ -6,7 +6,9 @@
 #              hyper-connections / shared experts, input embedding in pinned host memory.
 #   Overlays:  ../../../patches/ (whole-file copies tied to the pinned digest; README there):
 #              vllm-humming-w4a8 (vllm#68194 fix = PR vllm#68202, vllm#68195 ours, a_dtype log),
-#              club3090-w8 (lulakien's W8 kernel + our Qwen4 hooks), config-humming.json
+#              club3090-w8 (lulakien's W8 kernel + our Qwen4 hooks), config-humming.json; and the Qwen3.8 slugs'
+#              thinking budget by effort (models/qwen3.8-27b/vllm/patches/vllm-effort-budget +
+#              vllm-default-thinking-budget, with scripts/lib/effort_budget.py)
 #   Topology:  Single card (RTX 3090 24 GB), TP=1
 #   Drafter:   MTP n=2 (the checkpoint's own head; SPEC_N=<n>, SPEC_N=0 or SPEC=off disables). With Qwen's updated MTP
 #              (2026-12-07, @94890df0): n=2/3/4 = 210.8/204.6/197.9 narr, 258.3/281.3/283.9 code, acceptance length
@@ -63,9 +65,27 @@
 #   --no-async-scheduling costs 24% decode on this model: never set it.
 #
 # SAMPLING + THINKING (model card, Qwen/Qwen4-35B-A3B README "API Usage" / "Best Practices"):
-#   thinking on  (default): temp 1.0, top_p 0.95, top_k 20, min_p 0, presence 0.0, repetition 1.0
+#   thinking on  (default): temp 1.0, top_p 0.95, top_k 20, min_p 0, presence 1.5 (ours; the card says 0.0), repetition 1.0
 #   thinking off (ENABLE_THINKING=false): temp 0.7, top_p 0.80, top_k 20, min_p 0, presence 1.5, repetition 1.0
 #   The entrypoint picks the row from ENABLE_THINKING and passes it as --override-generation-config.
+#   Why presence 1.5 and a thinking budget (2026-12-08): with the card's 0, Qwen4 narrates in agent sessions that
+#   send their earlier thinking back ("I'm going to run the command now", hundreds of times before the tool call),
+#   and vLLM, unlike QEngine, has no forced close near max_tokens: on one captured agent request 5 of 10 replies
+#   ran to the token cap inside thinking with no tool call. Presence 1.5 + the budget below: 0 of 30 (2 of 30 still
+#   narrated more than 50 lines, all bounded at ~16.7K tokens; docs/engines/QENGINE.md "Qwen4 narration in agent
+#   sessions"). A request's own presence_penalty / thinking_token_budget wins; PRESENCE_PENALTY=0.0 restores the
+#   card's row.
+#
+# THINKING BUDGET by effort (tokens of thinking before vLLM closes it and the model answers or calls its tool):
+#   low 8192 · medium 16384 · high 16384 (the default effort) · xhigh 32768 (max -> xhigh, minimal -> low)
+#   THINKING_BUDGET_LOW / _MEDIUM / _HIGH / _XHIGH override a rung; THINKING_BUDGETS=off turns it off (stock vLLM).
+#   ⚠️ On this image only the floor applies: the Rust frontend (VLLM_USE_RUST_FRONTEND=1) builds requests without
+#   the Python chat path the effort hook patches, so every request without its own budget gets the default
+#   effort's, 16384, whatever effort it asks for (measured 2026-12-08 with scripts/probe-effort-budget.sh on tiny
+#   budgets: low and xhigh requests both got the floor; an explicit thinking_token_budget and the floor work).
+#   REASONING_EFFORT=xhigh makes the floor 32768; THINKING_BUDGET_HIGH moves it.
+#   The boot log carries one [effort-budget] v1 readback line. How it works and its limits:
+#   models/qwen3.8-27b/vllm/patches/vllm-effort-budget/README.md (+ vllm-default-thinking-budget/).
 #   On this image the Rust frontend applies those defaults, presence_penalty included, to every
 #   request that does not set them (wire-probed 2026-12-04: greedy override -> identical outputs where
 #   explicit temp 1.0 varied; presence 2.0 changed a greedy repetition).
@@ -110,6 +130,10 @@ services:
       - ../../../patches/club3090-w8/loader_utils.py:/usr/local/lib/python3.14/dist-packages/vllm/model_executor/model_loader/utils.py:ro
       # The published config + modules_to_not_convert for the BF16 indexer (humming ignores extra_config).
       - ../../../patches/config-humming.json:/models/${MODEL_SUBDIR:-qwen4-35b-a3b-autoround-int4-fp8ple}/config.json:ro
+      # Thinking budget by effort: the engine-neutral module + the Qwen3.8 slugs' two vLLM patches (header)
+      - ../../../../../../scripts/lib/effort_budget.py:/etc/club3090/effort_budget.py:ro
+      - ../../../../../qwen3.8-27b/vllm/patches/vllm-effort-budget:/etc/club3090/effort-budget:ro
+      - ../../../../../qwen3.8-27b/vllm/patches/vllm-default-thinking-budget:/etc/club3090/default-thinking-budget:ro
     environment:
       - MODEL_SUBDIR=${MODEL_SUBDIR:-qwen4-35b-a3b-autoround-int4-fp8ple}
       # Drafter depth (default 2 here; 0 disables). MAX_MODEL_LEN must shrink if SPEC_N goes above 2.
@@ -130,6 +154,12 @@ services:
       - MIN_P=${MIN_P:-}
       - PRESENCE_PENALTY=${PRESENCE_PENALTY:-}
       - REPEAT_PENALTY=${REPEAT_PENALTY:-}
+      # Thinking budget by effort (header). Bare on purpose: unset stays unset, the entrypoint's defaults apply.
+      - THINKING_BUDGET_LOW
+      - THINKING_BUDGET_MEDIUM
+      - THINKING_BUDGET_HIGH
+      - THINKING_BUDGET_XHIGH
+      - THINKING_BUDGETS
       - VLLM_USE_RUST_FRONTEND=1
       - VLLM_SPARSE_INDEXER_MAX_LOGITS_MB=${VLLM_SPARSE_INDEXER_MAX_LOGITS_MB:-128}
       - NVIDIA_VISIBLE_DEVICES=${NVIDIA_VISIBLE_DEVICES:-all}
@@ -158,7 +188,7 @@ services:
         _temp="$${TEMP:-$${TEMPERATURE:-}}"
         case "$${ENABLE_THINKING:-true}" in
           true)
-            : "$${_temp:=1.0}" "$${TOP_P:=0.95}" "$${PRESENCE_PENALTY:=0.0}"
+            : "$${_temp:=1.0}" "$${TOP_P:=0.95}" "$${PRESENCE_PENALTY:=1.5}"   # 1.5, not the card's 0.0: header
             _eff="$${REASONING_EFFORT:-high}"
             case "$$_eff" in xhigh|high|low) : ;; *) echo "[thinking] REASONING_EFFORT='$$_eff' must be xhigh, high or low (ENABLE_THINKING=false for off)" >&2; exit 1 ;; esac
             _kw="{\"reasoning_effort\":\"$$_eff\"}"
@@ -172,6 +202,11 @@ services:
         esac
         SAMPLER_ARGS=(--override-generation-config "{\"temperature\":$$_temp,\"top_p\":$${TOP_P},\"top_k\":$${TOP_K:-20},\"min_p\":$${MIN_P:-0.0},\"presence_penalty\":$${PRESENCE_PENALTY},\"repetition_penalty\":$${REPEAT_PENALTY:-1.0}}")
         echo "[layout] model=$${MODEL_SUBDIR} spec_n=$$_spec_n kv=$${KV_CACHE_DTYPE:-fp8} template_kwargs=$$_kw" >&2
+        # Thinking budget by effort (header). A request's own thinking_token_budget wins; the boot log carries one
+        # [effort-budget] v1 readback line; a bad knob stops the boot.
+        _eb="$$(python3 /etc/club3090/effort_budget.py shell-env --engine vllm --default-effort "$${REASONING_EFFORT:-high}" --low 8192 --medium 16384 --high 16384 --xhigh 32768)" || exit 1; eval "$$_eb"
+        bash /etc/club3090/effort-budget/install.sh || exit 1
+        bash /etc/club3090/default-thinking-budget/install.sh || exit 1
         exec vllm serve "/models/$${MODEL_SUBDIR}" "$$@" \
           --default-chat-template-kwargs "$$_kw" "$${SPEC_ARGS[@]}" "$${SAMPLER_ARGS[@]}"
       - --

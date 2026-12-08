@@ -306,6 +306,7 @@ Measured on `qengine/qwen4-35b-a3b-single-autoround` (2026-12-07/08): the reques
 - Every reply in the 1.5 rows called its tool with valid arguments.
 - Live, with both as server defaults: 0 of 3 omp sessions narrated (worst thinking block 2-4 lines), against 2 of 3 at the card's sampler; the agent made as many tool calls.
 - A request's own `presence_penalty` and budget win over these defaults.
+- vLLM (`vllm/qwen4-35b-a3b-single-fast`) sets the same thinking presence and a 16384-token thinking floor ([VLLM_QWEN4.md](VLLM_QWEN4.md)). On the same request, 30 replays: no reply ran to the cap without a tool call (5 of 10 at the card's sampler), 2 of 30 still narrated more than 50 lines.
 
 ### Our AutoRound export on QEngine (`qengine/qwen4-35b-a3b-single-autoround`, `-dual-autoround`)
 
