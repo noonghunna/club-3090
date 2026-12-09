@@ -102,3 +102,23 @@ Sections named here (the Hy4-Flash section's tensor-parallel bullet, the setting
     - the slug: `strata-maya/inkling-2-mini-single-ud-q4kxl` on GPU0 (the one-slug rule's pick);
     - ready in 36 s; `bench.sh` 125.67 / 181.21 tok/s (narrative / code), then `verify-full` 8 ✓ / 0 ✗;
     - v1.1.93 benched 107.41 / 144.31 on the same card, but at 230 W against 390 W here, so the two aren't comparable (corrected in the Qwen4 slug's PR; the #2267 PR body said "same card" without the caps).
+- **v1.2.9 (pinned 2026-12-09; v1.2.6 to v1.2.8 not pinned on their own), what reaches these slugs:** the four releases change only Maya's Qwen4 engine, `maya-qwen4moe`, and Maya's own Intel, AMD and Windows builds. Of our slugs, only `strata-maya/qwen4-35b-a3b-single-ud-q4kxl` runs that engine.
+  - **Qwen4 decode on NVIDIA:**
+    - The fast kernels are chosen by what each card supports, not by a fixed architecture check (v1.2.6, mw00/project-maya#1567). The engine's new start-up line shows it on a 3090: `sm_86, 82 SMs, L2 6 MiB, smem 99 KiB, fast on, scale off`.
+    - Wider quant types (`IQ4_XS`, `IQ4_NL`, `Q5_K`, `Q6_K`, `Q8_0`) take the fast MoE decode path, on by default (v1.2.8, `MAYA_Q4_GPU_MOE_WIDE`; `=0` reverts it). The UD-Q4_K_XL quant's routed experts are Q4_K / Q5_K / Q6_K.
+    - The bump's boot, drafting off: 52.74 / 53.98 tok/s narrative / code against v1.2.5's 49.19 / 50.03 (one boot each, GPU1 here and GPU0 then, both at 390 W). Prompts are still read at ~90 tok/s.
+  - **Qwen4 drafting:**
+    - `--drafting auto` now also times draft windows (2, 4 and 8 for MTP); the default window is 4 (v1.2.6). It drafts only when the fastest choice beats no drafting by 5%.
+    - On a 3090 with this quant, MTP with a window of 2 sits right at that bar: +5.8% on a fresh data volume (56.9 against 53.8 tok/s: MTP chosen; verify-full on that start all pass, draft acceptance 0.99), +4.9% on the volume v1.2.5 had measured (56.6 against 54.0: off, the start this pin's numbers come from). v1.2.5 chose off at 50.1, with MTP at 46.3.
+    - **This image measures again on a volume an older image measured.** Our images before it all reported the engine's version as `0.1.0-dev`, which keys the calibration records, so an upgrade kept the old choice: v1.2.9's first image (`004ec6cd…`, never pinned) logged `drafting: off - --drafting auto: measured on this PC before` on v1.2.5's record. The recipe now passes the release (#2291), and this image's engine says `0.1.0-dev+v1.2.9`; on that volume it logged `measured this PC once in 45 s` and wrote a record of its own.
+    - Turing (`sm_75`, RTX 20) drafting gives the same greedy answers as no drafting again on long answers (v1.2.8; diverged since v1.2.2). The image carries `sm_75` code.
+  - **Not forwarded or not used:**
+    - The separate Q8_0 drafter file (`--mtp`, v1.2.6): the launcher keeps the model's own MTP block (`"mtp": "builtin"`), as Maya's setup does with `--qwen4moe-mtp builtin`.
+    - Several GPUs by a layer split (v1.2.6, mw00/project-maya#1595): the slug is one card. A two-card Qwen4 Maya slug is now possible.
+    - Pictures on GPU backends (v1.2.6, mw00/project-maya#1586): the launcher still passes no `--mmproj` and writes `"vision": "off"`.
+    - `MAYA_Q4_GPU_SCALE` (v1.2.8): off by default, experimental, for GPUs with more than 80 compute units, which a 3090 (82 SMs) has.
+    - The four ISTA-DASLab GSQ-RCO quants (v1.2.6): no slug runs them yet.
+    - Build-only changes: parallel CUDA builds for the present GPUs (v1.2.6, mw00/project-maya#1597; the recipe names its archs), the Windows NVIDIA build fix (v1.2.7), the CUDA 12.0 build fix (v1.2.9, mw00/project-maya#1637; the image builds with CUDA 13.0), and the Intel Arc and AMD changes.
+  - **Boot**, on the reference rig:
+    - the slug: `strata-maya/qwen4-35b-a3b-single-ud-q4kxl` on GPU1 at 390 W (the one-slug rule's pick), its existing data volume, image `0791e214…` (recipe `7642aa47`);
+    - ready in 52 s, the drafting measurement included; `bench.sh` without its long-prompt rungs (the maintainer's call: a 90K prompt takes ~17 min to read here): 52.74 / 53.98 tok/s wall (decode 52.81 / 54.09), 22,984 MiB at its peak; `verify-full` on the same boot: 7 ✓ / 0 ✗, with MTP skipped (drafting off) and vision skipped (text only).
