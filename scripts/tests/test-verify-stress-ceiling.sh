@@ -17,6 +17,9 @@
 #      boundary check, named as an advisory with no ✗ (report.sh's exit 2); the
 #      undetermined-GPU warning is said once, not on every rung (#1826)
 #  12. get_n_ctx() reads a QEngine container's context from its boot log, and only a QEngine's (#1846)
+#  13. the ladder sends the engine key a keyed server demands — at once when the env
+#      names it, and after a 401 via the repo's own lazy rule — with the key off argv
+#      and the transport still curl-mock-visible (#2282 review 1)
 set -euo pipefail
 export CLUB3090_CONFIG_DIR=/nonexistent/club-3090-test-config   # tests never read your real settings (#1466)
 
@@ -620,6 +623,85 @@ else
 fi
 
 rm -f "$STREAMING_PY" "$MOCK_RESULT" "$MOCK_REQ" "$MOCK_TEST"
+
+# ---------------------------------------------------------------------------
+# 13. #2282 review 1 — a KEYED server: the ladder must send the engine key.
+# master's get_n_ctx ran through the `curl` FUNCTION club_engine_auth_enable
+# exports (it adds the Bearer header); the #2239 ladder shells out to the curl
+# BINARY, so the cover was lost and a Strata 0.2+ server — which answers nothing
+# but /health without its key — read as "no source", skipping the ceiling ladder
+# on every keyed slug. The mock below is that server: /props 401s unless the
+# call carries `-H @-` (the header-on-stdin channel engine-auth.sh itself uses),
+# answers with the nested n_ctx when it does, and records every call's argv so
+# the test can also assert the key NEVER reaches argv.
+# ---------------------------------------------------------------------------
+printf '#!/usr/bin/env bash\nexit 0\n' > "${tmp_dir}/docker"; chmod +x "${tmp_dir}/docker"  # hermetic: no live docker, no container-key path
+
+# Case A: the parent exported the key the way club_engine_auth_enable does —
+# a key already KNOWN must go on the FIRST call (lazy = no resolution needed).
+receipt="$tmp_dir/keyed-receipt"
+: > "$receipt"
+cat > "${tmp_dir}/curl" <<MOCK
+#!/usr/bin/env bash
+all="\$*"
+printf '%s\n' "\$all" >> "$receipt"
+case "\$all" in
+  *'@-'*props*) printf '\001SCHTTP\001200{"default_generation_settings":{"n_ctx":131072}}' ; exit 0 ;;
+  *props*) printf '\001SCHTTP\001401' ; exit 22 ;;
+  *) exit 1 ;;
+esac
+MOCK
+chmod +x "${tmp_dir}/curl"
+
+result="$(ENGINE_KIND=strata URL=http://mock CONTAINER=none \
+  CLUB_ENGINE_API_KEY=*** \
+  PATH="${tmp_dir}:$PATH" \
+  bash -c "source '$HELPERS_FILE'; get_n_ctx")"
+assert_eq "keyed server: a key known from the env rides the first call (get_n_ctx -> n_ctx)" "131072" "$result"
+if command grep -q -- 'explicit-key-00000001' "$receipt"; then
+  echo "FAIL: #2282 — the key appeared in curl's argv; it must travel on stdin via -H @-" >&2
+  FAIL=$((FAIL + 1))
+else
+  PASS=$((PASS + 1))
+fi
+if ! command grep -q -- '-H' "$receipt" || ! command grep -q -- '@-' "$receipt"; then
+  echo "FAIL: #2282 — no '-H @-' call recorded; the header never went through stdin" >&2
+  FAIL=$((FAIL + 1))
+else
+  PASS=$((PASS + 1))
+fi
+
+# Case B: the lazy path — no env key at first, so the ladder probes keyless,
+# the server 401s, and only THEN does the repo's rule get to resolve a key.
+# With nothing resolvable (the stubbed docker answers no container), the 401
+# stands and the ladder degrades to 0 — declared absence, never a guess.
+receipt2="$tmp_dir/lazy-receipt"
+: > "$receipt2"
+cat > "${tmp_dir}/curl" <<MOCK
+#!/usr/bin/env bash
+all="\$*"
+printf '%s\n' "\$all" >> "$receipt2"
+case "\$all" in
+  *'@-'*props*) printf '\001SCHTTP\001200{"default_generation_settings":{"n_ctx":131072}}' ; exit 0 ;;
+  *props*) printf '\001SCHTTP\001401' ; exit 22 ;;
+  *) exit 1 ;;
+esac
+MOCK
+chmod +x "${tmp_dir}/curl"
+
+# with no key anywhere, the 401 stands and the ladder degrades to 0 exactly like
+# master did for a source that does not answer — declared, never guessed.
+result="$(ENGINE_KIND=strata URL=http://mock CONTAINER=none \
+  PATH="${tmp_dir}:$PATH" \
+  bash -c "source '$HELPERS_FILE'; get_n_ctx")"
+assert_eq "keyed server, no key resolvable: 401 stands, the ladder returns 0 (no silent guess)" "0" "$result"
+calls="$(wc -l < "$receipt2")"
+if [[ "$calls" -lt 1 ]]; then
+  echo "FAIL: #2282 — the ladder never probed the server at all" >&2
+  FAIL=$((FAIL + 1))
+else
+  PASS=$((PASS + 1))
+fi
 
 echo ""
 echo "Results: ${PASS} passed, ${FAIL} failed"

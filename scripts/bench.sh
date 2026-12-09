@@ -695,17 +695,32 @@ if [[ "$CAPTURE" == "1" && -f "${ROOT_DIR}/scripts/lib/capture.sh" ]]; then
   fi
   echo "  log source     : ${CAP_LOG_SOURCE:-none}${SERVER_LOG:+ (${SERVER_LOG})}"
   echo "  GPUs measured  : ${BENCH_GPUS:-all} (${CAP_NGPU} card(s); ${CAP_GPUS_SOURCE:-BENCH_GPUS})"
-  _v="$(cap_props_get "default_generation_settings.n_ctx" || true)"
   _s="$(cap_props_get "total_slots" || true)"
   # ★ 2026-11-28 — the served context is not only a fingerprint LINE. The prefill probe's
   # token calibrator inflates its request from one warm-up sample and had no ceiling to
   # inflate against, so a depth that fits the window can be measured at a request that
-  # does not (see run_prefill_probe). Bind the value where it is already read. An engine
-  # with no /props (vLLM; the Strata/Maya of #1915) yields empty, and the probe fails
-  # open: no value, no clamp, today's behaviour unchanged.
-  SERVED_CTX="$_v"
+  # does not (see run_prefill_probe). Bind the value here, where it is already read.
+  # ★ 2026-12-09 (#2239) — and bind it from the LADDER, not from /props alone.
+  # scripts/lib/served_context.py is the one order every script shares now: /props, then
+  # /v1/models' max_model_len, then the container's flags, then its boot log. vLLM and
+  # SGLang publish the window only through /v1/models (or SGLang's server info), so a
+  # /props-only read failed open exactly where the clamp was needed, and verify-stress.sh
+  # and concurrency_probe.py had already grown two other ladders. When two sources
+  # disagree both are printed: a card read beside a ladder rung must be able to see which
+  # window the bench believed, and no source is allowed to win silently.
+  _sc="$(python3 "${ROOT_DIR}/scripts/lib/served_context.py" --url "$URL" --field shell 2>/dev/null || true)"
+  IFS=$'\t' read -r _v _src _scnote <<<"${_sc:-}" || true
+  SERVED_CTX="${_v:-}"
   export SERVED_CTX
-  [[ -n "$_v" ]] && echo "  served ctx     : ${_v}${_s:+  (slots=${_s})}"
+  # #2282 review 2: with no source answering, the ladder reports value 0 / source "none".
+  # `SERVED_CTX=0` is harmless for the clamp (it reads 0 as none), but a card that prints
+  # "served ctx : 0" asserts the server serves zero tokens — master printed no line there,
+  # so the empty answer stays silent.
+  if [[ -n "${_v:-}" && "${_v}" != "0" ]]; then
+    echo "  served ctx     : ${_v}${_s:+  (slots=${_s})}"
+    [[ -n "${_src:-}" && "${_src}" != "props" ]] && echo "  served ctx src : ${_src}"
+    [[ -n "${_scnote:-}" ]] && echo "  served ctx note: sources disagree — ${_scnote} (using ${_src})"
+  fi
   _v="$(cap_props_get "model_ftype" || true)"
   [[ -n "$_v" ]] && echo "  weights ftype  : ${_v}"
   _v="$(cap_props_get "default_generation_settings.params.speculative.types" || true)"
