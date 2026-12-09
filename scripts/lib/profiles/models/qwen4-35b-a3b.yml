@@ -180,13 +180,15 @@ weights:
   strata-balanced:
     path: qwen4-35b-a3b-strata
     local_subdir: qwen4-35b-a3b-strata
-    # DECIMAL GB, the repo tree at this revision: Balanced 22.636 + the Q8_0 PLE table 21.760 + MTP 0.375
-    # + Vision 0.893 + the tokenizer folder 0.018 = 45.68.
-    size_gb: 45.68
+    # DECIMAL GB, the repo tree at this revision: Balanced 22.636 + the Q8_0 PLE table 21.760 + the two MTP files
+    # 0.375 + 0.375 + Vision 0.893 + the tokenizer folder 0.018 = 46.06. The old MTP file only holds the mount point:
+    # the compose mounts Qwen's new draft layer (2026-12-07, -MTP-ptq-e45bb9529f2e) over it, under the name Strata's
+    # setup expects (0.2.29's qwen4_family.FILES pins the new SHA-256 under the old name).
+    size_gb: 46.06
     format: strata
     status: incubating
     hf_repo: strata-engine/Qwen4-35B-A3B-Strata
-    revision: e41f3637798568c4e0f7844bf14c217bbbe0f69e
+    revision: be0314cb8e869650794a139c336a62af475ec561
     # The repo also holds Compact, Ultra, the Q4 PLE table and the Loop file (about 51 GB more): `files:` keeps
     # a fetch to the set the strata single slug runs, the build and table Strata's own fit rule picks for a
     # 24 GB card on a host with at least 31.6 GiB of RAM (qwen4_fit.recommend in 0.2.28's image).
@@ -194,6 +196,7 @@ weights:
       - Qwen4-35B-A3B-Balanced.strata
       - Qwen4-35B-A3B-PLE-Q8_0.gguf
       - Qwen4-35B-A3B-MTP.strata
+      - Qwen4-35B-A3B-MTP-ptq-e45bb9529f2e.strata
       - Qwen4-35B-A3B-Vision.strata
       - tokenizer/SHA256SUMS.txt
       - tokenizer/chat_template.jinja
@@ -206,7 +209,7 @@ weights:
     verify_glob: "Qwen4-35B-A3B-*"
     engine: strata
     kind: main
-    manual_note: "🐣 Strata's own .strata build of Qwen4-35B-A3B in its Balanced tier (22.64 GB, the tier Strata picks for a 24 GB card), with the n-gram (PLE) table as a Q8_0 GGUF (21.76 GB), the MTP draft layer (0.38 GB), the picture reader (0.89 GB) and the tokenizer folder. Only Strata's strata-q4-lite engine reads .strata files, on one card. Strata's setup accepts the files by their pinned sizes in its own models folder, where the slug mounts them read-only, and reads the tokenizer from the tokenizer/ folder beside them. Strata picks the Q4 table instead on a host with less than 31.6 GiB of RAM (a 32 GB machine included), and would try to download it into the read-only folder; this slug needs the Q8_0 one. Apache-2.0, as the base model (the repository's licence field and its README; not gated)."
+    manual_note: "🐣 Strata's own .strata build of Qwen4-35B-A3B in its Balanced tier (22.64 GB, the tier Strata picks for a 24 GB card), with the n-gram (PLE) table as a Q8_0 GGUF (21.76 GB), the MTP draft layer (0.38 GB: Qwen's new one of 2026-12-07, which the slug mounts over the old file of the same name), the picture reader (0.89 GB) and the tokenizer folder. Only Strata's strata-q4-lite engine reads .strata files, on one card. Strata's setup accepts the files by their pinned sizes in its own models folder, where the slug mounts them read-only, and reads the tokenizer from the tokenizer/ folder beside them. Strata picks the Q4 table instead on a host with less than 31.6 GiB of RAM (a 32 GB machine included), and would try to download it into the read-only folder; this slug needs the Q8_0 one. Apache-2.0, as the base model (the repository's licence field and its README; not gated)."
   unsloth-ud-q4kxl:
     path: qwen4-35b-a3b-gguf/unsloth-ud-q4kxl/UD-Q4_K_XL
     local_subdir: qwen4-35b-a3b-gguf/unsloth-ud-q4kxl
