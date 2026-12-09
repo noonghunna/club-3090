@@ -235,3 +235,9 @@ default, the Hadamard rotation is fused with the activation functions, and there
 so outputs can differ from 1.6.9 in the last bits. 1.7.0 also adds Qwen4, which no exllamav3 slug serves.
 TabbyAPI's own changes are a tool-calling docs note and a lazy torch import. The composes change only their image
 pin. Not booted: neither slug's EXL3 weights are on the reference rig.
+
+## 2026-12-09 — QEngine 2.1.0 for the `qengine/qwen38-flash-next-*` slugs
+
+The `qengine` pin moves from 2.0.0 to 2.1.0 (`2.1.0-vision`, `sha256:db4f3a45…`). `FLASH_MAX_SEQS` becomes the most conversations at once, and a slot takes memory only while its conversation is active (`FLASH_DYN_SLOTS=0` gives the fixed slots back; greedy output unchanged). Upstream, on two cards: one conversation +4.7 % / +7.1 % (narrative / code), 4 / 8 at once +27 % / +22 %. The composes change
+only their image pin and Engine line. Not booted on this bump (the one-slug rule boots
+`qengine/qwen4-35b-a3b-single-autoround`). Notes: `docs/engines/changelogs/QENGINE.md`.
