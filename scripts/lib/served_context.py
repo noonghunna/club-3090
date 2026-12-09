@@ -36,9 +36,14 @@ CLI (so shell callers share the same code):
 """
 import argparse
 import json
+import os
 import re
 import subprocess
 import sys
+import tempfile
+
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import engine_http  # the repo's own key rule, asked — never copied (#2282 review 1)
 
 # Context flags a compose or a hand-run command may carry. ``--max-model-len -1`` is
 # vLLM's auto-fit and is not an answer (#1537), so a negative is dropped everywhere.
@@ -49,6 +54,63 @@ _FLAG_PATTERNS = (
 )
 _QENGINE_LOG = r"(?:max context|ready, context) (\d+)"
 _VLLM_LOG = r"max_seq_len=(\d+)"
+# The -w template keeps the status code separable from a mock's stdout-printed body.
+_CODE_MARK = "\x01SCHTTP\x01"
+
+
+def _curl_get(url, path, timeout):
+    """One authenticated-enough GET through curl. -> (json_or_None, saw_401).
+
+    The key never reaches argv: the header goes in on stdin with ``-H @-``, the same
+    channel ``engine-auth.sh``'s curl wrapper uses. The status code comes out of ``-w``
+    behind a marker and the body goes to a temp file — but a mock that ignores ``-o``
+    prints the body to stdout instead, so both homes are read and the marker (always on
+    stdout, ``-w`` being honoured by every mock that matters) is removed before parsing.
+    """
+    fd, body_path = tempfile.mkstemp(prefix="servedctx-")
+    os.close(fd)
+    try:
+        k = engine_http._known(url)
+        cmd = ["curl", "-sf", "-m", str(max(1, int(timeout))),
+               "-w", _CODE_MARK + "%{http_code}", "-o", body_path]
+        stdin_data = None
+        if k:
+            cmd += ["-H", "@-"]
+            stdin_data = "Authorization: Bearer %s\n" % k
+        try:
+            cmd.append(url.rstrip("/") + path)
+            out = subprocess.run(cmd, input=stdin_data,
+                                 capture_output=True, text=True, timeout=timeout + 5)
+        except Exception:
+            return None, False
+        stdout = out.stdout or ""
+        m = re.search(re.escape(_CODE_MARK) + r"(\d{3})", stdout)
+        code = m.group(1) if m else ""
+        rest = re.sub(re.escape(_CODE_MARK) + r"\d{3}", "", stdout)
+        body = ""
+        try:
+            with open(body_path, encoding="utf-8", errors="replace") as fh:
+                body = fh.read()
+        except OSError:
+            pass
+        if not body.strip():
+            body = rest
+        saw401 = code == "401"
+        # -f makes any >=400 a non-zero exit (empty body); without -f honoured (a mock),
+        # the code line is the only tell. Either way a 401 must reach the caller.
+        if out.returncode != 0 and not saw401:
+            return None, False
+        if not body.strip():
+            return None, saw401
+        try:
+            return json.loads(body), saw401
+        except ValueError:
+            return None, saw401
+    finally:
+        try:
+            os.unlink(body_path)
+        except OSError:
+            pass
 
 
 def _http_json(url, path, timeout):
@@ -59,16 +121,25 @@ def _http_json(url, path, timeout):
     urllib call slips past those mocks, so the branch would look covered while every
     assertion tested the mock's absence. curl also respects the same timeouts the rest of
     the harness uses, and is present wherever these scripts run.
+
+    ★ #2282 review 1 — a keyed engine (Strata 0.2+ answers nothing but /health without
+    its key) made an unauthenticated probe read as "source absent": master's `get_n_ctx`
+    ran through the `curl` function `club_engine_auth_enable` exports, which adds the
+    Bearer header, and this module called the curl *binary*, so the cover was lost and
+    the ceiling ladder skipped on every keyed slug. The fix is the repo's own lazy rule
+    (`engine_http`: a key already known from the env is sent at once; a 401 resolves one
+    through engine-auth.sh and retries once), asked — never copied.
     """
-    try:
-        out = subprocess.run(["curl", "-sf", "-m", str(max(1, int(timeout))),
-                              url.rstrip("/") + path],
-                             capture_output=True, text=True, timeout=timeout + 5)
-    except Exception:
-        return None
-    if out.returncode != 0 or not (out.stdout or "").strip():
-        return None
-    return json.loads(out.stdout)
+    data, saw401 = _curl_get(url, path, timeout)
+    if data is not None:
+        return data
+    if saw401 and not engine_http._KEYS.get(url):
+        k = engine_http.key(url)
+        if k:
+            data, _ = _curl_get(url, path, timeout)
+            if data is not None:
+                return data
+    return None
 
 
 def _positive(v):

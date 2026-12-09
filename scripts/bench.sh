@@ -712,7 +712,11 @@ if [[ "$CAPTURE" == "1" && -f "${ROOT_DIR}/scripts/lib/capture.sh" ]]; then
   IFS=$'\t' read -r _v _src _scnote <<<"${_sc:-}" || true
   SERVED_CTX="${_v:-}"
   export SERVED_CTX
-  if [[ -n "${_v:-}" ]]; then
+  # #2282 review 2: with no source answering, the ladder reports value 0 / source "none".
+  # `SERVED_CTX=0` is harmless for the clamp (it reads 0 as none), but a card that prints
+  # "served ctx : 0" asserts the server serves zero tokens — master printed no line there,
+  # so the empty answer stays silent.
+  if [[ -n "${_v:-}" && "${_v}" != "0" ]]; then
     echo "  served ctx     : ${_v}${_s:+  (slots=${_s})}"
     [[ -n "${_src:-}" && "${_src}" != "props" ]] && echo "  served ctx src : ${_src}"
     [[ -n "${_scnote:-}" ]] && echo "  served ctx note: sources disagree — ${_scnote} (using ${_src})"

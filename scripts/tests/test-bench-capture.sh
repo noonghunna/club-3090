@@ -1701,4 +1701,18 @@ command grep -q 'overflow' "$SRV_LOG" \
   && fail "disagree: the clamp used the wrong window ($(command grep -m1 'overflow' "$SRV_LOG"))"
 echo "  ✓ with two answers the smaller (/props) binds, both are printed, and no request leaves the window"
 
+# --- 30. no source answers: no line, not a zero (#2282 review 2) ---
+# NO_PROPS with no MAX_MODEL_LEN is the one shape where every HTTP rung of the ladder
+# is silent. The ladder then reports value 0 / source "none"; `SERVED_CTX=0` is harmless
+# for the clamp (it reads 0 as none), but the CARD must not print "served ctx : 0" —
+# that sentence says the server serves zero tokens, and master printed nothing here.
+# Ports +33.
+SRV_EXTRA_ENV=(NO_PROPS=1)
+run_bench healthy "$((PORT_BASE+33))" "$TMP/nosource.out" ONLY=narr RUNS=1 WARMUPS=0
+SRV_EXTRA_ENV=()
+Z="$TMP/nosource.out"
+command grep -q 'served ctx' "$Z" \
+  && fail "nosource: with no ladder source answering the card must print NO served-ctx line: $(command grep -m1 'served ctx' "$Z")"
+echo "  ✓ with no source answering, the card stays silent instead of asserting a zero-token server"
+
 echo "test-bench-capture: ok"
