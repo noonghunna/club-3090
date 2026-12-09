@@ -4,7 +4,7 @@
 #              shipped, read as it is), plus QEngine's two files for it (bpx03/Inkling-2-Mini-QEngine):
 #              the dense attention weights in GPTQ INT8 (dense8.safetensors) and the model's DSpark drafter
 #              fine-tuned on its own outputs (mtp_qe.safetensors)
-#   Engine:    QEngine 2.0.0 (bpx03; upstream's stable release; Inkling-2-Mini from 1.6.0, no longer a preview from
+#   Engine:    QEngine 2.1.0 (bpx03; upstream's stable release; Inkling-2-Mini from 1.6.0, no longer a preview from
 #              1.7.1): its own Inkling engine (libqinkling.so, sm_86 only) and server, the author's own image
 #              ghcr.io/bpx03/qengine (source fb7e324f, the :vision image the engine profile pins; Inkling runs text
 #              only)
@@ -17,7 +17,9 @@
 #              "[image omitted: this server runs without vision]")
 #   Max ctx:   124896 (MEASURED 2026-11-27: what the pool of 124,928 rows QEngine fits on one card holds at 2
 #              slots; the compose asks for exactly that. INK_SLOTS=1 leaves room for ~137K: raise it with
-#              QE_EXTRA_ARGS="--max-ctx <n>", up to the maintainer's 262144 cap; the engine serves what fits)
+#              QE_EXTRA_ARGS="--max-ctx <n>", up to the maintainer's 262144 cap; the engine serves what fits).
+#              2.1.0 (pinned 2026-12-09, this slug not booted on it): up to 8 dynamic slots by default, upstream
+#              122,848 tokens each at that max; whether 124896 still comes out whole is not checked here
 #   Genesis:   N/A — Genesis is Qwen3-Next-specific
 #   Status:    🐣 Incubating
 #   Caveats:   QEngine's Inkling-2-Mini (from 1.6.0; upstream dropped the preview label in 1.7.1) is still text only;
@@ -61,8 +63,11 @@
 #                     The template maps the names to its dial: none 0.0, minimal 0.1, low 0.2, medium 0.7,
 #                     high 0.9, xhigh and max 0.99; any other name is HTTP 400
 # QEngine's own settings, passed through when set (its defaults otherwise; upstream docs/models/inkling-2-mini.md):
-#   INK_SLOTS            conversations decoded at once, 1-16 (2 on one card): 2 leave ~125K tokens each, 1 ~137K,
-#                        8 ~62K; when they don't fit the server serves fewer and says so
+#   INK_SLOTS            conversations decoded at once, 1-16. To 2.0: fixed slots, 2 by default on one card (2 leave
+#                        ~125K tokens each, 1 ~137K, 8 ~62K). From 2.1.0 the most at once, 8 by default on one card,
+#                        each slot taking memory only while its conversation is active (upstream: 122,848 tokens a
+#                        conversation at 8); INK_DYN_SLOTS=0, not forwarded here, gives the fixed slots back. When
+#                        they don't fit the server serves fewer and says so
 #   INK_DRAFTER          0 = no drafter (plain decoding, about 1 GB more K/V room)
 #   INK_DENSE8           0 = the original dense weights (g15, lossless, ~117K context); 1 = INT8 (the default
 #                        with dense8.safetensors)
@@ -89,7 +94,7 @@
 #   This model: supported (steering layers are its 48 layer visits), no vector included: your own only.
 services:
   qengine-inkling-2-mini-single:
-    image: ${QENGINE_IMAGE:-ghcr.io/bpx03/qengine@sha256:e43559ddae6071903e4240da6861fdf080502980edb1d3ed5ed498ef385730b1}
+    image: ${QENGINE_IMAGE:-ghcr.io/bpx03/qengine@sha256:db4f3a45b5e419428afe0f1035e83a5f296a3484511351538463d44d78a5a39e}
     # qengine- is the container prefix our tooling discovers the engine by
     container_name: "${ESTATE_CONTAINER:-qengine-inkling-2-mini-single}"
     user: "0:${DOCKER_GID:-1000}"

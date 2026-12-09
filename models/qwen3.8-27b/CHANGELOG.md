@@ -431,3 +431,9 @@ Two structural findings: (1) the **FA2 ⊕ fp8-KV mutual exclusion on Ampere** i
 ## 2026-08-14/16 — onboarding: 5 incubating slugs + v0.27.1 pin + W4A8 default
 
 Qwen3.8-27B onboarded as 🐣 Incubating across llama.cpp + vLLM (1/2/4/8 cards). Served from the official [FP8 checkpoint](https://huggingface.co/Qwen/Qwen3.8-27B-FP8) and unsloth's [dynamic GGUFs](https://huggingface.co/unsloth/Qwen3.8-27B-GGUF); AutoRound INT4 fast tier ships **W4A8** (int8 activations) by default. Numbers deliberately withheld at onboarding after a bench ran on a silently-degraded (pipeline-parallelism-off) config — see discussion [#993](https://github.com/noonghunna/club-3090/discussions/993) for the slugs, the sampler rows, and the traps. Same Qwen3-Next hybrid-GDN architecture as 3.5/3.6, so it inherits the [vllm#50021](https://github.com/vllm-project/vllm/pull/50021) MTP crash exposure (mitigate `SPEC=off`).
+
+## 2026-12-09 — QEngine 2.1.0 for the `qengine/qwen38-27b-*` slugs
+
+The `qengine` pin moves from 2.0.0 to 2.1.0 (`2.1.0-vision`, `sha256:db4f3a45…`). `QE_MAX_SEQS` becomes the most conversations at once, and a slot takes memory only while its conversation is active (`QE_SLOT_LAZY=0` gives the fixed slots back; greedy output unchanged). Upstream, on three cards: 4 at once +11 %, KV pool 1,229,824 → 1,374,208 tokens at the default 16. The composes change
+only their image pin and Engine line. Not booted on this bump (the one-slug rule boots
+`qengine/qwen4-35b-a3b-single-autoround`). Notes: `docs/engines/changelogs/QENGINE.md`.

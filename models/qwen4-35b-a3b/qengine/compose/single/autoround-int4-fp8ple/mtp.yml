@@ -4,7 +4,7 @@
 #              vllm/qwen4-35b-a3b-single-fast), converted to QEngine's layout at the first start: the routed and MTP
 #              experts and the GDN projections keep the export's INT4 codes, attention and PLE k/v load as INT8, the
 #              n-gram table is INT8 from the export's FP8 one, the shared expert RTN INT4 (Caveats)
-#   Engine:    QEngine 2.0.0 (bpx03; upstream's stable release; 1.7.0 was the first with this model): its
+#   Engine:    QEngine 2.1.0 (bpx03; upstream's stable release; 1.7.0 was the first with this model): its
 #              Flash-Next engine built with Qwen4's dimensions (libqflash_q35.so), in the author's own image
 #              ghcr.io/bpx03/qengine (source fb7e324f, the :vision image the engine profile pins)
 #   Topology:  Single 3090 (the model on one 24 GB card, part of the expert groups in pinned host RAM; the n-gram
@@ -46,6 +46,11 @@
 #              ready in 28 s; 33,402 groups on the card, 7,558 (3.06 GB) host-backed. bench.sh 321.01 / 516.66 tok/s
 #              (decode means; wall 316.79 / 504.19), prefill 9,921 / 9,198 @10K / 90K (first token 1.03 / 10.14 s), peak
 #              23,868 MiB; verify-full all pass with vision 4/4 (acceptance length 5.11). Level with 1.7.4.
+#              MEASURED 2026-12-09 on QEngine 2.1.0 (the pin bump's one-slug boot, GPU1, 390 W): ready in 20 s, dynamic
+#              slots (max 16, 1 claimed at start). bench.sh 324.54 / 505.47 tok/s (decode means; wall 320.33 / 493.42,
+#              code CV 6%), prefill 9,840 / 8,909 @10K / 90K, peak 23,886 MiB; verify-full all pass with vision 4/4
+#              (acceptance length 5.11). Level with 2.0.0 (one boot each, on the other card), as upstream says for
+#              24 GB cards.
 #   Best for:  our AutoRound export on one 3090 at QEngine's decode speed
 # ---------------------------------------------------------------------------
 # CPU-Offload-Host-RAM-GB: 30
@@ -120,7 +125,7 @@
 #   This model: upstream lists the code path as present but untested, with no vector included: your own only.
 services:
   qengine-qwen4-35b-a3b-single-autoround:
-    image: ${QENGINE_IMAGE:-ghcr.io/bpx03/qengine@sha256:e43559ddae6071903e4240da6861fdf080502980edb1d3ed5ed498ef385730b1}
+    image: ${QENGINE_IMAGE:-ghcr.io/bpx03/qengine@sha256:db4f3a45b5e419428afe0f1035e83a5f296a3484511351538463d44d78a5a39e}
     # qengine- is the container prefix our tooling discovers the engine by
     container_name: "${ESTATE_CONTAINER:-qengine-qwen4-35b-a3b-single-autoround}"
     user: "0:${DOCKER_GID:-1000}"
