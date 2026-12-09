@@ -36,6 +36,12 @@ ARG CUDA_ARCHITECTURES="75;80;86;89;120"
 ARG LLAMA_CPP_COMMIT
 # empty: half the CPU threads, as maya.py does (nvcc takes 2-4 GB per job on the big kernels)
 ARG JOBS=""
+# maya-qwen4moe's version (cmake/qwen4moe.cmake Q4_VERSION), which keys its calibration store: a record measured by
+# another build is stale, so a new release measures drafting again. The engine takes it from `git describe`, and this
+# build has no .git (build.sh drops it), so without it every release would be the fixed "0.1.0-dev" and keep the drafting
+# choice an older one measured. build.sh passes what a git checkout of the release tag gives, "0.1.0-dev+v<release>".
+# Releases before v1.2.0 (no maya-qwen4moe) ignore it.
+ARG Q4_VERSION=""
 
 COPY . /src
 RUN test -n "$LLAMA_CPP_COMMIT" \
@@ -52,7 +58,7 @@ RUN o=STRATA; grep -q -E '^ *option\(MAYA_PORTABLE ' /src/CMakeLists.txt && o=MA
     cmake -S /src -B /build -G Ninja -DCMAKE_BUILD_TYPE=Release \
         -D${o}_ENABLE_CUDA=ON "-DCMAKE_CUDA_ARCHITECTURES=${CUDA_ARCHITECTURES}" \
         -D${o}_NATIVE_EXPERTS=ON -D${o}_BUILD_TESTS=OFF -D${o}_PORTABLE=ON \
-        -D${o}_GGML_DIR=/llama.cpp \
+        -D${o}_GGML_DIR=/llama.cpp ${Q4_VERSION:+"-DQ4_VERSION=$Q4_VERSION"} \
         -DCMAKE_C_COMPILER_LAUNCHER=ccache -DCMAKE_CXX_COMPILER_LAUNCHER=ccache -DCMAKE_CUDA_COMPILER_LAUNCHER=ccache \
         > /tmp/configure.log 2>&1 || { cat /tmp/configure.log; exit 1; }; cat /tmp/configure.log
 # The engines' targets: `maya` since v1.1.16, `strata` before (v1.1.16 renamed the programs after Maya),

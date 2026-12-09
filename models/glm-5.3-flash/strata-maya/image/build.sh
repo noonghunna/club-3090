@@ -295,10 +295,15 @@ $help"
       command grep -q -E -- "(^|[^a-z-])$f([^a-z-]|$)" <<<"$help" || absent="$absent $f"
     done
     [[ -z "$absent" ]] || die "maya-qwen4moe --help no longer lists:$absent (update the Qwen4-35B-A3B launcher before taking this release)"
-    local notice
+    local notice q4v
     notice="$("${run[@]}" "$q4" "$ref" --version 2>&1 | sed -n 2p || true)"
     [[ "$notice" == "$Q4_NOTICE" ]] || die "maya-qwen4moe --version's notice is now '$notice', not '$Q4_NOTICE':
 the licence's Attribution Notice changed, so README.md, docs/engines/STRATA_MAYA.md and the Qwen4 slug must change with it"
+    # its version keys the calibration store (the Dockerfile's Q4_VERSION): the fixed "0.1.0-dev" here would keep an
+    # older release's drafting choice on the data volume instead of measuring this one's
+    q4v="$("${run[@]}" "$q4" "$ref" --version 2>&1 | sed -n 1p || true)"
+    [[ "$q4v" == "maya-qwen4moe 0.1.0-dev+v$version" ]] || die "maya-qwen4moe --version says '$q4v', not 'maya-qwen4moe 0.1.0-dev+v$version':
+its calibration records would not tell this release from another (the Dockerfile's Q4_VERSION build arg)"
     local cubins arch
     cubins="$("${run[@]}" cat "$ref" /opt/club3090/qwen4moe-cubins.txt)" || die "$ref has no /opt/club3090/qwen4moe-cubins.txt"
     for arch in ${CUDA_ARCHITECTURES//;/ }; do
@@ -418,6 +423,7 @@ say "building $IMAGE:$TAG (archs $CUDA_ARCHITECTURES, AVX2 baseline, llama.cpp $
 docker build --pull -f "$here/Dockerfile" \
   --build-arg "CUDA_ARCHITECTURES=$CUDA_ARCHITECTURES" \
   --build-arg "LLAMA_CPP_COMMIT=$llama" \
+  --build-arg "Q4_VERSION=0.1.0-dev+v$version" \
   ${JOBS:+--build-arg "JOBS=$JOBS"} \
   --label "org.opencontainers.image.title=strata-maya-club3090" \
   --label "org.opencontainers.image.description=Project Maya $TAG (a Strata fork: GLM-5.3-Flash and Maya's other engines) built by club-3090 at the release commit, ggml's CPU code for an AVX2 baseline. Qwen4 engine by Peasant Smith / Project Maya - https://github.com/mw00/project-maya" \

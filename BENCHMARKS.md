@@ -608,12 +608,13 @@ No two-card vLLM slug ships for this model: the catalog's vLLM route is one card
 
 ### Single-card (1× RTX 3090) — Strata
 
-Strata's own `.strata` Balanced build (`strata-engine/Qwen4-35B-A3B-Strata` at `e41f3637`) with its Q8_0 n-gram table, on Strata's `strata-q4-lite` engine, MTP drafting (`--spec 2`), int8 KV.
+Strata's own `.strata` Balanced build (`strata-engine/Qwen4-35B-A3B-Strata` at `e41f3637`; at `be0314cb`, with Qwen's MTP draft layer of 2026-12-07, from the last row) with its Q8_0 n-gram table, on Strata's `strata-q4-lite` engine, MTP drafting (`--spec 2`), int8 KV.
 
 | Compose | Rig | KV | Max ctx | Narr / Code TPS | PP tok/s | Peak VRAM | Date | Notes |
 | --- | --- | --- | ---: | ---: | ---: | ---: | --- | --- |
 | `strata/compose/single/strata-balanced/mtp.yml` (`strata/qwen4-35b-a3b-balanced-single`), Strata **0.2.28** (`strata-q4-lite` 0.1.75.1) | @noonghunna (GPU0, 390 W) | int8 | 262144 | **128.88 / 154.09** wall (decode 130.60 / 157.21) | 2,957 @10K · 2,796 @90K | 23,728 MiB | 2026-12-06 | 🐣 Incubating. First measurement, existing data volume; drafts accepted 69.6%. From the compose header. |
 | ↳ same compose, Strata **0.2.29** (`strata-q4-lite` 0.1.77), the pin-bump boot | @noonghunna (GPU1, 390 W) | int8 | 262144 | **128.02 / 157.04** wall (decode 129.70 / 160.27) | 2,984 @10K · 2,793 @90K | not captured | 2026-12-09 | Fresh data volume, the same (pre-12-07) MTP file, so Qwen's new draft layer isn't in this row. Decode at depth 119.7 @10K, 103.7 @90K. verify-full 9/0. |
+| ↳ same compose, Strata **0.2.29**, Qwen's new draft layer (`be0314cb`'s `Qwen4-35B-A3B-MTP-ptq-e45bb9529f2e.strata`, mounted over the old file) | @noonghunna (GPU1, 390 W) | int8 | 262144 | **130.32 / 162.66** wall (decode 132.05 / 166.12) | 2,930 @10K · 2,812 @90K | 23,724 MiB | 2026-12-09 | Data volume of the row above. Drafts accepted 72.4%, against 69.0% in the row above (same card and power; one boot each, so the tok/s gap is within boot-to-boot spread). Decode at depth 118.6 @10K, 111.4 @90K. verify-full 9/0, vision 4/4. |
 
 ---
 
