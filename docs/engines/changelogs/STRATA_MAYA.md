@@ -102,3 +102,24 @@ Sections named here (the Hy4-Flash section's tensor-parallel bullet, the setting
     - the slug: `strata-maya/inkling-2-mini-single-ud-q4kxl` on GPU0 (the one-slug rule's pick);
     - ready in 36 s; `bench.sh` 125.67 / 181.21 tok/s (narrative / code), then `verify-full` 8 ✓ / 0 ✗;
     - v1.1.93 benched 107.41 / 144.31 on the same card, but at 230 W against 390 W here, so the two aren't comparable (corrected in the Qwen4 slug's PR; the #2267 PR body said "same card" without the caps).
+- **v1.2.9 (pinned 2026-12-09; v1.2.6 to v1.2.8 not pinned on their own), what reaches these slugs:** the four releases change only Maya's Qwen4 engine, `maya-qwen4moe`, and Maya's own Intel, AMD and Windows builds. Of our slugs, only `strata-maya/qwen4-35b-a3b-single-ud-q4kxl` runs that engine.
+  - **Qwen4 decode on NVIDIA:**
+    - The fast kernels are chosen by what each card supports, not by a fixed architecture check (v1.2.6, mw00/project-maya#1567). The engine's new start-up line shows it on a 3090: `sm_86, 82 SMs, L2 6 MiB, smem 99 KiB, fast on, scale off`.
+    - Wider quant types (`IQ4_XS`, `IQ4_NL`, `Q5_K`, `Q6_K`, `Q8_0`) take the fast MoE decode path, on by default (v1.2.8, `MAYA_Q4_GPU_MOE_WIDE`; `=0` reverts it). The UD-Q4_K_XL quant's routed experts are Q4_K / Q5_K / Q6_K.
+    - The bump's boot, drafting still off: about 50.5 / 53.6 tok/s narrative / code against v1.2.5's 49.2 / 50.0 (one boot each, on GPU1 here and GPU0 then, both at 390 W). Prompts are still read at ~90 tok/s (90.0 at 10K).
+  - **Qwen4 drafting:**
+    - `--drafting auto` now also times draft windows (2, 4 and 8 for MTP); the default window is 4 (v1.2.6).
+    - On a fresh data volume v1.2.9 chooses MTP with a window of 2 on a 3090: 56.9 tok/s against 53.8 off, in its own 46 s measurement (v1.2.5 chose off). verify-full on that start: all pass, draft acceptance 0.99.
+    - ⚠️ **A data volume v1.2.5 measured keeps "off".** The engine keys its calibration records by its version, which it takes from `git describe`; our image builds without `.git`, so every image reports `0.1.0-dev` and v1.2.5's record still counts (the bump's boot logged `drafting: off - --drafting auto: measured on this PC before`). To measure again, delete the slug's `qwen4moe-calibration-ud-q4_k_xl.txt` on the data volume ([STRATA_MAYA.md](../STRATA_MAYA.md), the Qwen4 section). The recipe change that gives the engine the release as its version ships with the next image build.
+    - Turing (`sm_75`, RTX 20) drafting gives the same greedy answers as no drafting again on long answers (v1.2.8; diverged since v1.2.2). The image carries `sm_75` code.
+  - **Not forwarded or not used:**
+    - The separate Q8_0 drafter file (`--mtp`, v1.2.6): the launcher keeps the model's own MTP block (`"mtp": "builtin"`), as Maya's setup does with `--qwen4moe-mtp builtin`.
+    - Several GPUs by a layer split (v1.2.6, mw00/project-maya#1595): the slug is one card. A two-card Qwen4 Maya slug is now possible.
+    - Pictures on GPU backends (v1.2.6, mw00/project-maya#1586): the launcher still passes no `--mmproj` and writes `"vision": "off"`.
+    - `MAYA_Q4_GPU_SCALE` (v1.2.8): off by default, experimental, for GPUs with more than 80 compute units, which a 3090 (82 SMs) has.
+    - The four ISTA-DASLab GSQ-RCO quants (v1.2.6): no slug runs them yet.
+    - Build-only changes: parallel CUDA builds for the present GPUs (v1.2.6, mw00/project-maya#1597; the recipe names its archs), the Windows NVIDIA build fix (v1.2.7), the CUDA 12.0 build fix (v1.2.9, mw00/project-maya#1637; the image builds with CUDA 13.0), and the Intel Arc and AMD changes.
+  - **Boot**, on the reference rig:
+    - the slug: `strata-maya/qwen4-35b-a3b-single-ud-q4kxl` on GPU1 at 390 W (the one-slug rule's pick), its existing data volume;
+    - ready in 28 s; `bench.sh`'s decode runs (above), then its long-prompt rungs were stopped at the maintainer's call (a 90K prompt takes ~17 min to read here); `verify-full` on the same boot: 7 ✓ / 0 ✗, with MTP skipped (drafting off) and vision skipped (text only);
+    - a second start on a fresh data volume for the drafting measurement above.
