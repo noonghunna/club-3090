@@ -691,6 +691,13 @@ run_check "thinking" check_thinking
 # server. Thinking that ends on its own within the budget is not a failure: the
 # reasoning-token count in `usage` tells it apart from a budget that was ignored,
 # and part 1 then skips with that reason.
+#
+# A model QEngine can't close the thinking of (no grammar C API, or a tokenizer
+# without <think> tokens, e.g. Inkling-2-Mini) still keeps the counters, so the
+# step can't tell it from a server that dropped the budget. QEngine says which at
+# start-up ("thinking budget: not enforced …"), so a container whose log carries
+# that line skips with it; without the line a budget that never reached the
+# request still fails.
 # --------------------------------------------------------------------
 think_stats() {
   local py='import sys,json,urllib.request
@@ -708,6 +715,15 @@ print(json.dumps(t) if isinstance(t, dict) else "")'
   fi
 }
 
+# QEngine's own start-up line when it can't enforce a thinking budget on the loaded model. Read from the
+# container's log through a process substitution: under this script's pipefail, `docker logs | grep -q`
+# reports the early exit of grep as a failure (#1574). A bare-metal server (no container) returns false.
+think_budget_unsupported() {
+  [[ -n "${CONTAINER:-}" && "${CONTAINER}" != "none" ]] || return 1
+  command -v docker >/dev/null 2>&1 || return 1
+  command grep -q -m1 -F "thinking budget: not enforced" < <(docker logs "$CONTAINER" 2>&1)
+}
+
 check_thinking_ends() {
   echo "[8/11] Thinking ends — an explicit budget is enforced, the slug default reaches requests that send none ..."
   if [[ -z "${QE_STATS_URL:-}" && "${ENGINE_KIND:-}" != "qengine" ]]; then
@@ -723,6 +739,10 @@ check_thinking_ends() {
   # A build without the budget surface (no budget_default in the thinking block) has nothing to check.
   if ! printf '%s' "$s0" | python3 -c 'import sys,json; sys.exit(0 if json.load(sys.stdin).get("budget_default") is not None else 1)' 2>/dev/null; then
     skip "this QEngine build reports no thinking budget surface"
+    return 0
+  fi
+  if think_budget_unsupported; then
+    skip "QEngine doesn't enforce thinking budgets on this model (its start-up line: 'thinking budget: not enforced'), so there is no close to check"
     return 0
   fi
 

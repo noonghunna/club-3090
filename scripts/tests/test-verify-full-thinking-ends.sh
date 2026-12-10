@@ -40,6 +40,7 @@ S2_NONE=$(st 1 0 '{"request": 1, "none": 1}' "$MAP")
 S0_NODEF=$(st 0 0 '{}' 0)
 S1_NODEF=$(st 1 0 '{"request": 1}' 0)
 S0_NOSURFACE='{"requests_with_budget": 0, "forced_budget": 0, "budget_from": {}}'
+S0_INK=$(st 0 0 '{}' 0)   # QEngine's Inkling-2-Mini server: the counters, no default, no budget enforced
 
 # reply <reasoning> <content> <finish> <reasoning_tokens or -> [tool_calls 0|1]
 reply() { python3 -c '
@@ -72,7 +73,7 @@ case_() {
   rm -rf "$TMP/run"; mkdir -p "$TMP/run"
   local i=0; for snap in "$@"; do i=$((i+1)); printf '%s' "$snap" > "$TMP/run/s$i"; done
   local out rc=0
-  out=$(BODY="$b1" BODY2="$b2" RUN="$TMP/run" ENGINE_KIND="${ENGINE:-qengine}" QE_STATS_URL="${STATS_URL:-}" bash -c '
+  out=$(BODY="$b1" BODY2="$b2" RUN="$TMP/run" ENGINE_KIND="${ENGINE:-qengine}" QE_STATS_URL="${STATS_URL:-}" NOBUDGET="${NOBUDGET:-}" bash -c '
     pass() { echo "PASS: $1"; }
     fail() { echo "FAIL: $1"; return 1; }
     skip() { echo "SKIP: $1"; }
@@ -80,6 +81,7 @@ case_() {
       local n=$(( $(cat "$RUN/calls" 2>/dev/null || echo 0) + 1 )); echo "$n" > "$RUN/calls"
       if [[ $n -ge 2 ]]; then printf "%s" "$BODY2"; else printf "%s" "$BODY"; fi
     }
+    think_budget_unsupported() { [[ -n "$NOBUDGET" ]]; }   # the real one reads docker logs (tested below)
     think_stats() {
       local n=$(( $(cat "$RUN/stats" 2>/dev/null || echo 0) + 1 )); echo "$n" > "$RUN/stats"
       [[ -f "$RUN/s$n" ]] && cat "$RUN/s$n"; return 0
@@ -118,9 +120,37 @@ case_ "counters unreadable after the request"                      fail "couldn'
 case_ "metrics port unreachable"                                   skip "SKIP: no thinking account from QEngine"        0 "" ""
 case_ "a build without the budget surface"                         skip "no thinking budget surface"                    0 "" "" "$S0_NOSURFACE"
 case_ "thinking did not engage"                                    skip "SKIP: no reasoning on this slug"               1 "$R_NOREASON" "" "$S0" "$S1_NOCLOSE"
+NOBUDGET=1 case_ "QEngine says it enforces no budget here (Inkling)" skip "SKIP: QEngine doesn.t enforce thinking budgets" 0 "" "" "$S0_INK"
 ENGINE=vllm     case_ "vLLM: skipped by engine name, nothing sent" skip "SKIP: engine vllm: .*probe-effort-budget"      0 "" ""
 ENGINE=llamacpp STATS_URL=http://host:9393/api/stats \
                 case_ "QE_STATS_URL overrides the engine detection" pass "PASS: the slug default reached"               2 "$R_CLOSED" "$R_CLOSED" "$S0" "$S1_CLOSE" "$S2_HIGH"
+
+
+# --- the real think_budget_unsupported, against a stub `docker` on PATH, under verify-full's own pipefail:
+# a log with the line far from its end must still read as "not enforced" (`docker logs | grep -q` would
+# report grep's early exit as a failure, #1574); a log without it, or no container, must not.
+awk '/^think_budget_unsupported\(\) \{/{p=1} p{print} p&&/^\}/{exit}' "$VF" > "$TMP/tbu.sh"
+command grep -q '^think_budget_unsupported() {' "$TMP/tbu.sh" || { echo "FAIL: could not extract think_budget_unsupported from $VF" >&2; exit 1; }
+mkdir -p "$TMP/bin"
+cat > "$TMP/bin/docker" <<'STUB'
+#!/usr/bin/env bash
+[[ "$1" == "logs" ]] || exit 1
+cat "$DOCKER_LOG"
+STUB
+chmod +x "$TMP/bin/docker"
+{ echo "inkling: context per conversation 122848 tokens"
+  echo "thinking budget: not enforced (the engine has no grammar C API or the tokenizer no <think> tokens): budgets are ignored"
+  for i in $(seq 1 200000); do echo "[chat] slot 0 prompt $i | gen 1 @ 100 tok/s"; done; } > "$TMP/log_ink"
+printf 'qflash ready, context 262144\n' > "$TMP/log_qwen4"
+tbu() {  # tbu <log file> <container> -> yes | no
+  DOCKER_LOG="$1" CONTAINER="$2" PATH="$TMP/bin:$PATH" bash -c 'set -euo pipefail; source "'"$TMP/tbu.sh"'"; if think_budget_unsupported; then echo yes; else echo no; fi'
+}
+for c in "log_ink qe-ink yes" "log_qwen4 qe-qwen4 no" "log_ink none no" "log_ink '' no"; do
+  set -- $c; want=$3; ctr=$2; [[ "$ctr" == "''" ]] && ctr=""
+  got=$(tbu "$TMP/$1" "$ctr")
+  if [[ "$got" == "$want" ]]; then echo "  ok  think_budget_unsupported $1 container='${ctr}' → $got"
+  else echo "FAIL: think_budget_unsupported $1 container='${ctr}' → $got, expected $want" >&2; fails=$((fails+1)); fi
+done
 
 if [[ $fails -gt 0 ]]; then echo "test-verify-full-thinking-ends: $fails case(s) failed" >&2; exit 1; fi
 echo "test-verify-full-thinking-ends: all cases pass"
