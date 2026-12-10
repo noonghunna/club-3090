@@ -39,7 +39,9 @@ done < <(grep -rl -e "- '-np'" models/*/*/compose --include='*.yml' 2>/dev/null 
 # For a command arg, `docker compose config` resolution IS what reaches argv.
 SAMPLE=models/glm-5.3-flash/llamacpp-club3090/compose/dual/unsloth-ud-iq3xxs/moecache.yml
 instrument_failed=0
-if command -v docker >/dev/null 2>&1 && [[ -f "$SAMPLE" ]]; then
+# `docker compose version`, not `command -v docker`: a host (or a test sandbox) can have the docker
+# CLI without its compose plugin, and that is "no instrument", not a failed render (#2293).
+if docker compose version >/dev/null 2>&1 && [[ -f "$SAMPLE" ]]; then
   # A FAILED `docker compose config` IS NOT A FAILED KNOB — and here it used to be worse than
   # noisy: under `set -euo pipefail` the failing command ended the script before any `✗` line
   # printed, so a Tier-0 sweep saw a bare non-zero exit and no finding. Capture the status and
@@ -70,7 +72,7 @@ if command -v docker >/dev/null 2>&1 && [[ -f "$SAMPLE" ]]; then
     fails=$((fails+1))
   fi
 else
-  echo "NOTE: docker unavailable — static check only; the delivery-path leg did NOT run." >&2
+  echo "NOTE: docker compose unavailable — static check only; the delivery-path leg did NOT run." >&2
 fi
 
 if [[ $fails -gt 0 ]]; then

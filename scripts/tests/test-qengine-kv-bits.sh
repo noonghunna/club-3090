@@ -53,7 +53,9 @@ eff() {   # eff <compose> <var> [value]: the value the service gets, or <absent>
 e=next(iter(json.load(sys.stdin)["services"].values())).get("environment") or {}
 v=e.get(sys.argv[1]); print("<absent>" if v is None else v)' "$var"
 }
-if command -v docker >/dev/null 2>&1; then
+# `docker compose version`, not `command -v docker`: a host (or a test sandbox) can have the docker
+# CLI without its compose plugin, and that is "no instrument", not a failed render (#2293).
+if docker compose version >/dev/null 2>&1; then
   delivered=0
   for pair in "QE_KV_BITS|models/qwen3.8-27b/qengine/compose/*/redhat-int4/mtp.yml" \
               "FLASH_KV_BITS|models/qwen3.8-flash-next/qengine/compose/*/qengine-int4/mtp.yml"; do
@@ -66,7 +68,7 @@ if command -v docker >/dev/null 2>&1; then
     done
   done
 else
-  echo "NOTE: docker unavailable — static check only; the delivery-path leg did NOT run." >&2
+  echo "NOTE: docker compose unavailable — static check only; the delivery-path leg did NOT run." >&2
 fi
 
 if [[ $fails -gt 0 ]]; then

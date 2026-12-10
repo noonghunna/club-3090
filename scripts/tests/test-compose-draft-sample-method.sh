@@ -68,7 +68,9 @@ unchecked=$(sed -n 's/^UNCHECKED //p' <<<"$out" | paste -sd, -)
 [[ "${checked:-0}" -gt 0 ]] || { echo "FAIL: no spec-decode composes found — the search is wrong, not the tree" >&2; exit 1; }
 
 # --- delivery path + NEGATIVE CONTROL ---------------------------------------
-if command -v docker >/dev/null 2>&1; then
+# `docker compose version`, not `command -v docker`: a host (or a test sandbox) can have the docker
+# CLI without its compose plugin, and that is "no instrument", not a failed render (#2293).
+if docker compose version >/dev/null 2>&1; then
   for c in models/thinkingcap-qwen3.8-27b/vllm/compose/dual/autoround-int4/mtp.yml \
            models/qwen3.8-27b/vllm/compose/dual/autoround-int4/dflash2.yml; do
     for v in "" greedy banana; do
@@ -92,7 +94,7 @@ print(("OK " + p.stdout.strip()) if p.returncode == 0 else "REFUSED")')
     done
   done
 else
-  echo "NOTE: docker unavailable — static check only; the delivery-path leg did NOT run." >&2
+  echo "NOTE: docker compose unavailable — static check only; the delivery-path leg did NOT run." >&2
 fi
 
 if [[ $fails -gt 0 ]]; then
