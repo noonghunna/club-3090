@@ -5032,8 +5032,8 @@ entries:
     kv_offload: null
     chat_template: native
     tp: 1
-    max_ctx: 124896
-    max_num_seqs: 2
+    max_ctx: 122848
+    max_num_seqs: 8
     mem_util: null
     compose_path: models/inkling-2-mini/qengine/compose/single/nvfp4-mxfp8/dspark.yml
     requires_nvlink: false
@@ -5042,7 +5042,7 @@ entries:
     default_port: 8231
     kvcalc_key: SKIP
     status: incubating
-    status_note: "Inkling-2-Mini on one card on QEngine's own Inkling engine (libqinkling.so, from 1.6.0, out of upstream's preview label in 1.7.1; pinned 1.7.4): the official checkpoint as shipped (nvfp4-mxfp8, shared with the vllm-inkling slugs) plus the author's INT8 dense weights and trained DSpark drafter from their own folder (qengine-int8-dspark), bf16 KV in one pool for 2 slots. MEASURED 2026-11-27 (230 W): ready ~15 s, K/V pool 124,928 rows, 124,896 tokens served per conversation (the compose asks for exactly that; INK_SLOTS=1 leaves ~137K, asked for through QE_EXTRA_ARGS --max-ctx), verify-full all pass through switch.sh (vision skipped: text only), DSpark acceptance length 4.31. bench.sh on its own boot (GPU0, 230 W): 127.6 / 167.1 tok/s narrative / code, prefill 3,805 / 3,105 @10K / 90K (BENCHMARKS K17). Text only, no logprobs or structured output, named tool_choice decodes as auto, the thinking budget is ignored, and reasoning_effort none still reasons (782 chars on the IPv4 probe), so there is no off switch. Upstream's one-card figures (power not stated): 162 / 223 tok/s narrative / code in club-3090's bench, next-token KL 0.00538 against fp32."
+    status_note: "Inkling-2-Mini on one card on QEngine's own Inkling engine (libqinkling.so, from 1.6.0, out of upstream's preview label in 1.7.1; pinned 2.1.0): the official checkpoint as shipped (nvfp4-mxfp8, shared with the vllm-inkling slugs) plus the author's INT8 dense weights and trained DSpark drafter from their own folder (qengine-int8-dspark), bf16 KV in one pool, up to 8 dynamic slots from 2.1.0 (2 fixed before). MEASURED 2026-12-09 on 2.1.0 (GPU1, 390 W): K/V pool 122,880 rows, 122,848 tokens served per conversation at the default of up to 8 slots (the compose asks for exactly that; each extra live conversation takes 8,192 rows from the shared pool, 57,344 with all 8), verify-full all pass (the thinking-budget step skips: QEngine enforces no budget on this model), DSpark acceptance length 5.26-5.47. MEASURED 2026-11-27 on 1.6.2 (230 W, 2 fixed slots): ready ~15 s, K/V pool 124,928 rows, 124,896 tokens served per conversation (the compose asks for exactly that; INK_SLOTS=1 leaves ~137K, asked for through QE_EXTRA_ARGS --max-ctx), verify-full all pass through switch.sh (vision skipped: text only), DSpark acceptance length 4.31. bench.sh on its own boot (GPU0, 230 W): 127.6 / 167.1 tok/s narrative / code, prefill 3,805 / 3,105 @10K / 90K (BENCHMARKS K17). Text only, no logprobs or structured output, named tool_choice decodes as auto, the thinking budget is ignored, and reasoning_effort none still reasons (782 chars on the IPv4 probe), so there is no off switch. Upstream's one-card figures (power not stated): 162 / 223 tok/s narrative / code in club-3090's bench, next-token KL 0.00538 against fp32."
     weights_companions:
       - qengine-int8-dspark
     gateway: false
