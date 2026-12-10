@@ -171,7 +171,7 @@ cat > "${qe_dir}/docker" <<'MOCK_DOCKER'
 case "$1" in
   inspect) if [[ "${4:-}" == '{{.Config.Image}}' ]]; then echo "${QE_IMAGE:-}"
            else printf '[{"Config":{"Image":"%s","Cmd":["bash","-c","exec /usr/local/bin/qengine-entrypoint"]}}]' "${QE_IMAGE:-}"; fi ;;
-  logs) printf '%b' "${QE_LOG:-}" ;;
+  logs) printf '%b' "${QE_LOG:-}"; printf '%b' "${QE_LOG_ERR:-}" >&2 ;;
 esac
 MOCK_DOCKER
 chmod +x "${qe_dir}/docker"
@@ -187,6 +187,12 @@ assert_eq "get_n_ctx: QEngine Flash-Next's boot log (ready, context)" "131072" \
   "$(qe_ctx "$QE_IMG" '[qflash] 16 sequence slots over a pool of 256 periods\n[qflash 46s] ready, context 131072\n' qengine-qwen38-flash-next-dual)"
 assert_eq "get_n_ctx: a restarted QEngine container: the last boot's context" "65536" \
   "$(qe_ctx "$QE_IMG" '[qflash 46s] ready, context 262144\n[qflash 51s] ready, context 65536\n' qengine-qwen38-flash-next-dual)"
+# #2282 follow-up: a strict decode raised on ONE invalid byte and the except returned "",
+# dropping the log source with nothing said. Both halves, each red before the fix.
+assert_eq "get_n_ctx: one invalid UTF-8 byte in the log does not drop the source" "131072" \
+  "$(qe_ctx "$QE_IMG" '[qflash] ready, context 131072\n\xff\n' qengine-qwen38-flash-next-dual)"
+assert_eq "get_n_ctx: the half of 'docker logs' written on stderr is read too" "131072" \
+  "$(QE_LOG_ERR='[qflash] ready, context 131072\n' qe_ctx "$QE_IMG" '' qengine-qwen38-flash-next-dual)"
 assert_eq "get_n_ctx: the same words in a non-QEngine container's log are not read" "0" \
   "$(qe_ctx "vllm/vllm-openai:v0.34.0" 'ready, context 131072\n' some-vllm)"
 assert_eq "get_n_ctx: CONTAINER=none reads no container log" "0" \

@@ -70,7 +70,7 @@ def _curl_get(url, path, timeout):
     fd, body_path = tempfile.mkstemp(prefix="servedctx-")
     os.close(fd)
     try:
-        k = engine_http._known(url)
+        k = engine_http.known(url)
         cmd = ["curl", "-sf", "-m", str(max(1, int(timeout))),
                "-w", _CODE_MARK + "%{http_code}", "-o", body_path]
         stdin_data = None
@@ -79,8 +79,8 @@ def _curl_get(url, path, timeout):
             stdin_data = "Authorization: Bearer %s\n" % k
         try:
             cmd.append(url.rstrip("/") + path)
-            out = subprocess.run(cmd, input=stdin_data,
-                                 capture_output=True, text=True, timeout=timeout + 5)
+            out = subprocess.run(cmd, input=stdin_data, capture_output=True, text=True,
+                                 encoding="utf-8", errors="replace", timeout=timeout + 5)
         except Exception:
             return None, False
         stdout = out.stdout or ""
@@ -133,7 +133,7 @@ def _http_json(url, path, timeout):
     data, saw401 = _curl_get(url, path, timeout)
     if data is not None:
         return data
-    if saw401 and not engine_http._KEYS.get(url):
+    if saw401 and engine_http.resolve_needed(url):
         k = engine_http.key(url)
         if k:
             data, _ = _curl_get(url, path, timeout)
@@ -196,8 +196,16 @@ def models_max_len(url, timeout=5):
 
 
 def _docker(args, timeout=10):
+    # A strict decode (text=True alone) raises on one invalid byte anywhere in a long log,
+    # the except below then returns "" and the log source is dropped with no line said —
+    # the silent-failure shape #2282's review named. Replace, never raise; and `docker logs`
+    # writes half its output on stderr, so merge the two streams for that verb only (an
+    # `inspect`'s stderr would corrupt the JSON).
+    merge = args[:1] == ["logs"]  # (not capture_output=True: stderr is ours to choose)
     try:
-        out = subprocess.run(["docker", *args], capture_output=True, text=True,
+        out = subprocess.run(["docker", *args], stdout=subprocess.PIPE,
+                             stderr=subprocess.STDOUT if merge else subprocess.PIPE,
+                             text=True, encoding="utf-8", errors="replace",
                              timeout=timeout)
     except Exception:
         return ""
