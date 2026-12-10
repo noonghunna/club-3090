@@ -15,11 +15,11 @@
 #              shared by the slots; sliding-window applications keep a 1,024-row ring
 #   Vision:    no (QEngine's Inkling engine is text only: an image part is answered with
 #              "[image omitted: this server runs without vision]")
-#   Max ctx:   124896 (MEASURED 2026-11-27: what the pool of 124,928 rows QEngine fits on one card holds at 2
-#              slots; the compose asks for exactly that. INK_SLOTS=1 leaves room for ~137K: raise it with
-#              QE_EXTRA_ARGS="--max-ctx <n>", up to the maintainer's 262144 cap; the engine serves what fits).
-#              2.1.0 (pinned 2026-12-09, this slug not booted on it): up to 8 dynamic slots by default, upstream
-#              122,848 tokens each at that max; whether 124896 still comes out whole is not checked here
+#   Max ctx:   122848 (MEASURED 2026-12-09 on QEngine 2.1.0: what the pool of 122,880 rows holds at its default of up
+#              to 8 dynamic slots; the compose asks for exactly that. On 2.0 and earlier, 2 fixed slots gave 124,896
+#              (2026-11-27), which 2.1.0 lowers to 122,848 by itself. Each extra live conversation takes 8,192 rows
+#              from the shared pool (57,344 with all 8). Ask for more with QE_EXTRA_ARGS="--max-ctx <n>" and fewer
+#              slots (INK_SLOTS), up to the maintainer's 262144 cap; the engine serves what fits)
 #   Genesis:   N/A — Genesis is Qwen3-Next-specific
 #   Status:    🐣 Incubating
 #   Caveats:   QEngine's Inkling-2-Mini (from 1.6.0; upstream dropped the preview label in 1.7.1) is still text only;
@@ -65,8 +65,8 @@
 # QEngine's own settings, passed through when set (its defaults otherwise; upstream docs/models/inkling-2-mini.md):
 #   INK_SLOTS            conversations decoded at once, 1-16. To 2.0: fixed slots, 2 by default on one card (2 leave
 #                        ~125K tokens each, 1 ~137K, 8 ~62K). From 2.1.0 the most at once, 8 by default on one card,
-#                        each slot taking memory only while its conversation is active (upstream: 122,848 tokens a
-#                        conversation at 8); INK_DYN_SLOTS=0, not forwarded here, gives the fixed slots back. When
+#                        each slot taking memory only while its conversation is active (122,848 tokens a
+#                        conversation at 8, measured); INK_DYN_SLOTS=0, not forwarded here, gives the fixed slots back. When
 #                        they don't fit the server serves fewer and says so
 #   INK_DRAFTER          0 = no drafter (plain decoding, about 1 GB more K/V room)
 #   INK_DENSE8           0 = the original dense weights (g15, lossless, ~117K context); 1 = INT8 (the default
@@ -176,9 +176,10 @@ services:
         # The model id every Inkling-2-Mini slug serves, so the gateway routes and omp's effort overrides
         # (scripts/omp-setup.sh) apply.
         _args+=( --served-name inkling-2-mini )
-        # What the K/V pool holds on one 24 GB card at 2 slots (measured; the registry's max_ctx). QEngine serves
+        # What the K/V pool holds on one 24 GB card at QEngine 2.1.0's default of up to 8 slots (measured; the
+        # registry's max_ctx). QEngine serves
         # less if less fits (one start-up `context` line); QE_EXTRA_ARGS="--max-ctx <n>" asks for more (INK_SLOTS=1).
-        _args+=( --max-ctx 124896 )
+        _args+=( --max-ctx 122848 )
         # REASONING_EFFORT (our knob) -> QE_REASONING_EFFORT, QEngine's default effort for requests that send none.
         # Unset, it is the template's own default, high (0.9).
         _reff="$${REASONING_EFFORT:-high}"
