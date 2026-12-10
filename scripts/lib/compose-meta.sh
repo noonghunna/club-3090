@@ -590,7 +590,6 @@ _offload_rule_layer_count() {
 resolve_cpu_moe_split() {
   local compose_file="$1"
   [[ -f "$compose_file" ]] || return 0
-  command -v nvidia-smi >/dev/null 2>&1 || return 0
 
   # No engine-specific constants in bash: every number comes from the compose.
   local experts; experts="$(compose_meta_get "$compose_file" cpu-moe-experts-per-layer || true)"
@@ -619,11 +618,14 @@ resolve_cpu_moe_split() {
   local cal_cards; cal_cards="$(compose_meta_get "$compose_file" cpu-moe-calibrated-cards || true)"
   [[ "$cal_cards" =~ ^[0-9]+$ ]] || cal_cards=0
 
-  # Test seam: the guard reproduces the calibration points without a GPU.
+  # Test seam: the guard reproduces the calibration points without a GPU, so nvidia-smi is
+  # needed only on the real read below (#2293: the check sat above the seam, and on a box whose
+  # test environment has no nvidia-smi every calibration point read "unset").
   local -a frees=()
   if [[ -n "${CPU_MOE_FREE_MIB:-}" ]]; then
     local f; for f in ${CPU_MOE_FREE_MIB}; do [[ "$f" =~ ^[0-9]+$ ]] && frees+=("$f"); done
   else
+    command -v nvidia-smi >/dev/null 2>&1 || return 0
     while read -r m; do [[ "$m" =~ ^[0-9]+$ ]] && frees+=("$m"); done \
       < <(nvidia-smi --query-gpu=memory.free --format=csv,noheader,nounits 2>/dev/null)
   fi
