@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # c3-test-tier: unit
-# test-verify-full-streaming-check.sh — verify-full [5/10] counts a live stream's
+# test-verify-full-streaming-check.sh — verify-full [5/11] counts a live stream's
 # reasoning chunks too, and still fails a stream that really is buffered or empty.
 #
 # WHY: [5] asks for a three-line haiku and fails under 5 chunks ("SSE may be

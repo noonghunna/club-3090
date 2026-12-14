@@ -814,11 +814,18 @@ def lane_of(index, test):
     return index[test].lane or "parallel"
 
 
-def emit(index, tests, tools, exclude=(), out=sys.stdout):
+def emit(index, tests, tools, exclude=(), out=sys.stdout, extra=()):
+    """`extra`: tests named with --with, emitted after the selection whatever --exclude-tiers says, once each."""
+    seen = set()
     for t in tests:
         if index[t].tier in exclude:
             continue
+        seen.add(t)
         out.write(f"{lane_of(index, t)}\t{t}\n")
+    for t in extra:
+        if t not in seen:
+            seen.add(t)
+            out.write(f"{lane_of(index, t)}\t{t}\n")
     for p in tools:
         out.write(f"tools\ttools/{p}/tests\n")
 
@@ -836,6 +843,8 @@ def main(argv=None) -> int:
     ap.add_argument("--exclude-tiers", default="", metavar="T,T",
                     help="drop tests of these tiers from the output (e.g. docker-image,network)")
     ap.add_argument("--explain", action="store_true", help="with --changed: path -> rule -> tests on stderr")
+    ap.add_argument("--with", dest="with_tests", default="", metavar="NAME,NAME",
+                    help="also list these tests (scripts/tests/<NAME>.sh), whatever --exclude-tiers drops")
     ap.add_argument("--root", default=str(Path(__file__).resolve().parents[2]))
     a = ap.parse_args(argv)
     root = Path(a.root)
@@ -847,6 +856,14 @@ def main(argv=None) -> int:
     if [t for t in exclude if t not in TIERS]:
         print(f"test_selector: unknown tier(s) in --exclude-tiers: {a.exclude_tiers}", file=sys.stderr)
         return 2
+
+    extra = []
+    for name in (n.strip() for n in a.with_tests.split(",") if n.strip()):
+        key = f"{TESTS_DIR}/{name if name.endswith('.sh') else name + '.sh'}"
+        if key not in index:
+            print(f"test_selector: --with names no test {key}", file=sys.stderr)
+            return 2
+        extra.append(key)
 
     if a.check_headers:
         bad = [(t, i.problems) for t, i in index.items() if i.problems]
@@ -874,7 +891,7 @@ def main(argv=None) -> int:
         if unknown:
             print(f"test_selector: unknown tier(s) {unknown}", file=sys.stderr)
             return 2
-        emit(index, by_tiers(index, want), tools, exclude)
+        emit(index, by_tiers(index, want), tools, exclude, extra=extra)
         return 0
 
     try:
@@ -896,7 +913,7 @@ def main(argv=None) -> int:
         print(f"  = {len(sel.tests) - len(dropped)} tests" + (f" + tools: {', '.join(sel.tools)}" if sel.tools else "")
               + (f" ({len(dropped)} {'/'.join(exclude)} tests left out: {', '.join(Path(t).name for t in dropped)})"
                  if dropped else ""), file=sys.stderr)
-    emit(index, sel.tests, sel.tools, exclude)
+    emit(index, sel.tests, sel.tools, exclude, extra=extra)
     return 0
 
 

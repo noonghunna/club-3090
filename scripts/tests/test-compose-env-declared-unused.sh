@@ -100,8 +100,10 @@ ENGINE_EXACT = {"PATH", "HOME", "HOSTNAME", "LD_LIBRARY_PATH", "PWD", "IFS",
                 # 1.7.0: Qwen4-35B-A3B's two-card prefill (D3), read by its engine (libqflash_q35.so)
                 "FLASH_PP_CP", "FLASH_CP_MIN_TOKENS", "FLASH_CP_PRIO", "FLASH_DFLASH",
                 # the share of each K / V array the big-batch tails may take (src/flash/flash.cu, env_double;
-                # 0.05 turns the tails off in D3 for bpx03/QEngine#60)
+                # 0.05 turned the tails off in D3 for bpx03/QEngine#60 on 1.7.2)
                 "FLASH_PFB_ALIAS_FRAC",
+                # 1.7.3: the D3 threshold while another conversation decodes (src/flash/flash_capi.cpp, env_ll)
+                "FLASH_CP_MIN_TOKENS_BUSY",
                 # 1.3.5.8: an idle conversation above every generating one leaves VRAM after this many seconds
                 # (src/flash/flash_capi.cpp, env_double)
                 "FLASH_EC_RECLAIM_ABOVE_S",

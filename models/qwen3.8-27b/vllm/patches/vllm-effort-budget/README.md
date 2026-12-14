@@ -8,6 +8,12 @@ request without its own budget the budget the compose maps to its effort:
 (`high`/`max` → xhigh, `minimal` → low).
 Compose defaults, the same on Qwen3.8-27B and ThinkingCap: **low 4096 / medium 16384 / xhigh 32768**
 tokens (maintainer-set 2026-10-09); the knobs override them, `THINKING_BUDGETS=off` turns it off.
+Qwen4-35B-A3B (`vllm/qwen4-35b-a3b-single-fast`, 2026-12-08) wires the same two patches with the optional
+`high` rung (`effort_budget.py --high` / `THINKING_BUDGET_HIGH`), because its template's `high` is an effort of
+its own, not an alias of `xhigh`: **low 8192 / medium 16384 / high 16384 / xhigh 32768**. Both self-tests pass on
+that image (`vllm/vllm-openai@sha256:63a160da…`), but live only the floor (patch D) applies there: the image's Rust
+frontend builds requests without `OpenAIServingChat._create_chat_completion`, so this hook never runs and every
+request without a budget gets the default effort's (probe-effort-budget.sh, tiny budgets, 2026-12-08).
 
 **Why it is vendored (exception class, `patches.yml` `upstream.status: ours`).** Runaway
 reasoning is a measured defect, not a tuning preference (Flash-Next 2026-10-07: cap cut-offs on

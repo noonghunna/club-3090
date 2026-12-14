@@ -3,8 +3,8 @@
 #   Model:     Qwen3.8-27B — W4A16 (dbirks compressed-tensors export), prepared by HyperQwen at
 #              the first start: int8 lm_head / embeddings / MTP module, a calibrated draft
 #              vocabulary, and the single-user "fast" variant it serves
-#   Engine:    HyperQwen (syv-ai): vLLM 0.32.0 + syv-ai's patch series, syv-ai's own image
-#              ghcr.io/syv-ai/hyperqwen (commit 6ab9bd05)
+#   Engine:    HyperQwen (syv-ai): vLLM 0.34.0 + syv-ai's patch series, syv-ai's own image
+#              ghcr.io/syv-ai/hyperqwen (commit ecec7220)
 #   Topology:  Single card (TP=1)
 #   Drafter:   DFlash2 — syvai/Qwen3.8-27B-DFlash2-W4A16 block drafter, 7 tokens per verify
 #              (SPEC_N sets it; SPEC_N=0 turns speculation off)
@@ -80,7 +80,7 @@
 #   CTX=long READY_TIMEOUT=1800 bash scripts/switch.sh --force vllm-hyperqwen/qwen38-27b-single-ultrafast
 services:
   vllm-hyperqwen-qwen38-27b-single:
-    image: ${VLLM_IMAGE:-ghcr.io/syv-ai/hyperqwen@sha256:e0e4f9db81c0ce6eda3089d1df445fd50b1abdac8ae92c6eb985b498ec4fd7a4}
+    image: ${VLLM_IMAGE:-ghcr.io/syv-ai/hyperqwen@sha256:ba8e7cccd6f3284b1450d5b3c8f09a23ceef8553714a865d40d8245b70d8f426}
     container_name: "${ESTATE_CONTAINER:-vllm-hyperqwen-qwen38-27b-single}"
     user: "0:${DOCKER_GID:-1000}"
     restart: ${CLUB3090_RESTART:-unless-stopped}

@@ -204,3 +204,40 @@ at start, so a card with less free memory no longer stops the server. The KV evi
 changed with the first. The composes change only their image pin; the new switches aren't forwarded. Not
 booted on this bump (the one-slug rule boots `qengine/qwen4-35b-a3b-single`). Notes:
 `docs/engines/changelogs/QENGINE.md`.
+
+## 2026-12-08 — QEngine 2.0.0 for the `qengine/qwen38-flash-next-*` slugs
+
+The `qengine` pin moves from 1.7.4 to 2.0.0 (`2.0.0-vision`, `sha256:e43559dd…`). On two cards Flash-Next's large prefill batch goes from 8192 to 10240 rows (`FLASH_PFB_BIG`; upstream, 10K prefill +16 % with P2P). That changes greedy output on long prompts slightly (next-token KL 4.5e-3 / 1.8e-2 on 16K / 100K prompts, top-1 508 of 512); `FLASH_PFB_BIG=8192` restores the old split. The composes change
+only their image pin, Engine line and that comment. Not booted on this bump (the one-slug rule boots
+`qengine/qwen4-35b-a3b-single-autoround`). Notes: `docs/engines/changelogs/QENGINE.md`.
+
+## 2026-12-07 — QEngine 1.7.4 for the `qengine/qwen38-flash-next-*` slugs
+
+The `qengine` pin moves from 1.7.3 to 1.7.4 (`1.7.4-vision`, `sha256:9357b49f…`). Flash-Next shares 1.7.4's engine changes: a reply at its thinking budget closes inside the batched decode step, tool / JSON-schema / logprobs / stop-sequence replies no longer step alone (upstream, 3 cards at 8 conversations: 744 → 882 tok/s), stop-sequence rollback with several conversations no longer re-processes a token, and archive pinning no longer stalls. The composes change
+only their image pin and Engine line. Not booted on this bump (the one-slug rule boots
+`qengine/qwen4-35b-a3b-single-autoround`). Notes: `docs/engines/changelogs/QENGINE.md`.
+
+## 2026-12-06 — QEngine 1.7.3 for the `qengine/qwen38-flash-next-*` slugs
+
+The `qengine` pin moves from 1.7.2 to 1.7.3 (`1.7.3-vision`, `sha256:b8ac5743…`). Flash-Next shares the engine
+code that 1.7.3 changes for Qwen4 (`src/flash/`): a request that failed on a restored cached prefix no longer fails
+again on every retry (the bad cached copy is dropped), and before a prompt's first big prefill batch idle
+conversations are packed down the KV pool when its top reaches the big-batch area (`FLASH_PF_PACK`, on, not
+forwarded). The pool-bound fix for bpx03/QEngine#60 doesn't change Flash-Next, whose pool holds one context. The
+composes change only their image pin. Not booted on this bump (the one-slug rule boots
+`qengine/qwen4-35b-a3b-single`). Notes: `docs/engines/changelogs/QENGINE.md`.
+
+## 2026-12-06 — exllamav3 1.7.0 (TabbyAPI 5a9afb16) for the `exllamav3/qwen38-flash-next-*` slugs
+
+The `exllamav3` pin moves to TabbyAPI's `:cu13` image built from 5a9afb16 (`sha256:642d6f48…`), which carries
+exllamav3 1.7.0 instead of 1.6.9 (torch 2.11.0+cu130, unchanged). For these slugs: an int8 hgemm path is on by
+default, the Hadamard rotation is fused with the activation functions, and there are new GEMM / GEMV kernel shapes,
+so outputs can differ from 1.6.9 in the last bits. 1.7.0 also adds Qwen4, which no exllamav3 slug serves.
+TabbyAPI's own changes are a tool-calling docs note and a lazy torch import. The composes change only their image
+pin. Not booted: neither slug's EXL3 weights are on the reference rig.
+
+## 2026-12-09 — QEngine 2.1.0 for the `qengine/qwen38-flash-next-*` slugs
+
+The `qengine` pin moves from 2.0.0 to 2.1.0 (`2.1.0-vision`, `sha256:db4f3a45…`). `FLASH_MAX_SEQS` becomes the most conversations at once, and a slot takes memory only while its conversation is active (`FLASH_DYN_SLOTS=0` gives the fixed slots back; greedy output unchanged). Upstream, on two cards: one conversation +4.7 % / +7.1 % (narrative / code), 4 / 8 at once +27 % / +22 %. The composes change
+only their image pin and Engine line. Not booted on this bump (the one-slug rule boots
+`qengine/qwen4-35b-a3b-single-autoround`). Notes: `docs/engines/changelogs/QENGINE.md`.

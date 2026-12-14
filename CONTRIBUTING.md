@@ -134,6 +134,13 @@ How to pick the `scripts/tests` guards for a change. The rule stays in AGENTS.md
   | `lint-changed` | pinned `ruff` and `shellcheck --severity=error` on the changed `.py` / `.sh` files; it fails only on findings the change adds |
   | `catalog-network-check` | pull requests only, never required: `catalog_rules.py --network` on the curated slugs and engines the change touches |
 
+  **The `rig-verified` label (maintainer only).** When a pull request has been booted through `switch.sh` on the reference rig with `verify-full` passing, and `bash scripts/run-tests.sh --changed origin/master` is green there, the maintainer labels it `rig-verified` and CI stops repeating that run:
+  - **`guards-offline`** runs the change's tree-wide floor plus [`scripts/ci/rig-verified-guards.txt`](scripts/ci/rig-verified-guards.txt) (`--changed origin/<base> --tier0 --with …`): the catalog guards a clean checkout catches and a rig can't, such as a file the slug mounts or registers that was never committed.
+  - **`community-env-matrix`**'s Python 3.10 leg skips.
+  - **Every other job runs as usual,** and the push to `master` after the merge runs every suite in full.
+  - **Adding or removing the label re-runs CI.** The label vouches for the head it was set on, so remove it before pushing a commit the rig hasn't run.
+  - **Guard:** `test-ci-rig-verified`.
+
   ⚠️ **What CI can't check — the rig-side lane.** GitHub's runners have no GPU, no `nvidia-smi` and no weights, and pull no engine images, so the `docker-image` tier and the tests in `ci-expected-failures.txt` get a real verdict only on a rig. They, and the `network` tier, run on the maintainer's rig: before merging a change that touches them, run `bash scripts/run-tests.sh --all` there.
 
 ---

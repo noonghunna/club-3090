@@ -783,23 +783,24 @@ baselines:
     # Owed before a promotion gate: soak-continuous and quality-test.sh.
 
   qengine/qwen4-35b-a3b-dual:
-    # 2026-12-06 — bench.sh on a fresh boot through switch.sh, then four verify-stress runs from 185K (QEngine 1.7.2,
-    # two 3090s with an NVLink bridge, D3, the DFlash2 drafter and FLASH_PFB_ALIAS_FRAC=0.05: the compose's
-    # defaults, with the bpx03/QEngine#60 workaround). Decode-class means; wall 404.90 / 602.46. Plain TP2 with
-    # FLASH_PFB_BIG=4096 on the same pin: 403.21 / 624.68, prefill 14,043 / 14,854, 0 of 28 rungs bad; plain TP2
-    # before the workaround: 408.81 / 601.52. The rig's BENCHMARKS.md has the rows; QENGINE.md the rung counts.
-    narr_tps: 409.81
-    code_tps: 616.12
-    ttft_ms: 29
-    prefill_tps: { 10k: 16744, 90k: 17205 }
-    ctx_validated: { tokens: 240285, niah: "0 of 28 rungs bad over four 185K runs with FLASH_PFB_ALIAS_FRAC=0.05, the pool full and 240K prompts stored past the K / V tails' line (QEngine#60)" }
+    # 2026-12-06 — bench.sh on a fresh boot through switch.sh (QEngine 1.7.3, two 3090s with an NVLink bridge, D3
+    # and the DFlash2 drafter with QEngine's own big-batch settings: the compose's defaults once 1.7.3 fixed
+    # bpx03/QEngine#60). Decode-class means; wall 397.39 / 582.22. #60 re-test on the same pin, four 185K runs each
+    # with big batches on the K / V tails: D3 without the drafter 0 of 28 rungs bad (pool full), plain TP2 0 of 28
+    # (bench 406.69 / 612.10, prefill 14,233 / 14,585). On 1.7.2 with the workaround (FLASH_PFB_ALIAS_FRAC=0.05):
+    # 409.81 / 616.12, prefill 16,744 / 17,205. The rig's BENCHMARKS.md has the rows; QENGINE.md the rung counts.
+    narr_tps: 402.36
+    code_tps: 595.22
+    ttft_ms: 31
+    prefill_tps: { 10k: 15392, 90k: 16703 }
+    ctx_validated: { tokens: 240288, niah: "0 of 28 rungs bad over four 185K runs in D3 without the drafter and 0 of 28 in plain TP2, big batches on the K / V tails and the pool full (QEngine#60 re-test on 1.7.3); with the drafter D3 never uses the tails" }
     date: 2026-12-06
-    engine_pin: "ghcr.io/bpx03/qengine@sha256:25e622881fc341b2446a0e4f960866830d80921c3549375ea55f5d7abe5f2117"
+    engine_pin: "ghcr.io/bpx03/qengine@sha256:b8ac5743a33e24479c40f9ce981256e4484afca8cf6e9c7263d0ef6a0a2fa5ae"
     rig: "2x3090-pcie"
     power_cap_w: [390, 390]
     submitted_by: "noonghunna"
     tier: local
-    # Owed before a promotion gate: soak-continuous and an upstream answer on bpx03/QEngine#60
+    # Owed before a promotion gate: soak-continuous
     # (8-pack via rebench-full.sh --with-8pack-thinking=both, i.e. quality-test.sh under the orchestrator, #2228).
     submissions:
       2x3090-pcie:
@@ -825,6 +826,117 @@ baselines:
         source: "https://github.com/noonghunna/club-3090/issues/2228"
         submitted_by: "eddietheengineer"
         tier: submitted
+  strata-maya/qwen4-35b-a3b-single-ud-q4kxl:
+    # 2026-12-07 — bench.sh on its own boot through switch.sh (GPU0, 390 W, context 262144 then, VRAM_RESERVE_GB=5,
+    # drafting auto measured off). Run on the local check build of Maya v1.2.5 from #2266's recipe: the pushed image
+    # (the pin, below) reused its build layers, so the engine binaries are the same; only the labels differ.
+    # Decode-class means; wall 49.13 / 49.95. 7,302 of 10,240 routed experts in VRAM, the rest in host RAM: the CPU
+    # lane computes them, so prompts are read at ~85 tok/s (10K ~117 s to the first token, 90K 1,127 s).
+    narr_tps: 49.19
+    code_tps: 50.03
+    ttft_ms: 27
+    prefill_tps: { 10k: 89, 90k: 83 }
+    date: 2026-12-07
+    engine_pin: "ghcr.io/noonghunna/strata-maya-club3090@sha256:dfdbf3dbc1181910cefea3581b33904f8f0e5005629dbf1b9ff81627e8057b96"
+    rig: "1x3090-pcie"
+    power_cap_w: [390]
+    submitted_by: "noonghunna"
+    tier: local
+    # Owed before a promotion gate: soak-continuous, the 8-pack; a re-bench once mw00/project-maya#1606 lets the
+    # reserve drop.
+
+  qengine/qwen4-35b-a3b-single-autoround:
+    # 2026-12-09 — QEngine 2.1.0's one-slug boot through switch.sh (GPU1, 390 W, DFlash2 + MTP: the compose's
+    # defaults; dynamic slots, max 16). bench.sh then verify-full.sh (all pass, vision 4/4, acceptance length 5.11).
+    # Decode-class means; wall 320.33 / 493.42 (code CV 6%). On 2.0.0 (2026-12-08, GPU0): 321.01 / 516.66, prefill
+    # 9,921 / 9,198. On 1.7.4 (2026-12-07, the same slug): 319.80 / 507.08,
+    # prefill 9,852 / 9,278. On 1.7.3 the day before that (the first start, which converted in 48 s): 326.22 /
+    # 511.56, prefill 10,225 / 9,017. 8-pack (two cards, the same conversion with the n-gram table from BF16):
+    # 111 / 123 off, 127 / 135 on (pass at 1 / 3). With Qwen's updated MTP (the weights at @94890df0, 2026-12-07, a test
+    # conversion, the same card and settings): 322.47 / 492.77 (level; code CV 9%), prefill 9,855 / 9,386, verify-full
+    # acceptance length 5.11 (was 4.69): code drafts mostly with DFlash2 here, so the MTP update shows in acceptance.
+    narr_tps: 324.54
+    code_tps: 505.47
+    ttft_ms: 38
+    prefill_tps: { 10k: 9840, 90k: 8909 }
+    date: 2026-12-09
+    engine_pin: "ghcr.io/bpx03/qengine@sha256:db4f3a45b5e419428afe0f1035e83a5f296a3484511351538463d44d78a5a39e"
+    rig: "1x3090-pcie"
+    power_cap_w: [390]
+    submitted_by: "noonghunna"
+    tier: local
+    # Owed before a promotion gate: soak-continuous (verify-stress passed 2026-12-08, #2273).
+
+  qengine/qwen4-35b-a3b-dual-autoround:
+    # 2026-12-07 — bench.sh then verify-full.sh on a fresh boot through switch.sh (QEngine 1.7.3, two 3090s with an
+    # NVLink bridge, 390 W, D3 + DFlash2: the compose's defaults); the converted folder was current, so the start
+    # skipped the conversion. Decode-class means; wall 413.14 / 597.41. KV pool 869,376 / 873,472 tokens per card.
+    narr_tps: 418.85
+    code_tps: 611.94
+    ttft_ms: 31
+    prefill_tps: { 10k: 16097, 90k: 16956 }
+    date: 2026-12-07
+    engine_pin: "ghcr.io/bpx03/qengine@sha256:b8ac5743a33e24479c40f9ce981256e4484afca8cf6e9c7263d0ef6a0a2fa5ae"
+    rig: "2x3090-pcie"
+    power_cap_w: [390, 390]
+    submitted_by: "noonghunna"
+    tier: local
+    # Owed before a promotion gate: verify-stress, soak-continuous.
+
+  strata/qwen4-35b-a3b-balanced-single:
+    # 2026-12-06 — bench.sh, verify-full.sh and verify-stress.sh on a fresh boot through switch.sh (Strata 0.2.28,
+    # strata-q4-lite 0.1.75.1, GPU0, the compose's defaults: Balanced .strata, the Q8_0 n-gram table, int8 KV, MTP,
+    # vision). Decode-class means; wall 128.88 / 154.09. The rig's BENCHMARKS.md has the row.
+    narr_tps: 130.60
+    code_tps: 157.21
+    ttft_ms: 21
+    prefill_tps: { 10k: 2957, 90k: 2796 }
+    ctx_validated: { tokens: 240282, niah: "clean@240K" }
+    date: 2026-12-06
+    engine_pin: "ghcr.io/niko1221/strata@sha256:f39099f531b2ee7be4f441a8db774a31dad02d5ab84b71de331f82128d402951"
+    rig: "1x3090-pcie"
+    power_cap_w: [390]
+    submitted_by: "noonghunna"
+    tier: local
+    # Owed before a promotion gate: soak-continuous and quality-test.sh.
+
+  strata/qwen4-35b-a3b-ud-q4kxl-dual:
+    # 2026-12-06 — bench.sh, verify-full.sh and verify-stress.sh on a fresh boot through switch.sh (Strata 0.2.28, the
+    # Strata engine of strata-q4-lite 0.1.75.1, two 3090s with an NVLink bridge, layer split, the compose's defaults:
+    # UD-Q4_K_XL, int8 KV, MTP, vision). Decode-class means; wall 220.56 / 252.62. The rig's BENCHMARKS.md has the row.
+    narr_tps: 221.71
+    code_tps: 254.48
+    ttft_ms: 23
+    prefill_tps: { 10k: 6406, 90k: 7852 }
+    ctx_validated: { tokens: 240282, niah: "clean@240K" }
+    date: 2026-12-06
+    engine_pin: "ghcr.io/niko1221/strata@sha256:f39099f531b2ee7be4f441a8db774a31dad02d5ab84b71de331f82128d402951"
+    rig: "2x3090-pcie"
+    power_cap_w: [390, 390]
+    submitted_by: "noonghunna"
+    tier: local
+    # Owed before a promotion gate: soak-continuous and quality-test.sh.
+
+  vllm/qwen4-35b-a3b-single-fast:
+    # 2026-12-07 — bench.sh then verify-full.sh on a fresh boot through switch.sh with Qwen's updated MTP (the weights at
+    # @94890df0, whose only weights change is model_extra_tensors.safetensors), the compose's defaults (MTP n=2, GPU0,
+    # 390 W). Decode-class means; wall 202.65 / 244.16; MTP acceptance length 2.38. Before, on @5c860bf0 (2026-12-06):
+    # 200.77 / 239.92 decode, wall 192.78 / 227.09, prefill 9,731 / 9,324, acceptance length 2.18; verify-stress then:
+    # every probe passes, recall to 183,535, but 722 MB free at the ceiling (< 1,024 MB agent-safety threshold), not
+    # re-run on the new MTP (same context, same weights otherwise).
+    narr_tps: 210.82
+    code_tps: 258.25
+    ttft_ms: 182
+    prefill_tps: { 10k: 9898, 90k: 9308 }
+    ctx_validated: { tokens: 183535, niah: "clean@183K" }
+    date: 2026-12-07
+    engine_pin: "vllm/vllm-openai@sha256:63a160daa7b2c7eac713d2097c6d84d52d4ccf9a935788acdd610a563d39d286"
+    rig: "1x3090-pcie"
+    power_cap_w: [390]
+    submitted_by: "noonghunna"
+    tier: local
+    # Owed before a promotion gate: soak-continuous, quality-test.sh, and a VRAM margin >= 1,024 MB for agent load.
+
   strata-maya/deepseek41-flash-dual-maya-s:
     # Cross-rig submission only (#2010, numbers in #2009): NOT BOOTED HERE, because the reference rig's disk
     # can't hold the 339.5 GB of weights. Berberian007's layer split, the slug default, as their BENCHMARKS

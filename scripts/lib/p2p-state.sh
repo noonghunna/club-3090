@@ -128,6 +128,16 @@ p2p_engine_log_evidence() {
     index($0, "Setup Custom allreduce failed") ||
     index($0, "sglang is using nccl==") ||
     index($0, "All Reduce config:") { print; next }
+    # Current vLLM states, per process group, the all-reduce backends it will
+    # dispatch to, and says nothing else when its custom all-reduce comes up:
+    #   Using [\047CUSTOM\047, \047PYNCCL\047] all-reduce backends (in dispatch order) for group \047tp:0\047 out of potential backends: [...]
+    # Reduced to "[vllm] AR group=tp:0 backends=CUSTOM,PYNCCL". The tail must go:
+    # the "potential backends" list names CUSTOM on every line, live or not.
+    index($0, "all-reduce backends") && index($0, " for group \047") {
+      b = $0; sub(/.*Using \[/, "", b); sub(/\] all-reduce backends.*/, "", b); gsub(/[\047" ]/, "", b)
+      g = $0; sub(/.* for group \047/, "", g); sub(/\047.*/, "", g)
+      print "[vllm] AR group=" g " backends=" b; next
+    }
     # The V1 custom all-reduce (every PCIe rig: SGLang admits V2 only on full
     # NVLink) logs nothing when it initializes. Its first sign of life is the
     # graph-buffer registration after CUDA-graph capture, rank 0 only.
@@ -191,7 +201,7 @@ p2p_qengine_transport() {
 # only on the legacy path (containers predating STATE and non-SGLang engines).
 # See #1332.
 p2p_classify_engagement() {
-  local text state sglang_boot engine_verdict transport kernel cause verified
+  local text state sglang_boot engine_verdict tp_ar transport kernel cause verified
   text="$(cat)"
 
   # ── Step 0: slice to the CURRENT BOOT ────────────────────────────────────
@@ -263,6 +273,22 @@ p2p_classify_engagement() {
     *"disable_custom_all_reduce=True"*|*"[sglang] BOOT disable_custom_all_reduce=True"*)
                                                                engine_verdict=operator ;;
   esac
+  # vLLM's backend line for the TENSOR-PARALLEL group is the engine's own answer
+  # for the all-reduce the model runs, so it decides on or off; the lines above
+  # only supply the cause of an off. Other groups say nothing about it: on an MoE
+  # model 'ep:0' lists PYNCCL alone whether the kernel runs or not, which is why
+  # "the last backend line" reads off on every boot. Exact names only: 'etp:0'
+  # is not the TP group, and AITER_CUSTOM is not CUSTOM. The last tp line wins
+  # (a log can hold several boots). An off with no cause stated takes our own
+  # STATE's cause when it is the operator's, else it is scored like the veto
+  # catch-all above: the engine turned the kernel off, so never on.
+  tp_ar="$(printf '%s\n' "$text" | awk 'index($0, "[vllm] AR group=tp:") == 1 { l = $0 } END { print l }')"
+  if [ -n "$tp_ar" ]; then
+    case ",${tp_ar##* backends=}," in
+      *",CUSTOM,"*) engine_verdict=on ;;
+      *)            [ -n "$engine_verdict" ] || engine_verdict=off_nocause ;;
+    esac
+  fi
 
   # ── Step 3: OUR configured state, as data ────────────────────────────────
   if [ -n "$state" ]; then
@@ -272,11 +298,15 @@ p2p_classify_engagement() {
     [ "$transport" = "off" ] && { echo off; return 0; }
     # The engine overrides our intent when it spoke; it is the one that ran.
     case "$engine_verdict" in
+      on)       echo on;                 return 0 ;;
       degraded) echo nccl_only_degraded; return 0 ;;
       nolib)    echo nccl_only_nolib;    return 0 ;;
       failed)   echo nccl_only_failed;   return 0 ;;
       gated)    echo nccl_only_gated;    return 0 ;;
       operator) echo nccl_only_operator; return 0 ;;
+      off_nocause)
+        if [ "$cause" = "operator" ]; then echo nccl_only_operator; else echo nccl_only_gated; fi
+        return 0 ;;
     esac
     # The engine has not spoken yet. If we predicted it will veto (>2 PCIe-only
     # GPUs, or a partial NVLink mesh), say so rather than claiming the kernel is
@@ -298,6 +328,8 @@ p2p_classify_engagement() {
   # unchanged, and it is PERMANENT for the non-vLLM engines — do not delete it.
   # ⚠️ Our own trail phrases are load-bearing ONLY on this path; changing them
   # breaks classification of older containers.
+  # vLLM's TP backend line names CUSTOM: the kernel runs, whatever else the log says.
+  [ "$engine_verdict" = "on" ] && { echo on; return 0; }
   case "$text" in
     *"lacks GPU P2P capability"*|*"P2P test failed"*)
       case "$text" in *"P2P off"*|*"using PCIe mode"*|*"forcing PCIe mode"*|*NCCL_P2P_DISABLE=1*) echo off; return 0 ;; esac
@@ -323,6 +355,12 @@ p2p_classify_engagement() {
       case "$text" in *"P2P off"*|*"using PCIe mode"*|*"forcing PCIe mode"*|*NCCL_P2P_DISABLE=1*) echo off; return 0 ;; esac
       echo nccl_only_operator; return 0 ;;
   esac
+  # vLLM's TP backend line without CUSTOM and no cause above: the engine turned the
+  # kernel off, so our trail's "custom all-reduce ON" or an NCCL env must not read on.
+  if [ -n "$tp_ar" ]; then
+    case "$text" in *"P2P off"*|*"using PCIe mode"*|*"forcing PCIe mode"*|*NCCL_P2P_DISABLE=1*) echo off; return 0 ;; esac
+    echo nccl_only_gated; return 0
+  fi
   case "$text" in
     *"All Reduce config:"*|*" cuda graph addresses"*|*"custom all-reduce ON"*|*"enabling NVLink mode"*) echo on; return 0 ;;
   esac

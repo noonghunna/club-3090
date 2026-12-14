@@ -90,6 +90,10 @@ EFFORTS = {"none": "none", "low": "low", "medium": "medium", "high": "high",
 KV_FORMATS = ("fp16", "int8", "q4_0", "k8v4")  # `strata launch --kv` choices; strata-pin-bump.sh checks each new image still offers them
 INKLING_KV_FORMATS = ("fp16", "fp8", "k8v8", "k8v4")  # strata-inkling's own on CUDA (Strata's INKLING_KV_MODES_CUDA; fp16 is its default); strata-pin-bump.sh checks the engine still takes them
 INKLING_FAMILY = "inkling-2-mini"              # the entrypoint's family argument for the Inkling compose
+QWEN4_KV_FORMATS = ("int8", "fp16", "k8v4", "fp8", "q4_0")  # Strata's Qwen4-35B-A3B formats on CUDA, both builds (qwen4_family.KV_CHOICES; int8 is its default)
+QWEN4_FAMILY = "qwen4-35b-a3b"                 # the entrypoint's family argument for the Qwen4-35B-A3B composes
+QWEN4_ARCH = "qwen4exp_q4_lite"                # setup's "arch" for a Qwen4-35B-A3B run config, the .strata and the GGUF build alike
+QWEN4_REFUSED = ("REASONING_EFFORT", "ENABLE_THINKING", "THINKING_BUDGET", "SPEC_N", "ROPE_SCALING", "ROPE_SCALE")
 ROPE_METHODS = ("none", "linear", "yarn")      # `strata --help`: --rope-scaling choices (setup.py's resolve_rope set)
 ROPE_FLAGS = ("--rope-scaling", "--rope-scale")
 CHUNK_FLAG = "--chunk"                         # strata-inkling's prefill chunk (PREFILL_CHUNK); setup never writes it
@@ -128,12 +132,21 @@ def as_float(name, v, ok, rule):
     return x
 
 
-def settings(inkling=False):
+def settings(inkling=False, qwen4=False):
     """The settings in the environment, checked: (config keys, sampling keys, spec, engine flags {flag: value} -- the rope
     pair and --chunk --, notes).
-    `inkling`: the slug runs Inkling-2-Mini, whose KV formats are strata-inkling's, not the Qwen engine's."""
+    `inkling`: the slug runs Inkling-2-Mini, whose KV formats are strata-inkling's, not the Qwen engine's.
+    `qwen4`: the slug runs Qwen4-35B-A3B, whose KV formats are its own, and whose run config keeps effort and thinking in
+    keys of its own (qwen4_family.effort_keys) and the draft window and rope in setup's arguments: none of the settings
+    that write those apply, so each one stops the boot instead of writing a key Strata would not read for this model."""
     keys, sampling, notes = {}, {}, []
     spec = None
+    if qwen4:
+        for name in QWEN4_REFUSED:
+            if env(name) is not None:
+                raise Bad(f"{name}={env(name)!r}: not a setting of the Qwen4-35B-A3B slugs on Strata. Effort and thinking "
+                          f"are per request (reasoning_effort, chat_template_kwargs.enable_thinking); the draft window and "
+                          f"the context's rope are setup's")
     effort = env("REASONING_EFFORT")
     if effort is not None:
         if effort not in EFFORTS:
@@ -172,7 +185,8 @@ def settings(inkling=False):
             raise Bad(f"SERVED_NAME={served!r}: expected one name, without spaces")
         keys["aliases"] = [served]
     kv = env("KV")
-    formats, model = (INKLING_KV_FORMATS, "Inkling-2-Mini") if inkling else (KV_FORMATS, "Qwen3.8-Flash-Next")
+    formats, model = ((INKLING_KV_FORMATS, "Inkling-2-Mini") if inkling else (QWEN4_KV_FORMATS, "Qwen4-35B-A3B") if qwen4
+                      else (KV_FORMATS, "Qwen3.8-Flash-Next"))
     if kv is not None and kv not in formats:
         raise Bad(f"KV={kv!r}: expected one of {', '.join(formats)} for {model}. The formats differ between models, and a "
                   f"saved KV reaches every Strata and Maya slug: give it for one launch, KV=<format> bash scripts/switch.sh <slug>")
@@ -292,9 +306,10 @@ def setup_rope(cfg):
     return {"--rope-scaling": "yarn", "--rope-scale": "%g" % max(1.0, ctx / TRAINED_CTX)}
 
 
-def strip_managed(cfg):
+def strip_managed(cfg, args_too=True):
     """Take out what an earlier apply wrote: the managed keys, --spec back to setup's own value, and the rope pair back
-    to setup's own for the context.
+    to setup's own for the context. `args_too=False` (a Qwen4-35B-A3B run config) leaves the arguments alone: no setting
+    writes one there, and setup's own --chunk and --spec are in them.
 
     Strata 0.2's setup keeps an option it doesn't choose itself as user_args (what args has beyond
     args_written) and folds it into both at its next run, so an --spec of ours is recognised by user_args.
@@ -309,6 +324,8 @@ def strip_managed(cfg):
         cfg["sampling"] = sampling
     else:
         cfg.pop("sampling", None)
+    if not args_too:
+        return cfg
     user = list(cfg.get("user_args") or [])
     for flag in ROPE_FLAGS + (CHUNK_FLAG,):
         user = del_arg(user, flag)                     # in user_args: setup folded ours
@@ -347,8 +364,9 @@ def strip_managed(cfg):
 
 def apply(in_cfg):
     inkling = in_cfg.get("arch") == INKLING_ARCH
-    keys, sampling, spec, flags, notes = settings(inkling)
-    cfg = strip_managed(json.loads(json.dumps(in_cfg)))   # a deep copy: the input is never touched
+    qwen4 = in_cfg.get("arch") == QWEN4_ARCH
+    keys, sampling, spec, flags, notes = settings(inkling, qwen4)
+    cfg = strip_managed(json.loads(json.dumps(in_cfg)), args_too=not qwen4)   # a deep copy: the input is never touched
     cfg.update(keys)
     if sampling:
         cfg["sampling"] = {**(cfg.get("sampling") or {}), **sampling}
@@ -483,7 +501,8 @@ def main(argv):
     cmd = argv[1] if len(argv) > 1 else ""
     try:
         if cmd == "validate" and len(argv) <= 3:     # validate [<family>]: the entrypoint's family argument
-            for n in settings(inkling=len(argv) == 3 and argv[2] == INKLING_FAMILY)[4]:
+            for n in settings(inkling=len(argv) == 3 and argv[2] == INKLING_FAMILY,
+                              qwen4=len(argv) == 3 and argv[2] == QWEN4_FAMILY)[4]:
                 print(f"[strata-recipe] {n}")
             return 0
         if cmd == "effective" and len(argv) == 3:       # what the server runs of our settings

@@ -1464,85 +1464,28 @@ ensure_engine_alive "probe 7 (large rungs)" || true
 #    or recall miss. Catches the false-ceiling class of bug (#197).
 # --------------------------------------------------------------------
 
-# Detect the server's context window size from its API.
-# llama.cpp: /props → default_generation_settings.n_ctx (nested, NOT top-level)
-#            or docker inspect → -c / --ctx-size
-# vLLM/SGLang: /v1/models → data[0].max_model_len
-#              or docker inspect → --max-model-len
-# Returns 0 when detection fails (caller should skip gracefully).
+# Detect the server's context window size.
+# #2239: the ladder itself lives in scripts/lib/served_context.py, so this file,
+# bench.sh and concurrency_probe.py share one order instead of three that drift:
+#   explicit N_CTX -> SGLang server info -> /props (nested, then top-level) ->
+#   /v1/models max_model_len -> the container's flags -> its boot log.
+# That module's docstring keeps the historical reasons (#1846: llama.cpp nests n_ctx;
+# #1537: vLLM's `--max-model-len -1` is auto-fit and not an answer). QEngine on 1.7.x
+# DOES answer /props -- props() sets default_generation_settings.n_ctx from
+# max_model_len (server/app.py at the pin) -- so its boot-log branch is a fallback for
+# older images, not the only route it once was.
+# N_CTX still wins: it is the one way to run the ladder on a server that reports its
+# window nowhere (#1826). Returns 0 when detection fails (caller skips gracefully).
 get_n_ctx() {
-  local n_ctx=0
-
-  # An explicit N_CTX wins: the one way to run the ladder on a server that reports
-  # its context length nowhere (#1826). check_ceiling_ladder refuses a malformed one.
-  if [[ "${N_CTX:-}" =~ ^[1-9][0-9]*$ ]]; then
-    echo "$N_CTX"
-    return 0
-  fi
-
-  # llama.cpp: GET /props → default_generation_settings.n_ctx
-  # Real llama.cpp nests n_ctx inside default_generation_settings, NOT at
-  # top-level. Top-level d.get('n_ctx') returns None → 0.
-  if [[ "$ENGINE_KIND" == "llamacpp" ]] || curl -sf -m 3 "${URL}/props" >/dev/null 2>&1; then
-    n_ctx="$(curl -sf -m 5 "${URL}/props" 2>/dev/null \
-      | python3 -c "
-import json, sys
-d = json.load(sys.stdin)
-# Try nested first (real llama.cpp shape), then top-level (some forks)
-nested = d.get('default_generation_settings', {})
-v = nested.get('n_ctx') if isinstance(nested, dict) else None
-if v is None:
-    v = d.get('n_ctx', 0)
-print(v or 0)
-" 2>/dev/null || echo 0)"
-  fi
-
-  # vLLM/SGLang: GET /v1/models → data[0].max_model_len
-  if [[ "${n_ctx:-0}" -le 0 ]]; then
-    n_ctx="$(curl -sf -m 5 "${URL}/v1/models" 2>/dev/null \
-      | python3 -c "import json,sys; d=json.load(sys.stdin); print(d['data'][0].get('max_model_len', 0))" 2>/dev/null \
-      || echo 0)"
-  fi
-
-  # Docker fallback: scrape container args for context-size flags.
-  # vLLM/SGLang: --max-model-len
-  # llama.cpp:   -c <N> or --ctx-size <N>
-  if [[ "${n_ctx:-0}" -le 0 && "${CONTAINER:-}" != "none" ]] \
-     && command -v docker >/dev/null 2>&1 \
-     && docker inspect "$CONTAINER" >/dev/null 2>&1; then
-    n_ctx="$(docker inspect "$CONTAINER" 2>/dev/null \
-      | python3 -c "
-import json, sys, re
-try:
-    cfg = json.load(sys.stdin)
-    args = ' '.join(cfg[0].get('Config',{}).get('Cmd',[]) or [])
-    args += ' ' + ' '.join(cfg[0].get('Args',[]) or [])
-    # vLLM/SGLang
-    m = re.search(r'--max-model-len[=\s]+(\d+)', args)
-    if m:
-        print(m.group(1))
-        sys.exit(0)
-    # llama.cpp: -c NNNN or --ctx-size NNNN or --ctx-size=NNNN
-    m = re.search(r'(?:^|\s)(?:-c|--ctx-size)[=\s]+(\d+)', args)
-    if m:
-        print(m.group(1))
-        sys.exit(0)
-    print(0)
-except Exception:
-    print(0)
-" 2>/dev/null || echo 0)"
-  fi
-
-  # QEngine reports its context neither in /props nor in /v1/models, and the compose passes no
-  # flag for it (server/app.py's --max-ctx defaults to 262144), so only its boot log says it (#1846):
-  # "KV pool: … (max context N)" (27B) or "[qflash Ns] ready, context N" (Flash-Next); the last boot's.
-  if [[ "${n_ctx:-0}" -le 0 && -n "${CONTAINER:-}" && "${CONTAINER:-}" != "none" ]] \
-     && command -v docker >/dev/null 2>&1 \
-     && [[ "$(docker inspect "$CONTAINER" --format '{{.Config.Image}}' 2>/dev/null || true)" == *qengine* ]]; then
-    n_ctx="$(docker logs "$CONTAINER" 2>&1 | command grep -oE '(max context|ready, context) [0-9]+' | tail -1 \
-      | command grep -oE '[0-9]+$' || true)"
-  fi
-
+  local n_ctx lib
+  # CLUB_SCRIPTS_LIB first: the test suite slices this function out with sed and has no
+  # ROOT_DIR (#2239's ladder lives in scripts/lib), and this file already exports that
+  # variable for the streaming helper. ROOT_DIR is the production answer.
+  lib="${CLUB_SCRIPTS_LIB:-${ROOT_DIR:-}/scripts/lib}"
+  [[ -f "$lib/served_context.py" ]] || lib="${ROOT_DIR:-$PWD}/scripts/lib"
+  n_ctx="$(python3 "$lib/served_context.py" \
+    --url "$URL" --container "${CONTAINER:-}" --explicit "${N_CTX:-0}" \
+    --field value 2>/dev/null || true)"
   echo "${n_ctx:-0}"
 }
 

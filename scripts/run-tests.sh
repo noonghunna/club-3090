@@ -26,6 +26,9 @@
 # Options:
 #   --explain            with --changed: print `path -> rule -> tests` for each changed path
 #   --exclude-tier T,T   leave out the tests of these tiers
+#   --with NAME,NAME     also run these tests (scripts/tests/<NAME>.sh), whatever the mode and tier filter
+#                        select; repeatable. CI's rig-verified selection is --changed BASE --tier0 plus
+#                        scripts/ci/rig-verified-guards.txt
 #   --include-tools      also run the three tools/ pytest suites (alias --include-c3)
 #   --list               print the selection and exit without running (`--list tier0` works too)
 #   -j N                 parallel jobs (default 4). Tests tagged `# c3-test-lane: serial-net`
@@ -180,7 +183,7 @@ fi
 usage() { sed -n '2,/^set -uo pipefail/p' "$SELF" | sed '$d; s/^# \{0,1\}//'; }
 die() { echo "run-tests: $*" >&2; exit 2; }
 
-MODE=""; TIER_MODE=""; BASE=""; JOBS=4; EXPLAIN=0; LIST=0; INCLUDE_TOOLS=0; ONLY_TOOLS=""
+MODE=""; TIER_MODE=""; BASE=""; JOBS=4; EXPLAIN=0; LIST=0; INCLUDE_TOOLS=0; ONLY_TOOLS=""; WITH=""
 TIMEOUT=900; TOOLS_TIMEOUT=2400; LOG_DIR=""; EXCLUDE=""
 set_mode() { [[ -z "$MODE" || "$MODE" == "$1" ]] || die "pick one mode (got --$MODE and --$1)"; MODE="$1"; }
 set_tier_mode() { [[ -z "$TIER_MODE" || "$TIER_MODE" == "$1" ]] || die "pick one of --tier0/--catalog/--offline/--all"; TIER_MODE="$1"; }
@@ -199,6 +202,7 @@ while (( $# )); do
     --include-tools|--include-c3) INCLUDE_TOOLS=1 ;;
     --exclude-tier) [[ -n "${2:-}" ]] || die "--exclude-tier needs a tier list"; EXCLUDE="${EXCLUDE:+$EXCLUDE,}$2"; shift ;;
     --explain) EXPLAIN=1 ;;
+    --with) [[ -n "${2:-}" && "${2:-}" != -* ]] || die "--with needs test names (test-a,test-b)"; WITH="${WITH:+$WITH,}$2"; shift ;;
     --list) LIST=1
             case "${2:-}" in tier0|catalog|offline|all) set_tier_mode "$2"; shift ;; tools) set_mode tools; ONLY_TOOLS=all; shift ;; esac ;;
     -j) [[ "${2:-}" =~ ^[0-9]+$ && "$2" -ge 1 ]] || die "-j needs a positive number"; JOBS="$2"; shift ;;
@@ -239,6 +243,7 @@ case "$MODE" in
 esac
 (( INCLUDE_TOOLS )) && [[ "$MODE" != tools ]] && sel_args+=(--include-tools)
 [[ -n "$EXCLUDE" ]] && sel_args+=(--exclude-tiers "$EXCLUDE")
+[[ -n "$WITH" ]] && sel_args+=(--with "$WITH")
 selection="$(python3 "$SELECTOR" "${sel_args[@]}")" || die "test selection failed (above)"
 
 PARALLEL=(); SERIAL_NET=(); SERIAL_TREE=(); SERIAL_RESULTS=(); TOOLS=(); SELECTED=()

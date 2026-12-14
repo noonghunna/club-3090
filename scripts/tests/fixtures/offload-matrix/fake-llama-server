@@ -174,6 +174,13 @@ port = int(opt("--port", "8080"))
 # FAKE_CTX lets a test set the served window without touching argv (the -c value the
 # real server's own banner/fingerprint would carry): /props answers with this.
 ctx  = int(os.environ.get("FAKE_CTX") or opt("-c", "4096"))
+# #2239: the other rungs of the served-context ladder, so the clamp has a test where
+# /props is absent. NO_PROPS=1 makes /props 404 (a vLLM/SGLang-shaped server) and
+# MAX_MODEL_LEN answers through /v1/models instead -- the case bench.sh used to fail
+# open on. Leave both unset for every other case: the fixture's default shape is
+# llama-server's, and adding fields to /v1/models it did not send would test nothing.
+no_props      = os.environ.get("NO_PROPS", "") not in ("", "0")
+max_model_len = int(os.environ.get("MAX_MODEL_LEN") or 0)
 
 # FAKE_PID_FILE: write our OWN pid where the caller can read it.
 # `$!` from the launching shell is NOT reliable here — the shebang plus an `env`
@@ -280,11 +287,18 @@ class H(BaseHTTPRequestHandler):
             self.send_response(200); self.send_header("Content-Length", "2")
             self.end_headers(); self.wfile.write(b"ok")
         elif self.path.startswith("/v1/models"):
-            self._json({"object": "list", "data": [{"id": "fake-model", "object": "model"}]})
+            doc = {"id": "fake-model", "object": "model"}
+            if max_model_len:
+                doc["max_model_len"] = max_model_len
+            self._json({"object": "list", "data": [doc]})
         elif self.path.startswith("/metrics") and SC == "maya":
             # Project Maya's /metrics: its version, and totals with no draft counts (they go to its log)
             self._json({"engine": {"maya_version": "1.1.61"}, "totals": {"requests": _req_n[0]}})
         elif self.path.startswith("/props"):
+            if no_props:
+                self.send_response(404); self.send_header("Content-Length", "0")
+                self.end_headers()
+                return
             # Shaped like llama-server's real /props: the fields bench.sh's config
             # fingerprint reads (served ctx, slots, ftype, drafter) and nothing else.
             self._json({

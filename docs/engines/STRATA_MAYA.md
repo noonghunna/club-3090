@@ -1,10 +1,12 @@
-# Project Maya — a Strata fork for GLM-5.3-Flash on one, two or four cards, DeepSeek-V4.1-Flash on two or four, MiniMax-M3.1-Flash on one, two or four, Hy4-Flash on one to four, and Inkling-2-Mini on one
+# Project Maya — a Strata fork for GLM-5.3-Flash on one, two or four cards, DeepSeek-V4.1-Flash on two or four, MiniMax-M3.1-Flash on one, two or four, Hy4-Flash on one to four, and Inkling-2-Mini and Qwen4-35B-A3B on one
+
+**Qwen4 engine:** Qwen4 engine by Peasant Smith / Project Maya - https://github.com/mw00/project-maya (`maya-qwen4moe`, in club-3090's image from Maya v1.2.5; the [licence](#licence) asks for this line)
 
 **Engine id:** `strata-maya` · **Slug prefix:** `strata-maya/` · **Status of its slugs:** 🐣 Incubating · **Requires:** NVIDIA compute capability 7.5+, driver ≥ 580 (CUDA 13), an x86-64 CPU with AVX2, and enough host RAM to hold the experts that don't fit in VRAM (~65 GB for Maya-S on two cards up to ~148 GB for Maya-L on one, measured; less RAM still runs, reading the rest from the model files)
 
 ## What it is
 
-[Project Maya](https://github.com/mw00/project-maya) (MIT, mw00) is a fork of [Strata](https://github.com/Niko1221/Strata) rewritten for one model, Z.ai's GLM-5.3-Flash (320.76B MoE), with its own quants ([peasantsmith/GLM-5.3-Flash-Maya-GGUF](https://huggingface.co/peasantsmith/GLM-5.3-Flash-Maya-GGUF)). It keeps Strata's shape: a C++/CUDA engine (`build/maya`; `build/strata` before v1.1.16) with ggml's CPU backend as a library, and a Python server (`serve/server.py`) on port 8080 with an OpenAI API (`/v1/chat/completions`), an Anthropic one (`/v1/messages`) and a dashboard.
+[Project Maya](https://github.com/mw00/project-maya) (MIT except its Qwen4 engine, see [Licence](#licence); mw00) is a fork of [Strata](https://github.com/Niko1221/Strata) rewritten for one model, Z.ai's GLM-5.3-Flash (320.76B MoE), with its own quants ([peasantsmith/GLM-5.3-Flash-Maya-GGUF](https://huggingface.co/peasantsmith/GLM-5.3-Flash-Maya-GGUF)). It keeps Strata's shape: a C++/CUDA engine (`build/maya`; `build/strata` before v1.1.16) with ggml's CPU backend as a library, and a Python server (`serve/server.py`) on port 8080 with an OpenAI API (`/v1/chat/completions`), an Anthropic one (`/v1/messages`) and a dashboard.
 
 Where the experts live:
 - **VRAM:** a per-layer expert pool on each card, filled from a shipped routing profile and promoted as it runs;
@@ -19,6 +21,7 @@ Its profile declares `type: strata` and `lineage.relation: fork` (base `strata`)
 
 Maya publishes no image and no Linux engine: `maya.sh` compiles on the user's PC. From v1.1.53 its repository has a recipe for building an image yourself ([`docs/DOCKER.md`](https://github.com/mw00/project-maya/blob/main/docs/DOCKER.md), adapted from ours in [mw00/project-maya#808](https://github.com/mw00/project-maya/pull/808)), but no published image. So club-3090 builds `ghcr.io/noonghunna/strata-maya-club3090` for each release, an image-provenance exception recorded in [ADDING_ENGINES.md](../ADDING_ENGINES.md).
 - **Build:** our own Dockerfile compiles the engines (`maya` for GLM, `maya-ds4` for DeepSeek since #1801, `maya-mm3` for MiniMax-M3.1-Flash in the releases that define it, v1.1.29 on, `maya-hy4` for Hy4-Flash, v1.1.68 on) the way `maya.py` does, with upstream's `STRATA_PORTABLE=ON` (ggml's CPU code for an AVX2 baseline instead of the build machine's CPU) and a fixed arch list. The runtime stage carries the release's files, llama.cpp's `gguf-py` and the server's Python packages.
+- **Qwen4-35B-A3B's engine:** `maya-qwen4moe` (Maya v1.2.0 on), built from `cmake/qwen4moe.cmake`, which picks its own CUDA archs (v1.2.5 with CUDA 13: `75;80;86;89;90;100;120`, a superset of ours); build.sh checks its cubins cover each of ours.
 - **Archs:** `75;80;86;89;120` (RTX 20–50 and the A-series). V100 needs CUDA 12, which this image can't build; Maya's own setup builds it natively.
 - **GLM is text only:** neither GLM's vision encoder nor its DFlash2 drafter (CC BY-NC-ND weights) is in the image. Hy4-Flash's vision tower is part of `maya-hy4`.
 - **Recipe, checks, publishing and pin flow:** [models/glm-5.3-flash/strata-maya/image/](../../models/glm-5.3-flash/strata-maya/image/README.md).
@@ -27,7 +30,21 @@ The profile pins a digest, and the launchers inject it as `STRATA_MAYA_IMAGE`. E
 
 **Bumping:** the maintainer publishes a release from the rig with `build.sh --tag <vX.Y.Z> --push` (`:<tag>`, `:sha-<commit>`), but publishing doesn't pin. What moving the pin checks, and when to skip a release: [the bump runbook](../NIGHTLY_BUMP_RUNBOOK.md#strata-and-project-maya-the-bump-rule).
 
-A release that renames a flag the launchers pass (`serve/server.py`, `tools/iq_pack.py`; for DeepSeek, `maya-ds4` and `tools/ds4/pack_gguf.py`; for MiniMax, `maya-mm3` and `tools/mm3/pack_gguf.py`; for Hy4-Flash, `maya-hy4` and `tools/hy4/pack_gguf.py`) fails the image build, so the recipe and the launchers move together.
+A release that renames a flag the launchers pass (`serve/server.py`, `tools/iq_pack.py`; for DeepSeek, `maya-ds4` and `tools/ds4/pack_gguf.py`; for MiniMax, `maya-mm3` and `tools/mm3/pack_gguf.py`; for Hy4-Flash, `maya-hy4` and `tools/hy4/pack_gguf.py`; for Inkling-2-Mini, `maya-ik2`; for Qwen4-35B-A3B, `maya-qwen4moe`) fails the image build, so the recipe and the launchers move together.
+
+## Licence
+
+Maya is MIT, except its Qwen4 engine (`maya-qwen4moe`: `src/qwen4moe/`, `tools/qwen4/`, `docs/qwen4moe/`,
+`cmake/qwen4moe.cmake`; Maya v1.2.0 on), which is under the **Project Maya Attribution License 1.0**: MIT plus the
+condition that whatever includes the engine and is made available to others shows its notice where it describes itself
+or its engines. club-3090's image carries the whole release tree from Maya v1.2.5 on, so club-3090 shows it here, in
+the README's first section, on the [engines index](README.md) and in the Qwen4 slug's description:
+
+> Qwen4 engine by Peasant Smith / Project Maya - https://github.com/mw00/project-maya
+
+The licence files stay in the image (`/opt/maya/src/qwen4moe/LICENSE`, and `maya-qwen4moe --licence` prints it), and
+`maya-qwen4moe --version` prints the notice as its second line. build.sh stops a build whose notice no longer matches
+the one above. Maya's own map of which path is under which licence: [LICENSES.md](https://github.com/mw00/project-maya/blob/main/LICENSES.md).
 
 ## Slugs
 
@@ -234,6 +251,29 @@ Maya runs Thinking Machines' Inkling-2-Mini on a sixth engine, `maya-ik2` (`src/
 - **The KV cache is FP8 (E4M3)**, Maya's default; `KV=f16` keeps 16 bits.
 - **Text only:** pictures need Maya's separate `maya-vision` encoder, which our image doesn't build.
 - **One request at a time:** Maya's setup leaves `--parallel` off, and with it set, `maya-ik2` turns drafting off.
+
+## Qwen4-35B-A3B (maya-qwen4moe)
+
+Qwen4 engine by Peasant Smith / Project Maya - https://github.com/mw00/project-maya
+
+Maya runs Qwen4-35B-A3B on a seventh engine, `maya-qwen4moe` (`src/qwen4moe`, from v1.2.0; the RTX 30-series kernels from v1.2.4), under the Project Maya Attribution License 1.0 ([Licence](#licence)). It reads unsloth's GGUF in place: there is no pack. The model is a 35B MoE with 3B active per token: 40 layers (30 Gated DeltaNet, 10 attention), 256 experts and 8 per token, an MTP block and a ~20.5B-value n-gram table read 16 rows a token.
+
+| Quant | Single (1 card) |
+|---|---|
+| **unsloth UD-Q4_K_XL** (`unsloth-ud-q4kxl`: routed experts Q4_K / Q5_K / Q6_K, attention, DeltaNet and the shared expert Q8_0; a 24.72 GB main part and the 11.52 GB IQ4_NL n-gram table as the second) | `strata-maya/qwen4-35b-a3b-single-ud-q4kxl` · 8239 |
+
+- **Weights:** the files Maya's own setup pins (`tools/qwen4/download.json`): the two parts from `unsloth/Qwen4-35B-A3B-GGUF` at revision `85a51187`, the same download the Strata dual slug reads (`qwen4-35b-a3b-gguf/unsloth-ud-q4kxl/`). The launcher checks their SHA-256 against Maya's manifest once.
+- **One card:** `maya-qwen4moe` computes on one GPU (no tensor or expert parallel in v1.2.5: "the GPU backend computes on the first" of `--gpus`), so there is no dual slug. The main part is bigger than a 24 GB card: the experts VRAM doesn't hold stay in host RAM and are read in place, the KV pages sit in pinned RAM, and the n-gram table stays in RAM.
+- **`VRAM_RESERVE_GB=5` (the slug's default, `--reserve-gb 5`):** without a reserve v1.2.5 stops at start out of memory on a 24 GB card at any context, 32K included. Its placement fills the card's free memory with experts and then can't fit what it allocates afterwards ([mw00/project-maya#1606](https://github.com/mw00/project-maya/issues/1606), filed by us; [UPSTREAM.md](../UPSTREAM.md)). 4 GB starts at 262K but fails at 131K; 5 and 6 start at both. With 5 GB kept free, 7,302 of the 10,240 routed experts fit in VRAM at 262K (5.9 GB in RAM).
+- **Speed, measured 2026-12-07** on one 3090 at 390 W (bench.sh on its own boot, 262K then): decode **49.2 / 50.0** tok/s narrative / code, first token 27 ms (v1.2.9, 2026-12-09, GPU1, drafting off: 52.7 / 54.0); **prompts are read at ~85 tok/s** (89 at 10K: ~2 min; 83 at 90K: ~19 min). The experts held in RAM are computed on the CPU lane, and a prompt touches nearly all of them. Maya's own speed work so far targets cards that hold the whole quant (v1.2.4's RTX 30-series kernels were measured on UD-IQ4_XS, all in VRAM).
+- **Context: 262,144, not Maya's own 131,072.** At 131,072 the same card takes a faster prompt path (~228 tok/s) that returns NaN logits ("non-finite logits … the conversation's state was dropped") on the first long prompt, 5,592 tokens on a fresh start, and on every request after it until a restart. At 262,144 prompts are read at ~85-90 tok/s and recalled (needles at 5.6K and 26K tokens, 2026-12-07). A full 262K prompt takes ~50 min to read.
+- **The image has to build `maya-qwen4moe`.** The recipe builds it in releases whose `cmake/qwen4moe.cmake` defines it, and `build.sh` checks that it resolves, that its `--help` lists every flag the launcher passes, that its `--version` prints the notice above and names the release (`0.1.0-dev+v<release>`, passed to the configure as `Q4_VERSION`: the image has no `.git` for the engine's own `git describe`), and that its cubins cover every arch.
+- **The launcher** is the model's own, in `models/qwen4-35b-a3b/strata-maya/launcher/`. It exports the tokenizer from the GGUF (Maya's `tools/qwen4moe_setup.py`, the GGUF's own chat template) and writes `maya-qwen4.json` on the data volume, with the engine's calibration store (`--cal-file`) beside it, so what the first start measures survives a new container. A record is keyed by the engine's version, so the first start on a new release's image measures again. Images before this recipe change all reported `0.1.0-dev`, so they kept the choice an older image had measured.
+- **Drafting is auto**: the model's own MTP block, read from the main part; at its first start `maya-qwen4moe` measures whether drafting pays on this card and keeps the answer in the calibration store. It drafts only when the fastest choice beats no drafting by 5% (`src/qwen4moe/q4_draft_cal.cpp`). On one 3090 with this quant v1.2.5 chose off (off 50.1, lookup 48.4, MTP 46.3, MTP + lookup 46.4 tok/s). v1.2.9 also times draft windows, and MTP with a window of 2 sits right at that bar here (2026-12-09): +5.8% on a fresh data volume (56.9 against 53.8 tok/s: MTP chosen), +4.9% on the volume v1.2.5 had measured (56.6 against 54.0: off). Either way decode is within about 5%. The first start on a new release's image measures again (about 45 s); to measure again on the same image, delete `<data dir>/strata-maya-data/qwen4-ud-q4_k_xl/maya-qwen4moe/qwen4moe-calibration-ud-q4_k_xl.txt` before a start. `DRAFTING=off`, `mtp`, `lookup` or `mtp+lookup` set it by hand, at the default window of 4, where MTP measured slower than off here.
+- **The KV cache is Q8_0** (`--kv q8`, Maya's default on the GPU); `KV=f16` keeps 16 bits.
+- **Effort** is the system turn's "Reasoning effort is set to X." line: off (also `none`, `minimal`), low, high (the default) and max (`xhigh`); `medium` reads as high. Probed at temperature 0 on an IPv4-validator prompt: no reasoning at off / none / minimal (and `enable_thinking: false`), 753 characters at low, 1,940 at high (and with no effort sent), 1,836 at xhigh / max; an unknown level gets HTTP 400. `ENABLE_THINKING=false` sets off.
+- **Text only:** v1.2.5's GPU backend reads tokens only. A picture reaches the model as embedding rows, which only Maya's CPU backend takes; given the reader on CUDA the engine logs "pictures are off, text only". So the compose mounts no picture reader.
+- **One request at a time.** Upstream calls the GPU path a preview: answers can differ slightly from Maya's CPU reference.
 
 ## Tuning for your PC
 

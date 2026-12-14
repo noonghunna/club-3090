@@ -231,9 +231,37 @@ def render_maya_ik2_prepare(entry: dict, settings: dict) -> dict:
         return json.loads(text)
 
 
+MAYA_Q4_RENDER = r"""
+import sys, types
+from pathlib import Path
+sys.path.insert(0, sys.argv[1])
+import q4_prepare
+d = Path(sys.argv[2])
+f = {"model": Path("/gguf/UD-Q4_K_XL/Qwen4-35B-A3B-UD-Q4_K_XL-00001-of-00002.gguf"),
+     "ngram": Path("/gguf/UD-Q4_K_XL/Qwen4-35B-A3B-UD-Q4_K_XL-00002-of-00002.gguf")}
+q4_prepare.config("qwen4-ud-q4_k_xl", d, f, d / "maya-qwen4moe" / "tokenizer",
+                  types.SimpleNamespace(gpus="0", context=int(sys.argv[3])))
+"""
+
+
+def render_maya_q4_prepare(entry: dict, settings: dict) -> dict:
+    """Qwen4-35B-A3B on Maya's maya-qwen4moe (models/qwen4-35b-a3b/strata-maya/launcher/q4_prepare.py): the same shape as
+    render_maya_ik2_prepare, its own config file (maya-qwen4.json) and quant folder; no pack (the engine reads the GGUF)."""
+    launcher = ROOT / Path(entry["programs"][-1]).parent
+    settings = dict(settings)
+    context = settings.pop("CONTEXT", "262144")   # the entrypoint passes CONTEXT as q4_prepare.py --context
+    with tempfile.TemporaryDirectory() as d:
+        _run([sys.executable, "-c", MAYA_Q4_RENDER, str(launcher), d, context], _env_for(entry, settings),
+             f"q4_prepare.config() {settings or '(no settings)'}")
+        text = (Path(d) / "maya-qwen4.json").read_text(encoding="utf-8").replace(json.dumps(d)[1:-1],
+                                                                                "/data/qwen4-ud-q4_k_xl")
+        return json.loads(text)
+
+
 RENDERERS = {"strata_config": render_strata_config, "maya_prepare": render_maya_prepare,
              "maya_ds4_prepare": render_maya_ds4_prepare, "maya_mm3_prepare": render_maya_mm3_prepare,
-             "maya_hy4_prepare": render_maya_hy4_prepare, "maya_ik2_prepare": render_maya_ik2_prepare}
+             "maya_hy4_prepare": render_maya_hy4_prepare, "maya_ik2_prepare": render_maya_ik2_prepare,
+             "maya_q4_prepare": render_maya_q4_prepare}
 
 
 def arg_pairs(args) -> dict:

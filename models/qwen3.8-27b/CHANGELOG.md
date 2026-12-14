@@ -2,6 +2,46 @@
 
 Dated history for Qwen3.8-27B configs in this repo. Append-only — add a new entry, don't rewrite past ones.
 
+## 2026-12-06 — HyperQwen :sha-ecec722 (vLLM 0.34.0) for `vllm-hyperqwen/qwen38-27b-single-ultrafast`
+
+The `vllm-hyperqwen` pin moves from `:sha-3d6c954` (vLLM 0.33.0) to `:sha-ecec722` (`sha256:ba8e7ccc…`, commit
+ecec7220), syv-ai's port of its patch series to vLLM 0.34.0. For this slug's setup (DFlash2 at 7 tokens, `CTX=fast`)
+the launcher changes only the vLLM base and turns 0.34's extensible KV cache off by default, as our own vLLM composes
+do; 64K and 8 slots stay (syv-ai booted every launcher profile at its shipped defaults on an RTX 3090 on 0.34,
+DFlash2 at 7 tokens included). It also brings xgrammar fixes on the tool-call path (a tool call with no arguments is
+bounded). The compose changes only its image pin and Engine line. Not booted: the slug's checkpoint isn't on the
+reference rig.
+
+## 2026-12-08 — QEngine 2.0.0 for the `qengine/qwen38-27b-*` slugs
+
+The `qengine` pin moves from 1.7.4 to 2.0.0 (`2.0.0-vision`, `sha256:e43559dd…`). For the 27B, 2.0.0 adds a host-staged copy-engine all-reduce for two cards without P2P (`QE_HOST_CE_2C`; upstream, prefill 10K / 90K +15 % / +12 %); this rig has P2P. The composes change
+only their image pin and Engine line. Not booted on this bump (the one-slug rule boots
+`qengine/qwen4-35b-a3b-single-autoround`). Notes: `docs/engines/changelogs/QENGINE.md`.
+
+## 2026-12-07 — QEngine 1.7.4 for the `qengine/qwen38-27b-*` slugs
+
+The `qengine` pin moves from 1.7.3 to 1.7.4 (`1.7.4-vision`, `sha256:9357b49f…`). The 27B engine shares the archive-pinning fix (one slow host-memory registration no longer pauses archive pinning for 30 s); 1.7.4's batched-decode and Qwen4 / Flash-Next changes don't touch it. The composes change
+only their image pin and Engine line. Not booted on this bump (the one-slug rule boots
+`qengine/qwen4-35b-a3b-single-autoround`). Notes: `docs/engines/changelogs/QENGINE.md`.
+
+## 2026-12-06 — QEngine 1.7.3 for the `qengine/qwen38-27b-*` slugs
+
+The `qengine` pin moves from 1.7.2 to 1.7.3 (`1.7.3-vision`, `sha256:b8ac5743…`). The server is 1.7.2's. The 27B
+engine is rebuilt with the shared kernels, whose changes are reached only from the Qwen4 / Flash-Next code (an
+out-of-memory fallback and a watchdog hook for D3's worker load, NF4 lookups for a new Qwen4 checkpoint). The
+composes change only their image pin. Not booted on this bump (the one-slug rule boots
+`qengine/qwen4-35b-a3b-single`). Notes: `docs/engines/changelogs/QENGINE.md`.
+
+## 2026-12-06 — PrismML prism-b12303-ba8becb for the `llama-cpp-prism/qwen38-27b-*` slugs
+
+The `llama-cpp-prism` pin moves from prism-b12232-f702476 to prism-b12303-ba8becb (`sha256:f52d2861…`), our
+wrap of PrismML's own CUDA 12.8 release tarball. For the PQ2_0 weights both slugs serve on a 3090 it brings
+upstream's norm fusions (PrismML-Eng/llama.cpp#499); the rest of the release is for other weight formats, GPUs
+and backends. Greedy output on the MTP slug is byte-identical to b12232's and across SPEC_N 0 / 2 / 4. The
+composes change only their image pin. Booted `llama-cpp-prism/qwen38-27b-single-ternary-mtp` (390 W): 93.47 /
+135.35 tok/s narrative / code, then verify-full all pass with vision 4/4. Notes: the dated entry in
+`scripts/lib/profiles/engines/llama-cpp-prism.yml`.
+
 ## 2026-12-05 — QEngine 1.7.2 for the `qengine/qwen38-27b-*` slugs
 
 The `qengine` pin moves from 1.7.1 to 1.7.2 (`1.7.2-vision`, `sha256:25e62288…`) the same day. 1.7.2 changes
@@ -391,3 +431,9 @@ Two structural findings: (1) the **FA2 ⊕ fp8-KV mutual exclusion on Ampere** i
 ## 2026-08-14/16 — onboarding: 5 incubating slugs + v0.27.1 pin + W4A8 default
 
 Qwen3.8-27B onboarded as 🐣 Incubating across llama.cpp + vLLM (1/2/4/8 cards). Served from the official [FP8 checkpoint](https://huggingface.co/Qwen/Qwen3.8-27B-FP8) and unsloth's [dynamic GGUFs](https://huggingface.co/unsloth/Qwen3.8-27B-GGUF); AutoRound INT4 fast tier ships **W4A8** (int8 activations) by default. Numbers deliberately withheld at onboarding after a bench ran on a silently-degraded (pipeline-parallelism-off) config — see discussion [#993](https://github.com/noonghunna/club-3090/discussions/993) for the slugs, the sampler rows, and the traps. Same Qwen3-Next hybrid-GDN architecture as 3.5/3.6, so it inherits the [vllm#50021](https://github.com/vllm-project/vllm/pull/50021) MTP crash exposure (mitigate `SPEC=off`).
+
+## 2026-12-09 — QEngine 2.1.0 for the `qengine/qwen38-27b-*` slugs
+
+The `qengine` pin moves from 2.0.0 to 2.1.0 (`2.1.0-vision`, `sha256:db4f3a45…`). `QE_MAX_SEQS` becomes the most conversations at once, and a slot takes memory only while its conversation is active (`QE_SLOT_LAZY=0` gives the fixed slots back; greedy output unchanged). Upstream, on three cards: 4 at once +11 %, KV pool 1,229,824 → 1,374,208 tokens at the default 16. The composes change
+only their image pin and Engine line. Not booted on this bump (the one-slug rule boots
+`qengine/qwen4-35b-a3b-single-autoround`). Notes: `docs/engines/changelogs/QENGINE.md`.

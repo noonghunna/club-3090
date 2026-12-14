@@ -90,7 +90,7 @@ RECORD_TIMEOUT_S = 600
 # The shell utilities' own flags in the entrypoints, not vLLM's: nvidia-smi --query-gpu/--format, and
 # effort_budget.py shell-env --engine/--default-effort/--low/--medium/--xhigh. A full `check` fails on an
 # entry that no longer occurs, so the list can't outlive its reason.
-RAW_IGNORE = ("--default-effort", "--engine", "--format", "--low", "--medium", "--query-gpu", "--xhigh")
+RAW_IGNORE = ("--default-effort", "--engine", "--format", "--high", "--low", "--medium", "--query-gpu", "--xhigh")
 
 
 class Fail(Exception):

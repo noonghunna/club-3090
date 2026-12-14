@@ -361,7 +361,10 @@ up_fn="$(sed -n '/^up_variant()/,/^}/p' scripts/switch.sh)"
 [[ "$up_fn" == *'club_engine_cache_export "${full_dir}" "${file}"'* ]] \
   && awk '/club_engine_cache_export/{e=NR} /up -d --remove-orphans/{u=NR} END{exit !(e && u && e<u)}' <<<"$up_fn" \
   && ok "switch.sh up_variant prepares the dirs before its compose up" || bad "switch.sh up_variant does not call club_engine_cache_export before up"
-command grep -q 'club_engine_cache_env "$dir" "$file"' "$T/cae.sh" 2>/dev/null \
+# Extracted here, not read from $T/cae.sh: that file is written in [2]-[5], which a host without docker
+# compose skips, and this check needs no compose (#2293).
+cae_fn="$(sed -n '/^compose_at_env()/,/^}/p' "$ROOT/scripts/gpu-mode.sh")"
+[[ "$cae_fn" == *'club_engine_cache_env "$dir" "$file"'* ]] \
   && ok "gpu-mode compose_at_env prepares them (as you, before sudo)" || bad "gpu-mode compose_at_env does not call club_engine_cache_env"
 command grep -q 'engine_cache_prepare(\[compose_path, override\]' scripts/lib/profiles/estate_cli.py \
   && ok "estate run_compose prepares them" || bad "estate_cli.run_compose does not call engine_cache.prepare"

@@ -601,39 +601,36 @@ def _container_image(container):
     return r.stdout.strip() if r.returncode == 0 else ""
 
 
-def served_max_len(url, container=""):
-    """The context one request may use, as the ENGINE reports it: SGLang's server-info
-    context_length, vLLM's /v1/models max_model_len, else vLLM's max_seq_len boot line, or a
-    QEngine container's own boot line (its HTTP API reports none, #1846). None
-    when none of them answers (the caller falls back to the container's flags). #1537: a Cmd
-    grep for `max-model-len N` read "?" for vLLM auto-fit (`--max-model-len -1`) and for every
-    SGLang compose (`--context-length`, set from CONTEXT_LENGTH in the entrypoint)."""
-    if url:
-        info = _sglang_info(url)
-        v = (info or {}).get("context_length")
-        if isinstance(v, int) and v > 0:
-            return v
-        try:
-            with engine_http.urlopen(url.rstrip("/") + "/v1/models", timeout=5) as r:
-                data = json.loads(r.read().decode("utf-8", "replace")).get("data") or []
-            v = (data[0] or {}).get("max_model_len") if data else None
-            if isinstance(v, int) and v > 0:
-                return v
-        except Exception:
-            pass
-    if container:
-        head = _docker_logs_head(container)
-        found = list(re.finditer(r"max_seq_len=(\d+)", head))
-        if found:
-            return int(found[-1].group(1))
-        # QEngine: "KV pool: … (max context N)" (27B), "[qflash Ns] ready, context N" (Flash-Next).
-        # Read only for a QEngine image: the words are its own.
-        if "qengine" in _container_image(container):
-            found = list(re.finditer(r"(?:max context|ready, context) (\d+)", head))
-            if found:
-                return int(found[-1].group(1))
-    return None
+def _served_context_module():
+    """scripts/lib/served_context.py — the one ladder (#2239). Imported from this file's own
+    directory so it resolves whether this module is run as a script or imported by one."""
+    try:
+        import served_context
+        return served_context
+    except ImportError:
+        import importlib.util
+        import os
+        path = os.path.join(os.path.dirname(os.path.abspath(__file__)), "served_context.py")
+        spec = importlib.util.spec_from_file_location("served_context", path)
+        mod = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(mod)
+        return mod
 
+
+def served_max_len(url, container=""):
+    """The context one request may use, as the engine reports it — from the shared ladder
+    (#2239), in this order: SGLang's server-info context_length, /props (llama.cpp, and
+    QEngine 1.7.x, whose props() sets n_ctx from max_model_len), /v1/models max_model_len,
+    the container's flags, then its boot log. None when none of them answers (the caller
+    falls back to the container's flags).
+
+    Kept as this module's own entry point so callers do not care where the ladder lives.
+    The reasons the order is what it is live with the ladder: #1537 (a Cmd grep for
+    `max-model-len N` read "?" for vLLM auto-fit and for every SGLang compose) and #1846
+    (llama.cpp nests n_ctx; QEngine's older images named it only in the boot log).
+    """
+    d = _served_context_module().detect(url=url or "", container=container or "")
+    return d["value"] or None
 
 def spec_label(container, url):
     """What the engine says it is running, or "" when it can't be read (the caller then falls

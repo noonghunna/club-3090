@@ -1,0 +1,5 @@
+# QEngine steering vectors (gitignored: your own .gguf + .json files). The launchers don't use this folder: they mount
+# ${CLUB3090_DATA_DIR:-~/.local/share/club-3090}/qengine-vectors at /vectors, or QE_VECTORS_DIR when set. It stays as what
+# a plain `docker compose up` with nothing set mounts. docs/engines/QENGINE.md → Activation steering.
+*
+!.gitignore

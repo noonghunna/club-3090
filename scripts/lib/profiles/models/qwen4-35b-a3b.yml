@@ -1,5 +1,5 @@
-# qwen4-35b-a3b — Qwen4 MoE (the arch vLLM does not have yet; llama.cpp does since
-# b12969). Every arch number below was READ from the downloaded artifacts, not from
+# qwen4-35b-a3b — Qwen4 MoE (vLLM main has the arch since vllm#71659, in no release yet;
+# llama.cpp since b12969). Every arch number below was READ from the downloaded artifacts, not from
 # a card or a model page:
 #   config.json   the FP8 checkpoint's (Qwen/Qwen4-35B-A3B-FP8)
 #   GGUF metadata the shipped quant's (unsloth/Qwen4-35B-A3B-GGUF UD-Q4_K_M,
@@ -15,12 +15,13 @@ description: >-
   the IQ4_NL one, read on demand, not resident). Hybrid: 30 GDN layers + 10 full
   attention (full_attention_interval=4), 4 hyper-connection streams (low-rank 256),
   QSA indexer (4 heads, k=128, top_k 2048, compress_ratio 4), PLE on layer 2.
-  Native ctx 1048576. NOT servable on vLLM: the `vllm-stable` pin (v0.34.0) knows
-  Qwen4Exp* (Qwen3.8-Flash-Next), not Qwen4Moe* — upstream vllm#71659 is open
-  (docs/UPSTREAM.md). llama.cpp gained the arch 2026-12-03 (ggml-org#33626, tip of
-  tag b12969); the catalog serves it on unsloth's UD-Q4_K_M GGUF, 🧪 experimental —
-  booted and measured 2026-12-04
-  (models/qwen4-35b-a3b/llama-cpp/compose/dual/unsloth-ud-q4km/base.yml).
+  Native ctx 1048576. Served on QEngine (INT4 + INT8-dense and our AutoRound W4A16,
+  single and dual), vllm-qwen4 (vLLM's day-0 Qwen4 image, single card, our AutoRound
+  W4A16), Strata (single and dual), Project Maya (single) and llama.cpp (dual,
+  unsloth's UD-Q4_K_M GGUF, 🧪 experimental). The `vllm-stable` pin (v0.34.0) knows
+  Qwen4Exp* (Qwen3.8-Flash-Next), not Qwen4Moe*: vllm#71659 is merged to main but in
+  no release yet (docs/UPSTREAM.md). llama.cpp gained the arch 2026-12-03
+  (ggml-org#33626, tip of tag b12969).
 # `qwen4-moe`, NOT `qwen4exp`: llama.cpp's GGUF arch STRING is `qwen4exp` for both this
 # model and Qwen3.8-Flash-Next (conversion/qwen4exp.py registers Qwen4Moe* alongside
 # Qwen4Exp*), but they are different models — different MoE geometry, no shared PLE
@@ -134,8 +135,10 @@ weights:
     path: qwen4-35b-a3b-fp8
     local_subdir: qwen4-35b-a3b-fp8
     # Qwen's own FP8 checkpoint: 33 shards, 60.20 GB decimal (measured on disk).
-    # Held as the vLLM-ready weights for when vllm#71659 lands — no engine in this
-    # repo runs Qwen4Moe* today, so it is NOT servable here.
+    # No slug serves it. vllm#71659 (Qwen4Moe*) is merged to vLLM main but in no
+    # release yet, so today only the vllm-qwen4 image runs it; that engine's slug uses
+    # autoround-int4-fp8ple instead. Booted on vllm-qwen4 at TP=2 (two 3090s) on
+    # 2026-12-08 as the FP8 reference for the narration-loop A/B.
     size_gb: 60.2
     format: fp8
     status: incubating
@@ -174,6 +177,120 @@ weights:
       - README.md
     verify_glob: "*.safetensors"
     manual_note: "RadixArk's DFlash2 block drafter for Qwen4-35B-A3B (BF16, 5 layers, block size 8; 0.79 GB on disk, about 0.23 GB a card in QEngine). QEngine 1.7.2 and later read it from a sibling folder of the checkpoint, Qwen4-35B-A3B-DFlash2, where the qengine composes mount it read-only, and draft up to 7 tokens a step, switching each conversation between it and the MTP head by how many drafts are accepted. The repository states no licence."
+  strata-balanced:
+    path: qwen4-35b-a3b-strata
+    local_subdir: qwen4-35b-a3b-strata
+    # DECIMAL GB, the repo tree at this revision: Balanced 22.636 + the Q8_0 PLE table 21.760 + the two MTP files
+    # 0.375 + 0.375 + Vision 0.893 + the tokenizer folder 0.018 = 46.06. The old MTP file only holds the mount point:
+    # the compose mounts Qwen's new draft layer (2026-12-07, -MTP-ptq-e45bb9529f2e) over it, under the name Strata's
+    # setup expects (0.2.29's qwen4_family.FILES pins the new SHA-256 under the old name).
+    size_gb: 46.06
+    format: strata
+    status: incubating
+    hf_repo: strata-engine/Qwen4-35B-A3B-Strata
+    revision: be0314cb8e869650794a139c336a62af475ec561
+    # The repo also holds Compact, Ultra, the Q4 PLE table and the Loop file (about 51 GB more): `files:` keeps
+    # a fetch to the set the strata single slug runs, the build and table Strata's own fit rule picks for a
+    # 24 GB card on a host with at least 31.6 GiB of RAM (qwen4_fit.recommend in 0.2.28's image).
+    files:
+      - Qwen4-35B-A3B-Balanced.strata
+      - Qwen4-35B-A3B-PLE-Q8_0.gguf
+      - Qwen4-35B-A3B-MTP.strata
+      - Qwen4-35B-A3B-MTP-ptq-e45bb9529f2e.strata
+      - Qwen4-35B-A3B-Vision.strata
+      - tokenizer/SHA256SUMS.txt
+      - tokenizer/chat_template.jinja
+      - tokenizer/generation_config.json
+      - tokenizer/tiktoken.model
+      - tokenizer/tokenizer.json
+      - tokenizer/tokenizer_config.json
+      - SHA256SUMS.txt
+      - README.md
+    verify_glob: "Qwen4-35B-A3B-*"
+    engine: strata
+    kind: main
+    manual_note: "🐣 Strata's own .strata build of Qwen4-35B-A3B in its Balanced tier (22.64 GB, the tier Strata picks for a 24 GB card), with the n-gram (PLE) table as a Q8_0 GGUF (21.76 GB), the MTP draft layer (0.38 GB: Qwen's new one of 2026-12-07, which the slug mounts over the old file of the same name), the picture reader (0.89 GB) and the tokenizer folder. Only Strata's strata-q4-lite engine reads .strata files, on one card. Strata's setup accepts the files by their pinned sizes in its own models folder, where the slug mounts them read-only, and reads the tokenizer from the tokenizer/ folder beside them. Strata picks the Q4 table instead on a host with less than 31.6 GiB of RAM (a 32 GB machine included), and would try to download it into the read-only folder; this slug needs the Q8_0 one. Apache-2.0, as the base model (the repository's licence field and its README; not gated)."
+  unsloth-ud-q4kxl:
+    path: qwen4-35b-a3b-gguf/unsloth-ud-q4kxl/UD-Q4_K_XL
+    local_subdir: qwen4-35b-a3b-gguf/unsloth-ud-q4kxl
+    # DECIMAL GB, read from the repo tree: 24.719106144 + 11.520258240 (the n-gram
+    # table file) + 0.902822144 (mmproj) = 37.14.
+    size_gb: 37.14
+    format: gguf
+    status: incubating
+    hf_repo: unsloth/Qwen4-35B-A3B-GGUF
+    revision: 85a51187d937d87d799be9a10fa30732ee31432c
+    shards: 2
+    # The same multi-quant bucket as unsloth-ud-q4km above (~500 GB): `files:` keeps a fetch to this quant's two
+    # files and the picture reader. Strata does not read the bucket's MTP/ sidecar: its setup builds the draft
+    # layer itself, once, from the mtp.* tensors of Qwen/Qwen4-35B-A3B (a pinned revision, by range requests).
+    files:
+      - UD-Q4_K_XL/Qwen4-35B-A3B-UD-Q4_K_XL-00001-of-00002.gguf
+      - UD-Q4_K_XL/Qwen4-35B-A3B-UD-Q4_K_XL-00002-of-00002.gguf
+      - mmproj-BF16.gguf
+    verify_glob: "UD-Q4_K_XL/*.gguf"
+    engine: strata
+    kind: main
+    manual_note: "🐣 Unsloth's UD-Q4_K_XL GGUF of Qwen4-35B-A3B (the second file holds the n-gram table) and the BF16 picture reader, which Strata's Qwen4 support checks by pinned size and hash. The strata dual slug runs it on the Strata engine with the layers split over two cards. At the first start Strata's setup writes a 24.1 GB trunk view, the expert pack and the draft layer it builds into the data volume, not into these files."
+  autoround-int4-fp8ple:
+    path: qwen4-35b-a3b-autoround-int4-fp8ple
+    local_subdir: qwen4-35b-a3b-autoround-int4-fp8ple
+    size_gb: 42.4
+    format: autoround
+    status: incubating
+    hf_repo: wasifb/Qwen4-35B-A3B-AutoRound-W4A16
+    # 94890df0 (2026-12-07): Qwen's updated MTP layer (only model_extra_tensors.safetensors, the card and the build
+    # record changed; 5c860bf0 has the previous MTP)
+    revision: 94890df033ac16534955285550e784ce76967b57
+    engine: vllm-qwen4
+    kind: main
+    verify_glob: '*.safetensors'
+    files:
+      - config.json
+      - generation_config.json
+      - model.safetensors.index.json
+      - model-00001-of-00005.safetensors
+      - model-00002-of-00005.safetensors
+      - model-00003-of-00005.safetensors
+      - model-00004-of-00005.safetensors
+      - model-00005-of-00005.safetensors
+      - model_extra_tensors.safetensors
+      - model-fp8-ple-00001-of-00011.safetensors
+      - model-fp8-ple-00002-of-00011.safetensors
+      - model-fp8-ple-00003-of-00011.safetensors
+      - model-fp8-ple-00004-of-00011.safetensors
+      - model-fp8-ple-00005-of-00011.safetensors
+      - model-fp8-ple-00006-of-00011.safetensors
+      - model-fp8-ple-00007-of-00011.safetensors
+      - model-fp8-ple-00008-of-00011.safetensors
+      - model-fp8-ple-00009-of-00011.safetensors
+      - model-fp8-ple-00010-of-00011.safetensors
+      - model-fp8-ple-00011-of-00011.safetensors
+      - quantization_config.json
+      - tokenizer_config.json
+      - tiktoken.model
+      - preprocessor_config.json
+      - processor_config.json
+      - video_preprocessor_config.json
+      # the HF tokenizer and chat template; QEngine's converter copies them (the qengine/*-autoround slugs)
+      - tokenizer-compat/chat_template.jinja
+      - tokenizer-compat/tokenizer.json
+      - tokenizer-compat/tokenizer_config.json
+    manual_note: "🐣 club-3090's AutoRound W4A16 of Qwen4-35B-A3B (int4 g128 symmetric, 200 iterations, 512 × 2048-token pile-10k samples; the n-gram table, PLE projections, sparse-attention indexer and hyper-connection mixers kept unquantized), with Qwen's own FP8 n-gram table (from Qwen/Qwen4-35B-A3B-FP8) in place of the BF16 one: 42.4 GB. Published at wasifb/Qwen4-35B-A3B-AutoRound-W4A16 (Apache-2.0, as the base model; not gated). The vllm-qwen4 slug serves it W4A8 through humming, with a config overlay that keeps the indexer out of humming. The qengine/qwen4-35b-a3b-*-autoround slugs convert it at their first start into qwen4-35b-a3b-autoround-int4-fp8ple-qengine/ (about 40 GB more; models/qwen4-35b-a3b/qengine/patches/qengine-convert/)."
+  autoround-int4-fp8ple-qengine:
+    path: qwen4-35b-a3b-autoround-int4-fp8ple-qengine
+    local_subdir: qwen4-35b-a3b-autoround-int4-fp8ple-qengine
+    size_gb: 0.001
+    format: bin
+    status: incubating
+    hf_repo: bpx03/Qwen4-35B-A3B-INT4-DenseINT8-QEngine
+    revision: 4e1657809ec6988422a95d03cbc9455884a6beb8
+    engine: qengine
+    kind: companion
+    files:
+      - token_rank.bin
+    verify_glob: token_rank.bin
+    manual_note: "The folder the qengine/qwen4-35b-a3b-*-autoround slugs serve: setup.sh puts QEngine's MTP draft vocabulary in it (token_rank.bin, 1 MB, the same bytes as data/flash-next/token_rank.bin in QEngine's source, fetched from checkpoint A's repo because QEngine's image doesn't ship it), and the first start converts the autoround-int4-fp8ple export into it (about 40 GB more; models/qwen4-35b-a3b/qengine/patches/qengine-convert/). weights.sh removes only token_rank.bin: delete the folder to free the converted files."
 default_weight_variant: unsloth-ud-q4km
 compatible_drafters:
   - qwen-mtp-builtin        # the head is embedded in this GGUF — what the shipped slug runs

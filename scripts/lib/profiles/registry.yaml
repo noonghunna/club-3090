@@ -1934,7 +1934,7 @@ entries:
     default_port: 8206
     kvcalc_key: SKIP
     status: experimental
-    status_note: "🧪 EXPERIMENTAL 2026-12-04 — Qwen4-35B-A3B (56.82B MoE, GGUF arch `qwen4exp` / HF Qwen4MoeForConditionalGeneration) on mainline llama.cpp — the only servable route today (vLLM cannot run the arch; vllm#71659 open). unsloth UD-Q4_K_M (Dynamic 3.1), 36.09 GB for the whole artifact — 23.66 GB main file + 11.52 GB IQ4_NL n-gram table (`-00002-of-00002`, llama.cpp needs both) + 0.90 GB mmproj-BF16 — with the MTP head INSIDE the main file (`blk.40.nextn.*`, `block_count = 41` = 40 + the head), so the drafter is the built-in kind (`--spec-type draft-mtp`, no `--spec-draft-model`, `qwen-mtp-builtin`). The arch landed in mainline 2026-12-03 via ggml-org/llama.cpp#33626 (merge 74e7f446 = tip of tag b12969) and was IMAGE-gated, not code-gated; `llama-cpp-local` pins the release that carries it — v1.1.1 = build **b12977** (image `server-cuda-v1.1.1`, digest `e401af28…`, commit `1579b02545…`). The IQ4_NL table is over llama.cpp's >4 GiB lazy threshold, so `--lazy-mode auto` keeps it out of resident memory — resident weights are file 1 alone, 23.66 GB of 48 GB; ⛔ that REQUIRES mmap (`--load-mode none` would force the table resident). unsloth publishes the table standalone under `engram/` (BF16 / Q8_0 / Q5_1 / IQ4_NL) for llama.cpp's `--ple` (ggml-org#31185); NOT shipped — its own table ladder prices IQ4_NL at relative RMSE 0.0758 vs BF16 (Q8_0 0.0053) and the Q8_0 swap costs 21.8 GB of host RAM. Fit arithmetic: per-token KV grows on only 10 of 40 layers (K+V 1,024 elements/token/layer), while the 30 GDN layers cost a FIXED per-slot state ≈ 31.5 MB (n_v_heads 32 × 128 × 128 per layer, bf16) plus ~1.5 MB of conv state — not a per-token row. ⚠️ `-ub 512`: the logits buffer is n_ubatch × 248,320 × 4 B (4.07 GB at 4096) and no measurement here licenses 4096 on 24 GB cards; 512 is what every sibling dual llama.cpp compose ships. ⚠️ NO `--reasoning-effort` / `--reasoning` flag: the model's template raises on `enable_thinking=false` + any effort != off, and a server-side dial is injected into every request — it turned the stack's thinking-off switch into an HTTP 500 (wire-probed 2026-12-04). Thinking on/off and effort are per-request; the deployment default is the engine pair's `default_when_unset`. Weights (catalog): unsloth UD-Q4_K_M 36.09 GB (2 files + mmproj); Qwen/Qwen4-35B-A3B-FP8 60.20 GB is the vLLM-ready variant, held for when vllm#71659 lands. Booted + measured 2026-12-04 on pin v1.1.1 (b12977): verify-full 10/10 (MTP accept 0.601, vision 4/4) · verify-stress 8/8 (NIAH ceiling ladder clean to 240,280 tok = 91% of n_ctx) · bench 122.06 narr / 148.49 code TPS (CV 1.9% / 0.9%) · prefill 4072@10k / 3637@90k · 16,668 / 14,112 MiB per card. Wire-probed on this binary: `enable_thinking:false` alone → 200 with no reasoning; `enable_thinking:false` + `reasoning_effort` → the template's 500; an effort with thinking on → 200. Owed before a promotion gate: soak-continuous, `quality-test.sh --quick`, a BENCHMARKS.md row."
+    status_note: "🧪 EXPERIMENTAL 2026-12-04 — Qwen4-35B-A3B (56.82B MoE, GGUF arch `qwen4exp` / HF Qwen4MoeForConditionalGeneration) on mainline llama.cpp — added when it was the only servable route (vllm#71659 has since merged to vLLM main, and QEngine, vllm-qwen4, Strata and Project Maya slugs serve the model). unsloth UD-Q4_K_M (Dynamic 3.1), 36.09 GB for the whole artifact — 23.66 GB main file + 11.52 GB IQ4_NL n-gram table (`-00002-of-00002`, llama.cpp needs both) + 0.90 GB mmproj-BF16 — with the MTP head INSIDE the main file (`blk.40.nextn.*`, `block_count = 41` = 40 + the head), so the drafter is the built-in kind (`--spec-type draft-mtp`, no `--spec-draft-model`, `qwen-mtp-builtin`). The arch landed in mainline 2026-12-03 via ggml-org/llama.cpp#33626 (merge 74e7f446 = tip of tag b12969) and was IMAGE-gated, not code-gated; `llama-cpp-local` pins the release that carries it — v1.1.1 = build **b12977** (image `server-cuda-v1.1.1`, digest `e401af28…`, commit `1579b02545…`). The IQ4_NL table is over llama.cpp's >4 GiB lazy threshold, so `--lazy-mode auto` keeps it out of resident memory — resident weights are file 1 alone, 23.66 GB of 48 GB; ⛔ that REQUIRES mmap (`--load-mode none` would force the table resident). unsloth publishes the table standalone under `engram/` (BF16 / Q8_0 / Q5_1 / IQ4_NL) for llama.cpp's `--ple` (ggml-org#31185); NOT shipped — its own table ladder prices IQ4_NL at relative RMSE 0.0758 vs BF16 (Q8_0 0.0053) and the Q8_0 swap costs 21.8 GB of host RAM. Fit arithmetic: per-token KV grows on only 10 of 40 layers (K+V 1,024 elements/token/layer), while the 30 GDN layers cost a FIXED per-slot state ≈ 31.5 MB (n_v_heads 32 × 128 × 128 per layer, bf16) plus ~1.5 MB of conv state — not a per-token row. ⚠️ `-ub 512`: the logits buffer is n_ubatch × 248,320 × 4 B (4.07 GB at 4096) and no measurement here licenses 4096 on 24 GB cards; 512 is what every sibling dual llama.cpp compose ships. ⚠️ NO `--reasoning-effort` / `--reasoning` flag: the model's template raises on `enable_thinking=false` + any effort != off, and a server-side dial is injected into every request — it turned the stack's thinking-off switch into an HTTP 500 (wire-probed 2026-12-04). Thinking on/off and effort are per-request; the deployment default is the engine pair's `default_when_unset`. Weights (catalog): unsloth UD-Q4_K_M 36.09 GB (2 files + mmproj); Qwen/Qwen4-35B-A3B-FP8 (60.20 GB) runs on the vllm-qwen4 image; no slug uses it. Booted + measured 2026-12-04 on pin v1.1.1 (b12977): verify-full 10/10 (MTP accept 0.601, vision 4/4) · verify-stress 8/8 (NIAH ceiling ladder clean to 240,280 tok = 91% of n_ctx) · bench 122.06 narr / 148.49 code TPS (CV 1.9% / 0.9%) · prefill 4072@10k / 3637@90k · 16,668 / 14,112 MiB per card. Wire-probed on this binary: `enable_thinking:false` alone → 200 with no reasoning; `enable_thinking:false` + `reasoning_effort` → the template's 500; an effort with thinking on → 200. Owed before a promotion gate: soak-continuous, `quality-test.sh --quick`, a BENCHMARKS.md row."
     weights_companions: []
     gateway: false
     serve_aliases: []
@@ -2216,6 +2216,37 @@ entries:
     kvcalc_key: SKIP
     status: incubating
     status_note: "Inkling-2-Mini on one card at 262144 (the maintainer's cap) on Project Maya's maya-ik2 (v1.1.72 on; a supported model upstream from v1.1.79): unsloth's UD-Q4_K_XL GGUF read in place, every expert in VRAM, FP8 E4M3 KV, the model's own DSpark drafter with --drafting auto, text only, one request at a time. Validated through switch.sh on one RTX 3090 at 230 W. On v1.1.77 (2026-11-24): ready 20 s, the drafting choice measured on v1.1.75 reused from the data volume; verify-full all pass (vision n/a: text only), draft acceptance 0.94; effort reaches the template (minimal 0 reasoning chars / 140 tokens, xhigh 3,002 / 1,353, unset high 3,777 / 1,409: the same as on v1.1.75); 23,578 MiB on the card at ready. On a local v1.1.75 + maya-ik2 image built from the same recipe (2026-11-23): ready 44 s on the first start (SHA-256 check, tokenizer export, the drafting measurement in 19 s, which picked the drafter: 106.9 tok/s against 102.0 with no drafting); verify-full all pass, draft acceptance 0.92; verify-stress all pass, the ceiling ladder recalled to 240,545 tokens (91% of 262,144; prefill 1,526 tok/s at 94K, 1,155 at 240K); 23,652 MiB (24.8 GB) of the card's 24,576 MiB at its peak; host RAM fell 2.2 GB at most. verify-stress was not re-run on v1.1.77 (maintainer's call). Needs Maya v1.1.72 or newer in an image whose recipe builds maya-ik2 (club-3090's recipe builds it from #2140: every pinned image from v1.1.77 on). bench.sh on its own boot on v1.1.80 (5d0b1f8d; 2026-11-25, GPU1, 230 W): ready 8 s (the drafting choice reused, DSpark on), decode 109.54 / 148.90 tok/s narrative / code (CV 0.9 / 2.5%), prefill 2,131 / 1,799 tok/s at 10K / 90K, TTFT 111 / 119 ms, 23,594 MiB at its peak; on v1.1.78 (2026-11-24) 114.11 / 150.00 and 2,157 / 1,816, one boot each. No decode-at-depth figure: Maya refuses ignore_eos, so the long-prompt runs stop early. verify-full and the effort probe were not re-run on v1.1.80. bench.sh on its own boot on v1.1.84 (ab7975d4; 2026-11-28, GPU0 of the new cards, 230 W): ready 12 s, decode 101.07 / 126.76 tok/s narrative / code (CV 1.6 / 2.7%), prefill 2,054 / 1,709 tok/s at 10K / 90K, TTFT 115 / 121 ms, drafts accepted 50.0% (drafting auto, drafts offered), 23,594 MiB at its peak; decode at depth 90.4 @10K / 75.2 @90K, PROMPTED. v1.1.83 on the same card (2026-11-27): 99.85 / 128.65, prefill 2,094 / 1,764: the same within one boot each (v1.1.84 changes maya-ik2 only through opt-ins for RTX 20 cards and AMD on Windows)."
+    weights_companions: []
+    gateway: false
+    serve_aliases: []
+  strata-maya/qwen4-35b-a3b-single-ud-q4kxl:
+    origin: core
+    model: qwen4-35b-a3b
+    weights_variant: unsloth-ud-q4kxl
+    workload: long-ctx-single
+    engine: strata-maya
+    drafter: null
+    spec_method: mtp
+    kv_format: q8_0
+    act_format: 16bit
+    act8_capable: false
+    offload: engine
+    moe_cache: false
+    host_ram_gb: 10
+    kv_offload: null
+    chat_template: native
+    tp: 1
+    max_ctx: 262144
+    max_num_seqs: 1
+    mem_util: null
+    compose_path: models/qwen4-35b-a3b/strata-maya/compose/single/unsloth-ud-q4kxl/mtp.yml
+    requires_nvlink: false
+    requires_homogeneous_arch: false
+    required_engine_features: []
+    default_port: 8239
+    kvcalc_key: SKIP
+    status: incubating
+    status_note: "Qwen4-35B-A3B on one card on Project Maya's maya-qwen4moe (v1.2.0 on; Qwen4 engine by Peasant Smith / Project Maya - https://github.com/mw00/project-maya): unsloth's UD-Q4_K_XL GGUF read in place (the n-gram table from its second part), 7,302 of 10,240 routed experts in VRAM and the rest in host RAM (the CPU lane computes them), Q8_0 KV, the model's own MTP block with --drafting auto (measured off on a 3090), text only (the GPU backend reads no pictures in v1.2.5), one request at a time, 262,144 tokens. VRAM_RESERVE_GB=5 by default: without a reserve v1.2.5 stops out of memory at start on a 24 GB card (mw00/project-maya#1606). Context 262,144, not Maya's own 131,072: at 131,072 a faster prompt path returns NaN logits on the first long prompt and on every request after it until a restart. Validated 2026-12-07 through switch.sh on the pinned v1.2.5 image (dfdbf3db), one RTX 3090 at 390 W: ready 8 s, verify-full all pass, needles recalled at 5.6K and 26K tokens, effort off / low / high / max probed, host RAM -9 GiB at ready; bench.sh on its own boot (the same build) 49.19 / 50.03 tok/s narrative / code, TTFT 27 ms, but prompts read at only 89 / 83 tok/s at 10K / 90K (a 90K prompt ~19 min). verify-stress not run (its ladder would take hours at that prompt speed)."
     weights_companions: []
     gateway: false
     serve_aliases: []
@@ -4819,7 +4850,7 @@ entries:
     default_port: 8197
     kvcalc_key: SKIP
     status: caveats
-    status_note: "⚠️ Production w/ caveats from 2026-10-31: the full gate passed on a community rig (#1862, eddietheengineer, QEngine 1.3, 3090 + 3090 Ti at 260 / 240 W: verify-full, verify-stress 8/8 with the ceiling ladder to 240K, both soaks PASS, 8-pack 108 / 132 of 150 thinking off / on) and again on QEngine's author's (#1979, bpx03, 1.3.5.5, two 3090s at stock power, club-3090 at 3e395893: verify-full, verify-stress 8/8 with the ladder to 240,664 tokens, both soaks with 0 silent and 0 MiB growth, 8-pack 110 / 131); here bench + verify-full. The gates, the bench and the boots ran 32 slots, the default until 2026-11-23; 16 slots have verify-full here (1.5.1, 2026-11-23; 1.6.2, 2026-11-27). QEngine (bpx03's own C++/CUDA engine and image; pinned 1.7.2 since 2026-12-05, upstream's stable release, its :vision image, the measurements below are 1.3's). Vision on by default (VISION=0 off; verify-full vision 4/4): the KV pool is 289,792 tokens with it (368,640 on 1.3.5, 2026-11-06; 316,416 on 1.3.5.9 with the DFlash2 drafter loaded, 2026-11-13; 331,776 on 1.3.6, 2026-11-15; 331,776 on 1.5.1, 2026-11-23, all at 32 slots; 538,624 at 16 slots on 1.5.1, 2026-11-23, and on 1.6.2, 2026-11-27), 374,784 without at 32 slots on two 3090s, tensor parallel 2, 16 slots from 2026-11-23 (QE_MAX_SEQS: QEngine's default and, from 1.5, its README's two-card setting; 32 until then, the README's two-card setting up to 1.3.6), full 262K context, FP8 KV in a shared pool per GPU (upstream on two cards: 623,616 tokens at 16 slots, 417,792 at 32). From 1.3.5.8 a conversation that decodes alone drafts with the DFlash2 block drafter, 7 drafts a step (QE_DRAFTER=auto loads it when the context and slots still fit; QEngine fetches syvai's W4A16 build, 1.28 GB, into the engine cache), otherwise MTP up to 7 drafts a step (adaptive) with QEngine's fine-tuned head and draft vocabulary (its release assets: in the weights folder, or downloaded by the server from 1.3.2), plus lookup drafts. Default effort low through QEngine's QE_REASONING_EFFORT (from 1.3.1); from 1.3.4 a thinking budget per request or QE_THINKING_BUDGET; from 1.3.4.3 our THINKING_BUDGET_* map (4096 / 16384 / 32768 by effort) reaches QE_THINKING_BUDGET, and a request's own budget wins. MIT-licensed from 1.3.5.8 (the rollback images, 1.3.5.7 and older, are PolyForm Noncommercial 1.0.0). Measured 2026-10-28 on two 3090s at 230 W (bench.sh, own boot): 147.2 / 216.3 decode, 2,430 prefill @10K, 1,786 @90K, MTP acceptance length 3.4, 23,370 MiB a card; KV pool 374,784 tokens; P2P for the decode all-reduce, the copy engine for prefill transfers (QEngine's own pick). verify-full 8 + 2 n/a. First start 25 s with the GEMM tuning, later 21 s. Upstream's two-card figure: ~162 tok/s single user."
+    status_note: "⚠️ Production w/ caveats from 2026-10-31: the full gate passed on a community rig (#1862, eddietheengineer, QEngine 1.3, 3090 + 3090 Ti at 260 / 240 W: verify-full, verify-stress 8/8 with the ceiling ladder to 240K, both soaks PASS, 8-pack 108 / 132 of 150 thinking off / on) and again on QEngine's author's (#1979, bpx03, 1.3.5.5, two 3090s at stock power, club-3090 at 3e395893: verify-full, verify-stress 8/8 with the ladder to 240,664 tokens, both soaks with 0 silent and 0 MiB growth, 8-pack 110 / 131); here bench + verify-full. The gates, the bench and the boots ran 32 slots, the default until 2026-11-23; 16 slots have verify-full here (1.5.1, 2026-11-23; 1.6.2, 2026-11-27). QEngine (bpx03's own C++/CUDA engine and image; pinned 1.7.4 since 2026-12-07, upstream's stable release, its :vision image, the measurements below are 1.3's). Vision on by default (VISION=0 off; verify-full vision 4/4): the KV pool is 289,792 tokens with it (368,640 on 1.3.5, 2026-11-06; 316,416 on 1.3.5.9 with the DFlash2 drafter loaded, 2026-11-13; 331,776 on 1.3.6, 2026-11-15; 331,776 on 1.5.1, 2026-11-23, all at 32 slots; 538,624 at 16 slots on 1.5.1, 2026-11-23, and on 1.6.2, 2026-11-27), 374,784 without at 32 slots on two 3090s, tensor parallel 2, 16 slots from 2026-11-23 (QE_MAX_SEQS: QEngine's default and, from 1.5, its README's two-card setting; 32 until then, the README's two-card setting up to 1.3.6), full 262K context, FP8 KV in a shared pool per GPU (upstream on two cards: 623,616 tokens at 16 slots, 417,792 at 32). From 1.3.5.8 a conversation that decodes alone drafts with the DFlash2 block drafter, 7 drafts a step (QE_DRAFTER=auto loads it when the context and slots still fit; QEngine fetches syvai's W4A16 build, 1.28 GB, into the engine cache), otherwise MTP up to 7 drafts a step (adaptive) with QEngine's fine-tuned head and draft vocabulary (its release assets: in the weights folder, or downloaded by the server from 1.3.2), plus lookup drafts. Default effort low through QEngine's QE_REASONING_EFFORT (from 1.3.1); from 1.3.4 a thinking budget per request or QE_THINKING_BUDGET; from 1.3.4.3 our THINKING_BUDGET_* map (4096 / 16384 / 32768 by effort) reaches QE_THINKING_BUDGET, and a request's own budget wins. MIT-licensed from 1.3.5.8 (the rollback images, 1.3.5.7 and older, are PolyForm Noncommercial 1.0.0). Measured 2026-10-28 on two 3090s at 230 W (bench.sh, own boot): 147.2 / 216.3 decode, 2,430 prefill @10K, 1,786 @90K, MTP acceptance length 3.4, 23,370 MiB a card; KV pool 374,784 tokens; P2P for the decode all-reduce, the copy engine for prefill transfers (QEngine's own pick). verify-full 8 + 2 n/a. First start 25 s with the GEMM tuning, later 21 s. Upstream's two-card figure: ~162 tok/s single user."
     weights_companions: []
     gateway: false
     serve_aliases: []
@@ -4915,7 +4946,7 @@ entries:
     default_port: 8198
     kvcalc_key: SKIP
     status: incubating
-    status_note: "QEngine's Flash-Next engine (from 1.3, pinned 1.7.2 since 2026-12-05, upstream's stable release, its :vision image, with QEngine's new default weights from 1.3.4.1 (DeltaNet projections INT8; QEngine 1.3.4 and older can't load them); the bench below is 1.3.4.2's on these weights (2026-11-02), with 1.3's on the earlier weights (2026-10-28) beside it; vision on by default, VISION=0 off, verify-full vision 4/4, GPU1's expert budget 15.05 GiB with it vs 15.73) (libqflash.so; no longer a preview upstream, whose model page now links quality results) on two 3090s: the routed experts split evenly over the cards, about half the expert groups in pinned host RAM (~15 GB a card) with a VRAM expert cache, FP8 attention KV split by position, 262K context, 8 slots (from 2026-11-01; QEngine's default 16: the VRAM freed goes to the expert cache, measured faster here at one stream and at 8: FLASH_MAX_SEQS), MTP up to 3 drafts a step plus lookup drafts. host_ram_gb 94 MEASURED 2026-11-02 (MemAvailable fell 93.5 GB at ready with vision on; 88 GB on 2026-10-28's text-only image: the 51.8 GB INT8 n-gram table and ~30 GB of expert groups, pinned, plus the vision encoder from 10-31); the archive (48 GB by default) then grows to ~114 GB in all, but it's elastic: it stops at MemAvailable minus a margin. Default effort low through QEngine's QE_REASONING_EFFORT (from 1.3.1); from 1.3.4 a thinking budget per request or QE_THINKING_BUDGET; from 1.3.4.3 our THINKING_BUDGET_* map (4096 / 16384 / 32768 by effort) reaches QE_THINKING_BUDGET, and a request's own budget wins. MIT-licensed from 1.3.5.8 (the rollback images, 1.3.5.7 and older, are PolyForm Noncommercial 1.0.0). ⚠️ Single-stream decode after several conversations runs ~20% below the fresh-boot bench (#1928, measured 2026-11-03 on 1.3.4.3: 166.8 -> 134.0 at 8 slots, 174.6 -> 168.3 at 1): idle conversations keep their KV in VRAM and shrink the expert cache, and QEngine reclaims them only in batched steps; FLASH_MAX_SEQS=1 or 2 for one user at a time (filed upstream as bpx03/QEngine#8, docs/UPSTREAM.md; 1.3.5 fixes it upstream, not re-measured here). 1.3.5.8 fixes the sub-agent case (#2002): idle conversations move out of a growing one's way, and an idle one above every generating conversation leaves VRAM after FLASH_EC_RECLAIM_ABOVE_S (0.5 s); upstream measured late decode within 1% of FLASH_KV=ram, not re-measured here. Measured 2026-11-02 on two 3090s at 230 W (1.3.4.2, these weights, 8 slots, vision on; bench.sh, own boot): 165.5 / 158.4 decode, 1,879 prefill @10K (CV 12%), 3,615 @90K (n=1), MTP acceptance length 2.9, 23,922 MiB a card; on 2026-10-28 (1.3, the earlier weights, 16 slots, text only) 164.0 / 170.6, 1,921 / 2,373, 2.8, 24,122 MiB; verify-full 8 + 2 n/a; weights sha256-verified against the HF tree. First start 113 s with the weights in the page cache, later 64 s. Community PR #1836 (eddietheengineer) found a long-prefill NaN with FLASH_COMM=auto and an 8-slot OOM in the 8-pack's agent pack on its rig; neither reproduced here (90K / 107K needles on auto, 8 concurrent conversations to 27.7K tokens at 16 slots); FLASH_COMM=ce and FLASH_MAX_SEQS=4 are its fixes; on 1.3.2 add FLASH_QSA_PIPE_CE=0 with FLASH_COMM=ce (#1841: its copy-engine prefill pipeline returned 0 tokens for a concurrent shared-prefix request; reproduced here 2026-10-31, clean with the switch; auto keeps P2P on this rig); 1.3.3 fixes it (the same ce sweep with the pipeline on ran 9 of 9 cells clean here, 2026-11-01). With both, an 8-pack run there later aborted on a CUDA-graph out-of-memory (#1846; the log line 'graph instantiate out of memory, other graphs dropped' comes first, and shows here too, at 16 slots as well, with no crash so far); FLASH_EC_MARGIN_MB=1024 fixed it, for ~10% of decode there. Upstream's two-card figures (2026-10-26): short c=1 139 tok/s, agent c=8 264 tok/s."
+    status_note: "QEngine's Flash-Next engine (from 1.3, pinned 1.7.4 since 2026-12-07, upstream's stable release, its :vision image, with QEngine's new default weights from 1.3.4.1 (DeltaNet projections INT8; QEngine 1.3.4 and older can't load them); the bench below is 1.3.4.2's on these weights (2026-11-02), with 1.3's on the earlier weights (2026-10-28) beside it; vision on by default, VISION=0 off, verify-full vision 4/4, GPU1's expert budget 15.05 GiB with it vs 15.73) (libqflash.so; no longer a preview upstream, whose model page now links quality results) on two 3090s: the routed experts split evenly over the cards, about half the expert groups in pinned host RAM (~15 GB a card) with a VRAM expert cache, FP8 attention KV split by position, 262K context, 8 slots (from 2026-11-01; QEngine's default 16: the VRAM freed goes to the expert cache, measured faster here at one stream and at 8: FLASH_MAX_SEQS), MTP up to 3 drafts a step plus lookup drafts. host_ram_gb 94 MEASURED 2026-11-02 (MemAvailable fell 93.5 GB at ready with vision on; 88 GB on 2026-10-28's text-only image: the 51.8 GB INT8 n-gram table and ~30 GB of expert groups, pinned, plus the vision encoder from 10-31); the archive (48 GB by default) then grows to ~114 GB in all, but it's elastic: it stops at MemAvailable minus a margin. Default effort low through QEngine's QE_REASONING_EFFORT (from 1.3.1); from 1.3.4 a thinking budget per request or QE_THINKING_BUDGET; from 1.3.4.3 our THINKING_BUDGET_* map (4096 / 16384 / 32768 by effort) reaches QE_THINKING_BUDGET, and a request's own budget wins. MIT-licensed from 1.3.5.8 (the rollback images, 1.3.5.7 and older, are PolyForm Noncommercial 1.0.0). ⚠️ Single-stream decode after several conversations runs ~20% below the fresh-boot bench (#1928, measured 2026-11-03 on 1.3.4.3: 166.8 -> 134.0 at 8 slots, 174.6 -> 168.3 at 1): idle conversations keep their KV in VRAM and shrink the expert cache, and QEngine reclaims them only in batched steps; FLASH_MAX_SEQS=1 or 2 for one user at a time (filed upstream as bpx03/QEngine#8, docs/UPSTREAM.md; 1.3.5 fixes it upstream, not re-measured here). 1.3.5.8 fixes the sub-agent case (#2002): idle conversations move out of a growing one's way, and an idle one above every generating conversation leaves VRAM after FLASH_EC_RECLAIM_ABOVE_S (0.5 s); upstream measured late decode within 1% of FLASH_KV=ram, not re-measured here. Measured 2026-11-02 on two 3090s at 230 W (1.3.4.2, these weights, 8 slots, vision on; bench.sh, own boot): 165.5 / 158.4 decode, 1,879 prefill @10K (CV 12%), 3,615 @90K (n=1), MTP acceptance length 2.9, 23,922 MiB a card; on 2026-10-28 (1.3, the earlier weights, 16 slots, text only) 164.0 / 170.6, 1,921 / 2,373, 2.8, 24,122 MiB; verify-full 8 + 2 n/a; weights sha256-verified against the HF tree. First start 113 s with the weights in the page cache, later 64 s. Community PR #1836 (eddietheengineer) found a long-prefill NaN with FLASH_COMM=auto and an 8-slot OOM in the 8-pack's agent pack on its rig; neither reproduced here (90K / 107K needles on auto, 8 concurrent conversations to 27.7K tokens at 16 slots); FLASH_COMM=ce and FLASH_MAX_SEQS=4 are its fixes; on 1.3.2 add FLASH_QSA_PIPE_CE=0 with FLASH_COMM=ce (#1841: its copy-engine prefill pipeline returned 0 tokens for a concurrent shared-prefix request; reproduced here 2026-10-31, clean with the switch; auto keeps P2P on this rig); 1.3.3 fixes it (the same ce sweep with the pipeline on ran 9 of 9 cells clean here, 2026-11-01). With both, an 8-pack run there later aborted on a CUDA-graph out-of-memory (#1846; the log line 'graph instantiate out of memory, other graphs dropped' comes first, and shows here too, at 16 slots as well, with no crash so far); FLASH_EC_MARGIN_MB=1024 fixed it, for ~10% of decode there. Upstream's two-card figures (2026-10-26): short c=1 139 tok/s, agent c=8 264 tok/s."
     weights_companions: []
     gateway: false
     serve_aliases: []
@@ -5001,8 +5032,8 @@ entries:
     kv_offload: null
     chat_template: native
     tp: 1
-    max_ctx: 124896
-    max_num_seqs: 2
+    max_ctx: 122848
+    max_num_seqs: 8
     mem_util: null
     compose_path: models/inkling-2-mini/qengine/compose/single/nvfp4-mxfp8/dspark.yml
     requires_nvlink: false
@@ -5011,7 +5042,7 @@ entries:
     default_port: 8231
     kvcalc_key: SKIP
     status: incubating
-    status_note: "Inkling-2-Mini on one card on QEngine's own Inkling engine (libqinkling.so, from 1.6.0, out of upstream's preview label in 1.7.1; pinned 1.7.2): the official checkpoint as shipped (nvfp4-mxfp8, shared with the vllm-inkling slugs) plus the author's INT8 dense weights and trained DSpark drafter from their own folder (qengine-int8-dspark), bf16 KV in one pool for 2 slots. MEASURED 2026-11-27 (230 W): ready ~15 s, K/V pool 124,928 rows, 124,896 tokens served per conversation (the compose asks for exactly that; INK_SLOTS=1 leaves ~137K, asked for through QE_EXTRA_ARGS --max-ctx), verify-full all pass through switch.sh (vision skipped: text only), DSpark acceptance length 4.31. bench.sh on its own boot (GPU0, 230 W): 127.6 / 167.1 tok/s narrative / code, prefill 3,805 / 3,105 @10K / 90K (BENCHMARKS K17). Text only, no logprobs or structured output, named tool_choice decodes as auto, the thinking budget is ignored, and reasoning_effort none still reasons (782 chars on the IPv4 probe), so there is no off switch. Upstream's one-card figures (power not stated): 162 / 223 tok/s narrative / code in club-3090's bench, next-token KL 0.00538 against fp32."
+    status_note: "Inkling-2-Mini on one card on QEngine's own Inkling engine (libqinkling.so, from 1.6.0, out of upstream's preview label in 1.7.1; pinned 2.1.0): the official checkpoint as shipped (nvfp4-mxfp8, shared with the vllm-inkling slugs) plus the author's INT8 dense weights and trained DSpark drafter from their own folder (qengine-int8-dspark), bf16 KV in one pool, up to 8 dynamic slots from 2.1.0 (2 fixed before). MEASURED 2026-12-09 on 2.1.0 (GPU1, 390 W): K/V pool 122,880 rows, 122,848 tokens served per conversation at the default of up to 8 slots (the compose asks for exactly that; each extra live conversation takes 8,192 rows from the shared pool, 57,344 with all 8), verify-full all pass (the thinking-budget step skips: QEngine enforces no budget on this model), DSpark acceptance length 5.26-5.47. MEASURED 2026-11-27 on 1.6.2 (230 W, 2 fixed slots): ready ~15 s, K/V pool 124,928 rows, 124,896 tokens served per conversation (the compose asks for exactly that; INK_SLOTS=1 leaves ~137K, asked for through QE_EXTRA_ARGS --max-ctx), verify-full all pass through switch.sh (vision skipped: text only), DSpark acceptance length 4.31. bench.sh on its own boot (GPU0, 230 W): 127.6 / 167.1 tok/s narrative / code, prefill 3,805 / 3,105 @10K / 90K (BENCHMARKS K17). Text only, no logprobs or structured output, named tool_choice decodes as auto, the thinking budget is ignored, and reasoning_effort none still reasons (782 chars on the IPv4 probe), so there is no off switch. Upstream's one-card figures (power not stated): 162 / 223 tok/s narrative / code in club-3090's bench, next-token KL 0.00538 against fp32."
     weights_companions:
       - qengine-int8-dspark
     gateway: false
@@ -5046,7 +5077,7 @@ entries:
     default_port: 8232
     kvcalc_key: SKIP
     status: incubating
-    status_note: "Qwen4-35B-A3B on one card on QEngine's Qwen4 engine (libqflash_q35.so, the Flash-Next engine built with this model's dimensions; from 1.7.0, out of upstream's preview label in 1.7.1, pinned 1.7.2) with the author's checkpoint A (qengine-int4-denseint8: GPTQ INT4 experts, INT8 dense layers; upstream next-token KL 0.088 against BF16). MEASURED 2026-12-05 through switch.sh on QEngine 1.7.1 (GPU0 at 390 W): ready 44 s, 16 slots over a KV pool of one 262,144-token window, 6,567 of 40,960 expert groups (2.7 GB) in pinned host RAM next to the 20.8 GB INT8 n-gram table; bench.sh on its fresh boot 301.6 / 353.7 tok/s narrative / code, prefill 10,674 / 9,853 @10K / 90K (first token 0.87 / 9.5 s); verify-full all pass with vision 4/4, MTP acceptance length 2.71; verify-stress all pass, the ceiling ladder recalling all six rungs to 240,277 tokens (91% of 262,144). 1.7.0 measured the same within noise (301.2 / 349.1, ladder to 240,284). Context: 262,144 by default; 1.7.1 serves up to the model's native 1M through QE_EXTRA_ARGS=--max-ctx (about 512K fits one card at 16 slots, upstream), not measured here. Host RAM: MemAvailable fell 29.4 GB at ready with the archive off, 85.9 GB at QEngine's defaults (the 48 GB archive and 8 GB of pinned prompts, sized from MemAvailable and elastic). Effort is the model template's low / high / xhigh (default high, the card's); QEngine maps medium / minimal / max and none, and refuses any other name with HTTP 400 (wire-probed). No thinking budget per effort is set: QEngine keys its map by the rendered effort and ours has no `high` entry (measured). Upstream's one-card figures (1.7.0 pre-release, club-3090 bench tools): 301 / 355 tok/s. DFlash2 drafter (RadixArk/Qwen4-35B-A3B-Dflash2, companion radixark-dflash2, mounted as the checkpoint's sibling Qwen4-35B-A3B-DFlash2; QEngine 1.7.2+ switches each conversation between it and MTP; FLASH_DFLASH=0 keeps MTP only): MEASURED 2026-12-05 on 1.7.2, 298.6 / 449.0 tok/s narrative / code (code +28 % over MTP only, prose level), prefill 10,340 / 9,787, verify-full all pass with vision 4/4, verify-stress all pass to 240,280; 0.23 GB on the card, 637 more expert groups host-backed."
+    status_note: "Qwen4-35B-A3B on one card on QEngine's Qwen4 engine (libqflash_q35.so, the Flash-Next engine built with this model's dimensions; from 1.7.0, out of upstream's preview label in 1.7.1, pinned 1.7.4) with the author's checkpoint A (qengine-int4-denseint8: GPTQ INT4 experts, INT8 dense layers; upstream next-token KL 0.088 against BF16). MEASURED 2026-12-05 through switch.sh on QEngine 1.7.1 (GPU0 at 390 W): ready 44 s, 16 slots over a KV pool of one 262,144-token window, 6,567 of 40,960 expert groups (2.7 GB) in pinned host RAM next to the 20.8 GB INT8 n-gram table; bench.sh on its fresh boot 301.6 / 353.7 tok/s narrative / code, prefill 10,674 / 9,853 @10K / 90K (first token 0.87 / 9.5 s); verify-full all pass with vision 4/4, MTP acceptance length 2.71; verify-stress all pass, the ceiling ladder recalling all six rungs to 240,277 tokens (91% of 262,144). 1.7.0 measured the same within noise (301.2 / 349.1, ladder to 240,284). Context: 262,144 by default; 1.7.1 serves up to the model's native 1M through QE_EXTRA_ARGS=--max-ctx (about 512K fits one card at 16 slots, upstream), not measured here. Host RAM: MemAvailable fell 29.4 GB at ready with the archive off, 85.9 GB at QEngine's defaults (the 48 GB archive and 8 GB of pinned prompts, sized from MemAvailable and elastic). Effort is the model template's low / high / xhigh (default high, the card's); QEngine maps medium / minimal / max and none, and refuses any other name with HTTP 400 (wire-probed). Thinking budget by effort since #2273: low 8192 / high 16384 / xhigh 32768, with a `high` entry because QEngine keys its map by the rendered effort (measured), and thinking-row presence 1.5. Upstream's one-card figures (1.7.0 pre-release, club-3090 bench tools): 301 / 355 tok/s. DFlash2 drafter (RadixArk/Qwen4-35B-A3B-Dflash2, companion radixark-dflash2, mounted as the checkpoint's sibling Qwen4-35B-A3B-DFlash2; QEngine 1.7.2+ switches each conversation between it and MTP; FLASH_DFLASH=0 keeps MTP only): MEASURED 2026-12-05 on 1.7.2, 298.6 / 449.0 tok/s narrative / code (code +28 % over MTP only, prose level), prefill 10,340 / 9,787, verify-full all pass with vision 4/4, verify-stress all pass to 240,280; 0.23 GB on the card, 637 more expert groups host-backed."
     weights_companions:
       - radixark-dflash2
     gateway: false
@@ -5079,12 +5110,142 @@ entries:
     default_port: 8233
     kvcalc_key: SKIP
     status: incubating
-    status_note: "Qwen4-35B-A3B on two cards on QEngine's Qwen4 engine (libqflash_q35.so; from 1.7.0, out of upstream's preview label in 1.7.1, pinned 1.7.2) with the author's checkpoint A (qengine-int4-denseint8), QEngine's two-card default, D3: tensor parallel decode and both cards prefilling long prompts (FLASH_PAR=auto), with the K / V arrays' tails off on the TP ranks (FLASH_PFB_ALIAS_FRAC=0.05, the #60 workaround); FLASH_PAR=tp gives plain TP2, and the entrypoint then caps prefill batches at 6,144 rows (FLASH_PFB_BIG=4096). ⚠️ TWO-CARD CORRUPTION (bpx03/QEngine#60, docs/UPSTREAM.md): on two cards QEngine 1.7.x returns some long-prompt replies as fragment text (no log line) or empty (logged FAULT non-finite values in the prefill). Over every verify-stress needle rung (9.8K tokens and up) on 1.7.1: D3 on 15 of 69 bad, at the same requests after each fresh start; FLASH_PP_CP=0, which leaves a pipeline prefill on, 2 of 62; FLASH_PAR=tp 1 of 48 (one FAULT at slot 15, position 240,278); the single slug 0 of 38 on the same sequence. On 1.7.2: D3 5 of 23 at the same requests, plain TP2 0 of 38 (403.0 / 469.3 tok/s). verify-stress passes regardless; count the rungs. Cause, found 2026-12-06: kv_bound_rows caps the KV bound at one context, so prefill batches above 6,144 rows overwrite stored KV in the K / V arrays' tails once a two-card pool is ~93-96 % full. MEASURED 2026-12-06 at this compose's defaults (1.7.2, D3, DFlash2, FLASH_PFB_ALIAS_FRAC=0.05): KV pool 831,488 tokens, 409.8 / 616.1 tok/s, prefill 16,744 / 17,205 (first token 0.64 / 5.05 s), four verify-stress runs from 185K 0 of 28 rungs bad (5 of 23 without the setting); with FLASH_PAR=tp and FLASH_PFB_BIG=4096: KV pool 1,572,864, 403.2 / 624.7 tok/s, prefill 14,043 / 14,854, 0 of 28. MEASURED 2026-12-05 through switch.sh on QEngine 1.7.1 (two 3090s at 390 W, NVLink, the defaults then: plain TP2): ready 40 s, P2P kept for decode and prefill, every expert group on the cards, 16 slots over a KV pool of 1,620,992 tokens (6.2 windows of 262,144); bench.sh on its fresh boot 405.1 / 469.5 tok/s narrative / code, prefill 12,956 / 14,815 @10K / 90K (first token 0.77 / 5.9 s); verify-full all pass with vision 4/4, MTP acceptance length 2.67; verify-stress all pass, every rung recalled to 240,281 tokens. With D3 (own boot): 414.9 / 467.0 tok/s, prefill 16,397 / 16,555, KV pool 879,616. Host RAM: MemAvailable fell 86.1 GB at ready at QEngine's defaults (the elastic 48 GB archive and 8 GB of pinned prompts included); the fixed need is the single slug's, 30 GB. Effort as on qengine/qwen4-35b-a3b-single (default high). Context 262,144 by default; 1.7.1 serves up to 1M through QE_EXTRA_ARGS=--max-ctx (upstream), not measured here. Upstream's two-card figures (1.7.0 pre-release, D3, club-3090 bench tools): 405 / 491 tok/s, prefill first token 0.54-0.62 / 4.71-5.20 s. DFlash2 drafter (companion radixark-dflash2, as on the single): MEASURED 2026-12-05 on 1.7.2 with plain TP2, 403.7 / 588.3 tok/s (code +25 % over MTP only, prose level), prefill 14,250 / 14,807, KV pool 1,572,864, verify-full all pass with vision 4/4, verify-stress all pass to 240,279."
+    status_note: "Qwen4-35B-A3B on two cards on QEngine's Qwen4 engine (libqflash_q35.so; from 1.7.0, out of upstream's preview label in 1.7.1, pinned 1.7.4) with the author's checkpoint A (qengine-int4-denseint8), QEngine's two-card default, D3: tensor parallel decode and both cards prefilling long prompts (FLASH_PAR=auto); FLASH_PAR=tp gives plain TP2. TWO-CARD CORRUPTION on 1.7.0-1.7.2 (bpx03/QEngine#60, docs/UPSTREAM.md; fixed in 1.7.3, and 1.7.4, pinned here, keeps the fix): on two cards QEngine returned some long-prompt replies as fragment text (no log line) or empty (logged FAULT non-finite values in the prefill). Over every verify-stress needle rung (9.8K tokens and up) on 1.7.1: D3 on 15 of 69 bad, at the same requests after each fresh start; FLASH_PP_CP=0, which leaves a pipeline prefill on, 2 of 62; FLASH_PAR=tp 1 of 48 (one FAULT at slot 15, position 240,278); the single slug 0 of 38 on the same sequence. On 1.7.2: D3 5 of 23 at the same requests, plain TP2 0 of 38 (403.0 / 469.3 tok/s). verify-stress passes regardless; count the rungs. Cause, found 2026-12-06: kv_bound_rows capped the KV bound at one context, so prefill batches above 6,144 rows overwrote stored KV in the K / V arrays' tails once a two-card pool was ~93-96 % full. On 1.7.2 the compose ran a workaround (FLASH_PFB_ALIAS_FRAC=0.05; FLASH_PFB_BIG=4096 with FLASH_PAR=tp): 409.8 / 616.1 tok/s, prefill 16,744 / 17,205, 0 of 28 (with the DFlash2 drafter D3 never uses the tails: its prefill band replaces them). MEASURED 2026-12-06 at this compose's defaults (1.7.3, D3, DFlash2, QEngine's own big-batch settings, 390 W): KV pool 831,488 tokens, 402.4 / 595.2 tok/s, prefill 15,392 / 16,703 (first token 0.65 / 5.20 s); #60 re-test with big batches on the tails and the pool full, four verify-stress runs from 185K each: D3 without the drafter 0 of 28 (5 of 23 on 1.7.2), FLASH_PAR=tp 0 of 28 (406.7 / 612.1, prefill 14,233 / 14,585). MEASURED 2026-12-05 through switch.sh on QEngine 1.7.1 (two 3090s at 390 W, NVLink, the defaults then: plain TP2): ready 40 s, P2P kept for decode and prefill, every expert group on the cards, 16 slots over a KV pool of 1,620,992 tokens (6.2 windows of 262,144); bench.sh on its fresh boot 405.1 / 469.5 tok/s narrative / code, prefill 12,956 / 14,815 @10K / 90K (first token 0.77 / 5.9 s); verify-full all pass with vision 4/4, MTP acceptance length 2.67; verify-stress all pass, every rung recalled to 240,281 tokens. With D3 (own boot): 414.9 / 467.0 tok/s, prefill 16,397 / 16,555, KV pool 879,616. Host RAM: MemAvailable fell 86.1 GB at ready at QEngine's defaults (the elastic 48 GB archive and 8 GB of pinned prompts included); the fixed need is the single slug's, 30 GB. Effort as on qengine/qwen4-35b-a3b-single (default high). Context 262,144 by default; 1.7.1 serves up to 1M through QE_EXTRA_ARGS=--max-ctx (upstream), not measured here. Upstream's two-card figures (1.7.0 pre-release, D3, club-3090 bench tools): 405 / 491 tok/s, prefill first token 0.54-0.62 / 4.71-5.20 s. DFlash2 drafter (companion radixark-dflash2, as on the single): MEASURED 2026-12-05 on 1.7.2 with plain TP2, 403.7 / 588.3 tok/s (code +25 % over MTP only, prose level), prefill 14,250 / 14,807, KV pool 1,572,864, verify-full all pass with vision 4/4, verify-stress all pass to 240,279."
     weights_companions:
       - radixark-dflash2
     gateway: false
     serve_aliases: []
     required_sm: 8.6
+  qengine/qwen4-35b-a3b-single-autoround:
+    origin: core
+    model: qwen4-35b-a3b
+    weights_variant: autoround-int4-fp8ple
+    workload: long-ctx-single
+    engine: qengine
+    drafter: null
+    spec_method: mtp
+    kv_format: fp8_e4m3
+    act_format: 16bit
+    act8_capable: false
+    offload: engine
+    moe_cache: false
+    host_ram_gb: 30
+    kv_offload: null
+    chat_template: native
+    tp: 1
+    max_ctx: 262144
+    max_num_seqs: 16
+    mem_util: null
+    compose_path: models/qwen4-35b-a3b/qengine/compose/single/autoround-int4-fp8ple/mtp.yml
+    requires_nvlink: false
+    requires_homogeneous_arch: false
+    required_engine_features: []
+    default_port: 8237
+    kvcalc_key: SKIP
+    status: incubating
+    status_note: "club-3090's AutoRound W4A16 export (wasifb/Qwen4-35B-A3B-AutoRound-W4A16, the vLLM slug's download) on QEngine's Qwen4 engine (pinned 1.7.4), converted at the first start (models/qwen4-35b-a3b/qengine/patches/qengine-convert/: QEngine's converter + bpx03/QEngine#76; about 2 minutes, 40 GB more); the shared expert is RTN INT4, the one part not served as published (bpx03/QEngine#75). Negative AutoRound scales are exact on QEngine (sign-flip test, 2026-12-07); 8-pack on two cards 111 / 123 off, 127 / 135 on (pass at 1 / 3), level with the vLLM slug. Same engine settings as qengine/qwen4-35b-a3b-single."
+    weights_companions:
+      - radixark-dflash2
+      - autoround-int4-fp8ple-qengine
+    gateway: false
+    serve_aliases: []
+    required_sm: 8.6
+  qengine/qwen4-35b-a3b-dual-autoround:
+    origin: core
+    model: qwen4-35b-a3b
+    weights_variant: autoround-int4-fp8ple
+    workload: multi-stream-tenant
+    engine: qengine
+    drafter: null
+    spec_method: mtp
+    kv_format: fp8_e4m3
+    act_format: 16bit
+    act8_capable: false
+    offload: engine
+    moe_cache: false
+    host_ram_gb: 30
+    kv_offload: null
+    chat_template: native
+    tp: 2
+    max_ctx: 262144
+    max_num_seqs: 16
+    mem_util: null
+    compose_path: models/qwen4-35b-a3b/qengine/compose/dual/autoround-int4-fp8ple/mtp.yml
+    requires_nvlink: false
+    requires_homogeneous_arch: false
+    required_engine_features: []
+    default_port: 8238
+    kvcalc_key: SKIP
+    status: incubating
+    status_note: "club-3090's AutoRound W4A16 export (wasifb/Qwen4-35B-A3B-AutoRound-W4A16, the vLLM slug's download) on QEngine's Qwen4 engine (pinned 1.7.4), converted at the first start (models/qwen4-35b-a3b/qengine/patches/qengine-convert/: QEngine's converter + bpx03/QEngine#76; about 2 minutes, 40 GB more); the shared expert is RTN INT4, the one part not served as published (bpx03/QEngine#75). Negative AutoRound scales are exact on QEngine (sign-flip test, 2026-12-07); 8-pack on two cards 111 / 123 off, 127 / 135 on (pass at 1 / 3), level with the vLLM slug. Same engine settings as qengine/qwen4-35b-a3b-dual (D3 + DFlash2)."
+    weights_companions:
+      - radixark-dflash2
+      - autoround-int4-fp8ple-qengine
+    gateway: false
+    serve_aliases: []
+    required_sm: 8.6
+  strata/qwen4-35b-a3b-balanced-single:
+    origin: core
+    model: qwen4-35b-a3b
+    weights_variant: strata-balanced
+    workload: long-ctx-single
+    engine: strata
+    drafter: null
+    spec_method: mtp
+    kv_format: q8_0
+    act_format: 16bit
+    act8_capable: false
+    offload: engine
+    moe_cache: false
+    host_ram_gb: 34
+    kv_offload: null
+    chat_template: native
+    tp: 1
+    max_ctx: 262144
+    max_num_seqs: 1
+    mem_util: null
+    compose_path: models/qwen4-35b-a3b/strata/compose/single/strata-balanced/mtp.yml
+    requires_nvlink: false
+    requires_homogeneous_arch: false
+    required_engine_features: []
+    default_port: 8235
+    kvcalc_key: SKIP
+    status: incubating
+    status_note: "Qwen4-35B-A3B on one card on Strata's own Balanced .strata build (strata-engine/Qwen4-35B-A3B-Strata be0314cb: 22.64 GB, the tier Strata picks for 24 GB) with the Q8_0 n-gram table (21.76 GB, locked in host RAM), Qwen's MTP draft layer of 2026-12-07 (mounted over the old file, whose name Strata's setup expects) and the picture reader, on Strata's one-card strata-q4-lite engine (0.1.77 in 0.2.29's image; the launcher blocks the update feed). int8 KV, MTP (--spec 2), vision on, one request at a time at 262144. Validated 2026-12-06 through switch.sh on the pinned 0.2.28 image, GPU0 at 390 W: ready 92 s at the first start; 9,626 of 10,240 experts on the card (94%), the rest in pinned RAM. bench.sh on its own boot: 128.88 / 154.09 tok/s narrative / code (wall), prefill 2,957 / 2,796 tok/s at 10K / 90K, drafts accepted 69.6%, peak 23,728 MiB; verify-full all pass incl. vision 4/4; verify-stress all pass, recalled to 240,282 tokens. Re-measured 2026-12-09 with the new draft layer on 0.2.29, GPU1 at 390 W: 130.32 / 162.66 tok/s (wall), drafts accepted 72.4% (69.0% with the old layer on the same card), verify-full all pass incl. vision 4/4. host_ram_gb 34: below 31.6 GiB of RAM Strata's setup picks the Q4 n-gram table, which the weights don't hold; MemAvailable fell 28.0 GB at its lowest. QEngine's one-card slug decodes this model 2.3x / 2.8x faster on the same card (301.84 / 439.10, 1.7.3). The effort is the request's (unset = high; none = thinking off). Strata's tool-call repair doesn't arm for Qwen4 (Niko1221/Strata#8112). Needs at least 31.6 GiB of host RAM (else setup wants the Q4 table). ⚠️ Quality unmeasured (8-pack pending)."
+    weights_companions: []
+    gateway: false
+    serve_aliases: []
+  strata/qwen4-35b-a3b-ud-q4kxl-dual:
+    origin: core
+    model: qwen4-35b-a3b
+    weights_variant: unsloth-ud-q4kxl
+    workload: long-ctx-single
+    engine: strata
+    drafter: null
+    spec_method: mtp
+    kv_format: q8_0
+    act_format: 16bit
+    act8_capable: false
+    offload: engine
+    moe_cache: false
+    host_ram_gb: 50
+    kv_offload: null
+    chat_template: native
+    tp: 2
+    max_ctx: 262144
+    max_num_seqs: 3
+    mem_util: null
+    compose_path: models/qwen4-35b-a3b/strata/compose/dual/unsloth-ud-q4kxl/mtp.yml
+    requires_nvlink: false
+    requires_homogeneous_arch: false
+    required_engine_features: []
+    default_port: 8236
+    kvcalc_key: SKIP
+    status: incubating
+    status_note: "Qwen4-35B-A3B on two cards on the Strata engine (strata-q4-lite 0.1.75.1's strata program, 0.2.28's image; the launcher blocks the update feed): Unsloth's UD-Q4_K_XL GGUF (85a51187) given as the person's own files, layers split 0-19 / 20-39 (--layer-split auto; the cards named as GPU_ROLES, the last one Main), every one of the 10,240 profiled experts cached on the cards, the n-gram table locked in host RAM, int8 KV with 32,768 cells per attention layer on the cards and the rest streamed from pinned RAM, MTP from a draft layer setup builds from Qwen/Qwen4-35B-A3B's mtp.* tensors (--spec 3), vision on the CPU, up to three requests at once (--batch 3; only a single request drafts). The first start needs Hugging Face and runs two setups: ready in 4 min 36 s on 2026-12-06 through switch.sh, both cards at 390 W. bench.sh on its own boot: 220.56 / 252.62 tok/s narrative / code (wall), prefill 6,406 / 7,852 tok/s at 10K / 90K, drafts accepted 74.7%, 33,070 MiB on the two cards; verify-full all pass incl. vision 4/4; verify-stress all pass, recalled to 240,282 tokens. host_ram_gb 50 = MemAvailable's fall at ready (49.7 GB); 59.3 GB at its lowest during verify-stress (the compose header's worst case, 60), because Strata sizes its conversation cache from the free RAM. QEngine's two-card slug decodes this model 1.8x / 2.3x faster on the same cards (402.36 / 595.22 decode, 1.7.3). The effort is the request's (unset = high; none = thinking off). Strata's tool-call repair doesn't arm for Qwen4 (Niko1221/Strata#8112). ⚠️ Quality unmeasured (8-pack pending)."
+    weights_companions: []
+    gateway: false
+    serve_aliases: []
   vllm/qwen38-27b-multi4-fast:
     origin: core
     model: qwen3.8-27b
@@ -8355,6 +8516,57 @@ entries:
     gateway: false
     serve_aliases: []
     category: frontier
+  vllm/qwen4-35b-a3b-single-fast:
+    origin: core
+    model: qwen4-35b-a3b
+    weights_variant: autoround-int4-fp8ple
+    workload: long-ctx-single
+    engine: vllm-qwen4
+    drafter: null
+    spec_method: mtp
+    kv_format: fp8_e4m3
+    act_format: int8
+    act8_capable: true
+    offload: null
+    moe_cache: false
+    host_ram_gb: 8
+    kv_offload: null
+    chat_template: native
+    tp: 1
+    max_ctx: 200192
+    max_num_seqs: 4
+    mem_util: 0.95
+    compose_path: models/qwen4-35b-a3b/vllm-qwen4/compose/single/autoround-int4-fp8ple/humming-w8-mtp.yml
+    requires_nvlink: false
+    requires_homogeneous_arch: false
+    required_engine_features: []
+    default_port: 8241
+    kvcalc_key: SKIP
+    status: incubating
+    status_note: "Qwen4-35B-A3B on one card on vLLM's day-0 Qwen4 image (engine vllm-qwen4, vllm-project/vllm#71659 merged 2026-12-04 but in no release; the slug moves to vllm-stable when one carries it). club-3090's AutoRound W4A16 with Qwen's FP8 n-gram table (read from disk through the page cache), served W4A8 (humming, int8 activations) with int8 per-channel LM head / hyper-connections / shared experts and the input embedding in pinned host memory: whole-file overlays tied to the image digest (patches.yml vllm-qwen4-humming-w4a8, vllm-qwen4-club3090-w8, the latter a maintainer-approved exception 2026-12-06). FP8 KV, MTP n=2, 200,192 tokens, vision off. Validated 2026-12-06 through switch.sh on the catalogued compose (GPU0, 390 W): bench.sh 192.78 / 227.09 tok/s narrative / code (wall), prefill 9,731 / 9,324 at 10K / 90K, MTP acceptance length 2.18, peak 23,356 MiB; verify-full all pass; with Qwen's updated MTP (weights @94890df0, 2026-12-07) 202.65 / 244.16 wall (decode 210.82 / 258.25, +5.0 / +7.6%), acceptance length 2.38, verify-full all pass; verify-stress every probe passes, recalled to 183,535 tokens, but 722 MB free at the ceiling (< the 1,024 MB agent-safety threshold). host_ram_gb 8 (MemAvailable fell 7.1 GB). ⚠️ Quality unmeasured (W4A8 and the int8 heads change precision)."
+    weights_companions: []
+    gateway: false
+    serve_aliases: []
+    required_sm: 8.6
+    supported_sm:
+      - 8.6
+    served_name: qwen4-35b-a3b
+    sampler_profiles:
+      instruct:
+        temperature: 0.7
+        top_p: 0.8
+        top_k: 20
+        min_p: 0.0
+        presence_penalty: 1.5
+        repetition_penalty: 1.0
+      thinking:
+        temperature: 1.0
+        top_p: 0.95
+        top_k: 20
+        min_p: 0.0
+        presence_penalty: 1.5
+        repetition_penalty: 1.0
+    sampler_default_mode: thinking
 
 defaults:
   qwen3.6-27b:

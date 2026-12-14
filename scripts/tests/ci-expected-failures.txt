@@ -17,8 +17,6 @@
 #
 # Found 2026-12-02 by running `run-tests.sh --offline` with nvidia-smi off PATH; each one passes
 # on the reference rig.
-scripts/tests/test-bench-interconnect-qengine.sh bench_interconnect_block prints nothing without nvidia-smi, so the "layer 2 n/a" line it asserts is missing; stub nvidia-smi in the test
-scripts/tests/test-cpu-moe-split-fit.sh the fit reads free VRAM from the real nvidia-smi and gets "unset" on a GPU-less runner; stub nvidia-smi with fixed cards
 scripts/tests/test-diagnose-estate.sh an unguarded subprocess call to nvidia-smi raises FileNotFoundError and the test exits under set -e with an empty log; stub nvidia-smi (and catch the missing tool in the code)
 scripts/tests/test-estate-json.sh same unguarded nvidia-smi call as test-diagnose-estate (FileNotFoundError, empty log); stub nvidia-smi
 scripts/tests/test-hwdetect.sh the "real detect_hardware_sm() restored after the context" check compares against the live nvidia-smi answer, which is None on a runner; stub nvidia-smi or compare against the pre-context value

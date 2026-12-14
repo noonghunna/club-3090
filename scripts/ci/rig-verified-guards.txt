@@ -1,0 +1,17 @@
+# The catalog guards a `rig-verified` pull request still gets on CI's clean checkout, on top of the tree-wide floor
+# (run-tests.sh --changed <base> --tier0 --with <these>). They catch what a rig's own run can't: a file the slug
+# registers, mounts or lists that was never committed, and a catalog that only loads with the rig's local layer.
+# The add-model set of scripts/preflight-add-model.sh, the export tool's slug-table guard (export_pr.APPLY_GUARDS),
+# the baselines row and the canonical registry. One test name per line; `#` starts a comment.
+test-profiles-compat
+test-compose-registry-disk
+test-compose-status-drift
+test-compose-mounts-resolve
+test-model-weights-registry
+test-switch-registry-parity
+test-launch-registry-parity
+test-default-resolver
+test-docs-slugs-resolve
+test-docs-slug-tables
+test-new-slug-baseline
+test-registry-yaml-roundtrip

@@ -44,7 +44,9 @@ done < <(command grep -rlE '^\s*- LLAMA_ARG_MMPROJ_OFFLOAD' models/*/*/compose -
 # `docker compose config` resolves the container environment exactly as `up` does.
 SAMPLE=models/qwen3.8-27b/llama-cpp/compose/single/unsloth-iq4xs/q4kv-vision.yml
 instrument_failed=0
-if command -v docker >/dev/null 2>&1 && [[ -f "$SAMPLE" ]]; then
+# `docker compose version`, not `command -v docker`: a host (or a test sandbox) can have the docker
+# CLI without its compose plugin, and that is "no instrument", not a failed render (#2293).
+if docker compose version >/dev/null 2>&1 && [[ -f "$SAMPLE" ]]; then
   # A FAILED `docker compose config` IS NOT A FAILED KNOB. It used to arrive here as a
   # `JSONDecodeError` traceback (the document was piped into json.load with stderr dropped),
   # which in a Tier-0 sweep reads as "the mmproj knob is broken on this compose". Capture the
@@ -80,7 +82,7 @@ if command -v docker >/dev/null 2>&1 && [[ -f "$SAMPLE" ]]; then
     fails=$((fails+1))
   fi
 else
-  echo "NOTE: docker unavailable — static check only; the delivery-path leg did NOT run." >&2
+  echo "NOTE: docker compose unavailable — static check only; the delivery-path leg did NOT run." >&2
 fi
 
 if [[ $fails -gt 0 ]]; then

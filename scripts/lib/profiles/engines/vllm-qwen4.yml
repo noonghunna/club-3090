@@ -1,0 +1,70 @@
+schema_version: 1
+id: vllm-qwen4
+display_name: vLLM day-0 Qwen4 image (vllm/vllm-openai:qwen4, built from vllm-project/vllm#71659)
+type: vllm
+image_env: VLLM_IMAGE
+stability: experimental
+min_sm: 8.6
+lineage:
+  relation: derivative
+  base: vllm
+  base_version: "0.1.dev26393+gf247de72b"
+  source: https://github.com/vllm-project/vllm
+  source_ref: f247de72b
+  chain: []
+  delta: "vLLM's own day-0 image for Qwen4 (Qwen4MoeForConditionalGeneration: hyper-connections, QSA indexer, PLE n-gram table, MTP), published by the vLLM project from vllm-project/vllm#71659 (pushed 2026-12-04, the PR merged to main the same day; no vLLM release carries it yet). Python 3.14, transformers 5.24.1, Rust frontend (VLLM_USE_RUST_FRONTEND=1) with a native Qwen4 chat renderer. Not a vLLM release: pinned by digest, because the tag can be re-pushed."
+install:
+  method: docker_image
+  # vLLM's own day-0 image for Qwen4 (`vllm/vllm-openai:qwen4`, built from vllm-project/vllm#71659), pinned by
+  # digest because the tag can be re-pushed; it pulls without credentials. The slug's whole-file overlays are
+  # copies of files in THIS digest (models/qwen4-35b-a3b/vllm-qwen4/patches/README.md): re-derive them on any re-pin.
+  # Retire this engine when a vLLM release carries #71659: the slug moves to vllm-stable (maintainer 2026-12-06).
+  # pin-current: :qwen4 · vLLM 0.1.dev26393+gf247de72b (#71659 head 90d317c0) · Python 3.14, transformers 5.24.1 · pinned 2026-12-04 (local), catalogued 2026-12-06 · booted vllm/qwen4-35b-a3b-single-fast
+  # pin-earlier: none
+  spec: vllm/vllm-openai@sha256:63a160daa7b2c7eac713d2097c6d84d52d4ccf9a935788acdd610a563d39d286
+supported_model_families:
+  - qwen4-moe
+features: {}
+supported_kv_formats:
+  - bf16
+  - fp8_e4m3        # stored as uint8 with a byte decode below sm_89 (QSA FP8 path), measured on sm_86 2026-12-04
+supported_drafters:
+  - mtp             # the checkpoint's own 1-layer MTP head; n=2 measured best on one 3090
+supported_weight_formats:
+  - autoround       # INC path: experts on MarlinExperts INT4, dense on INCLinearMethod
+  - fp8
+required_overlays: []
+vendored_overlays: []   # the patched compose's whole-file overlays are compose-level, not engine-level (see notes)
+required_genesis: false
+effort:
+  supports_none: true
+  by_model:
+    qwen4-35b-a3b:
+      default_when_unset: high
+      supports_none: true
+      maps: {medium: high, minimal: low, max: xhigh}
+      evidence: >-
+        The image's native Qwen4 renderer (rust/src/chat/src/renderer/qwen4/encoding.rs at
+        vllm-project/vllm#71659 head 90d317c0): reasoning_effort is read from the request's
+        top-level field and chat_template_kwargs, falling back to --default-chat-template-kwargs;
+        only xhigh | high | low | off are accepted (none = off), anything else is an error; an
+        unset effort is high; enable_thinking / thinking contradicting the effort is rejected.
+        The composes pass exactly one control per mode ({"reasoning_effort": "<level>"} or
+        {"reasoning_effort": "off"}) and --reasoning-effort-map {"medium":"high","minimal":"low",
+        "max":"xhigh"} for the top-level field (the map does not rewrite chat_template_kwargs).
+  evidence: >-
+    The image's Rust frontend (rust/src/cmd/src/cli.rs at vllm-project/vllm#71659 head 90d317c0)
+    takes --default-chat-template-kwargs (merged under request kwargs, request wins) and
+    --reasoning-effort-map (rewrites the request's top-level reasoning_effort only); the Qwen4
+    renderer accepts none as off (encoding.rs off_as_none).
+notes: >
+  vLLM's day-0 Qwen4 image, the only vLLM build that runs Qwen4MoeForConditionalGeneration until a vLLM
+  release carries vllm-project/vllm#71659 (merged to main 2026-12-04; vllm-stable v0.34.0 does not know the
+  model). The maintainer's call (2026-12-06): one patched slug here, vllm/qwen4-35b-a3b-single-fast, and a
+  move to vllm-stable when a release has Qwen4. Its compose (models/qwen4-35b-a3b/vllm-qwen4/) mounts
+  whole-file overlays tied to this digest (patches.yml: vllm-qwen4-humming-w4a8, vllm-qwen4-club3090-w8):
+  our vllm-humming-w4a8 fixes (vllm#68194 via PR vllm#68202, vllm#68195 ours) on this image's humming.py, and
+  club3090-w8 (lulakien's W8 kernel, as vllm-inkling bakes it in, plus our hooks: int8 LM head /
+  hyper-connections / shared experts, input embedding in pinned host memory). FP8 KV on sm_86: the image
+  stores it as uint8 with a byte decode below sm_89 (the QSA FP8 path), validated on a 3090.
+  See docs/engines/VLLM_QWEN4.md.

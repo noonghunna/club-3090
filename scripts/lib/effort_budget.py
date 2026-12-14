@@ -38,6 +38,11 @@ READBACK_TAG = "[effort-budget]"
 READBACK_VERSION = "v1"
 
 LEVELS = ("low", "medium", "xhigh")
+# An optional rung, for a template whose `high` is an effort of its own (Qwen4-35B-A3B: low / high / xhigh). It
+# belongs to the compose: only a compose that passes --high has it, and only there does its knob
+# (THINKING_BUDGET_HIGH) override it. Left out, `high` stays the alias of xhigh below, so a compose that passes no
+# --high (every Qwen3.8 one) gets exactly the map it had, whatever the environment holds.
+OPTIONAL_LEVELS = ("high",)
 # The Qwen3.8 template's own clamps (models/qwen3.8-27b/vllm/patches/qwen38-reasoning-effort-template).
 ALIASES = {"minimal": "low", "high": "xhigh", "max": "xhigh"}
 
@@ -48,7 +53,8 @@ FLOOR_ENV = {"vllm": "CLUB3090_DEFAULT_THINKING_TOKEN_BUDGET", "sglang": "SGLANG
 # of ours and no floor variable. A hand-set QE_THINKING_BUDGET (a number or a map) is kept as it is.
 QENGINE_ENV = "QE_THINKING_BUDGET"
 ENGINES = ("qengine", "sglang", "vllm")
-LEVEL_KNOBS = {"low": "THINKING_BUDGET_LOW", "medium": "THINKING_BUDGET_MEDIUM", "xhigh": "THINKING_BUDGET_XHIGH"}
+LEVEL_KNOBS = {"low": "THINKING_BUDGET_LOW", "medium": "THINKING_BUDGET_MEDIUM", "high": "THINKING_BUDGET_HIGH",
+               "xhigh": "THINKING_BUDGET_XHIGH"}
 OFF_KNOB = "THINKING_BUDGETS"
 OFF_VALUES = ("off", "0", "false", "no", "none", "disabled")
 SERVER_EFFORT_KEYS = ("reasoning_effort", "default_reasoning_effort")
@@ -76,7 +82,7 @@ def _non_negative_int(name: str, value: Any) -> int:
 def _with_aliases(levels: Mapping[str, int]) -> dict:
     out = dict(levels)
     for alias, target in ALIASES.items():
-        if target in levels:
+        if target in levels and alias not in levels:  # a rung given explicitly (OPTIONAL_LEVELS) keeps its own budget
             out[alias] = levels[target]
     return out
 
@@ -107,6 +113,12 @@ def build_map(env: Mapping[str, str], defaults: Mapping[str, Any]) -> Optional[d
             levels[level] = _non_negative_int(f"default {level}", defaults[level])
         else:
             raise BudgetConfigError(f"no budget for '{level}': set {knob} or pass --{level}")
+    for level in OPTIONAL_LEVELS:  # only on a compose that declares the rung (--<level>)
+        if defaults.get(level) is None:
+            continue
+        knob = LEVEL_KNOBS[level]
+        raw = (env.get(knob) or "").strip()
+        levels[level] = _non_negative_int(knob, raw) if raw else _non_negative_int(f"default {level}", defaults[level])
     return _with_aliases(levels)
 
 
@@ -226,13 +238,19 @@ def _shell_quote(value: str) -> str:
     return "'" + value.replace("'", "'\"'\"'") + "'"
 
 
-def qengine_value(budgets: Mapping[str, int]) -> str:
+def qengine_value(budgets: Mapping[str, int], extra: tuple = ()) -> str:
     """QEngine's --thinking-budget / QE_THINKING_BUDGET map: `low:N,medium:N,xhigh:N` (the canonical levels only;
-    QEngine folds the aliases the same way)."""
-    return ",".join(f"{level}:{budgets[level]}" for level in LEVELS)
+    QEngine folds the aliases the same way), with `high:N` when the map has that rung of its own."""
+    levels = [lv for lv in ("low", "medium", "high", "xhigh") if lv in LEVELS or lv in extra]
+    return ",".join(f"{level}:{budgets[level]}" for level in levels)
 
 
-def _shell_env_qengine(args: argparse.Namespace, env: Mapping[str, str], budgets) -> int:
+def given_optional(env: Mapping[str, str], defaults: Mapping[str, Any]) -> tuple:
+    """The OPTIONAL_LEVELS the compose declares (--<level>), in order."""
+    return tuple(lv for lv in OPTIONAL_LEVELS if defaults.get(lv) is not None)
+
+
+def _shell_env_qengine(args: argparse.Namespace, env: Mapping[str, str], budgets, extra: tuple = ()) -> int:
     hand = (env.get(QENGINE_ENV) or "").strip()
     if hand:
         # The engine's own knob wins: QEngine validates it at start-up (from 1.3.4.3 a bad value stops the server).
@@ -250,17 +268,17 @@ def _shell_env_qengine(args: argparse.Namespace, env: Mapping[str, str], budgets
         raise BudgetConfigError("no default effort: pass --default-effort (the compose's QE_REASONING_EFFORT)")
     if default_effort not in budgets:
         raise BudgetConfigError(f"default effort {default_effort!r} has no budget (map: {sorted(budgets)})")
-    print(f"export {QENGINE_ENV}={_shell_quote(qengine_value(budgets))}")
+    print(f"export {QENGINE_ENV}={_shell_quote(qengine_value(budgets, extra))}")
     print(readback_line(budgets, default_effort, budgets[default_effort], engine=args.engine), file=sys.stderr)
     return 0
 
 
 def cmd_shell_env(args: argparse.Namespace) -> int:
     env = os.environ
-    defaults = {"low": args.low, "medium": args.medium, "xhigh": args.xhigh}
+    defaults = {"low": args.low, "medium": args.medium, "high": args.high, "xhigh": args.xhigh}
     budgets = build_map(env, defaults)
     if args.engine == "qengine":
-        return _shell_env_qengine(args, env, budgets)
+        return _shell_env_qengine(args, env, budgets, given_optional(env, defaults))
     floor_env = FLOOR_ENV[args.engine]
     if budgets is None:
         # Non-empty stdout keeps the entrypoint's `|| exit 1` + eval pattern honest.
@@ -307,6 +325,9 @@ def main(argv: Optional[list] = None) -> int:
     p.add_argument("--default-effort", help="the compose's default effort (REASONING_EFFORT)")
     for level in LEVELS:
         p.add_argument(f"--{level}", help=f"default budget for '{level}' ({LEVEL_KNOBS[level]} overrides)")
+    for level in OPTIONAL_LEVELS:
+        p.add_argument(f"--{level}", help=f"optional rung '{level}' ({LEVEL_KNOBS[level]} overrides); left out, "
+                                          f"'{level}' takes {ALIASES[level]}'s budget")
     p.set_defaults(func=cmd_shell_env)
     r = sub.add_parser("readback-budget", help="the budget a server applies, from its boot log")
     r.add_argument("--line", required=True, help="log text containing the readback line, or - for stdin")

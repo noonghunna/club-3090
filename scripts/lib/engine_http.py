@@ -62,6 +62,21 @@ def _known(url):
     return _KEYS.get(url) or _env_key()
 
 
+def known(url):
+    """Public form of the rule above, for a caller that must send a key it already has.
+
+    A caller with its own transport (served_context.py's curl, so the request stays visible
+    to the tests' mock) asks this instead of reading ``_KEYS``: same answer, one home for
+    the lookup.
+    """
+    return _known(url)
+
+
+def resolve_needed(url):
+    """True when a 401 may still be answered by asking the key rule — nothing cached for URL."""
+    return not _KEYS.get(url)
+
+
 def headers(url, base=None):
     """Base headers plus the engine's key when one is already known (lazy: no resolution)."""
     h = dict(base if base is not None else {"Content-Type": "application/json"})

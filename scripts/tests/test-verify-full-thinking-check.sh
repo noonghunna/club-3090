@@ -1,9 +1,9 @@
 #!/usr/bin/env bash
 # c3-test-tier: unit
-# test-verify-full-thinking-check.sh — verify-full [7/10] must pass a healthy concise
+# test-verify-full-thinking-check.sh — verify-full [7/11] must pass a healthy concise
 # thinker and still fail the real faults.
 #
-# WHY: [7/10] asked "What is 2+2?" and FAILED any reasoning under 50 chars. Concise or
+# WHY: [7/11] asked "What is 2+2?" and FAILED any reasoning under 50 chars. Concise or
 # adaptive thinkers answer that with a line of thought or none, so healthy boots scored
 # 9/10: ThinkingCap-Qwen3.8 (41 chars, #1418) and MiMo-V2.6 (empty, flaky). The check
 # exists to prove thinking engaged and was parsed into its own field; short reasoning
@@ -76,7 +76,7 @@ BODY2="not json"                          case_ "adaptive: empty, then unparseab
 # The easy question must need a few steps: "What is 2+2?" is what made this check flaky.
 case_ "(request capture)" pass "$R300" "17:48" stop > /dev/null
 if command grep -q '2+2' "$TMP/req.json.1"; then
-  echo "FAIL: [7/10] still sends the 2+2 prompt, which concise/adaptive thinkers answer without reasoning" >&2; fails=$((fails+1))
+  echo "FAIL: [7/11] still sends the 2+2 prompt, which concise/adaptive thinkers answer without reasoning" >&2; fails=$((fails+1))
 else
   echo "  ok  prompt is not the trivial 2+2"
 fi

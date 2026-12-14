@@ -15,8 +15,8 @@
 #   8. 1.3.5.4's Flash-Next "[qflash] parallel mode" lines, which now name decode's path, change nothing
 #      (real 1.3.5.4 lines)
 # Hermetic: the function is extracted from bench.sh. The log reader is the real p2p_qengine_transport
-# from lib/p2p-state.sh (report.sh reads QEngine through it too, #1862); the other p2p_* helpers and
-# docker are stubs.
+# from lib/p2p-state.sh (report.sh reads QEngine through it too, #1862); the other p2p_* helpers,
+# docker and nvidia-smi are stubs.
 set -euo pipefail
 export CLUB3090_CONFIG_DIR=/nonexistent/club-3090-test-config   # tests never read your real settings (#1466)
 export PYTHONUTF8="${PYTHONUTF8:-1}"   # #779
@@ -37,6 +37,11 @@ esac
 exit 0
 SH
 chmod +x "$TMP/bin/docker"
+# bench_interconnect_block returns before printing anything when nvidia-smi is not on PATH (a box
+# without the driver tools, or a test sandbox without them: #2293). The p2p_* helpers it would ask
+# are stubbed below, so a no-op nvidia-smi keeps this hermetic.
+printf '#!/usr/bin/env bash\nexit 0\n' > "$TMP/bin/nvidia-smi"
+chmod +x "$TMP/bin/nvidia-smi"
 
 block() {  # <container> <log> -> the block's output
   QE_LOG="$2" CONTAINER="$1" PATH="$TMP/bin:$PATH" bash -c '
