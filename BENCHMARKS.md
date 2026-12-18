@@ -487,6 +487,40 @@ acceptance signal and buys nothing.
 | **Not our compose:** QEngine **1.7.4** (build `3fe0a6b`) against **1.7.3** (`7058ef9`), by tag and checked by banner, **TP4**, `--max-ctx 262144`, server defaults, the pack's own drafter `auto` (DFlash2 for one sequence, MTP in batched steps), one boot a pin | @Hazelhof (4× RTX 5080 16 GB sm_120, Gen5 x8 behind a PCIe switch, P2P on all pairs, 250 W; GPU0 at 252 W) | fp8 e4m3 | 262144 (pool 1,019,904 tokens) | — (`bench.sh` not run at this shape: the cell is one 90K depth probe a pin, three repeats) | 7,479 / 7,499 / 7,511 at 74,440 tokens (engine line; 1.7.3 7,494 / 7,499 / 7,559); TTFT at 90K 10.04–10.09 s (1.7.3 9.98–10.06 s) | not given | 2026-12-08 (reported) | Soak: — (not run, nor verify-stress). 🐣 community ([#2278](https://github.com/noonghunna/club-3090/issues/2278)): the INT4 dense pack, served as `qwen3.8-27b-qengine`. Level: decode at 74K depth 240.7 / 284.6 / 296.4 (1.7.3 258.5 / 255.4 / 291.5), three repeats of one request spreading more than the pins differ. 1.7.4's archive pin-pause repair not exercised: 10 rounds × 3 concurrent streamed conversations, median TTFT of rounds 8–10 over rounds 1–3 = 1.01 (1.7.3 0.97); the archive was pinned at start (42.9 GB in 10.5 s), so the slow registration never happened. |
 | ↳ same rig, **TP2 on QEngine 2.0.0** (`@sha256:3406f136…`, revision `fb7e324`), the 27B INT4 QEngine pack (18.1 GB, local), **`QE_P2P=0`** (peer access off), `--max-ctx 131072`: 2.0.0's host-staged copy-engine all-reduce for prefill (`QE_HOST_CE_2C`, on by default on two cards without peer access) against the older SM path (`QE_HOST_CE_2C=0`) | @Hazelhof (2 of the cards; power not stated) | fp8 e4m3 | 131072 | **241.7 / 445.4** decode (CV 3.0% / 5.1%); `QE_HOST_CE_2C=0`: 234.5 / 416.3 (CV 0.6% / 5.0%) | **6,570** @10K (CV 0.5%) · **5,300** @90K; `QE_HOST_CE_2C=0`: 3,862 (CV 0.1%) · 3,531 | not given | 2026-12-09 (reported) | 🐣 community ([#2287](https://github.com/noonghunna/club-3090/issues/2287)): `bench.sh` at `1df37cf`, 2 warm-ups + 5 runs, prefill probe on; boots per arm not stated. The copy-engine path: prefill **+70% @10K / +50% @90K**, TTFT −39% / −36% (1,578 / 17,632 ms against 2,590 / 27,441), decode +3.1% / +7.0% (near the arms' CVs). The engine's probe reads a 26.5–26.7 GB/s host link (Gen5 x8); the release notes give +15% / +12%, likely measured on a narrower link. |
 
+### 3× RTX 5080 (16 GB) — QEngine 2.4.0, community
+
+[Community report #2309](https://github.com/noonghunna/club-3090/issues/2309) used three of the rig’s four RTX 5080s at 250 W per card with PCIe Gen5 x8 P2P. QEngine 2.4.0 (build `b6e103c`, image `ghcr.io/bpx03/qengine@sha256:d2e72f5f2cc8f458e81c2329319016f269e617b562b6278589f4c3240931c8ed`) served `RedHatAI/Qwen3.8-27B-INT4` with fp8 KV, `--max-ctx 262144` and 16 seats. At startup, QEngine fetched and loaded the DFlash2 drafter `syvai/Qwen3.8-27B-DFlash2-W4A16@4d30ec73` for single-stream decoding. The tuned MTP assets were missing, so QEngine fell back to the checkpoint’s MTP head ([bpx03/QEngine#150](https://github.com/bpx03/QEngine/issues/150)). The benchmark harness at `597045d7` ran three warm-ups followed by five measured runs per workload.
+
+| Workload | Wall tok/s | Decode tok/s | TTFT (ms) | CV (wall/decode) |
+| --- | ---: | ---: | ---: | ---: |
+| Narrative | **283.20** | 285.17 | 24 | 0.6% / 0.6% |
+| Code | **419.36** | 426.89 | 26 | 6.6% / 6.5% |
+
+The concurrency probe ran three rounds with 256 prompt tokens and 256 generated tokens per request.
+
+| Concurrency | Per-stream tok/s | Aggregate tok/s |
+| --- | ---: | ---: |
+| N=1 | 413.3 | 370.8 |
+| N=2 | 288.9 | 503.3 |
+| N=4 | 235.8 | 773.2 |
+
+- `verify-full` passed 9 checks and skipped 3 (Genesis requires vLLM, no default budget was set, and vision was unavailable on the text-only server). MTP acceptance length was **6.39**.
+- `verify-stress` passed 8/8 checks. Boundary checks passed 5/5, and the context ceiling ladder passed 6/6 rungs up to 240,661 tokens (91% of 262,144).
+- Fresh soak (10×5) **PASS** with 0/50 silent-empty responses, p50 decode 490.04 tok/s, 99.7% retention and maximum growth of 108 MiB against a 200 MiB limit.
+- Continuous soak (5×5) **PASS** with 0/25 silent-empty responses, p50 decode 553.90 tok/s, 100% retention and 0 MiB growth.
+
+**Greedy output compared with QEngine 2.3.0**
+
+QEngine 2.4.0 defaults to `QE_DEC_D8=17`, enabling W4A8 batched-decode GEMM for 17–64 rows.
+
+| QEngine | c=1 hash | c=4 hash | c=8 hash | Wall time (c=4 / c=8) |
+| --- | --- | --- | --- | ---: |
+| 2.3.0 | `1812aa78255c` | `1812aa78255c` ×4 | `1812aa78255c` ×8 | 0.51 / 0.90 s |
+| 2.4.0 defaults | `1812aa78255c` | `344000e48f27` ×4 | `344000e48f27` ×8 | 0.52 / 0.91 s |
+| 2.4.0 with `QE_DEC_D8=0` | `1812aa78255c` | `1812aa78255c` ×4 | `1812aa78255c` ×8 | 0.51 / 0.89 s |
+
+In this probe, the new default batched path gave no measurable wall-time benefit on this rig. Disabling it restored the earlier batched output. Pin `QE_DEC_D8=0` specifically when checking batched greedy reproducibility across these versions.
+
 ### Single-card (1× RTX 3090) — vLLM derivatives
 
 | Compose | Rig | KV | Max ctx | Narr / Code TPS | PP tok/s | Peak VRAM | Date | Notes |
