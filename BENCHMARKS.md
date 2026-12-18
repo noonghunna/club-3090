@@ -1071,6 +1071,14 @@ compare rows on narrative.
 
 ---
 
+## Hy4-Flash (Project Maya — 🐣 incubating)
+
+| Compose | Rig | KV | Max ctx | Narr / Code TPS | PP tok/s | Peak VRAM | Date (UTC) | Notes |
+| --- | --- | --- | ---: | ---: | ---: | ---: | --- | --- |
+| [`strata-maya/hy4-flash-dual-maya-l`](models/hy4-flash/strata-maya/compose/dual/maya-l/mtp.yml), Project Maya **v1.2.5**, stock Maya-L (IQ4_XS experts, MTP) | [Community #2304](https://github.com/noonghunna/club-3090/issues/2304) (2× CMP 170HX 64 GiB, PCIe Gen2 x16 each, **140 W cap per card** (56% of the 250 W default), no NVLink, driver-granted peer access with engagement unconfirmed) | `KV=auto` (recipe default) | 262,144 | **86.44 / 120.32** decode (CV 3.1% / 1.4%, n=5) · 86.28 / 119.95 wall | 1,419.04 at 9,999 tokens · Prefill **1,400.31** @10K · **1,210.01** @90K | 114,854 MiB across both cards | 2026-12-12 | Soak: ✓ PASS (continuous, 0 errors, 0/25 silent-empty turns, 0 MiB VRAM growth, 100% TPS retention). Functional and stress verification passed, including the 240,108-token context ceiling test. Agentic TTFT rose from 363 ms to 5,852 ms over 12 turns. Contributor-reported **8-pack pass@1** with thinking ON **126/150**, OFF **125/150**. **Non-canonical** due to server-default sampling (temperature 0.9, `top_p` 1.0), a 4,096-token answer budget and older sandbox images. |
+
+---
+
 ## Ornith-1.0 (DeepReinforce agentic-coding fine-tunes — 🧪 experimental)
 
 DeepReinforce agentic-coding RL fine-tunes of the Qwen3-Next family (`qwen35` 9B dense-hybrid · `qwen35moe` 35B-A3B). Both land **in-band with the base Qwen** on general capability — the fine-tune's value, where any, is coding (the 35B edges the base on aider; the 9B is a footprint play). ik_llama GGUF, drafter-free ngram, full 262K.
