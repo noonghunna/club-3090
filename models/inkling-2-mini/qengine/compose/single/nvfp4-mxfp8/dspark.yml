@@ -184,7 +184,7 @@ services:
         # Unset, it is the template's own default, high (0.9).
         _reff="$${REASONING_EFFORT:-high}"
         case "$$_reff" in none|minimal|low|medium|high|xhigh|max) : ;; *) echo "[reasoning] REASONING_EFFORT='$$_reff' must be none|minimal|low|medium|high|xhigh|max" >&2; exit 1 ;; esac
-        if ! grep -qF QE_REASONING_EFFORT /app/server/app.py; then
+        if ! grep -qrF QE_REASONING_EFFORT /app/server/; then
           echo "[reasoning] this image's server/app.py doesn't read QE_REASONING_EFFORT, so the default effort can't be set." >&2
           echo "[reasoning] Fix: QEngine 1.3.1 or later; see docs/engines/QENGINE.md." >&2
           exit 1
