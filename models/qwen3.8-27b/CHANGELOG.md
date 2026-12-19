@@ -437,3 +437,7 @@ Qwen3.8-27B onboarded as 🐣 Incubating across llama.cpp + vLLM (1/2/4/8 cards)
 The `qengine` pin moves from 2.0.0 to 2.1.0 (`2.1.0-vision`, `sha256:db4f3a45…`). `QE_MAX_SEQS` becomes the most conversations at once, and a slot takes memory only while its conversation is active (`QE_SLOT_LAZY=0` gives the fixed slots back; greedy output unchanged). Upstream, on three cards: 4 at once +11 %, KV pool 1,229,824 → 1,374,208 tokens at the default 16. The composes change
 only their image pin and Engine line. Not booted on this bump (the one-slug rule boots
 `qengine/qwen4-35b-a3b-single-autoround`). Notes: `docs/engines/changelogs/QENGINE.md`.
+
+## 2026-12-19 — QEngine 2.5.0 for the `qengine/qwen38-27b-*` slugs
+
+The `qengine` pin jumps from 2.1.0 to 2.5.0 (`2.5.0-vision`, `sha256:f7c20574…`), four releases. For the 27B the visible change is 2.4.0's W4A8 batched-decode GEMM for 17-64-row passes (draft verification, several conversations): upstream two cards +4.9 % at 4 conversations, single stream +1.2 %; its greedy output can differ from 2.3.0 in the last digits (next-token KL 5-7e-4 against the 16-bit path; `QE_DEC_D8=0` reverts). 2.2.0 keys the 27B's GEMM-tune cache by kernel code so it survives updates. The composes change only their image pin and Engine line. Not booted on this bump (the one-slug rule boots `qengine/qwen4-35b-a3b-single-autoround`, which needs both GPUs). Notes: `docs/engines/changelogs/QENGINE.md`.

@@ -241,3 +241,7 @@ pin. Not booted: neither slug's EXL3 weights are on the reference rig.
 The `qengine` pin moves from 2.0.0 to 2.1.0 (`2.1.0-vision`, `sha256:db4f3a45…`). `FLASH_MAX_SEQS` becomes the most conversations at once, and a slot takes memory only while its conversation is active (`FLASH_DYN_SLOTS=0` gives the fixed slots back; greedy output unchanged). Upstream, on two cards: one conversation +4.7 % / +7.1 % (narrative / code), 4 / 8 at once +27 % / +22 %. The composes change
 only their image pin and Engine line. Not booted on this bump (the one-slug rule boots
 `qengine/qwen4-35b-a3b-single-autoround`). Notes: `docs/engines/changelogs/QENGINE.md`.
+
+## 2026-12-19 — QEngine 2.5.0 for the `qengine/qwen38-flash-next-*` slugs
+
+The `qengine` pin jumps from 2.1.0 to 2.5.0 (`2.5.0-vision`, `sha256:f7c20574…`), four releases. For Flash-Next on two cards the gains are 2.4.0's faster batched decode (+5.4 % at 4 conversations, `FLASH_EC_PF`) and prefill (32K prompt 2.4 % faster), with code +10.9 % single-stream; 2.5.0 adds a two-card image-position fix and a lossless pause/resume. The composes change only their image pin and Engine line. Not booted on this bump (the one-slug rule boots `qengine/qwen4-35b-a3b-single-autoround`, which needs both GPUs). Notes: `docs/engines/changelogs/QENGINE.md`.
