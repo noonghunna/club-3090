@@ -161,6 +161,10 @@ PER_ID = {
     # `maps`), and the run config's high when a request names none (wire-probed on both).
     "qwen4-35b-a3b-balanced": (["low", "high", "xhigh", "max", "medium"], "high", "llamacpp"),
     "qwen4-35b-a3b-ud-q4_k_xl": (["low", "high", "xhigh", "max", "medium"], "high", "llamacpp"),
+    # NemoChonk-Nano-95B-A7B on Strata's strata-nemochonk engine (strata/nemochonk-nano-95b-a7b-compact-dual,
+    # 🐣, 2026-12-20): model card levels low / high / max, default high, with the fold sources Strata's
+    # NemoChonk dialect takes that litellm names (minimal -> low, medium -> high, xhigh -> max; engines/strata.yml).
+    "nemochonk-compact": (["low", "high", "max", "medium", "minimal", "xhigh"], "high", "nemochonk"),
 }
 # The client families, not the routes: which sit behind LiteLLM's Responses -> chat
 # bridge (omp adds `summary: "auto"` to the reasoning object and the bridge forwards the
@@ -169,7 +173,7 @@ PER_ID = {
 # 2026-12-04: "llamacpp" joins for Qwen4-35B-A3B — mainline llama.cpp ships no /v1/responses, so
 # the same bridge would forward omp's whole {effort, summary} object as reasoning_effort. Same
 # reason class as flashnext/glm; unprobed on this slug.
-SUMMARY_FALSE = {"flashnext", "glm", "llamacpp"}
+SUMMARY_FALSE = {"flashnext", "glm", "llamacpp", "nemochonk"}
 BUDGET = {"qwen38", "flashnext"}
 
 # Which engines' rows answer to each route id. The ladder and the default can stay equal
@@ -202,6 +206,7 @@ PER_ID_ENGINES = {
     "qwen4-35b-a3b": {"llama-cpp-local", "qengine", "strata-maya", "vllm-qwen4"},
     "qwen4-35b-a3b-balanced": {"strata"},
     "qwen4-35b-a3b-ud-q4_k_xl": {"strata"},
+    "nemochonk-compact": {"strata"},
 }
 
 def group(name):
@@ -228,7 +233,7 @@ root, printed = sys.argv[1], sys.argv[2]
 FLAGS = {"--served-model-name", "--served-name", "--alias", "--model-name"}
 STRATA = {"qwen": "qwen3.8-flash-next", "swift": "swift-1.5",
           "unsloth": "qwen3.8-flash-next-unsloth", "inkling-2-mini": "inkling-2-mini",
-          "qwen4-35b-a3b": "qwen4-35b-a3b"}
+          "qwen4-35b-a3b": "qwen4-35b-a3b", "nemochonk": "nemochonk"}
 NAME = re.compile(r"[A-Za-z0-9][\w.\-]*")
 def resolved(tok):
     m = re.fullmatch(r"\$\{\w+:-([^}]+)\}", tok)      # ${SERVED_NAME:-x} -> its default
@@ -253,7 +258,8 @@ def after_flags(tokens):
 served = set()
 by_file = {}
 for model_dir in ("qwen3.8-27b", "thinkingcap-qwen3.8-27b", "qwen3.8-flash-next",
-                  "glm-5.3-flash", "hy4-flash", "inkling-2-mini", "qwen4-35b-a3b"):
+                  "glm-5.3-flash", "hy4-flash", "inkling-2-mini", "qwen4-35b-a3b",
+                  "nemochonk-nano-95b-a7b"):
     for f in sorted(glob.glob(os.path.join(root, "models", model_dir, "*", "compose",
                                            "*", "*", "*.yml"))):
         doc = yaml.safe_load(open(f, encoding="utf-8")) or {}
@@ -300,7 +306,7 @@ for model_dir in ("qwen3.8-27b", "thinkingcap-qwen3.8-27b", "qwen3.8-flash-next"
 # generator's rule is "the compose's names, or the registry name when it declares none",
 # so the expected set here needs the same fallback.
 COVERED = {"qwen3.8-27b", "thinkingcap-qwen3.8-27b", "qwen3.8-flash-next", "glm-5.3-flash",
-           "hy4-flash", "inkling-2-mini", "qwen4-35b-a3b"}
+           "hy4-flash", "inkling-2-mini", "qwen4-35b-a3b", "nemochonk-nano-95b-a7b"}
 sys.path.insert(0, os.path.join(root, "scripts", "lib"))     # the registry reader only
 from litellm_sync import registry_variants
 for _v in registry_variants(root):

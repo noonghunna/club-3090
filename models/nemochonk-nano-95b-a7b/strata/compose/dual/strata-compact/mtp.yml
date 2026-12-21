@@ -1,0 +1,99 @@
+# ===========================================================================
+# Profile (at-a-glance):
+#   Model:     NemoChonk-Nano-95B-A7B Compact — Strata's own .strata build (strata-engine/NemoChonk-Nano-95B-A7B-Preview-Strata,
+#              revision d3b31049: NemoChonk-Nano-95B-A7B-Compact.strata 38.15 GB / 35.53 GiB, plus the
+#              DMTP5 drafter (1.08 GB), Vision shard (1.74 GB) and tokenizer/ folder). Mistral 5 Nano
+#              NemoChonk: 95.2B total / 6.7B active MoE (512 routed experts top-10 + 1 shared, 28 latent-768
+#              shortcut-MoE layers, 32 GDP recurrent mixers, 8 NoPE sparse-MQA/DSA layers).
+#   Engine:    Strata (the release engines/strata.yml pins) — upstream's own image ghcr.io/niko1221/strata:<release>-cuda13,
+#              pinned by digest, running its strata-nemochonk shape engine (0.1.87 in 0.2.36's image); club-3090's
+#              launcher (models/qwen3.8-flash-next/strata/launcher/) applies the launch settings
+#   Topology:  Dual 3090, both cards on the CUDA peer path (--peer-device: every expert resident across the
+#              two cards; no NCCL or NVLink needed). Compact's ~30.5 GiB of experts fit in the two 24 GB cards.
+#   Drafter:   DMTP5 — NemoChonk-Nano-95B-A7B-DMTP5.strata (1.08 GB), Strata's built-in Fast Partial-MTP
+#              shard; on by default on Ampere 24 GB cards in 0.2.36 (DRAFTING unset = Strata's default)
+#   KV:        bf16 (KV=bf16, Strata's default for NemoChonk; q8_0 or q4_0 for one launch)
+#   Vision:    yes (NemoChonk-Nano-95B-A7B-Vision.strata, 1.74 GB; read on the CPU on 24 GB cards)
+#   Max ctx:   262144
+#   Genesis:   N/A — Genesis is Qwen3-Next-specific
+#   Status:    🐣 Incubating
+#   Caveats:   Not gate-passing yet: continuous soak and thinking-OFF quality remain owed. Contributor PR #2331
+#              reports thinking-ON 8-pack 131/150 and fresh-session soak PASS. One request at a time
+#              (strata-nemochonk has no slot flag yet). The launcher makes Strata's update feed unreachable
+#              inside the container, so the engine is the one the pinned image ships; the model folder holds
+#              every file setup needs, so the first start fetches nothing. Reasoning effort is the request's
+#              (low, high = unset default, max; none = thinking off; minimal -> low, medium -> high, xhigh / max -> max); model-card
+#              sampling defaults (temperature 1.0, top_p 1.0, min_p 0.005), penalties refused by the engine.
+#              Host needs NVIDIA driver >= 580 (CUDA 13) and an AVX2 CPU; x86-64 only. Model license: Mistral 5
+#              Ecosystem Open-Weight License (modified MIT; Model-as-a-Service or > $1B 12-month revenue needs
+#              Mistral's separate commercial license).
+#              MEASURED 2026-12-20 through switch.sh on the pinned 0.2.36 image (strata-nemochonk 0.1.87),
+#              two cards (RTX 3090 + RTX 3090 Ti), the mounted weights read-only at /gguf: ready in 68 s
+#              at the first start (setup checked the files, planned 37.9 GiB across "2 cards together,
+#              fits in video memory" with tier A, and started; the engine log shows Main GPU 1 / Helper
+#              GPU 0, 14,336 expert slots in VRAM), verify-full all pass (11/11, 2 skipped; vision 4/4,
+#              DMTP5 draft acceptance 0.9683 from 126 drafted tokens). No network was needed. Registry
+#              host_ram_gb 32 is upstream's published Compact minimum, not a measured fall.
+# CPU-Offload-Host-RAM-GB: 32
+#   ⤷ Upstream's published minimum for Compact (32 GB system RAM); at the previous 131072 default with the experts across the two
+#     cards the engine's memory plan puts the experts in video memory, with the picture reader (1.74 GiB) on
+#     the CPU. Registry `host_ram_gb` (32) matches. Re-measure at the first boot and lower only if measured.
+#   Best for:  NemoChonk-Nano-95B-A7B Compact on TWO 3090s on Strata's .strata pack
+# ---------------------------------------------------------------------------
+# Strata (github.com/Niko1221/Strata) runs NemoChonk-Nano-95B-A7B's .strata packs on its strata-nemochonk shape
+# engine: see docs/engines/STRATA.md. The whole weights folder is mounted read-only at /gguf and named as the
+# person's own files (MODEL_PATH=/gguf); setup picks NemoChonk-Nano-95B-A7B-Compact.strata by --model Compact,
+# reads the tokenizer from tokenizer/ beside it, and uses the Vision and DMTP5 shards there without downloading.
+# Every request needs `Authorization: Bearer <key>`: the container's API_KEY, club-3090's default
+# (club-3090-strata-local-key) unless STRATA_API_KEY is set; our scripts send it themselves.
+#   bash scripts/switch.sh --force strata/nemochonk-nano-95b-a7b-compact-dual
+# NemoChonk's unsupported settings are documentation-only: SPEC_N, ROPE_SCALING, ROPE_SCALE,
+# PREFILL_CHUNK, PRESENCE_PENALTY and REPEAT_PENALTY are not forwarded; direct
+# `strata_config.py validate nemochonk` refuses them before setup.
+services:
+  strata:
+    image: ${STRATA_IMAGE:-ghcr.io/niko1221/strata@sha256:2f36b6f4d3ee4906ac38489bd22c2112373368d2d195fa34dc516a14c25db7b9}
+    container_name: ${ESTATE_CONTAINER:-strata-nemochonk-nano-95b-a7b-compact-dual}
+    restart: ${CLUB3090_RESTART:-unless-stopped}
+    # root, with the launcher's group: what Strata writes to the data volume stays
+    # removable by the user (the entrypoint sets umask 0002)
+    user: "0:${DOCKER_GID:-1000}"
+    # tini first, as in the image: it reaps the launcher's children and passes `docker stop` on
+    entrypoint: ["/usr/bin/tini", "--", "/bin/sh", "/opt/club3090/strata-entrypoint.sh", "nemochonk", "Compact"]
+    ulimits:
+      memlock: -1            # Strata pins (locks) RAM for the GPU; upstream's docker run uses -1
+    shm_size: "2g"           # and --shm-size 2g
+    stop_grace_period: 120s  # and --stop-timeout 120: on `docker stop` the server drains, then stops the model
+    ports:
+      - "${BIND_HOST:-0.0.0.0}:${ESTATE_PORT:-${PORT:-8240}}:8080"
+    environment:
+      CONTEXT: "${CONTEXT:-262144}"
+      KV: "${KV:-bf16}"
+      STRATA_START_GPUS: "${STRATA_START_GPUS:-0,1}"
+      API_KEY: "${STRATA_API_KEY:-club-3090-strata-local-key}"
+      # Strata run-config settings, written into its config at every boot by strata_config.py
+      # (mounted below); unset = Strata's own default. CONTEXT and KV run setup again when changed.
+      REASONING_EFFORT:
+      ENABLE_THINKING:
+      THINKING_BUDGET:
+      TEMP:
+      TOP_P:
+      TOP_K:
+      MIN_P:
+      SERVED_NAME:
+    # The data volume is the Flash-Next Strata slugs' (the launchers set CLUB3090_DATA_DIR; a bare `docker compose`
+    # falls back to their folder in the repo): the dual topology's run configs and presets, and the shared
+    # Strata-data folder.
+    volumes:
+      - "${MODEL_DIR:-../../../../../../models-cache}/nemochonk-nano-95b-a7b-strata:/gguf:ro"
+      - "${STRATA_DATA_DIR:-${CLUB3090_DATA_DIR:-../../../../../qwen3.8-flash-next/strata}/strata-data-v2}/dual:/data"
+      - "${STRATA_DATA_DIR:-${CLUB3090_DATA_DIR:-../../../../../qwen3.8-flash-next/strata}/strata-data-v2}/Strata-data:/data/Strata-data"
+      - "../../../../../qwen3.8-flash-next/strata/launcher/strata-entrypoint.sh:/opt/club3090/strata-entrypoint.sh:ro"
+      - "../../../../../qwen3.8-flash-next/strata/launcher/strata_config.py:/opt/club3090/strata_config.py:ro"
+    deploy:
+      resources:
+        reservations:
+          devices:
+            - driver: nvidia
+              device_ids: ['${ESTATE_GPUS:-${CUDA_VISIBLE_DEVICES:-0,1}}']
+              capabilities: [gpu]

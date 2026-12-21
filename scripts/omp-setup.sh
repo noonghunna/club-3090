@@ -169,6 +169,14 @@ MODEL_FAMILIES = [
      "maxTokens": 32768,
      "compat": {"supportsReasoningEffort": True, "qwenTemplateReasoningEffort": True,
                 "supportsReasoningSummary": False}},
+    # NemoChonk-Nano-95B-A7B on Strata's strata-nemochonk engine (strata/nemochonk-nano-95b-a7b-compact-dual):
+    # its template reads chat_template_kwargs.reasoning_effort (low / high / max, none = thinking off), and
+    # the 0.2.36 server's own dialect maps the same names. supportsReasoningSummary false is the conservative
+    # side of an unprobed claim; no thinking_token_budget (the model has no Qwen budget hook).
+    {"models": ["nemochonk-nano-95b-a7b"],
+     "maxTokens": 32768,
+     "compat": {"supportsReasoningEffort": True, "qwenTemplateReasoningEffort": True,
+                "supportsReasoningSummary": False}},
 ]
 
 # MODEL_FAMILIES is the one hand-maintained input left, and the renderer below INDEXES

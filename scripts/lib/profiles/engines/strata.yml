@@ -9,23 +9,25 @@ lineage:
   base: null
   base_version: null
   source: "https://github.com/Niko1221/Strata"
-  source_ref: "3f72fa282604d2405e00a73c928c5076bc0c0df0"
+  source_ref: "498e83443241ed51e7054ce5c89dcd90406aa10f"
   chain: []
-  delta: "Independent C++/CUDA engine for Qwen3.8-Flash-Next (and, on engines bundled in the same image, Inkling-2-Mini on strata-inkling and Qwen4-35B-A3B on the strata-q4-lite component) with its own Python server and Terminal; uses ggml's CPU backend and llama.cpp's mtmd/gguf-py as libraries. Pinned to the image upstream publishes (ghcr.io/niko1221/strata:<release>-cuda13, from 0.2.1 on), built from its signed engine packages"
+  delta: "Independent C++/CUDA engine for Qwen3.8-Flash-Next (and, on engines bundled in the same image, Inkling-2-Mini on strata-inkling, Qwen4-35B-A3B on the strata-q4-lite component and NemoChonk-Nano-95B-A7B on its strata-nemochonk shape engine) with its own Python server and Terminal; uses ggml's CPU backend and llama.cpp's mtmd/gguf-py as libraries. Pinned to the image upstream publishes (ghcr.io/niko1221/strata:<release>-cuda13, from 0.2.1 on), built from its signed engine packages"
 image_env: STRATA_IMAGE
 install:
   method: docker_image
   # Upstream's own image `<release>-cuda13` (RTX 20-50, driver >= 580), built by their docker-images
   # workflow from the signed engine packages; the engine version is its com.strata.engine label.
   # scripts/strata-pin-bump.sh writes the two pin- lines (the first earlier pin is the rollback).
-  # pin-current: 0.2.29 · upstream 3f72fa28 · engine 0.1.73 · pinned 2026-12-09 · booted strata/qwen4-35b-a3b-balanced-single (bench.sh, then verify-full)
-  # pin-earlier: 0.2.28 `f39099f5…` (upstream e654c315, engine 0.1.73, 2026-12-06); 0.2.27 `b6dd088e…` (upstream 117c554a, engine 0.1.73, 2026-12-05); 0.2.24 `153358bd…` (upstream 70ac2f24, engine 0.1.72, 2026-12-04); 0.2.23 `547f0781…` (upstream 4560d037, engine 0.1.69, 2026-11-28); 0.2.22 `bd66d4d3…` (upstream b28ca95e, engine 0.1.69, 2026-11-27); 0.2.21 `992c38a2…` (upstream d46f5f26, engine 0.1.67, 2026-11-24); 0.2.19 `5cf423c2…` (upstream c6f6427d, engine 0.1.65, 2026-11-23); 0.2.17 `51d39e3f…` (upstream 12d491da, engine 0.1.63, 2026-11-20); 0.2.13 `b6e18765…` (upstream d2f09647, engine 0.1.59, 2026-11-09); 0.2.12 `c3a85342…` (upstream 146df3c4, engine 0.1.58, 2026-11-07); 0.2.11 `871e1e79…` (upstream c3b3f503, engine 0.1.57, 2026-11-05); 0.2.9 `83e37db8…` (upstream c62d5e3a, engine 0.1.55, 2026-10-31); 0.2.8 `27f04a74…` (upstream 870aedd9, engine 0.1.54, 2026-10-30); 0.2.7 `db96cd9b…` (upstream 5e8a4cca, engine 0.1.52, 2026-10-27); 0.2.3 `d39ca9fc…` (upstream 5c8dd322, engine 0.1.48, 2026-10-23); 0.2.2 `17e96f76…` (upstream 011c9e60, engine 0.1.47, 2026-10-22); 0.2.1 `a0398afb…` (upstream 90767252, engine 0.1.46, #1764, 2026-10-20); club-3090's own builds of upstream's Dockerfile (strata-club3090): v0.1.45 `75deea40…` (2026-10-17), v0.1.44.1 `fb97d83b…` (2026-10-14), v0.1.43.1 `7f8643c8…` (2026-10-13, the one that also carried sm_90)
-  spec: ghcr.io/niko1221/strata@sha256:a6a07436053436eda13ee8b6905b149ba6e466eb68a8a3180ee4f3238198cb8e
+  # pin-current: 0.2.36 · upstream 498e8344 · engine 0.1.84 · pinned 2026-12-20 · booted strata/nemochonk-nano-95b-a7b-compact-dual (bench.sh, then verify-full)
+  # pin-earlier: 0.2.29 `a6a07436…` (upstream 3f72fa28, engine 0.1.73, 2026-12-09); 0.2.28 `f39099f5…` (upstream e654c315, engine 0.1.73, 2026-12-06); 0.2.27 `b6dd088e…` (upstream 117c554a, engine 0.1.73, 2026-12-05); 0.2.24 `153358bd…` (upstream 70ac2f24, engine 0.1.72, 2026-12-04); 0.2.23 `547f0781…` (upstream 4560d037, engine 0.1.69, 2026-11-28); 0.2.22 `bd66d4d3…` (upstream b28ca95e, engine 0.1.69, 2026-11-27); 0.2.21 `992c38a2…` (upstream d46f5f26, engine 0.1.67, 2026-11-24); 0.2.19 `5cf423c2…` (upstream c6f6427d, engine 0.1.65, 2026-11-23); 0.2.17 `51d39e3f…` (upstream 12d491da, engine 0.1.63, 2026-11-20); 0.2.13 `b6e18765…` (upstream d2f09647, engine 0.1.59, 2026-11-09); 0.2.12 `c3a85342…` (upstream 146df3c4, engine 0.1.58, 2026-11-07); 0.2.11 `871e1e79…` (upstream c3b3f503, engine 0.1.57, 2026-11-05); 0.2.9 `83e37db8…` (upstream c62d5e3a, engine 0.1.55, 2026-10-31); 0.2.8 `27f04a74…` (upstream 870aedd9, engine 0.1.54, 2026-10-30); 0.2.7 `db96cd9b…` (upstream 5e8a4cca, engine 0.1.52, 2026-10-27); 0.2.3 `d39ca9fc…` (upstream 5c8dd322, engine 0.1.48, 2026-10-23); 0.2.2 `17e96f76…` (upstream 011c9e60, engine 0.1.47, 2026-10-22); 0.2.1 `a0398afb…` (upstream 90767252, engine 0.1.46, #1764, 2026-10-20); club-3090's own builds of upstream's Dockerfile (strata-club3090): v0.1.45 `75deea40…` (2026-10-17), v0.1.44.1 `fb97d83b…` (2026-10-14), v0.1.43.1 `7f8643c8…` (2026-10-13, the one that also carried sm_90)
+  spec: ghcr.io/niko1221/strata@sha256:2f36b6f4d3ee4906ac38489bd22c2112373368d2d195fa34dc516a14c25db7b9
 supported_model_families:
   - qwen4exp              # Qwen3.8-Flash-Next family (the Strata engine itself)
   - inkling2-loop-moe     # Inkling-2-Mini, on Strata's strata-inkling engine (shipped in the image since 0.2.19)
   - qwen4-moe             # Qwen4-35B-A3B (0.2.26+): Strata's own .strata builds on its one-card strata-q4-lite engine,
                           # Unsloth's GGUFs on the Strata engine at the q4_lite geometry (layer split over the cards)
+  - nemochonk-moe         # NemoChonk-Nano-95B-A7B (0.2.35+): Strata's .strata Compact/Ultra packs on its strata-nemochonk shape engine,
+                          # one card or two together with --peer-device (CUDA, all experts resident across the two cards)
 supported_weight_formats:
   - gguf                  # ISTA-DASLab GSQ-RCO i-quants (+ Unsloth UD-Q4_K_XL, experimental)
   - strata                # Strata's own .strata builds (Inkling-2-Mini SQ-20)
@@ -33,6 +35,8 @@ supported_kv_formats:
   - q8_0                  # nearest catalog token for Strata's int8 KV (--kv int8), MEASURED 2026-10-06
   - fp16                  # strata-inkling's own default KV with host KV offload (kv_fmt 0), MEASURED 2026-11-23
   - fp8_e4m3              # strata-inkling --kv fp8 (kv_fmt 1; the engine's fp8_e4m3), the Inkling slug's default, MEASURED 2026-11-28
+  - bf16                  # strata-nemochonk's default KV (nemochonk_family.DEFAULT_KV = "bf16"; q8_0 / q4_0 are its other formats)
+                          # — the NemoChonk pack composes' default; recorded from the 0.2.36 engine's own table, not wire-measured here
 supported_drafters: []    # MTP is Strata's built-in draft layer (--spec), not a club drafter
 # #1951 — what this engine changes about effort. The Flash-Next Strata
 # composes leave REASONING_EFFORT unset ON PURPOSE (#1951 decision 2026-11-06:
@@ -119,6 +123,22 @@ effort:
         engine, the same server dialect), the same day: unset 1,111 (541) =
         high = medium; none, off, minimal and enable_thinking false 0 (271);
         low 84 (178); xhigh 1,297 (698) = max; "extreme" 400.
+    nemochonk-nano-95b-a7b:
+      default_when_unset: high
+      supports_none: true
+      maps: {minimal: low, medium: high, xhigh: max}
+      evidence: >-
+        Strata 0.2.36's strata-nemochonk dialect (serve/nemochonk_dialect.py
+        and strata_control/nemochonk_family.py, read in the pinned 0.2.36
+        image) hands the request's effort to the model's own table: low,
+        high, max; none/off/false/disabled/no -> no [MODEL_SETTINGS] block
+        (thinking off); minimal -> low, medium -> high, xhigh/max/maximum ->
+        max (maximum is not in litellm's REASONING_EFFORT Literal, so it is
+        not advertised as a fold source). A request that names none gets the run
+        config's reasoning_effort,
+        else DEFAULT_REASONING = "high" (the model card's default), which our
+        launcher leaves unset. Not yet wire-probed on a booted slug: these
+        are the pinned server's and model card's tables.
   evidence: >-
     Engine-wide (off_switch / supports_none): measured 2026-11-15 on
     qwen3.8-flash-next-iq3s-dual (:8018) — reasoning_effort none -> 0 chars of
@@ -129,7 +149,8 @@ effort:
 
 notes: >
   Strata (github.com/Niko1221/Strata, MIT): its own C++/CUDA engine for Qwen3.8-Flash-Next (the image also
-  bundles its strata-inkling engine for Inkling-2-Mini and its strata-q4-lite component for Qwen4-35B-A3B) plus a
+  bundles its strata-inkling engine for Inkling-2-Mini, its strata-q4-lite component for Qwen4-35B-A3B and its
+  strata-nemochonk shape engine for NemoChonk-Nano-95B-A7B) plus a
   Python server and a Terminal (`strata launch`), not a llama.cpp fork; it uses ggml's CPU backend
   and llama.cpp's mtmd / gguf-py as libraries. From 0.2.1 upstream publishes a Docker image per
   release (ghcr.io/niko1221/strata:<release>-<flavor>; cuda13 for RTX 20-50 with driver >= 580),

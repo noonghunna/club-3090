@@ -562,7 +562,7 @@
    "status": "candidate",
    "description": "The engine's context capacity (--max-context; Strata: setup's --context): the KV/state ceiling every request shares.",
    "type": "int",
-   "unset": "the launcher's default for the slug's compose: 131072 (Strata's Flash-Next and the GLM-5.3-Flash Maya composes), 262144 (Strata's Inkling-2-Mini), 65536 (DeepSeek-V4.1-Flash), 204800 (MiniMax-M3.1-Flash)",
+   "unset": "the launcher's default for the slug's compose: 131072 (Strata's Flash-Next and the GLM-5.3-Flash Maya composes), 262144 (Strata's NemoChonk and Inkling-2-Mini), 65536 (DeepSeek-V4.1-Flash), 204800 (MiniMax-M3.1-Flash)",
    "engines": [
     "strata"
    ],
@@ -907,6 +907,48 @@
         "65536",
         "131072",
         "262144"
+       ],
+       "reject": [
+        "0",
+        "4095",
+        "-1",
+        "x",
+        "64K"
+       ]
+      }
+     ]
+    },
+    {
+     "match": {
+      "engine": [
+       "strata"
+      ],
+      "model": [
+       "nemochonk-nano-95b-a7b"
+      ],
+      "compose_contains": "strata-entrypoint.sh"
+     },
+     "enforced": "boot",
+     "min": 4096,
+     "source": {
+      "file": "models/qwen3.8-flash-next/strata/launcher/strata_config.py",
+      "what": "settings(): CONTEXT must be a whole number >= 4096 or the boot exits 2 (the same check for every family); for NemoChonk-Nano-95B-A7B, Strata's setup writes it into the strata-nemochonk run config as --ctx and re-runs when it changes"
+     },
+     "checks": [
+      {
+       "kind": "program",
+       "compose": "models/nemochonk-nano-95b-a7b/strata/compose/dual/strata-compact/mtp.yml",
+       "program": "models/qwen3.8-flash-next/strata/launcher/strata_config.py",
+       "args": [
+        "validate",
+        "nemochonk"
+       ],
+       "accept": [
+        "4096",
+        "65536",
+        "131072",
+        "262144",
+        "1048576"
        ],
        "reject": [
         "0",
@@ -1792,6 +1834,51 @@
        ]
       }
      ]
+    },
+    {
+     "match": {
+      "engine": [
+       "strata"
+      ],
+      "model": [
+       "nemochonk-nano-95b-a7b"
+      ]
+     },
+     "enforced": "boot",
+     "values": [
+      "true",
+      "false"
+     ],
+     "spelling": {
+      "on": "true",
+      "off": "false"
+     },
+     "default": "",
+     "source": {
+      "file": "models/qwen3.8-flash-next/strata/launcher/strata_config.py",
+      "what": "false -> \"reasoning_effort\": \"none\" in Strata's run config (thinking off for requests that don't ask for it); true leaves the template's default; anything else exits 2 before setup"
+     },
+     "checks": [
+      {
+       "kind": "program",
+       "compose": "models/nemochonk-nano-95b-a7b/strata/compose/dual/strata-compact/mtp.yml",
+       "program": "models/qwen3.8-flash-next/strata/launcher/strata_config.py",
+       "args": [
+        "validate",
+        "nemochonk"
+       ],
+       "accept": [
+        "true",
+        "false"
+       ],
+       "reject": [
+        "off",
+        "no",
+        "1",
+        "TRUE"
+       ]
+      }
+     ]
     }
    ],
    "interacts": [
@@ -1849,7 +1936,7 @@
    "status": "first-batch",
    "description": "Server-default reasoning effort for requests that don't send their own.",
    "type": "enum",
-   "unset": "the compose default: low (Qwen3.8 vLLM/SGLang/QEngine, Inkling-Small), medium (Qwen3.8 llama.cpp), max (GLM-5.3-Flash); Strata: the template's own default (xhigh); Project Maya: max for GLM-5.3-Flash (the launcher's default, as the other GLM-5.3-Flash slugs), high for DeepSeek-V4.1-Flash (Maya's own), auto for MiniMax-M3.1-Flash (Maya's own: its adaptive thinking)",
+   "unset": "the compose default: low (Qwen3.8 vLLM/SGLang/QEngine, Inkling-Small), medium (Qwen3.8 llama.cpp), max (GLM-5.3-Flash); Strata: the model template's own default (high for Flash-Next, NemoChonk, Inkling-2-Mini and Qwen4; Maya varies); Project Maya: max for GLM-5.3-Flash (the launcher's default, as the other GLM-5.3-Flash slugs), high for DeepSeek-V4.1-Flash (Maya's own), auto for MiniMax-M3.1-Flash (Maya's own: its adaptive thinking)",
    "engines": [
     "llamacpp",
     "qengine",
@@ -2825,6 +2912,60 @@
         "off",
         "HIGH",
         "x"
+       ]
+      }
+     ]
+    },
+    {
+     "match": {
+      "engine": [
+       "strata"
+      ],
+      "model": [
+       "nemochonk-nano-95b-a7b"
+      ]
+     },
+     "enforced": "boot",
+     "values": [
+      "none",
+      "minimal",
+      "low",
+      "medium",
+      "high",
+      "xhigh",
+      "max"
+     ],
+     "aliases": {
+      "minimal": "low",
+      "medium": "high",
+      "xhigh": "max"
+     },
+     "default": "",
+     "source": {
+      "file": "models/qwen3.8-flash-next/strata/launcher/strata_config.py",
+      "what": "written into the strata-nemochonk run config as \"reasoning_effort\": Strata's NemoChonk dialect takes low | high | max (high is the template's default), minimal folds to low, medium folds to high and xhigh / max to max, and none turns thinking off; anything else exits 2 before setup"
+     },
+     "checks": [
+      {
+       "kind": "program",
+       "compose": "models/nemochonk-nano-95b-a7b/strata/compose/dual/strata-compact/mtp.yml",
+       "program": "models/qwen3.8-flash-next/strata/launcher/strata_config.py",
+       "args": [
+        "validate",
+        "nemochonk"
+       ],
+       "accept": [
+        "none",
+        "minimal",
+        "low",
+        "medium",
+        "high",
+        "xhigh",
+        "max"
+       ],
+       "reject": [
+        "LOW",
+        "extreme"
        ]
       }
      ]

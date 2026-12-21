@@ -143,6 +143,12 @@
    "REASONING_EFFORT": "the template has no reasoning-effort control: no reasoning_effort variable, thinking is only on or off (enable_thinking)",
    "THINKING_BUDGETS": "the per-effort budget knobs key on reasoning-effort levels (effort_budget.py LEVELS), which this template doesn't have; no thinking budget is applied"
   },
+  "nemochonk-nano-95b-a7b": {
+   "evidence": "NemoChonk-Nano-95B-A7B's own chat template (tokenizer/chat_template.jinja beside the Strata pack) and Strata 0.2.36's serve/nemochonk_dialect.py: reasoning_effort low / high / max (default high), none / off / false / disabled turns thinking off (no [MODEL_SETTINGS] block), minimal -> low, medium -> high, xhigh / max -> max; enable_thinking false is the template's off switch",
+   "ENABLE_THINKING": true,
+   "REASONING_EFFORT": true,
+   "THINKING_BUDGETS": "the per-effort budget knobs are effort_budget.py's Qwen3.8 levels (low / medium / xhigh); this model's levels are low / high / max and the engine takes one THINKING_BUDGET cap for every request (reasoning_budget_tokens), not a per-effort map"
+  },
   "nemotron-3-puzzle-75b": {
    "evidence": "nvidia/NVIDIA-Nemotron-Labs-3-Puzzle-75B-A9B-NVFP4 chat_template.jinja: enable_thinking",
    "ENABLE_THINKING": true,
@@ -286,6 +292,24 @@
    "source": {
     "file": "docs/engines/QENGINE.md",
     "contains": "the Inkling drafter has no depth setting"
+   }
+  },
+  {
+   "knobs": [
+    "SPEC_N"
+   ],
+   "match": {
+    "engine": [
+     "strata"
+    ],
+    "model": [
+     "nemochonk-nano-95b-a7b"
+    ]
+   },
+   "why": "strata-nemochonk's DMTP5 drafter shard is a fixed built-in draft layer (PACK_ENGINE_FLAGS has no --spec or depth flag), so strata_config.py refuses SPEC_N for this family",
+   "source": {
+    "file": "docs/engines/STRATA.md",
+    "contains": "so `SPEC_N`, `ROPE_*`, `PREFILL_CHUNK`, `PRESENCE_PENALTY` and `REPEAT_PENALTY` stop the boot"
    }
   }
  ],
