@@ -258,10 +258,38 @@ def render_maya_q4_prepare(entry: dict, settings: dict) -> dict:
         return json.loads(text)
 
 
+MAYA_NC_RENDER = r"""
+import sys, types
+from pathlib import Path
+sys.path.insert(0, sys.argv[1])
+import nc_prepare
+d = Path(sys.argv[2])
+f = {"gguf": [Path("/gguf/NemoChonk-Nano-95B-A7B-Preview-Maya-S-IQ2_M.gguf")],
+     "vision": [Path("/vision/mmproj-NemoChonk-Nano-95B-A7B-Preview-BF16.gguf")]}
+nc_prepare.config("nemochonk-maya-s", d, f, d / "maya-nemochonk" / "tokenizer",
+                  types.SimpleNamespace(gpus="0", context=int(sys.argv[3])))
+"""
+
+
+def render_maya_nc_prepare(entry: dict, settings: dict) -> dict:
+    """NemoChonk-Nano-95B-A7B on Maya's maya-nemochonk (models/nemochonk-nano-95b-a7b/strata-maya/launcher/nc_prepare.py):
+    the same shape as render_maya_q4_prepare, its own config file (maya-nemochonk.json) and quant folder; no pack (the
+    engine reads the GGUF in place)."""
+    launcher = ROOT / Path(entry["programs"][-1]).parent
+    settings = dict(settings)
+    context = settings.pop("CONTEXT", "262144")   # the entrypoint passes CONTEXT as nc_prepare.py --context
+    with tempfile.TemporaryDirectory() as d:
+        _run([sys.executable, "-c", MAYA_NC_RENDER, str(launcher), d, context], _env_for(entry, settings),
+             f"nc_prepare.config() {settings or '(no settings)'}")
+        text = (Path(d) / "maya-nemochonk.json").read_text(encoding="utf-8").replace(json.dumps(d)[1:-1],
+                                                                                   "/data/nemochonk-maya-s")
+        return json.loads(text)
+
+
 RENDERERS = {"strata_config": render_strata_config, "maya_prepare": render_maya_prepare,
              "maya_ds4_prepare": render_maya_ds4_prepare, "maya_mm3_prepare": render_maya_mm3_prepare,
              "maya_hy4_prepare": render_maya_hy4_prepare, "maya_ik2_prepare": render_maya_ik2_prepare,
-             "maya_q4_prepare": render_maya_q4_prepare}
+             "maya_q4_prepare": render_maya_q4_prepare, "maya_nc_prepare": render_maya_nc_prepare}
 
 
 def arg_pairs(args) -> dict:

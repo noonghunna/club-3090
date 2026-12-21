@@ -1,6 +1,6 @@
 schema_version: 1
 id: strata-maya
-display_name: Project Maya (a Strata fork for GLM-5.3-Flash, DeepSeek-V4.1-Flash, MiniMax-M3.1-Flash, Hy4-Flash, Inkling-2-Mini and Qwen4-35B-A3B; club-3090's image of the upstream release; Qwen4 engine by Peasant Smith / Project Maya - https://github.com/mw00/project-maya)
+display_name: Project Maya (a Strata fork for GLM-5.3-Flash, DeepSeek-V4.1-Flash, MiniMax-M3.1-Flash, Hy4-Flash, Inkling-2-Mini, Qwen4-35B-A3B and NemoChonk-Nano-95B-A7B; club-3090's image of the upstream release; Qwen4 engine by Peasant Smith / Project Maya - https://github.com/mw00/project-maya; Mistral 5 Nano engine by Peasant Smith / Project Maya - https://github.com/mw00/project-maya)
 type: strata
 stability: experimental
 min_sm: 7.5
@@ -29,12 +29,15 @@ supported_model_families:
   - inkling2-loop-moe     # Inkling-2-Mini: the `maya-ik2` engine (Project Maya v1.1.72 on)
   - qwen4-moe             # Qwen4-35B-A3B: the `maya-qwen4moe` engine (Project Maya v1.2.0 on; the Project Maya Attribution
                           # License 1.0, docs/engines/STRATA_MAYA.md "Licence")
+  - nemochonk-moe         # NemoChonk-Nano-95B-A7B (Mistral 5 Nano): the `maya-nemochonk` engine (Project Maya v1.2.23 on, in
+                          # club-3090's image from v1.2.35; the Project Maya Attribution License 1.0)
 supported_weight_formats:
   - gguf                  # Project Maya's own quants (Maya-S / Maya-M / Maya-L); ISTA's GSQ-RCO GGUF of DeepSeek-V4.1-Flash
   - maya-dspark           # Maya's DSpark drafter format (drafter_pack.py's .bin + .json), read by tools/ds4/pack_gguf.py
   - safetensors           # MiniMax-M3.1-Flash's DSpark drafter (dspark/, Hugging Face safetensors), indexed by tools/mm3/pack_gguf.py
 supported_kv_formats:
-  - fp16                  # the engine's latent KV cache, as its /metrics reports it ("kv": "fp16")
+  - fp16                  # the engine's latent KV cache, as its /metrics reports it ("kv": "fp16"); maya-nemochonk's cache
+                          # (--kv auto: f16 up to 512K positions, then Q8)
   - int8_per_token_head   # maya-mm3's default K / V: each token's row per KV head in INT8 with its own scale
                           # (128 + 4 bytes; maya.py MM3_KV_BYTES), streamed from pinned RAM
   - fp8_e4m3              # maya-ik2's cache (IK2_KV=fp8, E4M3: Maya's default; IK2_KV=f16 keeps 16 bits)
@@ -45,7 +48,8 @@ supported_drafters:
                           # (v1.1.80 bench, 2026-11-25). GLM's MTP is the model's own NextN block (two or more
                           # GPUs), not a club drafter
   - mtp_gguf              # Hy4-Flash's MTP block, a GGUF of its own (maya-hy4 --mtp; drafter maya-hy4-mtp)
-  - mtp                   # Qwen4-35B-A3B's own MTP block, read from the main GGUF by maya-qwen4moe (--drafting auto)
+  - mtp                   # Qwen4-35B-A3B's own MTP block, read from the main GGUF by maya-qwen4moe (--drafting auto), and
+                          # NemoChonk-Nano-95B-A7B's, inside each Maya GGUF (maya-nemochonk --drafting)
 # #1951 — what this engine changes about effort. The Maya slugs' composes
 # leave REASONING_EFFORT unset (empty) on purpose, so default_when_unset is
 # load-bearing for the render. The wire off switch is PROBED (2026-11-15,
@@ -120,6 +124,20 @@ effort:
         IPv4-validator prompt at temperature 0: off, none, minimal and chat_template_kwargs enable_thinking false -> 0
         chars of reasoning_content (311 completion tokens); low 753 (352); unset, medium and high 1,940 (812); xhigh
         and max 1,836 (759), the same answer; an unknown level ("ultra") -> HTTP 400.
+    nemochonk-nano-95b-a7b:
+      default_when_unset: high
+      # no off on this engine: none / off and enable_thinking false run at low (unlike on Strata's strata-nemochonk)
+      supports_none: false
+      maps: {minimal: low, medium: high, xhigh: max}
+      evidence: >-
+        nc_settings.py, NemoChonk-Nano-95B-A7B's own launcher on this engine (maya-nemochonk): DEFAULT_EFFORT =
+        "high", written as the config's reasoning_effort when REASONING_EFFORT is unset (maya_quants.py
+        MODEL_DEFAULTS["nemochonk"]); none / off / minimal and ENABLE_THINKING=false are written as low, with a
+        note. Maya's server does the same at the request (serve/frontend.py at v1.2.35): ChatTemplate.effort_shown
+        runs none and low at low and auto at high, thinking_levels() lists low / high / max, EFFORT reads medium as
+        high and xhigh as max, and render() sends enable_thinking false as reasoning_effort low. The template takes
+        the level in its [MODEL_SETTINGS] block (low | high | max, else it raises). From the pinned source; not
+        wire-probed yet (no slug booted).
   evidence: >-
     Engine-wide (off_switch / supports_none): all three launchers on this engine
     map a request's `none` to thinking off — maya_settings.py EFFORTS (:46),

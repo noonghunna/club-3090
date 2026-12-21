@@ -144,7 +144,7 @@
    "THINKING_BUDGETS": "the per-effort budget knobs key on reasoning-effort levels (effort_budget.py LEVELS), which this template doesn't have; no thinking budget is applied"
   },
   "nemochonk-nano-95b-a7b": {
-   "evidence": "NemoChonk-Nano-95B-A7B's own chat template (tokenizer/chat_template.jinja beside the Strata pack) and Strata 0.2.36's serve/nemochonk_dialect.py: reasoning_effort low / high / max (default high), none / off / false / disabled turns thinking off (no [MODEL_SETTINGS] block), minimal -> low, medium -> high, xhigh / max -> max; enable_thinking false is the template's off switch",
+   "evidence": "NemoChonk-Nano-95B-A7B's own chat template (tokenizer/chat_template.jinja beside the Strata pack) and Strata 0.2.36's serve/nemochonk_dialect.py: reasoning_effort low / high / max (default high), none / off / false / disabled turns thinking off (no [MODEL_SETTINGS] block), minimal -> low, medium -> high, xhigh / max -> max; enable_thinking false is the template's off switch; on Project Maya (strata-maya, maya-nemochonk) the same levels with no off: v1.2.35's serve/frontend.py runs none / off / enable_thinking false at low (ChatTemplate.effort_shown), and nc_settings.py writes ENABLE_THINKING=false as effort low with a note",
    "ENABLE_THINKING": true,
    "REASONING_EFFORT": true,
    "THINKING_BUDGETS": "the per-effort budget knobs are effort_budget.py's Qwen3.8 levels (low / medium / xhigh); this model's levels are low / high / max and the engine takes one THINKING_BUDGET cap for every request (reasoning_budget_tokens), not a per-effort map"
