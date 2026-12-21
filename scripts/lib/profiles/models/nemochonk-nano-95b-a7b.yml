@@ -14,7 +14,7 @@ description: >-
   Mistral 5 Nano NemoChonk-Nano-95B-A7B — a 95.2B-parameter MoE with 6.7B active a token
   (512 routed experts top-10 + 1 shared in 28 latent-768 shortcut-MoE layers, 32 GDP
   recurrent mixers, 8 NoPE sparse-MQA/DSA layers and 4 dense FFN layers; 1M native
-  context; reasoning effort low / high / max; tool calls; image input), served from
+  context; reasoning effort low / high / max (minimal -> low); tool calls; image input), served from
   Strata's own .strata Compact pack by Strata's strata-nemochonk engine on two 3090s.
 family: nemochonk-moe
 # Arch: NemoChonkForConditionalGeneration (model_type nemochonk; text_config model_type nemochonk_text).
@@ -29,7 +29,7 @@ num_attn_heads: 16               # text_config.num_attention_heads (the DSA inde
 num_kv_heads: 1                  # text_config.num_key_value_heads
 head_dim_attn: 256               # text_config.head_dim (DSA head_dim is 128)
 attention_k_eq_v: false
-max_ctx_supported: 1048576       # max_position_embeddings; the compose ships Strata's default 131072
+max_ctx_supported: 1048576       # max_position_embeddings; the compose ships Strata's default 262144
 num_experts: 512                 # text_config.moe_num_experts
 num_experts_per_tok: 10          # text_config.moe_num_experts_per_tok (plus 1 shared expert)
 moe_intermediate_size: 4096      # text_config.moe_expert_hidden_dim (latent dim 768)

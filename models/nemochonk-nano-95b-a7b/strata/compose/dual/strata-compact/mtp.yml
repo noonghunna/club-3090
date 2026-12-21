@@ -14,14 +14,15 @@
 #              shard; on by default on Ampere 24 GB cards in 0.2.36 (DRAFTING unset = Strata's default)
 #   KV:        bf16 (KV=bf16, Strata's default for NemoChonk; q8_0 or q4_0 for one launch)
 #   Vision:    yes (NemoChonk-Nano-95B-A7B-Vision.strata, 1.74 GB; read on the CPU on 24 GB cards)
-#   Max ctx:   131072
+#   Max ctx:   262144
 #   Genesis:   N/A — Genesis is Qwen3-Next-specific
 #   Status:    🐣 Incubating
-#   Caveats:   Not gate-passing yet: quality unmeasured (8-pack pending), no soak. One request at a time
+#   Caveats:   Not gate-passing yet: continuous soak and thinking-OFF quality remain owed. Contributor PR #2331
+#              reports thinking-ON 8-pack 131/150 and fresh-session soak PASS. One request at a time
 #              (strata-nemochonk has no slot flag yet). The launcher makes Strata's update feed unreachable
 #              inside the container, so the engine is the one the pinned image ships; the model folder holds
 #              every file setup needs, so the first start fetches nothing. Reasoning effort is the request's
-#              (low, high = unset default, max; none = thinking off; medium = high, xhigh = max); model-card
+#              (low, high = unset default, max; none = thinking off; minimal -> low, medium -> high, xhigh / max -> max); model-card
 #              sampling defaults (temperature 1.0, top_p 1.0, min_p 0.005), penalties refused by the engine.
 #              Host needs NVIDIA driver >= 580 (CUDA 13) and an AVX2 CPU; x86-64 only. Model license: Mistral 5
 #              Ecosystem Open-Weight License (modified MIT; Model-as-a-Service or > $1B 12-month revenue needs
@@ -34,7 +35,7 @@
 #              DMTP5 draft acceptance 0.9683 from 126 drafted tokens). No network was needed. Registry
 #              host_ram_gb 32 is upstream's published Compact minimum, not a measured fall.
 # CPU-Offload-Host-RAM-GB: 32
-#   ⤷ Upstream's published minimum for Compact (32 GB system RAM); at 131072 with the experts across the two
+#   ⤷ Upstream's published minimum for Compact (32 GB system RAM); at the previous 131072 default with the experts across the two
 #     cards the engine's memory plan puts the experts in video memory, with the picture reader (1.74 GiB) on
 #     the CPU. Registry `host_ram_gb` (32) matches. Re-measure at the first boot and lower only if measured.
 #   Best for:  NemoChonk-Nano-95B-A7B Compact on TWO 3090s on Strata's .strata pack
@@ -46,6 +47,9 @@
 # Every request needs `Authorization: Bearer <key>`: the container's API_KEY, club-3090's default
 # (club-3090-strata-local-key) unless STRATA_API_KEY is set; our scripts send it themselves.
 #   bash scripts/switch.sh --force strata/nemochonk-nano-95b-a7b-compact-dual
+# NemoChonk's unsupported settings are documentation-only: SPEC_N, ROPE_SCALING, ROPE_SCALE,
+# PREFILL_CHUNK, PRESENCE_PENALTY and REPEAT_PENALTY are not forwarded; direct
+# `strata_config.py validate nemochonk` refuses them before setup.
 services:
   strata:
     image: ${STRATA_IMAGE:-ghcr.io/niko1221/strata@sha256:2f36b6f4d3ee4906ac38489bd22c2112373368d2d195fa34dc516a14c25db7b9}
@@ -63,7 +67,7 @@ services:
     ports:
       - "${BIND_HOST:-0.0.0.0}:${ESTATE_PORT:-${PORT:-8240}}:8080"
     environment:
-      CONTEXT: "${CONTEXT:-131072}"
+      CONTEXT: "${CONTEXT:-262144}"
       KV: "${KV:-bf16}"
       STRATA_START_GPUS: "${STRATA_START_GPUS:-0,1}"
       API_KEY: "${STRATA_API_KEY:-club-3090-strata-local-key}"

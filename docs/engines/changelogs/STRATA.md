@@ -4,6 +4,22 @@ What each Strata pin changes for the catalog's slugs. The engine page, [STRATA.m
 state: the pin and its rollback, the settings, the caveats. Pins before 0.2.24 are listed in the engine profile's
 `# pin-earlier:` line (`scripts/lib/profiles/engines/strata.yml`); their notes are in their pin PRs.
 
+## 0.2.36 (pinned 2026-12-20; rollback 0.2.29)
+
+`ghcr.io/niko1221/strata:0.2.36-cuda13` at `sha256:2f36b6f4…` (upstream `498e8344`). The image's overall
+`com.strata.engine` label is `0.1.84-linux-x86_64-cuda-cuda13`; the bundled `strata-nemochonk` shape component is
+`0.1.87`. Those are distinct version scopes, not an overall engine pin of 0.1.87.
+
+**What reaches our slugs:**
+- **NemoChonk-Nano-95B-A7B Compact (`strata/nemochonk-nano-95b-a7b-compact-dual`):** the pinned image carries the
+  `strata-nemochonk` 0.1.87 shape engine. Contributor [PR #2331](https://github.com/noonghunna/club-3090/pull/2331)
+  (`eddietheengineer`) reports a fresh boot ready in 68 s, `verify-full.sh` 11/11 with 2 skipped (vision 4/4,
+  DMTP5 acceptance 0.9683), `verify-stress.sh` 8/8, fresh-session soak PASS, and thinking-ON 8-pack 131/150.
+  These are contributor-reported results, not a local re-run in this change. Continuous soak and thinking-OFF
+  quality remain owed before promotion.
+- **Bench:** the same contributor report gives narrative 107.28 decode tok/s / 29 ms TTFT and code 106.18 decode
+  tok/s / 34 ms TTFT at context 131072. The compose default is now 262144; the contributor measurements above were at 131072.
+
 ## 0.2.29 (pinned 2026-12-09; rollback 0.2.28)
 
 `ghcr.io/niko1221/strata:0.2.29-cuda13` at `sha256:a6a07436…` (release tag `3f72fa28`). Upstream built the image from the release commit on 2026-12-08 at 08:20Z, so it carries:

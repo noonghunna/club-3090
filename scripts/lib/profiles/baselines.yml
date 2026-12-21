@@ -921,12 +921,13 @@ baselines:
     boot_verified:
       date: 2026-12-20
       engine_pin: "ghcr.io/niko1221/strata@sha256:2f36b6f4d3ee4906ac38489bd22c2112373368d2d195fa34dc516a14c25db7b9"
-      rig: "2x3090-pcie"
+      rig: "2x3090-unknown"
       verify_full: "11/11 PASS (2 skipped; vision 4/4, DMTP5 draft acceptance 0.9683); first start ready in 68 s"
-      source: "docs/engines/STRATA.md"
-      tier: local
-      submitted_by: "noonghunna"
-    # Owed before a promotion gate: bench.sh, verify-stress.sh, soak-continuous and quality-test.sh.
+      source: "https://github.com/noonghunna/club-3090/pull/2331"
+      tier: submitted
+      submitted_by: "eddietheengineer"
+    # Contributor PR #2331 reports bench, verify-stress, fresh-session soak and thinking-ON quality at context 131072;
+    # the compose default is now 262144; continuous soak and thinking-OFF quality remain owed before promotion.
 
   vllm/qwen4-35b-a3b-single-fast:
     # 2026-12-07 — bench.sh then verify-full.sh on a fresh boot through switch.sh with Qwen's updated MTP (the weights at

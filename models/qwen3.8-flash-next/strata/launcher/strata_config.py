@@ -38,6 +38,12 @@ its config (serve/server.py; engine_config_reads.py re-checks that on every bump
 A new setting here needs its key's evidence in scripts/lib/profiles/engine-config-reads.json (where the
 pinned server reads it): test-strata-config-knobs fails until it has some.
 
+NemoChonk-Nano-95B-A7B uses the same entrypoint with the `nemochonk` family argument. Its compose forwards
+only effort, thinking, sampler, context, KV and the other run-config settings; `SPEC_N`, `ROPE_*`,
+`PREFILL_CHUNK`, `PRESENCE_PENALTY` and `REPEAT_PENALTY` are deliberately not forwarded. Direct validation
+with `strata_config.py validate nemochonk` refuses those settings instead of writing keys the NemoChonk
+engine does not read.
+
 MAX_TOKENS is not one of them: Strata reads no default output cap from the run config (its max_tokens
 there is the vision encoder's); a default cap comes only from the Chat settings its web page saves.
 
@@ -97,7 +103,7 @@ QWEN4_REFUSED = ("REASONING_EFFORT", "ENABLE_THINKING", "THINKING_BUDGET", "SPEC
 NEMOCHONK_FAMILY = "nemochonk"
 NEMOCHONK_ARCH = "nemochonk"                   # setup's "arch" for a NemoChonk-Nano-95B-A7B run config
 NEMOCHONK_KV_FORMATS = ("bf16", "q8_0", "q4_0")  # strata-nemochonk's formats (nemochonk_family.KV_FORMATS; bf16 is its default)
-NEMOCHONK_EFFORTS = {"none": "none", "low": "low", "medium": "high", "high": "high", "xhigh": "max", "max": "max"}
+NEMOCHONK_EFFORTS = {"none": "none", "minimal": "low", "low": "low", "medium": "high", "high": "high", "xhigh": "max", "max": "max"}
 NEMOCHONK_SAMPLING_DEFAULTS = {"temperature": 1.0, "top_p": 1.0, "min_p": 0.005}  # setup.py install_nemochonk writes these
 NEMOCHONK_REFUSED = ("SPEC_N", "ROPE_SCALING", "ROPE_SCALE", "PREFILL_CHUNK", "PRESENCE_PENALTY", "REPEAT_PENALTY")
 ROPE_METHODS = ("none", "linear", "yarn")      # `strata --help`: --rope-scaling choices (setup.py's resolve_rope set)
@@ -145,9 +151,10 @@ def settings(inkling=False, qwen4=False, nemochonk=False):
     `qwen4`: the slug runs Qwen4-35B-A3B, whose KV formats are its own, and whose run config keeps effort and thinking in
     keys of its own (qwen4_family.effort_keys) and the draft window and rope in setup's arguments: none of the settings
     that write those apply, so each one stops the boot instead of writing a key Strata would not read for this model.
-    `nemochonk`: the slug runs NemoChonk-Nano-95B-A7B, whose KV formats (bf16, q8_0, q4_0) and effort levels (low, high,
-    max; medium folds to high, xhigh / max to max) are its own, and whose engine rejects penalties: flags it has no
-    setting for stop the boot instead of writing a key it would ignore or refuse."""
+    `nemochonk`: the slug runs NemoChonk-Nano-95B-A7B, whose KV formats (bf16, q8_0, q4_0) and effort levels
+    (none, minimal, low, medium, high, xhigh, max; minimal folds to low, medium to high, xhigh / max to max)
+    are its own, and whose engine rejects penalties: flags it has no setting for stop the boot instead of
+    writing a key it would ignore or refuse."""
     keys, sampling, notes = {}, {}, []
     spec = None
     if qwen4:
@@ -166,8 +173,12 @@ def settings(inkling=False, qwen4=False, nemochonk=False):
     if effort is not None:
         efforts = NEMOCHONK_EFFORTS if nemochonk else EFFORTS
         if effort not in efforts:
-            raise Bad(f"REASONING_EFFORT={effort!r}: expected none, low, medium, high (or xhigh / max, "
-                      f"which Strata runs as {'max' if nemochonk else 'high'})")
+            if nemochonk:
+                raise Bad(f"REASONING_EFFORT={effort!r}: expected none, minimal, low, medium, high "
+                          f"(or xhigh / max, which Strata runs as max)")
+            else:
+                raise Bad(f"REASONING_EFFORT={effort!r}: expected none, low, medium, high (or xhigh / max, "
+                          f"which Strata runs as high)")
         keys["reasoning_effort"] = efforts[effort]
     thinking = env("ENABLE_THINKING")
     if thinking is not None:

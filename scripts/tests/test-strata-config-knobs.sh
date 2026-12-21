@@ -34,6 +34,8 @@
 #  11. PREFILL_CHUNK: Inkling-2-Mini's --chunk, 64..4096, refused for a Qwen family; apply writes it into args, a removed
 #      one leaves args, args_written and user_args (setup never writes it); effective reports it; forget moves a folded
 #      one out of the launch config's user_args.
+#  12. Qwen4-35B-A3B: its own KV formats and refused settings;
+#  13. NemoChonk-Nano-95B-A7B: its own KV formats, effort aliases, sampler defaults and refused settings.
 set -uo pipefail
 export CLUB3090_CONFIG_DIR=/nonexistent/club-3090-test-config   # tests never read your real settings (#1466)
 export PYTHONUTF8="${PYTHONUTF8:-1}"
@@ -534,5 +536,57 @@ CMD=(apply "$work/q4g.json" "$work/q4g-t.json"); run TOP_P=0.9 >/dev/null
 python3 -c "import json,sys; a,b=json.load(open(sys.argv[1])),json.load(open(sys.argv[2])); b.pop('sampling'); sys.exit(0 if a==b else 1)" "$work/q4g.json" "$work/q4g-t.json" \
   && ok "TOP_P on the GGUF build: only the sampler block is added" || bad "TOP_P changed more: $(cat "$work/q4g-t.json")"
 
+echo "== 13. NemoChonk-Nano-95B-A7B: its own KV formats, effort aliases, sampler defaults and refused settings"
+CMD=(validate nemochonk)
+for kv in bf16 q8_0 q4_0; do
+  run KV=$kv >/dev/null && ok "NemoChonk KV=$kv passes" || bad "NemoChonk KV=$kv refused"
+done
+for kv in fp16 int8 k8v4 fp8; do
+  err="$(run KV=$kv 2>&1)"; r=$?
+  [[ $r -eq 2 && "$err" == *NemoChonk-Nano-95B-A7B* ]] && ok "NemoChonk KV=$kv refused, naming the model" || bad "NemoChonk KV=$kv: rc=$r $err"
+done
+for probe in REASONING_EFFORT=extreme REASONING_EFFORT=LOW ENABLE_THINKING=off SPEC_N=3 ROPE_SCALING=yarn ROPE_SCALE=2 PREFILL_CHUNK=1024 PRESENCE_PENALTY=1.5 REPEAT_PENALTY=1.05; do
+  err="$(run "$probe" 2>&1)"; r=$?
+  [[ $r -eq 2 && "$err" == *"${probe%%=*}"* ]] && ok "NemoChonk refuses $probe" || bad "NemoChonk $probe: rc=$r $err"
+done
+run REASONING_EFFORT=minimal >/dev/null && ok "NemoChonk validate accepts minimal" || bad "NemoChonk validate rejects minimal"
+run CONTEXT=262144 >/dev/null && ok "NemoChonk validate accepts 262144" || bad "NemoChonk validate rejects 262144"
+
+cat > "$work/nemo.json" <<'JSON'
+{"exe": "component:strata-nemochonk", "arch": "nemochonk", "model_name": "nemochonk-nano-95b-a7b-compact",
+ "args": ["--pack", "/data/Strata-data/packs/nemochonk", "--spec", "4", "--max-context", "262144", "--kv", "bf16"],
+ "args_written": ["--pack", "/data/Strata-data/packs/nemochonk", "--spec", "4", "--max-context", "262144", "--kv", "bf16"],
+ "sampling": {"temperature": 1.0, "top_p": 1.0, "min_p": 0.005}}
+JSON
+nemo_effort() {
+  python3 -c 'import json,sys; print(json.load(open(sys.argv[1])).get("reasoning_effort"))' "$1"
+}
+CMD=(apply "$work/nemo.json" "$work/nemo-same.json")
+out="$(run)" || bad "NemoChonk apply with no settings failed: $out"
+same "$work/nemo.json" "$work/nemo-same.json" && ok "NemoChonk no-settings apply leaves the run config unchanged" || bad "NemoChonk no-settings apply changed the config"
+command grep -q "settings: none" <<<"$out" && ok "NemoChonk summary says settings: none" || bad "NemoChonk summary: $out"
+
+for pair in none:none minimal:low low:low medium:high high:high xhigh:max max:max; do
+  effort="${pair%%:*}"; expected="${pair##*:}"
+  CMD=(apply "$work/nemo.json" "$work/nemo-effort.json")
+  run REASONING_EFFORT="$effort" >/dev/null || bad "NemoChonk REASONING_EFFORT=$effort failed"
+  actual="$(nemo_effort "$work/nemo-effort.json")"
+  [[ "$actual" == "$expected" ]] && ok "NemoChonk REASONING_EFFORT=$effort -> $expected" || bad "NemoChonk effort $effort -> $actual (expected $expected)"
+done
+
+CMD=(apply "$work/nemo.json" "$work/nemo-thinking.json")
+out="$(run ENABLE_THINKING=false REASONING_EFFORT=minimal)" || bad "NemoChonk thinking-off apply failed: $out"
+[[ "$(nemo_effort "$work/nemo-thinking.json")" == none ]] && command grep -q "ENABLE_THINKING=false wins" <<<"$out" && ok "NemoChonk ENABLE_THINKING=false overrides minimal" || bad "NemoChonk thinking-off result: $out"
+
+CMD=(apply "$work/nemo.json" "$work/nemo-sampler.json")
+run TEMP=0.7 TOP_P=0.9 TOP_K=20 MIN_P=0.1 >/dev/null || bad "NemoChonk sampler apply failed"
+python3 -c 'import json,sys; c=json.load(open(sys.argv[1])); s=c["sampling"]; sys.exit(0 if s.get("temperature")==0.7 and s.get("top_p")==0.9 and s.get("top_k")==20 and s.get("min_p")==0.1 else 1)' "$work/nemo-sampler.json" && ok "NemoChonk sampler overrides land" || bad "NemoChonk sampler overrides did not land"
+CMD=(apply "$work/nemo-sampler.json" "$work/nemo-restored.json")
+run >/dev/null || bad "NemoChonk sampler removal failed"
+python3 -c 'import json,sys; c=json.load(open(sys.argv[1])); sys.exit(0 if c.get("sampling")=={"temperature":1.0,"top_p":1.0,"min_p":0.005} else 1)' "$work/nemo-restored.json" && ok "NemoChonk sampler removal restores 1.0/1.0/0.005 and drops top_k" || bad "NemoChonk restored sampling did not match the defaults"
+
+CMD=(apply "$work/nemo.json" "$work/nemo-refused.json")
+err="$(run PRESENCE_PENALTY=1.5 2>&1)"; r=$?
+[[ $r -eq 2 && "$err" == *PRESENCE_PENALTY* ]] && ok "NemoChonk apply refuses PRESENCE_PENALTY" || bad "NemoChonk apply refusal: rc=$r $err"
 if [[ "$rc" -eq 0 ]]; then echo "test-strata-config-knobs: ok"; else echo "test-strata-config-knobs: FAILED" >&2; fi
 exit "$rc"

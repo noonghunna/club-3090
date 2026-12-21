@@ -44,6 +44,8 @@
 # cards setup plans the CUDA peer path (--peer-device: all experts in video memory across the two); Vision is on
 # (the picture reader runs on the CPU on cards under 40 GB) and the update feed is blocked, so the engine is the one
 # the pinned image ships. It needs no network at all: every file setup reads is in the mounted folder.
+# For nemochonk, SPEC_N, ROPE_SCALING, ROPE_SCALE, PREFILL_CHUNK, PRESENCE_PENALTY and REPEAT_PENALTY are not
+# forwarded; direct `strata_config.py validate nemochonk` refuses them before setup.
 #
 # The first start for a model in a topology (its own folder on the data volume) runs setup before there
 # is a run config to write the settings into, so it serves on a port nothing outside reaches
