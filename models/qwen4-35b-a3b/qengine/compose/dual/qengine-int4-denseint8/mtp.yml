@@ -88,7 +88,7 @@
 # ---------------------------------------------------------------------------
 # CPU-Offload-Host-RAM-GB: 30
 #   ⤷ MEASURED 2026-12-05 on two 3090s (decimal GB): MemAvailable fell 86.1 GB at ready at QEngine's defaults, the
-#     48 GB archive and 8 GB of pinned system prompts included; QEngine sizes both from MemAvailable at start and the
+#     48 GB archive (2.6.0 on: a third of what the plan leaves, at least 48) and 8 GB of pinned system prompts included; QEngine sizes both from MemAvailable at start and the
 #     archive gives memory back, so they aren't part of the need. The fixed part, the 20.8 GB INT8 n-gram table, the
 #     server, engine buffers and the vision weights, is the single slug's 29.4 GB less its 2.7 GB of host-backed
 #     expert groups (none here), so the single's 30 holds.
@@ -182,7 +182,7 @@
 #   This model: upstream lists the code path as present but untested, with no vector included: your own only.
 services:
   qengine-qwen4-35b-a3b-dual:
-    image: ${QENGINE_IMAGE:-ghcr.io/bpx03/qengine@sha256:f7c20574211b4ef08719790959d89aaf55cac1addccbc5f9dbea092c9814a00f}
+    image: ${QENGINE_IMAGE:-ghcr.io/bpx03/qengine@sha256:038132e9d9e73bfa5c2a34f69cd84b6bbc56ac7268458fbc385d8f807bf343fe}
     # qengine- is the container prefix our tooling discovers the engine by
     container_name: "${ESTATE_CONTAINER:-qengine-qwen4-35b-a3b-dual}"
     user: "0:${DOCKER_GID:-1000}"
