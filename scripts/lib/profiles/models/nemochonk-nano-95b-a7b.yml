@@ -3,10 +3,13 @@
 # revision d3b31049: the pack's own tokenizer/config.json, read 2026-12-20) and params.json.
 # Architecture: 44 Megatron blocks / 72 logical sublayers — 32 GDP recurrent mixers, 8 NoPE sparse
 # MQA/DSA layers, 28 latent-768 shortcut-MoE layers (512 routed experts, top-10 + 1 shared) and 4 dense
-# FFN layers; Tekken v15 tokenizer, 262,144 ids. Served by Strata's own strata-nemochonk engine
-# (ghcr.io/niko1221/strata, the `strata` engine profile) from its .strata packs: Compact (35.53 GiB) and
-# Ultra (47.22 GiB), with the DMTP5 drafter shard and Vision shard. Only the Compact pack on two 3090s is
-# catalogued here (strata/nemochonk-nano-95b-a7b-compact-dual).
+# FFN layers; Tekken v15 tokenizer, 262,144 ids. Served by two engines:
+#   - Strata's own strata-nemochonk (ghcr.io/niko1221/strata, the `strata` engine profile) from its .strata packs:
+#     Compact (35.53 GiB) and Ultra (47.22 GiB), with the DMTP5 drafter shard and Vision shard. The Compact pack on
+#     two 3090s is catalogued (strata/nemochonk-nano-95b-a7b-compact-dual).
+#   - Project Maya's maya-nemochonk (the `strata-maya` engine profile, club-3090's image, v1.2.35 on) from Maya's
+#     own GGUFs: Maya-S / Maya-M / Maya-L with the MTP block inside and the BF16 vision projector beside them
+#     (strata-maya/nemochonk-nano-95b-a7b-{single,dual,multi4}-maya-s; Maya-M and Maya-L get theirs once booted).
 schema_version: 1
 id: nemochonk-nano-95b-a7b
 display_name: NemoChonk-Nano-95B-A7B (Mistral 5 Nano, 95.2B-A7B MoE)
@@ -15,7 +18,8 @@ description: >-
   (512 routed experts top-10 + 1 shared in 28 latent-768 shortcut-MoE layers, 32 GDP
   recurrent mixers, 8 NoPE sparse-MQA/DSA layers and 4 dense FFN layers; 1M native
   context; reasoning effort low / high / max (minimal -> low); tool calls; image input), served from
-  Strata's own .strata Compact pack by Strata's strata-nemochonk engine on two 3090s.
+  Strata's own .strata Compact pack by Strata's strata-nemochonk engine on two 3090s, and from Project
+  Maya's own GGUFs (Maya-S; Maya-M and Maya-L to follow) by Maya's maya-nemochonk on one, two or four.
 family: nemochonk-moe
 # Arch: NemoChonkForConditionalGeneration (model_type nemochonk; text_config model_type nemochonk_text).
 # Values from the checkpoint's tokenizer/config.json (read 2026-12-20).
@@ -35,10 +39,14 @@ num_experts_per_tok: 10          # text_config.moe_num_experts_per_tok (plus 1 s
 moe_intermediate_size: 4096      # text_config.moe_expert_hidden_dim (latent dim 768)
 shared_expert_intermediate_size: 4096   # text_config.moe_num_shared_experts = 1
 active_params_b: 6.7
-vision_capable: true             # the Vision shard (NemoChonk-Nano-95B-A7B-Vision.strata), served on the document slug
+vision_capable: true             # the Vision shard (NemoChonk-Nano-95B-A7B-Vision.strata) on Strata; the BF16 projector
+                                 # (mmproj, nc-maya-vision) on Project Maya
 kv_calc_supported: false         # hybrid GDP recurrent + sparse-MQA/DSA: not modelled in tools/kv-calc.py
-valid_tp: [1, 2]                 # strata-nemochonk: one card, or two cards via --peer-device (CUDA, all experts VRAM)
-compatible_drafters: []          # DMTP5 is Strata's built-in draft shard (--dmtp5 FILE), not a club drafter
+valid_tp: [1, 2, 4]              # strata-nemochonk: one card, or two cards via --peer-device (CUDA, all experts VRAM);
+                                 # maya-nemochonk: one, two or four cards (--gpus: tensor parallel or a layer split,
+                                 # the engine's own choice; the experts the cards don't hold in pinned RAM)
+compatible_drafters: []          # DMTP5 is Strata's built-in draft shard (--dmtp5 FILE), not a club drafter; Maya's
+                                 # GGUFs carry the model's own MTP block inside (--drafting)
 requires_genesis: false
 default_weight_variant: strata-compact
 
@@ -63,6 +71,10 @@ effort:
     else the run config's reasoning_effort via set_default()). The pinned
     0.2.36 image ships that dialect. No wire probe on a booted slug yet: these are
     the model card's and the pinned server's own tables, not a measured ladder.
+    On Project Maya (strata-maya, maya-nemochonk) the same three levels, but no off:
+    v1.2.35's serve/frontend.py ChatTemplate.effort_shown runs none / off and
+    enable_thinking false at low, and thinking_levels() lists low, high, max
+    (medium -> high, xhigh -> max: EFFORT).
 
 weights:
   strata-compact:
@@ -97,3 +109,69 @@ weights:
     engine: strata
     kind: main
     manual_note: "🐣 Strata's own .strata Compact build of Mistral 5 Nano NemoChonk-Nano-95B-A7B (35.53 GiB, 38.15 GB; derived from mistralai/NemoChonk-Nano-95B-A7B-Preview, not an official Mistral release) with the DMTP5 drafter shard (1.08 GB) and Vision shard (1.74 GB) and its tokenizer folder. Only Strata's strata-nemochonk engine (shape component strata-nemochonk in the pinned image; 0.1.87 in 0.2.36) reads .strata packs. The repo also holds Ultra (47.22 GiB) and SHA256SUMS files; `files:` scopes the fetch to the Compact set. License: Mistral 5 Ecosystem Open-Weight License (modified MIT; a Model-as-a-Service business or > $1B 12-month revenue needs Mistral's separate commercial license)."
+
+  # Project Maya's own GGUFs (peasantsmith/NemoChonk-Nano-95B-A7B-Preview-Maya-GGUF), read in place by maya-nemochonk. local_subdir is
+  # the BUCKET: Maya's repo keeps each quant in a folder of its own (Maya-S/, Maya-M/, Maya-L/) with the shared vision/
+  # folder beside them, so files and the glob carry the folder prefix. One revision for every file: 89cb2ae0, whose
+  # LFS oids equal the sha256s Maya v1.2.35's tools/nemochonk/download.json pins (quants @111ec930, vision @f8440a01).
+  # Sizes: DECIMAL GB, the manifest's byte counts.
+  maya-s:
+    path: nemochonk-nano-95b-a7b-preview-maya-gguf/Maya-S
+    local_subdir: nemochonk-nano-95b-a7b-preview-maya-gguf
+    size_gb: 38.63
+    format: gguf
+    status: incubating
+    hf_repo: peasantsmith/NemoChonk-Nano-95B-A7B-Preview-Maya-GGUF
+    revision: 89cb2ae0efe74029f0112f2d41bcd91a1a1f5025
+    files:
+      - Maya-S/NemoChonk-Nano-95B-A7B-Preview-Maya-S-IQ2_M.gguf
+    verify_glob: "Maya-S/NemoChonk-Nano-95B-A7B-Preview-Maya-S-IQ2_M.gguf"
+    engine: strata-maya
+    kind: main
+    manual_note: "🐣 Project Maya's smallest NemoChonk-Nano-95B-A7B quant (peasantsmith; Maya v1.2.24 on): routed experts IQ2_S / IQ3_XXS / IQ3_S (the IQ2_M mix), dense weights Q8_0, the model's MTP block inside; 38.6 GB in one file. Maya's KL against Maya-L: 0.0444. Served by the strata-maya engine's maya-nemochonk with the vision projector (nc-maya-vision). License: Mistral 5 Ecosystem Open-Weight License."
+  maya-m:
+    path: nemochonk-nano-95b-a7b-preview-maya-gguf/Maya-M
+    local_subdir: nemochonk-nano-95b-a7b-preview-maya-gguf
+    size_gb: 45.93
+    format: gguf
+    status: incubating
+    hf_repo: peasantsmith/NemoChonk-Nano-95B-A7B-Preview-Maya-GGUF
+    revision: 89cb2ae0efe74029f0112f2d41bcd91a1a1f5025
+    shards: 2
+    files:
+      - Maya-M/NemoChonk-Nano-95B-A7B-Preview-Maya-M-IQ3_S-00001-of-00002.gguf
+      - Maya-M/NemoChonk-Nano-95B-A7B-Preview-Maya-M-IQ3_S-00002-of-00002.gguf
+    verify_glob: "Maya-M/NemoChonk-Nano-95B-A7B-Preview-Maya-M-IQ3_S-0000[12]-of-00002.gguf"
+    engine: strata-maya
+    kind: main
+    manual_note: "🐣 Project Maya's NemoChonk-Nano-95B-A7B Maya-M (peasantsmith; Maya v1.2.24 on): routed experts IQ3_S, dense weights Q8_0, the model's MTP block inside; 45.9 GB in two parts. Maya's KL against Maya-L: 0.0197. Served by the strata-maya engine's maya-nemochonk with the vision projector (nc-maya-vision). License: Mistral 5 Ecosystem Open-Weight License. No slug yet: its slugs join the catalog once booted."
+  maya-l:
+    path: nemochonk-nano-95b-a7b-preview-maya-gguf/Maya-L
+    local_subdir: nemochonk-nano-95b-a7b-preview-maya-gguf
+    size_gb: 59.96
+    format: gguf
+    status: incubating
+    hf_repo: peasantsmith/NemoChonk-Nano-95B-A7B-Preview-Maya-GGUF
+    revision: 89cb2ae0efe74029f0112f2d41bcd91a1a1f5025
+    shards: 2
+    files:
+      - Maya-L/NemoChonk-Nano-95B-A7B-Preview-Maya-L-MXFP4-00001-of-00002.gguf
+      - Maya-L/NemoChonk-Nano-95B-A7B-Preview-Maya-L-MXFP4-00002-of-00002.gguf
+    verify_glob: "Maya-L/NemoChonk-Nano-95B-A7B-Preview-Maya-L-MXFP4-0000[12]-of-00002.gguf"
+    engine: strata-maya
+    kind: main
+    manual_note: "🐣 Project Maya's lossless NemoChonk-Nano-95B-A7B Maya-L (peasantsmith; Maya v1.2.23 on): routed experts MXFP4, dense weights BF16 (Mistral's own weights, byte for byte), the model's MTP block inside; 60.0 GB in two parts. Served by the strata-maya engine's maya-nemochonk with the vision projector (nc-maya-vision). License: Mistral 5 Ecosystem Open-Weight License. No slug yet: its slugs join the catalog once booted."
+  nc-maya-vision:
+    path: nemochonk-nano-95b-a7b-preview-maya-gguf/vision
+    # the BF16 vision projector (mmproj) every Maya quant reads (maya-nemochonk --mmproj)
+    local_subdir: nemochonk-nano-95b-a7b-preview-maya-gguf
+    size_gb: 3.34
+    format: gguf
+    status: incubating
+    hf_repo: peasantsmith/NemoChonk-Nano-95B-A7B-Preview-Maya-GGUF
+    revision: 89cb2ae0efe74029f0112f2d41bcd91a1a1f5025
+    kind: companion
+    files:
+      - vision/mmproj-NemoChonk-Nano-95B-A7B-Preview-BF16.gguf
+    verify_glob: "vision/mmproj-NemoChonk-Nano-95B-A7B-Preview-BF16.gguf"
+    manual_note: "NemoChonk-Nano-95B-A7B's BF16 vision projector (mmproj, 3.34 GB), which every Maya quant reads. Maya's CHANGELOG: loaded on demand with zero persistent VRAM between pictures."

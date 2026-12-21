@@ -929,6 +929,67 @@ baselines:
     # Contributor PR #2331 reports bench, verify-stress, fresh-session soak and thinking-ON quality at context 131072;
     # the compose default is now 262144; continuous soak and thinking-OFF quality remain owed before promotion.
 
+  strata-maya/nemochonk-nano-95b-a7b-single-maya-s:
+    # 2026-12-21 — the compose's default (drafting auto: club-3090's choice for Maya-S on one card) on its own cold
+    # boot through switch.sh on the pinned v1.2.35 image (GPU0, 230 W, f16 KV, vision on, 262144). bench.sh first,
+    # then verify-full.sh on the same boot (9 pass, 0 fail, 2 n/a: Genesis, the thinking-budget counters; MTP draft
+    # acceptance 0.92, vision 4/4). bench sends effort none, which Maya runs at low (no thinking off on Maya).
+    # Decode-class means; wall 98.95 / 112.91 (CV 5.2 / 2.9%); engine decode 115.43; 64% of drafts kept. 6,275 of
+    # 14,336 routed experts in VRAM, 8,061 in pinned RAM (the CPU lane); 23,594 MiB on the card; MemAvailable fell
+    # 19.5 GiB. DRAFTING=off (Maya's own one-card rule), the slug's first boot the same day, same card: 95.95 / 96.67
+    # (CV 0.3%), TTFT 27 ms, prefill 2,297 / 2,182, verify-full 8 pass / 0 fail / 3 n/a: code +17.5% with drafting,
+    # narrative within the noise, prefill -4%.
+    narr_tps: 99.32
+    code_tps: 113.60
+    ttft_ms: 38
+    prefill_tps: { 10k: 2208, 90k: 2093 }
+    date: 2026-12-21
+    engine_pin: "ghcr.io/noonghunna/strata-maya-club3090@sha256:2362495c9fd0620d274dc56cd073e1f123f8603df0920eb4d861ed8cebb53514"
+    rig: "1x3090-pcie"
+    power_cap_w: [230]
+    submitted_by: "noonghunna"
+    tier: local
+    # Owed before a promotion gate: verify-stress, soak-continuous, quality-test.sh.
+
+  strata-maya/nemochonk-nano-95b-a7b-dual-maya-s:
+    # 2026-12-21 — the compose's defaults (drafting auto) on its own cold boot through switch.sh on the pinned v1.2.35
+    # image (GPU0 + GPU1, the NVLinked pair, 230 W, f16 KV, vision on, 262144). bench.sh first, then verify-full.sh on
+    # the same boot (9 pass, 0 fail, 2 n/a: Genesis, the thinking-budget counters; MTP draft acceptance 0.95, vision
+    # 4/4). bench sends effort none, which Maya runs at low. maya-nemochonk chose tensor parallel (TP=2, 50% / 50%,
+    # P2P) with every routed expert on the cards (expert cache 100% hit); 23,280 / 23,278 MiB. Decode-class means;
+    # wall 175.77 / 190.60 (CV 7.2 / 2.1%); 66% of drafts kept; MemAvailable fell 4.6 GiB.
+    narr_tps: 176.62
+    code_tps: 191.96
+    ttft_ms: 27
+    prefill_tps: { 10k: 3478, 90k: 3055 }
+    date: 2026-12-21
+    engine_pin: "ghcr.io/noonghunna/strata-maya-club3090@sha256:2362495c9fd0620d274dc56cd073e1f123f8603df0920eb4d861ed8cebb53514"
+    rig: "2x3090-nvlink"
+    power_cap_w: [230, 230]
+    submitted_by: "noonghunna"
+    tier: local
+    # Owed before a promotion gate: verify-stress, soak-continuous, quality-test.sh.
+
+  strata-maya/nemochonk-nano-95b-a7b-multi4-maya-s:
+    # 2026-12-21 — the compose's defaults (drafting auto) on its own cold boot through switch.sh on the pinned v1.2.35
+    # image (four 3090s: GPU0 + GPU1 NVLinked, the rest over PCIe; 230 W, f16 KV, vision on, 262144). bench.sh first,
+    # then verify-full.sh on the same boot (9 pass, 0 fail, 2 n/a: Genesis, the thinking-budget counters; MTP draft
+    # acceptance 0.93, vision 4/4). bench sends effort none, which Maya runs at low. maya-nemochonk chose tensor
+    # parallel (TP=4, 25% each, P2P) with every routed expert on the cards (expert cache 100% hit); 14,952 / 14,134 /
+    # 14,134 / 14,134 MiB. Decode-class means; wall 200.80 / 216.53 (CV 7.2 / 2.7%); 65% of drafts kept;
+    # MemAvailable fell 4.3 GiB.
+    narr_tps: 201.80
+    code_tps: 218.15
+    ttft_ms: 25
+    prefill_tps: { 10k: 4563, 90k: 3506 }
+    date: 2026-12-21
+    engine_pin: "ghcr.io/noonghunna/strata-maya-club3090@sha256:2362495c9fd0620d274dc56cd073e1f123f8603df0920eb4d861ed8cebb53514"
+    rig: "4x3090-pcie"
+    power_cap_w: [230, 230, 230, 230]
+    submitted_by: "noonghunna"
+    tier: local
+    # Owed before a promotion gate: verify-stress, soak-continuous, quality-test.sh.
+
   vllm/qwen4-35b-a3b-single-fast:
     # 2026-12-07 — bench.sh then verify-full.sh on a fresh boot through switch.sh with Qwen's updated MTP (the weights at
     # @94890df0, whose only weights change is model_extra_tensors.safetensors), the compose's defaults (MTP n=2, GPU0,

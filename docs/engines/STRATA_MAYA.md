@@ -1,4 +1,4 @@
-# Project Maya — a Strata fork for GLM-5.3-Flash on one, two or four cards, DeepSeek-V4.1-Flash on two or four, MiniMax-M3.1-Flash on one, two or four, Hy4-Flash on one to four, and Inkling-2-Mini and Qwen4-35B-A3B on one
+# Project Maya — a Strata fork for GLM-5.3-Flash on one, two or four cards, DeepSeek-V4.1-Flash on two or four, MiniMax-M3.1-Flash on one, two or four, Hy4-Flash on one to four, Inkling-2-Mini and Qwen4-35B-A3B on one, and NemoChonk-Nano-95B-A7B on one, two or four
 
 **Qwen4 engine:** Qwen4 engine by Peasant Smith / Project Maya - https://github.com/mw00/project-maya (`maya-qwen4moe`, in club-3090's image from Maya v1.2.5; the [licence](#licence) asks for this line)
 
@@ -280,6 +280,36 @@ Maya runs Qwen4-35B-A3B on a seventh engine, `maya-qwen4moe` (`src/qwen4moe`, fr
 - **Effort** is the system turn's "Reasoning effort is set to X." line: off (also `none`, `minimal`), low, high (the default) and max (`xhigh`); `medium` reads as high. Probed at temperature 0 on an IPv4-validator prompt: no reasoning at off / none / minimal (and `enable_thinking: false`), 753 characters at low, 1,940 at high (and with no effort sent), 1,836 at xhigh / max; an unknown level gets HTTP 400. `ENABLE_THINKING=false` sets off.
 - **Text only:** v1.2.5's GPU backend reads tokens only. A picture reaches the model as embedding rows, which only Maya's CPU backend takes; given the reader on CUDA the engine logs "pictures are off, text only". So the compose mounts no picture reader.
 - **One request at a time.** Upstream calls the GPU path a preview: answers can differ slightly from Maya's CPU reference.
+
+## NemoChonk-Nano-95B-A7B (maya-nemochonk)
+
+Mistral 5 Nano engine by Peasant Smith / Project Maya - https://github.com/mw00/project-maya
+
+Maya runs NemoChonk-Nano-95B-A7B (Mistral 5 Nano Preview) on its own engine, `maya-nemochonk` (`src/nemochonk`, from v1.2.23; Maya-M and Maya-S from v1.2.24), under the Project Maya Attribution License 1.0 ([Licence](#licence)). club-3090's image builds it from v1.2.35. It reads Maya's own GGUFs in place: there is no pack. The model is a 95B MoE with ~7B active per token: 32 Gated-Delta-Product recurrent mixers, 8 sparse-attention (MQA/DSA) layers, 28 shortcut-MoE layers (512 experts, 10 per token, plus a shared one) and 4 dense FFN layers, with an MTP block inside each GGUF.
+
+| Quant | Single (1 card) | Dual (2 cards) | Multi4 (4 cards) |
+|---|---|---|---|
+| **Maya-S** (`maya-s`: IQ2_S / IQ3_XXS / IQ3_S experts, the IQ2_M mix; Q8_0 dense; 38.6 GB, one file) | `strata-maya/nemochonk-nano-95b-a7b-single-maya-s` · 8251 | `strata-maya/nemochonk-nano-95b-a7b-dual-maya-s` · 8254 | `strata-maya/nemochonk-nano-95b-a7b-multi4-maya-s` · 8257 |
+
+Maya's setup also offers Maya-M (`maya-m`: IQ3_S experts, Q8_0 dense; 45.9 GB, two parts) and Maya-L (`maya-l`: MXFP4 experts, BF16 dense, lossless; 60.0 GB, two parts). The launcher and the model profile's weights already take them; their slugs join the catalog once they have booted.
+
+- **Weights:** the files Maya's own setup pins (`tools/nemochonk/download.json`), from `peasantsmith/NemoChonk-Nano-95B-A7B-Preview-Maya-GGUF` at revision `89cb2ae0`, one folder per quant under `nemochonk-nano-95b-a7b-preview-maya-gguf/`, plus the BF16 vision projector (`vision/`, 3.34 GB) every quant reads. The launcher checks their SHA-256 against Maya's manifest once. Maya's KL against Maya-L: Maya-M 0.0197, Maya-S 0.0444. The weights are under the Mistral 5 Ecosystem Open-Weight License.
+- **Booted:** all three, 2026-12-21, on the v1.2.35 image (3090s at 230 W, the composes' defaults, each on its own cold boot through `switch.sh`; `bench.sh`, then verify-full). Every one passes verify-full (vision 4/4). Decode is at effort low (`bench.sh` sends none); prompts are read at 10K / 90K.
+
+  | Slug | Decode narrative / code (tok/s) | First token | Prompts (tok/s) | Drafts kept | Experts | Host RAM (the slug says) |
+  |---|---|---|---|---|---|---|
+  | single | 99.32 / 113.60 | 38 ms | 2,208 / 2,093 | 64% | 6,275 of 14,336 on the card, the rest in pinned RAM | ~21 GB (22) |
+  | dual (GPU0 + GPU1, NVLink) | 176.62 / 191.96 | 27 ms | 3,478 / 3,055 | 66% | all on the cards (TP=2) | ~5 GB (6) |
+  | multi4 | 201.80 / 218.15 | 25 ms | 4,563 / 3,506 | 65% | all on the cards (TP=4) | ~5 GB (6) |
+
+  One card with `DRAFTING=off` (Maya's own rule there): 95.95 / 96.67, 27 ms, 2,297 / 2,182, ~18-19 GB of host RAM.
+- **Cards:** on two or four, `maya-nemochonk` spreads the model over them itself (`--gpus`; tensor parallel or a layer split, `--layer-split auto`). Maya-S ran tensor parallel on both (the engine's start line: `tensor-parallel (TP=2, split 50%/50%, P2P-push-f16)`), with every routed expert on the cards; the launcher's own "layer split across GPUs … (auto)" line is printed before the engine chooses. On one card the routed experts the card doesn't hold sit in pinned host RAM (`--ram-gb auto`) and run on the CPU lane.
+- **Drafting:** the model's own MTP block. Maya's setup turns it off on one CUDA card under 60 GB, where verifying drafts multiplies the experts' RAM-to-VRAM copies, and sets `auto` on two or more. Every slug drafts by default (`mtp.yml`): on two or four cards that is Maya's choice; on one card, for Maya-S, it is club-3090's, from its A/B on a 3090 (code +17.5%, narrative within the noise, prompts read 4% slower, 418 more experts in host RAM). The launcher keeps Maya's one-card rule (off) for Maya-M and Maya-L. `DRAFTING` sets it by hand either way.
+- **The cache** is f16 (`--kv auto`: f16 up to 512K positions, then Q8), ~3.0 GB at 262K: only the 8 sparse-attention layers and the MTP layer keep one. `--kv-streaming auto` keeps a recent window in VRAM and the full history in pinned RAM.
+- **Effort:** low, high (the default) and max; `medium` reads as high and `xhigh` as max. There is no off on Maya: `none`, `off` and `enable_thinking: false` run at low (Maya's `serve/frontend.py`), where Strata's own engine turns thinking off. `ENABLE_THINKING=false` sets low, with a note.
+- **Pictures:** the projector is passed as `--mmproj`, as Maya's setup does. Maya's CHANGELOG says it is "loaded on demand with zero persistent VRAM between" pictures.
+- **The launcher** is the model's own, in `models/nemochonk-nano-95b-a7b/strata-maya/launcher/`. It extracts the Tekken tokenizer and the chat template from the GGUF (Maya's `tools/nemochonk_extract_tokenizer.py`) and writes `maya-nemochonk.json` on the data volume, with Maya's installer record (`nemochonk_quant`), so Maya names the quant and applies its own rules for it.
+- **One request at a time.** The Strata engine's own NemoChonk build (a `.strata` pack) is a different slug: `strata/nemochonk-nano-95b-a7b-compact-dual`.
 
 ## Tuning for your PC
 

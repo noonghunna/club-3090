@@ -205,6 +205,18 @@ MOUNTED_READERS = (
         },
     },
     {
+        # the NemoChonk-Nano-95B-A7B Project Maya composes' entrypoint (maya-nemochonk): nc_prepare.py writes these
+        # into maya-nemochonk.json at every boot through nc_settings.py, which refuses a bad value (exit 1, before the
+        # SHA-256 check)
+        "invoke": '"/opt/club3090/nc-entrypoint.sh"',
+        "file": "models/nemochonk-nano-95b-a7b/strata-maya/launcher/nc_settings.py",
+        "knobs": {
+            "REASONING_EFFORT": None,
+            "ENABLE_THINKING": None,
+            "CONTEXT": None,          # checked here; nc_prepare.py writes it into maya-nemochonk.json's --max-context
+        },
+    },
+    {
         # the bucko-vllm composes' own default-thinking-budget patch (patches.yml
         # bucko-default-thinking-budget): reads the floor the compose declares
         "invoke": "python3 /etc/club3090/thinking-budget/apply.py",
