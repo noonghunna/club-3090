@@ -34,6 +34,9 @@
 #      - Qwen4-35B-A3B's engine build/maya-qwen4moe (v1.2.0 on) resolves, its --help lists every flag our Qwen4 launcher
 #        passes, its --version prints the Attribution Notice our docs show (Q4_NOTICE), its cubins cover every arch,
 #        and its licence and tokenizer tools are there;
+#      - Mistral 5 Nano's engine build/maya-nemochonk (v1.2.23 on) resolves, its --help lists the flags a launcher for it
+#        will pass, --backends names cuda, its --version prints the Attribution Notice (NC_NOTICE) and this release's
+#        version, its cubins cover every arch, and its licence and the tools Maya's setup reads are there;
 #      - gguf-py imports and the pack builder indexes the release's synthetic GLM-5 model;
 #      - every package in the release's setup.py PY_PACKAGES (less cmake / ninja) is installed in
 #        the .venv at a version it accepts;
@@ -81,6 +84,13 @@ REQUIRED_Q4_FLAGS="${REQUIRED_Q4_FLAGS:---serve --model --max-context --kv --bac
 # The notice the Qwen4 engine's licence (Project Maya Attribution License 1.0) asks club-3090 to show; maya-qwen4moe
 # --version prints it as its second line. A release that changes it changes what README.md and the docs must say.
 Q4_NOTICE="Qwen4 engine by Peasant Smith / Project Maya - https://github.com/mw00/project-maya"
+# ... and Mistral 5 Nano's (NemoChonk-Nano-95B-A7B-Preview) engine, build/maya-nemochonk (v1.2.23 on; required where the
+# release's cmake/nemochonk.cmake defines it). No slug runs it yet: these are the flags Maya's own launcher gives it
+# (maya.py's nemochonk config), the ones a club-3090 launcher will pass, read from its --help as for maya-qwen4moe
+REQUIRED_NC_FLAGS="${REQUIRED_NC_FLAGS:---serve --model --max-context --kv --backend --gpus --drafting --mmproj --cpu-threads}"
+# The notice the Mistral 5 Nano engine's licence (the same Project Maya Attribution License 1.0) asks club-3090 to show;
+# maya-nemochonk --version prints it as its second line
+NC_NOTICE="Mistral 5 Nano engine by Peasant Smith / Project Maya - https://github.com/mw00/project-maya"
 
 TAG="" PUSH=0 FORCE=0 VERIFY="" JOBS=""
 usage() { awk 'NR > 1 && !/^#/ {exit} NR > 1 {sub(/^# ?/, ""); print}' "$0"; }
@@ -317,6 +327,46 @@ its calibration records would not tell this release from another (the Dockerfile
     say "check: maya-qwen4moe resolves, lists every flag the Qwen4-35B-A3B launcher passes, prints the licence's notice, has code for archs $CUDA_ARCHITECTURES; its licence and tokenizer tools are there"
   fi
 
+  # Mistral 5 Nano's engine (Maya v1.2.23 on, defined in cmake/nemochonk.cmake): required where the release defines it.
+  # Like maya-qwen4moe it picks its CUDA archs itself, so its cubins are listed at build time and checked here
+  if "${run[@]}" grep "$ref" -q -s -E '^ *add_executable\(maya-nemochonk ' /opt/maya/cmake/nemochonk.cmake; then
+    local nc=/opt/maya/build/maya-nemochonk
+    "${run[@]}" test "$ref" -x "$nc" || die "$ref has no $nc although the release's cmake/nemochonk.cmake defines maya-nemochonk"
+    missing="$("${run[@]}" ldd "$ref" "$nc" | command grep 'not found' \
+               | command grep -v -E 'libcuda\.so|libnvidia' || true)"
+    [[ -z "$missing" ]] || die "libraries of $nc missing from the image:
+$missing"
+    help="$("${run[@]}" "$nc" "$ref" --help 2>&1 || true)"
+    command grep -q -- '--serve' <<<"$help" || die "$nc --help printed no usage:
+$help"
+    absent=""
+    for f in $REQUIRED_NC_FLAGS; do
+      command grep -q -E -- "(^|[^a-z-])$f([^a-z-]|$)" <<<"$help" || absent="$absent $f"
+    done
+    [[ -z "$absent" ]] || die "maya-nemochonk --help no longer lists:$absent"
+    local backends
+    backends="$("${run[@]}" "$nc" "$ref" --backends 2>&1 || true)"
+    command grep -q -w cuda <<<"$backends" || die "maya-nemochonk --backends names no cuda backend:
+$backends"
+    local ncv notice cubins arch
+    notice="$("${run[@]}" "$nc" "$ref" --version 2>&1 | sed -n 2p || true)"
+    [[ "$notice" == "$NC_NOTICE" ]] || die "maya-nemochonk --version's notice is now '$notice', not '$NC_NOTICE':
+the licence's Attribution Notice changed, so README.md and docs/engines/STRATA_MAYA.md must change with it"
+    # its version keys its calibration store too (the Dockerfile's NC_VERSION)
+    ncv="$("${run[@]}" "$nc" "$ref" --version 2>&1 | sed -n 1p || true)"
+    [[ "$ncv" == "maya-nemochonk 0.1.0-dev+v$version" ]] || die "maya-nemochonk --version says '$ncv', not 'maya-nemochonk 0.1.0-dev+v$version':
+its calibration records would not tell this release from another (the Dockerfile's NC_VERSION build arg)"
+    cubins="$("${run[@]}" cat "$ref" /opt/club3090/nemochonk-cubins.txt)" || die "$ref has no /opt/club3090/nemochonk-cubins.txt"
+    for arch in ${CUDA_ARCHITECTURES//;/ }; do
+      command grep -q -E "\.sm_${arch}\.cubin" <<<"$cubins" \
+        || die "maya-nemochonk has no sm_${arch} code (its cubins: $(command grep -o -E 'sm_[0-9]+' <<<"$cubins" | sort -u | tr '\n' ' '))"
+    done
+    "${run[@]}" test "$ref" -f /opt/maya/src/nemochonk/LICENSE -a -f /opt/maya/tools/nemochonk/chat_template.jinja \
+      -a -f /opt/maya/tools/nemochonk/download.json \
+      || die "the release lacks src/nemochonk/LICENSE, tools/nemochonk/chat_template.jinja or tools/nemochonk/download.json (the licence ships with the engine; a launcher reads the rest)"
+    say "check: maya-nemochonk resolves, lists the flags a launcher passes, has a cuda backend, prints the licence's notice and this release's version, has code for archs $CUDA_ARCHITECTURES; its licence and tools are there"
+  fi
+
   # the launcher's first start builds a pack. gguf-py must import as the tools find it, and the pack
   # builder must index the release's own 12 MB synthetic GLM-5 model with the flags the launcher passes.
   # That model carries no tokenizer, so the builder's last step (the tokenizer) can't run on it: the
@@ -424,9 +474,10 @@ docker build --pull -f "$here/Dockerfile" \
   --build-arg "CUDA_ARCHITECTURES=$CUDA_ARCHITECTURES" \
   --build-arg "LLAMA_CPP_COMMIT=$llama" \
   --build-arg "Q4_VERSION=0.1.0-dev+v$version" \
+  --build-arg "NC_VERSION=0.1.0-dev+v$version" \
   ${JOBS:+--build-arg "JOBS=$JOBS"} \
   --label "org.opencontainers.image.title=strata-maya-club3090" \
-  --label "org.opencontainers.image.description=Project Maya $TAG (a Strata fork: GLM-5.3-Flash and Maya's other engines) built by club-3090 at the release commit, ggml's CPU code for an AVX2 baseline. Qwen4 engine by Peasant Smith / Project Maya - https://github.com/mw00/project-maya" \
+  --label "org.opencontainers.image.description=Project Maya $TAG (a Strata fork: GLM-5.3-Flash and Maya's other engines) built by club-3090 at the release commit, ggml's CPU code for an AVX2 baseline. Qwen4 engine by Peasant Smith / Project Maya - https://github.com/mw00/project-maya. Mistral 5 Nano engine by Peasant Smith / Project Maya - https://github.com/mw00/project-maya" \
   --label "org.opencontainers.image.source=https://github.com/noonghunna/club-3090" \
   --label "org.opencontainers.image.revision=$recipe_commit" \
   --label "org.opencontainers.image.version=$TAG" \

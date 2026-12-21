@@ -2,11 +2,14 @@
 
 `ghcr.io/noonghunna/strata-maya-club3090` is [Project Maya](https://github.com/mw00/project-maya) (MIT),
 a fork of [Strata](https://github.com/Niko1221/Strata) for GLM-5.3-Flash (and, with engines of their own,
-DeepSeek-V4.1-Flash-1017 on `maya-ds4`, MiniMax-M3.1-Flash on `maya-mm3`, Hy4-Flash on `maya-hy4`, Inkling-2-Mini on `maya-ik2`
-and, from Maya v1.2.0, Qwen4-35B-A3B on `maya-qwen4moe`), built by us for each release.
-The Qwen4 engine is not MIT: it is under the Project Maya Attribution License 1.0, which asks for this notice wherever
-club-3090 describes its engines (README.md's first section, docs/engines/, the image's description label):
+DeepSeek-V4.1-Flash-1017 on `maya-ds4`, MiniMax-M3.1-Flash on `maya-mm3`, Hy4-Flash on `maya-hy4`, Inkling-2-Mini on `maya-ik2`,
+from Maya v1.2.0 Qwen4-35B-A3B on `maya-qwen4moe` and, from Maya v1.2.23, Mistral 5 Nano (NemoChonk-Nano-95B-A7B-Preview)
+on `maya-nemochonk`), built by us for each release.
+The Qwen4 and Mistral 5 Nano engines are not MIT: they are under the Project Maya Attribution License 1.0, which asks for
+these notices wherever club-3090 describes its engines (README.md's first section, docs/engines/, the image's description
+label):
 Qwen4 engine by Peasant Smith / Project Maya - https://github.com/mw00/project-maya
+Mistral 5 Nano engine by Peasant Smith / Project Maya - https://github.com/mw00/project-maya
 Maya publishes no image and no Linux engine (its `maya.sh` compiles on the user's PC). From v1.1.53 its
 repository has a recipe for building an image yourself ([`docs/DOCKER.md`](https://github.com/mw00/project-maya/blob/main/docs/DOCKER.md),
 adapted from this one in [mw00/project-maya#808](https://github.com/mw00/project-maya/pull/808)), but no published
@@ -24,8 +27,10 @@ Two stages on NVIDIA's CUDA 13.0 images (so the host needs a driver ≥ 580):
 
 1. **Build** (`-devel`): the release's tree at its commit, llama.cpp's source at the commit `setup.py`
    pins (`LLAMA_CPP_COMMIT`; ggml's CPU backend computes the CPU-side experts), then the GLM engine's
-   target (`maya`, `strata` before v1.1.16), DeepSeek's `maya-ds4`, MiniMax's `maya-mm3`, Hy4-Flash's `maya-hy4` and Inkling-2-Mini's `maya-ik2` (when the release
-   defines them) with the
+   target (`maya`, `strata` before v1.1.16), DeepSeek's `maya-ds4`, MiniMax's `maya-mm3`, Hy4-Flash's `maya-hy4`, Inkling-2-Mini's `maya-ik2`, Qwen4-35B-A3B's
+   `maya-qwen4moe` and Mistral 5 Nano's `maya-nemochonk` (when the release defines them; the last two pick their CUDA
+   archs themselves, so build.sh checks their cubins, and take their version from the `Q4_VERSION` / `NC_VERSION` build
+   args, which key their calibration stores) with the
    flags `maya.py`'s `compile_engine` passes, plus two of ours:
    - **`-DMAYA_PORTABLE=ON`** (`-DSTRATA_PORTABLE=ON` before v1.1.75, which renamed the options; the Dockerfile picks the
      prefix from the release's `CMakeLists.txt`): ggml's CPU code for an AVX2 baseline. Without it the CMake sets

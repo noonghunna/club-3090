@@ -2,6 +2,8 @@
 
 **Qwen4 engine:** Qwen4 engine by Peasant Smith / Project Maya - https://github.com/mw00/project-maya (`maya-qwen4moe`, in club-3090's image from Maya v1.2.5; the [licence](#licence) asks for this line)
 
+**Mistral 5 Nano engine:** Mistral 5 Nano engine by Peasant Smith / Project Maya - https://github.com/mw00/project-maya (`maya-nemochonk`, in club-3090's image from Maya v1.2.35; the [licence](#licence) asks for this line)
+
 **Engine id:** `strata-maya` · **Slug prefix:** `strata-maya/` · **Status of its slugs:** 🐣 Incubating · **Requires:** NVIDIA compute capability 7.5+, driver ≥ 580 (CUDA 13), an x86-64 CPU with AVX2, and enough host RAM to hold the experts that don't fit in VRAM (~65 GB for Maya-S on two cards up to ~148 GB for Maya-L on one, measured; less RAM still runs, reading the rest from the model files)
 
 ## What it is
@@ -35,16 +37,20 @@ A release that renames a flag the launchers pass (`serve/server.py`, `tools/iq_p
 ## Licence
 
 Maya is MIT, except its Qwen4 engine (`maya-qwen4moe`: `src/qwen4moe/`, `tools/qwen4/`, `docs/qwen4moe/`,
-`cmake/qwen4moe.cmake`; Maya v1.2.0 on), which is under the **Project Maya Attribution License 1.0**: MIT plus the
-condition that whatever includes the engine and is made available to others shows its notice where it describes itself
-or its engines. club-3090's image carries the whole release tree from Maya v1.2.5 on, so club-3090 shows it here, in
-the README's first section, on the [engines index](README.md) and in the Qwen4 slug's description:
+`cmake/qwen4moe.cmake`; Maya v1.2.0 on) and its Mistral 5 Nano engine (`maya-nemochonk`: `src/nemochonk/`,
+`tools/nemochonk/`, `cmake/nemochonk.cmake`; Maya v1.2.23 on), which are under the **Project Maya Attribution License
+1.0**: MIT plus the condition that whatever includes the engine and is made available to others shows its notice where
+it describes itself or its engines. club-3090's image carries the whole release tree from Maya v1.2.5 on (and builds
+`maya-nemochonk` from v1.2.35), so club-3090 shows them here, in the README's first section, on the
+[engines index](README.md) and in the description of each slug that runs one:
 
 > Qwen4 engine by Peasant Smith / Project Maya - https://github.com/mw00/project-maya
+>
+> Mistral 5 Nano engine by Peasant Smith / Project Maya - https://github.com/mw00/project-maya
 
-The licence files stay in the image (`/opt/maya/src/qwen4moe/LICENSE`, and `maya-qwen4moe --licence` prints it), and
-`maya-qwen4moe --version` prints the notice as its second line. build.sh stops a build whose notice no longer matches
-the one above. Maya's own map of which path is under which licence: [LICENSES.md](https://github.com/mw00/project-maya/blob/main/LICENSES.md).
+The licence files stay in the image (`/opt/maya/src/qwen4moe/LICENSE` and `/opt/maya/src/nemochonk/LICENSE`; each
+engine's `--licence` prints its own), and each engine's `--version` prints its notice as its second line. build.sh stops
+a build whose notice no longer matches the one above. Maya's own map of which path is under which licence: [LICENSES.md](https://github.com/mw00/project-maya/blob/main/LICENSES.md).
 
 ## Slugs
 
