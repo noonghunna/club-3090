@@ -10,6 +10,9 @@
 #   - Project Maya's maya-nemochonk (the `strata-maya` engine profile, club-3090's image, v1.2.35 on) from Maya's
 #     own GGUFs: Maya-S / Maya-M / Maya-L with the MTP block inside and the BF16 vision projector beside them
 #     (strata-maya/nemochonk-nano-95b-a7b-{single,dual,multi4}-maya-s; Maya-M and Maya-L get theirs once booted).
+#   - QEngine's Mistral 5 engine (libqmistral5.so, the `qengine` engine profile, 2.6.0 on) from Mistral's own checkpoint as
+#     published (mxfp4-fp8 below), on three cards with every expert in VRAM or on two with the least-used experts in host
+#     RAM (qengine/nemochonk-nano-95b-a7b-{multi3,dual}).
 schema_version: 1
 id: nemochonk-nano-95b-a7b
 display_name: NemoChonk-Nano-95B-A7B (Mistral 5 Nano, 95.2B-A7B MoE)
@@ -19,7 +22,8 @@ description: >-
   recurrent mixers, 8 NoPE sparse-MQA/DSA layers and 4 dense FFN layers; 1M native
   context; reasoning effort low / high / max (minimal -> low); tool calls; image input), served from
   Strata's own .strata Compact pack by Strata's strata-nemochonk engine on two 3090s, and from Project
-  Maya's own GGUFs (Maya-S; Maya-M and Maya-L to follow) by Maya's maya-nemochonk on one, two or four.
+  Maya's own GGUFs (Maya-S; Maya-M and Maya-L to follow) by Maya's maya-nemochonk on one, two or four,
+  and from Mistral's own checkpoint as published by QEngine's Mistral 5 engine on three or two.
 family: nemochonk-moe
 # Arch: NemoChonkForConditionalGeneration (model_type nemochonk; text_config model_type nemochonk_text).
 # Values from the checkpoint's tokenizer/config.json (read 2026-12-20).
@@ -42,7 +46,8 @@ active_params_b: 6.7
 vision_capable: true             # the Vision shard (NemoChonk-Nano-95B-A7B-Vision.strata) on Strata; the BF16 projector
                                  # (mmproj, nc-maya-vision) on Project Maya
 kv_calc_supported: false         # hybrid GDP recurrent + sparse-MQA/DSA: not modelled in tools/kv-calc.py
-valid_tp: [1, 2, 4]              # strata-nemochonk: one card, or two cards via --peer-device (CUDA, all experts VRAM);
+valid_tp: [1, 2, 3, 4]           # qengine (Mistral 5 engine): three cards, or two with its two-card build;
+                                 # strata-nemochonk: one card, or two cards via --peer-device (CUDA, all experts VRAM);
                                  # maya-nemochonk: one, two or four cards (--gpus: tensor parallel or a layer split,
                                  # the engine's own choice; the experts the cards don't hold in pinned RAM)
 compatible_drafters: []          # DMTP5 is Strata's built-in draft shard (--dmtp5 FILE), not a club drafter; Maya's
@@ -175,3 +180,31 @@ weights:
       - vision/mmproj-NemoChonk-Nano-95B-A7B-Preview-BF16.gguf
     verify_glob: "vision/mmproj-NemoChonk-Nano-95B-A7B-Preview-BF16.gguf"
     manual_note: "NemoChonk-Nano-95B-A7B's BF16 vision projector (mmproj, 3.34 GB), which every Maya quant reads. Maya's CHANGELOG: loaded on demand with zero persistent VRAM between pictures."
+
+  # Mistral's own checkpoint as published (mistralai/NemoChonk-Nano-95B-A7B-Preview), read as it is by QEngine's Mistral 5
+  # engine: params.json + tekken.json + four consolidated safetensors (routed experts MXFP4, FP8 layers rounded once at
+  # load, the rest BF16). Revision 8b1fcd46 is the one QEngine 2.6.0 was tested with (main, 001e8a39 on 2026-12-21,
+  # differs only in README.md). Sizes: DECIMAL GB, the repo's byte counts at that revision (63,329,304,222 B).
+  mxfp4-fp8:
+    path: nemochonk-nano-95b-a7b-preview
+    local_subdir: nemochonk-nano-95b-a7b-preview
+    size_gb: 63.33
+    format: mistral-consolidated
+    status: incubating
+    hf_repo: mistralai/NemoChonk-Nano-95B-A7B-Preview
+    revision: 8b1fcd46eae2d962c3ccdab0d1dc929990ac2a07
+    shards: 4
+    files:
+      - consolidated-00001-of-00004.safetensors
+      - consolidated-00002-of-00004.safetensors
+      - consolidated-00003-of-00004.safetensors
+      - consolidated-00004-of-00004.safetensors
+      - consolidated.safetensors.index.json
+      - params.json
+      - tekken.json
+      - LICENSE.md
+      - README.md
+    verify_glob: "consolidated-0000[1-4]-of-00004.safetensors"
+    engine: qengine
+    kind: main
+    manual_note: "🐣 Mistral's own NemoChonk-Nano-95B-A7B checkpoint as published (Mistral 5 Ecosystem Open-Weight License, a modified MIT; 63.3 GB): routed experts MXFP4, FP8 layers, the rest BF16, the MTP layer inside, image encoder included. QEngine 2.6.0's Mistral 5 engine reads it with no conversion, on three 24 GB cards or on two with the least-used experts in host RAM; its fast mode (the default) computes the recurrent layers' projections in INT8 at load (upstream KLD 0.0059 against an fp32 reference, 0.0052 with M5_GDP=bf16)."

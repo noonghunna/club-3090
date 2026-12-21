@@ -1912,6 +1912,13 @@ def fits(
     # switch.sh on the catalogued compose. Keyed on the engine AND the family: the image is what makes it work.
     _fp8w_ampere_kv = _fp8w_ampere_kv or (effective_kv == "fp8_e4m3" and engine.id == "vllm-qwen4"
                                           and model.family == "qwen4-moe")
+    # qengine's NemoChonk-Nano-95B-A7B (QEngine 2.6.0 on: libqmistral5.so, its Mistral 5 engine) added 2026-12-21: the
+    # engine's own CUDA kernels keep the K/V rows as E4M3 bytes with an E8M0 scale per 32 values and decode them on
+    # sm_86 (src/models/mistral5/kernels/kv.cuh at v2.6.0: 528 bytes a row against 1,024 in bf16), built and measured by
+    # upstream on RTX 3090s only. Keyed on the engine AND the family: no other engine in the catalog claims FP8 KV for
+    # nemochonk-moe.
+    _fp8w_ampere_kv = _fp8w_ampere_kv or (effective_kv == "fp8_e4m3" and engine.id == "qengine"
+                                          and model.family == "nemochonk-moe")
     unsupported_hw = [
         hw.id for hw in hardware
         if effective_kv not in hw.supported_kv_formats

@@ -1696,7 +1696,8 @@
       "model": [
        "qwen3.8-27b",
        "qwen3.8-flash-next",
-       "qwen4-35b-a3b"
+       "qwen4-35b-a3b",
+       "nemochonk-nano-95b-a7b"
       ]
      },
      "enforced": "boot",
@@ -1714,7 +1715,7 @@
      ],
      "source": {
       "file": "models/qwen3.8-27b/qengine/compose/dual/redhat-int4/mtp.yml",
-      "what": "`case \"$$_think\" in true) _args+=(--think 1) ;; false) _args+=(--think 0) ;; *) exit 1`, passed through QE_EXTRA_ARGS to QEngine's server/app.py, whose --think is the enable_thinking default for requests that set none (a request's chat_template_kwargs or Anthropic thinking.type wins); the Flash-Next compose carries the same lines; so do the Qwen4-35B-A3B composes (QEngine 1.7.0 on)"
+      "what": "`case \"$$_think\" in true) _args+=(--think 1) ;; false) _args+=(--think 0) ;; *) exit 1`, passed through QE_EXTRA_ARGS to QEngine's server/app.py, whose --think is the enable_thinking default for requests that set none (a request's chat_template_kwargs or Anthropic thinking.type wins); the Flash-Next compose carries the same lines; so do the Qwen4-35B-A3B composes (QEngine 1.7.0 on); the NemoChonk-Nano-95B-A7B composes carry the same lines (QEngine 2.6.0 on), where --think 0 is served as effort low: the model has no mode without reasoning"
      },
      "checks": [
       {
@@ -1771,6 +1772,40 @@
       {
        "kind": "shell",
        "compose": "models/qwen4-35b-a3b/qengine/compose/dual/qengine-int4-denseint8/mtp.yml",
+       "from": "^\\s*_think=\"\\$\\$\\{ENABLE_THINKING",
+       "to": "^\\s*echo \"\\[thinking\\] default enable_thinking=",
+       "accept": [
+        "true",
+        "false"
+       ],
+       "reject": [
+        "on",
+        "True",
+        "1",
+        "yes",
+        "off"
+       ]
+      },
+      {
+       "kind": "shell",
+       "compose": "models/nemochonk-nano-95b-a7b/qengine/compose/multi3/mxfp4-fp8/mtp.yml",
+       "from": "^\\s*_think=\"\\$\\$\\{ENABLE_THINKING",
+       "to": "^\\s*echo \"\\[thinking\\] default enable_thinking=",
+       "accept": [
+        "true",
+        "false"
+       ],
+       "reject": [
+        "on",
+        "True",
+        "1",
+        "yes",
+        "off"
+       ]
+      },
+      {
+       "kind": "shell",
+       "compose": "models/nemochonk-nano-95b-a7b/qengine/compose/dual/mxfp4-fp8/mtp.yml",
        "from": "^\\s*_think=\"\\$\\$\\{ENABLE_THINKING",
        "to": "^\\s*echo \"\\[thinking\\] default enable_thinking=",
        "accept": [
@@ -2961,6 +2996,72 @@
     {
      "match": {
       "engine": [
+       "qengine"
+      ],
+      "model": [
+       "nemochonk-nano-95b-a7b"
+      ]
+     },
+     "enforced": "boot",
+     "values": [
+      "low",
+      "high",
+      "max"
+     ],
+     "default": "high",
+     "every_consumer_contains": [
+      "case \"$$_reff\" in low|high|max) : ;;",
+      "grep -qrF QE_REASONING_EFFORT /app/server/",
+      "export QE_REASONING_EFFORT=\"$$_reff\""
+     ],
+     "source": {
+      "file": "models/nemochonk-nano-95b-a7b/qengine/compose/multi3/mxfp4-fp8/mtp.yml",
+      "what": "`case \"$$_reff\" in low|high|max) : ;; *) exit 1`, the model card's efforts (it has no mode without reasoning: ENABLE_THINKING=false is served as low); the entrypoint exports the value as QE_REASONING_EFFORT, QEngine's default effort for requests that send none (exit 1 when the image's server doesn't read it anywhere under /app/server); unset = high, the model card's default; the dual compose carries the same lines"
+     },
+     "checks": [
+      {
+       "kind": "shell",
+       "compose": "models/nemochonk-nano-95b-a7b/qengine/compose/multi3/mxfp4-fp8/mtp.yml",
+       "from": "^\\s*_reff=\"\\$\\$\\{REASONING_EFFORT",
+       "to": "^\\s*case \"\\$\\$_reff\" in",
+       "accept": [
+        "low",
+        "high",
+        "max"
+       ],
+       "reject": [
+        "medium",
+        "xhigh",
+        "none",
+        "off",
+        "HIGH",
+        "x"
+       ]
+      },
+      {
+       "kind": "shell",
+       "compose": "models/nemochonk-nano-95b-a7b/qengine/compose/dual/mxfp4-fp8/mtp.yml",
+       "from": "^\\s*_reff=\"\\$\\$\\{REASONING_EFFORT",
+       "to": "^\\s*case \"\\$\\$_reff\" in",
+       "accept": [
+        "low",
+        "high",
+        "max"
+       ],
+       "reject": [
+        "medium",
+        "xhigh",
+        "none",
+        "off",
+        "HIGH",
+        "x"
+       ]
+      }
+     ]
+    },
+    {
+     "match": {
+      "engine": [
        "vllm"
       ],
       "model": [
@@ -3328,7 +3429,8 @@
       "model": [
        "qwen3.8-27b",
        "qwen3.8-flash-next",
-       "qwen4-35b-a3b"
+       "qwen4-35b-a3b",
+       "nemochonk-nano-95b-a7b"
       ]
      },
      "enforced": "boot",
@@ -3339,7 +3441,7 @@
      ],
      "source": {
       "file": "models/qwen3.8-27b/qengine/compose/dual/redhat-int4/mtp.yml",
-      "what": "`case \"$$SPEC_N\" in *[!0-9]*) exit 1`, then --mtp-k <n> through QE_EXTRA_ARGS: QEngine's server/app.py --mtp-k, the most MTP drafts a step (the engine adapts below it; unset = the model's default, 7 on the 27B, 3 on Flash-Next and 2 on Qwen4-35B-A3B, server/model_profile.py); 0 = no MTP (server/qe_capi.h: `k: max MTP drafts per step (0 = no MTP; the server passes --mtp-k)`); the Flash-Next compose carries the same lines; so do the Qwen4-35B-A3B composes (QEngine 1.7.0 on)"
+      "what": "`case \"$$SPEC_N\" in *[!0-9]*) exit 1`, then --mtp-k <n> through QE_EXTRA_ARGS: QEngine's server/app.py --mtp-k, the most MTP drafts a step (the engine adapts below it; unset = the model's default, 7 on the 27B, 3 on Flash-Next, 2 on Qwen4-35B-A3B and 5 on NemoChonk-Nano-95B-A7B, server/model_profile.py); 0 = no MTP (server/qe_capi.h: `k: max MTP drafts per step (0 = no MTP; the server passes --mtp-k)`); the Flash-Next compose carries the same lines; so do the Qwen4-35B-A3B composes (QEngine 1.7.0 on); so do the NemoChonk-Nano-95B-A7B composes (QEngine 2.6.0 on)"
      },
      "checks": [
       {
@@ -3399,6 +3501,42 @@
       {
        "kind": "shell",
        "compose": "models/qwen4-35b-a3b/qengine/compose/dual/qengine-int4-denseint8/mtp.yml",
+       "from": "^\\s*if \\[ -n \"\\$\\$\\{SPEC_N:-\\}\" \\]; then",
+       "to": "^\\s*fi\\s*$",
+       "accept": [
+        "0",
+        "3",
+        "7"
+       ],
+       "reject": [
+        "x",
+        "-1",
+        "2.5",
+        "3x"
+       ],
+       "to_plus": 1
+      },
+      {
+       "kind": "shell",
+       "compose": "models/nemochonk-nano-95b-a7b/qengine/compose/multi3/mxfp4-fp8/mtp.yml",
+       "from": "^\\s*if \\[ -n \"\\$\\$\\{SPEC_N:-\\}\" \\]; then",
+       "to": "^\\s*fi\\s*$",
+       "accept": [
+        "0",
+        "3",
+        "7"
+       ],
+       "reject": [
+        "x",
+        "-1",
+        "2.5",
+        "3x"
+       ],
+       "to_plus": 1
+      },
+      {
+       "kind": "shell",
+       "compose": "models/nemochonk-nano-95b-a7b/qengine/compose/dual/mxfp4-fp8/mtp.yml",
        "from": "^\\s*if \\[ -n \"\\$\\$\\{SPEC_N:-\\}\" \\]; then",
        "to": "^\\s*fi\\s*$",
        "accept": [

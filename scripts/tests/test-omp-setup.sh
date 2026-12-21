@@ -167,7 +167,9 @@ PER_ID = {
     "nemochonk-compact": (["low", "high", "max", "medium", "minimal", "xhigh"], "high", "nemochonk"),
     # NemoChonk-Nano-95B-A7B on Project Maya's maya-nemochonk (strata-maya/nemochonk-nano-95b-a7b-*-maya-{s,m,l}, 🐣,
     # served under the model id): the same ladder and default; Maya's frontend.py takes every name (minimal -> low,
-    # medium -> high, xhigh -> max; engines/strata-maya.yml), and has no off for this model.
+    # medium -> high, xhigh -> max; engines/strata-maya.yml), and has no off for this model. QEngine's Mistral 5
+    # engine (qengine/nemochonk-nano-95b-a7b-{dual,multi3}, 🐣, 2026-12-21) serves the same id with the same ladder and
+    # folds (server/formats/mistral.py ALIASES; engines/qengine.yml by_model), and no off either.
     "nemochonk-nano-95b-a7b": (["low", "high", "max", "medium", "minimal", "xhigh"], "high", "nemochonk"),
 }
 # The client families, not the routes: which sit behind LiteLLM's Responses -> chat
@@ -211,7 +213,7 @@ PER_ID_ENGINES = {
     "qwen4-35b-a3b-balanced": {"strata"},
     "qwen4-35b-a3b-ud-q4_k_xl": {"strata"},
     "nemochonk-compact": {"strata"},
-    "nemochonk-nano-95b-a7b": {"strata-maya"},
+    "nemochonk-nano-95b-a7b": {"qengine", "strata-maya"},
 }
 
 def group(name):

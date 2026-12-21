@@ -8697,6 +8697,70 @@ entries:
     gateway: false
     serve_aliases: []
     category: frontier
+  qengine/nemochonk-nano-95b-a7b-dual:
+    origin: core
+    model: nemochonk-nano-95b-a7b
+    weights_variant: mxfp4-fp8
+    workload: multi-stream-tenant
+    engine: qengine
+    drafter: null
+    spec_method: mtp
+    kv_format: fp8_e4m3
+    act_format: 16bit
+    act8_capable: false
+    offload: engine
+    moe_cache: false
+    host_ram_gb: 34
+    kv_offload: null
+    chat_template: native
+    tp: 2
+    max_ctx: 262144
+    max_num_seqs: 32
+    mem_util: null
+    compose_path: models/nemochonk-nano-95b-a7b/qengine/compose/dual/mxfp4-fp8/mtp.yml
+    requires_nvlink: false
+    requires_homogeneous_arch: false
+    required_engine_features: []
+    default_port: 8260
+    kvcalc_key: SKIP
+    status: incubating
+    status_note: "🐣 NOT BOOTED YET. Two cards with QEngine's two-card build: the least-used experts of each layer in pinned host RAM (upstream 38 %, 8.4 GiB a card), read over PCIe. QEngine 2.6.0's Mistral 5 engine (libqmistral5.so) reads Mistral's own checkpoint as published, with no conversion; MTP (up to 5 drafts) plus lookup drafts, an 8-bit K/V cache split over the cards, up to 32 conversations, vision on. Efforts low / high (default) / max; the model has no mode without reasoning. Host RAM is an ESTIMATE until booted; the archive of idle conversations (QE_KV_ARCHIVE_GB, at least 128 GiB where it fits) comes on top. Upstream on two 3090s with P2P: bench.sh 256 / 303 tok/s narrative / code."
+    weights_companions: []
+    gateway: false
+    serve_aliases: []
+    required_sm: 8.6
+  qengine/nemochonk-nano-95b-a7b-multi3:
+    origin: core
+    model: nemochonk-nano-95b-a7b
+    weights_variant: mxfp4-fp8
+    workload: multi-stream-tenant
+    engine: qengine
+    drafter: null
+    spec_method: mtp
+    kv_format: fp8_e4m3
+    act_format: 16bit
+    act8_capable: false
+    offload: engine
+    moe_cache: false
+    host_ram_gb: 16
+    kv_offload: null
+    chat_template: native
+    tp: 3
+    max_ctx: 262144
+    max_num_seqs: 32
+    mem_util: null
+    compose_path: models/nemochonk-nano-95b-a7b/qengine/compose/multi3/mxfp4-fp8/mtp.yml
+    requires_nvlink: false
+    requires_homogeneous_arch: false
+    required_engine_features: []
+    default_port: 8261
+    kvcalc_key: SKIP
+    status: incubating
+    status_note: "🐣 NOT BOOTED YET. Three cards, tensor parallel, every expert in VRAM. QEngine 2.6.0's Mistral 5 engine (libqmistral5.so) reads Mistral's own checkpoint as published, with no conversion; MTP (up to 5 drafts) plus lookup drafts, an 8-bit K/V cache split over the cards, up to 32 conversations, vision on. Efforts low / high (default) / max; the model has no mode without reasoning. Host RAM is an ESTIMATE until booted; the archive of idle conversations (QE_KV_ARCHIVE_GB, at least 128 GiB where it fits) comes on top. Upstream on three 3090s with P2P: bench.sh 498 / 606 tok/s narrative / code."
+    weights_companions: []
+    gateway: false
+    serve_aliases: []
+    required_sm: 8.6
 
 defaults:
   qwen3.6-27b:

@@ -39,6 +39,8 @@ supported_model_families:
   - qwen4-moe             # Qwen4-35B-A3B from 1.7.0: the Flash-Next engine built with its dimensions (libqflash_q35.so),
                           # the author's own INT4 checkpoints (A: dense layers INT8, the default; B: dense INT4); one 24 GB
                           # card, or two (tensor parallel decode, P2P not required); out of upstream's preview from 1.7.1
+  - nemochonk-moe         # NemoChonk-Nano-95B-A7B (Mistral 5 Nano) from 2.6.0: Mistral's own checkpoint as published on its
+                          # own engine (libqmistral5.so), three cards tensor parallel, or two with its two-card build
 # The card counts QEngine runs, in place of the models' valid_tp (vLLM's list: 1, 2, 4, 8). QEngine has its own tensor
 # parallel and is tuned for three cards. README "Recipes by card count" (1.3.5.7): the 27B on 3 (tuned), 2, and 1 as an
 # experiment; Flash-Next on 3 (tuned) and 2, 4 or more in tensor parallel or pipeline mode (FLASH_PAR), never on 1.
@@ -57,6 +59,8 @@ supported_weight_formats:
   - qengine-int4          # bpx03/Qwen3.8-Flash-Next-QEngine: Intel's AutoRound INT4 regrouped per layer for libqflash.so,
                           # with an INT8 n-gram table; only QEngine reads it. From 1.7.0 also bpx03/Qwen4-35B-A3B-INT4-
                           # DenseINT8-QEngine (GPTQ INT4 experts, INT8 dense layers) for libqflash_q35.so
+  - mistral-consolidated  # mistralai/NemoChonk-Nano-95B-A7B-Preview as published (params.json + tekken.json + consolidated-*
+                          # .safetensors: MXFP4 routed experts, FP8 layers, BF16 rest), read by libqmistral5.so (2.6.0 on)
   - modelopt              # thinkingmachines/Inkling-2-Mini as shipped (NVFP4 / MXFP8 experts), read by libqinkling.so,
                           # with the author's INT8 dense weights and trained drafter beside it (bpx03/Inkling-2-Mini-QEngine)
 supported_kv_formats:
@@ -166,6 +170,22 @@ effort:
         map. 1.7.1 changes server/app.py only in the --max-ctx help text and
         leaves think_budget.py alone, and 1.7.2 and 1.7.3 leave server/ untouched, so
         this holds on all three (not re-probed).
+    nemochonk-nano-95b-a7b:
+      default_when_unset: high
+      # `none` is thinking off, which this model doesn't have: QEngine renders it as effort low, so it still reasons.
+      supports_none: false
+      maps: {minimal: low, medium: high, xhigh: max}
+      evidence: >-
+        QEngine's Mistral 5 path (2.6.0 on; server/formats/mistral.py in the
+        pinned 2.6.0-vision image): EFFORTS = ("low", "high", "max"), default
+        high, ALIASES minimal -> low, medium -> high, xhigh -> max, every
+        other name refused (EffortRules(..., refuses=True)), and "There is no
+        thinking-off mode: ... thinking off is rendered as low", written into
+        the prompt's [MODEL_SETTINGS] block. Upstream's model page says the
+        same ("thinking off is served as effort low, with one log line").
+        The composes pass QE_REASONING_EFFORT (default high, the model
+        card's). Not wire-probed yet: the server's own tables, read in the
+        image, not a measured ladder.
   evidence: >-
     Engine-wide: the fold of an UNRECOGNISED name to medium and the `none` →
     thinking-off handling (1.3.5.5 on) are the server's own code, so they hold

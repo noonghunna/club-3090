@@ -146,6 +146,8 @@ The shutdown saves took 2.3–13.1 s (2.37 GB for the first conversation). After
 | `qengine/qwen4-35b-a3b-dual` | the same weights | 8233 | two cards: TP2 decode and D3 prefill, 16 slots over a pool of 831,488 tokens with the DFlash2 drafter, MTP up to 2 drafts a step |
 | `qengine/qwen4-35b-a3b-single-autoround` | Qwen4-35B-A3B, our `wasifb/Qwen4-35B-A3B-AutoRound-W4A16` (`autoround-int4-fp8ple`, 42.4 GB, the vLLM slug's download), converted at the first start into `qwen4-35b-a3b-autoround-int4-fp8ple-qengine/` (about 40 GB) | 8237 | as `qengine/qwen4-35b-a3b-single`; 🐣 Incubating |
 | `qengine/qwen4-35b-a3b-dual-autoround` | the same weights | 8238 | as `qengine/qwen4-35b-a3b-dual`; 🐣 Incubating |
+| `qengine/nemochonk-nano-95b-a7b-multi3` | NemoChonk-Nano-95B-A7B (Mistral 5 Nano), Mistral's own `mistralai/NemoChonk-Nano-95B-A7B-Preview` as published (`mxfp4-fp8`, 63.3 GB) | 8261 | three cards, tensor parallel, every expert in VRAM; 32 slots, 262K context, MTP up to 5 drafts a step plus lookup drafts, vision; 🐣 Incubating |
+| `qengine/nemochonk-nano-95b-a7b-dual` | the same weights | 8260 | two cards with QEngine's two-card build: the least-used experts of each layer in host RAM (upstream 38 %); otherwise as the three-card slug; 🐣 Incubating |
 
 The 27B slug is ⚠️ Production w/ caveats from 2026-10-31: eddietheengineer's rebench on a 3090 + 3090 Ti (#1862, QEngine 1.3) passed the full gate (verify-full, verify-stress 8/8 with the ceiling ladder to 240K, both soaks, the 8-pack at 108 / 132 of 150), and its caveats are the licence and that the gate ran on other rigs, not this one. bpx03, QEngine's author, ran the same gate on 1.3.5.5 on two 3090s at stock power with our scripts at `3e395893` ([#1979](https://github.com/noonghunna/club-3090/issues/1979)): verify-full, verify-stress 8/8 with the ladder to 240,664 tokens, both soaks (0 silent, 0 MiB growth), the 8-pack at 110 / 131 of 150, all passing; bench 197.8 / 312.9 tok/s decode ([BENCHMARKS.md](../../BENCHMARKS.md)). The Flash-Next slug stays 🐣 Incubating. The 27B slug was booted and benched on 2026-10-28 on two 3090s at 230 W: 147.2 / 216.3 tok/s decode (narrative / code), 2,430 prefill @10K and 1,786 @90K, MTP acceptance length 3.4, 23.4 GB a card, verify-full 8 + 2 n/a ([BENCHMARKS.md](../../BENCHMARKS.md)). The Flash-Next slug was booted and benched the same day: 164.0 / 170.6 tok/s decode, 1,921 prefill @10K and 2,373 @90K, MTP acceptance length 2.8, 24.1 GB a card, host RAM 88 GB at ready (up to ~114 GB as the archive fills), verify-full 8 + 2 n/a. Benched again on 2026-11-02 on 1.3.4.2 with the new default weights, at the slug's 8 slots with vision on: 165.5 / 158.4 decode, 1,879 prefill @10K and 3,615 @90K, MTP acceptance length 2.9, 23.9 GB a card, host RAM 93.5 GB at ready (the header's figure is 94 from that date).
 
@@ -344,6 +346,18 @@ output. The 8-pack on two cards (this conversion with the n-gram table from the 
 off and 127 / 135 on (pass at 1 / 3), level with the vLLM slug on the same export (112 / 122, 130 / 134). The folder
 README has what each vendored file is and when to drop it.
 
+### NemoChonk-Nano-95B-A7B on three or two cards (`qengine/nemochonk-nano-95b-a7b-multi3`, `-dual`)
+
+QEngine 2.6.0 adds Mistral 5 Nano on an engine of its own (`src/models/mistral5`, `libqmistral5.so`), which reads Mistral's checkpoint as published: `params.json`, `tekken.json` and four `consolidated-*.safetensors` (routed experts MXFP4, FP8 layers rounded once at load, the rest BF16), with no conversion and no extra files. The server writes the prompt format itself (`server/formats/mistral.py`).
+
+- **Cards:** three, tensor parallel with every expert in VRAM; or two with a separate build (`build_mistral5_2`), which the server loads by itself when `QE_GPUS` lists two cards. Two cards can't hold every expert: the least-used ones of each layer stay in pinned host RAM, read over PCIe (upstream: 38 %, 8.4 GiB a card, about 10 % of a token's expert reads), and the text is not bit-identical to three cards.
+- **Fast mode** (the default, `M5_GDP=int8`) computes the 32 recurrent layers' projections in INT8 at load. Upstream's KLD against an fp32 reference of the published weights, 768 positions: 0.0059 mean in fast mode, 0.0052 with `M5_GDP=bf16`; fast mode decodes about 20 % faster (540 against 448 tok/s upstream, one conversation).
+- **Effort:** `low`, `high` (the default) or `max`; minimal → low, medium → high, xhigh → max, every other name refused. The model has no mode without reasoning: `ENABLE_THINKING=false` and a request's thinking off are served as effort low.
+- **Drafts:** the checkpoint's own MTP layer, up to 5 a step (`SPEC_N`), plus lookup drafts (`M5_LOOKUP=0` turns them off).
+- **K/V:** FP8 (E4M3 with a scale per 32 values), split by position over the cards (`M5_KV=split`; `copy` needs three cards, `ram` keeps the rows in host RAM at about 4.75 GB per million tokens). The archive of idle conversations defaults to at least 128 GiB where the host has it (`QE_KV_ARCHIVE_GB`).
+- **Not supported here:** activation steering and the disk cache.
+- **Upstream on RTX 3090s with P2P** (2.6.0 release build, fast mode, effort low): `bench.sh` 498 / 606 tok/s narrative / code on three cards, 256 / 303 on two.
+
 ## Activation steering
 
 QEngine can steer a model with control vectors while serving: a direction per layer is added to the residual stream
@@ -367,6 +381,7 @@ kept apart by steering. `GET /v1/steering` lists what loaded.
 | Qwen3.8-27B | ✅ | none: your own |
 | Inkling-2-Mini | ✅ (layers are its 48 layer visits) | none: your own |
 | Qwen4-35B-A3B | 🟡 the code path is present, untested upstream | none: your own |
+| NemoChonk-Nano-95B-A7B | ❌ not supported on this model (upstream) | — |
 
 - **Safety:** upstream's notes on the included vector: it removes a refusal direction, so the model declines far fewer
   requests; that removes a safety behaviour, and you are responsible for what the model outputs with it on. It also
@@ -383,7 +398,7 @@ Our knobs reach QEngine through its server flags (in `QE_EXTRA_ARGS`) or its own
 |---|---|---|
 | `ENABLE_THINKING` | `--think 1` / `0` | the default for requests that set none; `true` unless set |
 | `SPEC_N` | `--mtp-k <n>` | the most MTP drafts a step (the engine adapts below it); 0 turns MTP off, lookup drafts stay on |
-| `REASONING_EFFORT` | `QE_REASONING_EFFORT` | `low` unless set; `low`, `medium` or `xhigh` |
+| `REASONING_EFFORT` | `QE_REASONING_EFFORT` | `low` unless set; `low`, `medium` or `xhigh` (Qwen4-35B-A3B: `high` unless set, `low` / `high` / `xhigh`; NemoChonk-Nano-95B-A7B: `high` unless set, `low` / `high` / `max`) |
 
 QEngine serves its own copy of the Qwen3.8 chat template (`server/templates/qwen38_syssafe.jinja`), whose default effort is `xhigh`. From 1.3.1 its server takes a default for requests that send none, `QE_REASONING_EFFORT` (or `--reasoning-effort`; #1842), on chat completions, messages and count_tokens alike, and the compose sets it from `REASONING_EFFORT`. It refuses to start on an image whose `server/app.py` doesn't read that variable, so an older image can't quietly go back to `xhigh`. Until 2026-10-30 the compose copied the template at boot with its one `reasoning_effort|default('xhigh')` replaced, and served the copy with `--template`. A request's own effort still goes to QEngine's template, which maps `high` and (from 1.3.4.3) `max` to `xhigh` and `minimal` to `low`, as our patched template on the vLLM and SGLang slugs does. From 1.3.5.5 `none` turns thinking off, like `enable_thinking: false`, wherever an effort can come from (`reasoning_effort`, `chat_template_kwargs`, `reasoning: {"effort": "none"}`, Anthropic `output_config.effort`); before, it rendered as `medium` with thinking on ([#1966](https://github.com/noonghunna/club-3090/issues/1966)). Any other effort outside the three still renders as `medium`.
 
