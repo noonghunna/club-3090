@@ -6,7 +6,7 @@
 #              MTP draft layer made from Qwen's new one of 2026-12-07 (0.38 GB), the picture reader (0.89 GB) and the
 #              tokenizer folder
 #   Engine:    Strata (the release engines/strata.yml pins) — upstream's own image ghcr.io/niko1221/strata:<release>-cuda13,
-#              pinned by digest, running its one-card strata-q4-lite engine (0.1.77 in 0.2.29's image); club-3090's
+#              pinned by digest, running its one-card strata-q4-lite engine (0.1.89 in 0.2.37's image); club-3090's
 #              launcher (models/qwen3.8-flash-next/strata/launcher/) applies the launch settings
 #   Topology:  Single 3090 (GPU0; ESTATE_GPUS picks another), Strata `--gpu 0`
 #   Drafter:   MTP — Qwen's draft layer of 2026-12-07 (the repo's Qwen4-35B-A3B-MTP-ptq-e45bb9529f2e.strata, mounted
@@ -19,8 +19,10 @@
 #   Caveats:   Not gate-passing yet: quality unmeasured (8-pack pending), no soak. One card only: strata-q4-lite has
 #              no layer split (two cards: strata/qwen4-35b-a3b-ud-q4kxl-dual). One request at a time at this context
 #              (Strata's own fit: two at 131072). Needs a host with at least 31.6 GiB of RAM: below that Strata's setup
-#              picks the Q4 n-gram table, which the weights don't hold, and tries to download it into the read-only
-#              folder (preflight refuses such a host first: the RAM header below). Strata's tool-call repair never arms for Qwen4 (Niko1221/Strata#8112, docs/UPSTREAM.md): a reply
+#              picks the Q4 n-gram table, which the weights don't hold (preflight refuses such a host first: the RAM
+#              header below). From 0.2.37 the first start prepares a pack from the .strata file on the data volume
+#              (6.0 GB under Strata-data/packs/qwen4-35b-a3b/main/), once. Strata's tool-call repair never arms for
+#              Qwen4 (Niko1221/Strata#8112, docs/UPSTREAM.md): a reply
 #              that ends in a call to a tool the request didn't declare comes back as plain text. The effort is the
 #              request's (none / off = thinking off, low, high = the unset default, xhigh; medium = high, max = xhigh),
 #              so REASONING_EFFORT, ENABLE_THINKING, THINKING_BUDGET, SPEC_N and ROPE_* stop the boot. The launcher
@@ -45,10 +47,18 @@
 #              23,724 MiB on the card at its peak. 0.2.29's pin-bump boot, same card and power, old layer: 128.02 / 157.04,
 #              drafts accepted 69.0% (one boot each, so the tok/s gap is within boot-to-boot spread). verify-full all
 #              pass, vision 4/4.
+#              MEASURED 2026-12-21, the 0.2.37 pin bump (Qwen4 engine 0.1.89, the weights as the person's own files at
+#              /gguf): one 3090 (GPU0) at 230 W. On a new data volume: ready 160 s, the one-time pack preparation
+#              included; bench.sh 133.88 / 166.73 tok/s narrative / code (decode; wall 133.36 / 165.72), drafts accepted 64.0%, prefill
+#              4,438 / 4,156 tok/s at 10K / 90K, decode at depth 135.1 @10K and 112.0 @90K, 23,460 MiB on the card
+#              at its peak; verify-full all pass (2 skipped), draft acceptance 0.99, vision 4/4. On the data volume 0.2.29-0.2.36 had used, whose run
+#              config 0.2.37 rewrote at the start: ready 140 s with the same preparation, 133.61 / 165.84 (wall 133.09 /
+#              164.83), drafts accepted 64.3%, prefill 4,428 / 4,161, decode at depth 131.7 / 119.6, verify-full all pass (2 skipped). The
+#              0.2.29 boot above ran at 390 W, so the two aren't a like-for-like comparison.
 # CPU-Offload-Host-RAM-GB: 34
 #   ⤷ Not the measured fall: the RAM below which Strata's setup picks the Q4 n-gram table, which these weights don't
 #     hold (31.6 GiB of MemTotal = 33.9 GB; qwen4_fit.recommend in 0.2.28's image), so preflight refuses that host
-#     up front instead of setup failing on the read-only folder. MEASURED 2026-12-06 (0.2.28's image, strata-q4-lite
+#     up front. MEASURED 2026-12-06 (0.2.28's image, strata-q4-lite
 #     0.1.75.1, one card, sampled every 5 s from before the start through bench, verify-full and verify-stress):
 #     MemAvailable fell 28.0 GB at its lowest; the engine locks the 20.3 GiB Q8_0 n-gram table and pins 3.3 GiB of
 #     experts, and its RSS was 26.4 GB after verify-stress. Registry `host_ram_gb` is 34 as well: the host this slug needs.
@@ -57,18 +67,21 @@
 # Strata (github.com/Niko1221/Strata) runs Qwen4-35B-A3B's .strata builds on its standalone strata-q4-lite engine, one
 # card only: see docs/engines/STRATA.md. The model's other slugs are on QEngine (../../../../qengine/) and llama.cpp.
 #   bash scripts/switch.sh --force strata/qwen4-35b-a3b-balanced-single
-# The model folder is mounted read-only where Strata's setup looks for Qwen4's files
-# (/data/Strata-data/models/qwen4-35b-a3b): setup accepts files of the pinned size there, reads the tokenizer from the
-# tokenizer/ folder beside them, and downloads nothing. Qwen's new draft layer (2026-12-07) is a file of its own in
-# the repo (Qwen4-35B-A3B-MTP-ptq-e45bb9529f2e.strata) that Strata 0.2.29+ installs under the OLD name and checks by its
-# new SHA-256 (strata_control/qwen4_family.py FILES), so the compose mounts it over the old file, which stays as the
+# The model folder is mounted read-only at /gguf, which the launcher hands to Strata as the person's own files
+# (MODEL_PATH), as the dual does with its GGUFs. Strata 0.2.37's setup prepares a pack from the .strata file at the
+# first start and writes it beside files in its own models folder, but into the data volume for the person's own files
+# (0.2.37's release notes: "--model-path data isolation"); up to 0.2.36 this folder sat in setup's models folder
+# (/data/Strata-data/models/qwen4-35b-a3b), where 0.2.37 then fails on the read-only mount (launch code 6). The
+# container can't reach Hugging Face, and the start still succeeds: the tokenizer/ folder beside the files serves.
+# Qwen's new draft layer (2026-12-07) is a file of its own in the repo (Qwen4-35B-A3B-MTP-ptq-e45bb9529f2e.strata)
+# that Strata 0.2.29+ installs under the OLD name and checks by its new SHA-256 (strata_control/qwen4_family.py FILES), so the compose mounts it over the old file, which stays as the
 # mount point. Setup refreshes only a copy it downloaded itself, so without this mount the slug keeps the old layer.
 # Every request needs `Authorization: Bearer <key>`: the
 # container's API_KEY, club-3090's default (club-3090-strata-local-key) unless STRATA_API_KEY is set; our scripts send
 # it themselves.
 services:
   strata:
-    image: ${STRATA_IMAGE:-ghcr.io/niko1221/strata@sha256:2f36b6f4d3ee4906ac38489bd22c2112373368d2d195fa34dc516a14c25db7b9}
+    image: ${STRATA_IMAGE:-ghcr.io/niko1221/strata@sha256:ad71fd6c40d177e0b6bc4c84bdc5bfe47e0689c33fdce7f6b810ac4fe2c7ecb7}
     container_name: ${ESTATE_CONTAINER:-strata-qwen4-35b-a3b-balanced-single}
     restart: ${CLUB3090_RESTART:-unless-stopped}
     # root, with the launcher's group: what Strata writes to the data volume stays
@@ -100,9 +113,9 @@ services:
     # The data volume is the Flash-Next Strata slugs' (the launchers set CLUB3090_DATA_DIR; a bare `docker compose`
     # falls back to their folder in the repo): one Strata install, its own run config and preset for this model.
     volumes:
-      - "${MODEL_DIR:-../../../../../../models-cache}/qwen4-35b-a3b-strata:/data/Strata-data/models/qwen4-35b-a3b:ro"
+      - "${MODEL_DIR:-../../../../../../models-cache}/qwen4-35b-a3b-strata:/gguf:ro"
       # Qwen's new draft layer over the old file of the same size (see the header): what Strata 0.2.29+ pins under that name
-      - "${MODEL_DIR:-../../../../../../models-cache}/qwen4-35b-a3b-strata/Qwen4-35B-A3B-MTP-ptq-e45bb9529f2e.strata:/data/Strata-data/models/qwen4-35b-a3b/Qwen4-35B-A3B-MTP.strata:ro"
+      - "${MODEL_DIR:-../../../../../../models-cache}/qwen4-35b-a3b-strata/Qwen4-35B-A3B-MTP-ptq-e45bb9529f2e.strata:/gguf/Qwen4-35B-A3B-MTP.strata:ro"
       - "${STRATA_DATA_DIR:-${CLUB3090_DATA_DIR:-../../../../../qwen3.8-flash-next/strata}/strata-data-v2}/single:/data"
       - "${STRATA_DATA_DIR:-${CLUB3090_DATA_DIR:-../../../../../qwen3.8-flash-next/strata}/strata-data-v2}/Strata-data:/data/Strata-data"
       - "../../../../../qwen3.8-flash-next/strata/launcher/strata-entrypoint.sh:/opt/club3090/strata-entrypoint.sh:ro"
