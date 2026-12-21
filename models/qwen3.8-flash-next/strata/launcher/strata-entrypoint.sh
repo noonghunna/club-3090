@@ -34,10 +34,12 @@
 # Strata's update feed in every new container (STRATA_OFFLINE=1 doesn't stop it), so an unreachable proxy
 # keeps the engine the pinned image ships: the one that was tested.
 # qwen4-35b-a3b is Qwen4-35B-A3B (models/qwen4-35b-a3b/strata/, Strata 0.2.28+): Balanced is Strata's own .strata
-# build on its one-card strata-q4-lite engine, mounted read-only in setup's models folder like Inkling's
-# (/data/Strata-data/models/qwen4-35b-a3b); UD-Q4_K_XL is Unsloth's GGUF on the Strata engine, which splits the
-# layers over the cards, read as the person's own files from /gguf. Vision is on and the update feed is blocked for
-# both; the GGUF set keeps Hugging Face reachable for the draft layer setup builds once (see below).
+# build on its one-card strata-q4-lite engine; UD-Q4_K_XL is Unsloth's GGUF on the Strata engine, which splits the
+# layers over the cards. Both are read as the person's own files from /gguf: 0.2.37's setup prepares a pack from
+# the .strata file and writes it beside files in its own models folder, which a read-only mount there refuses, but
+# into the data volume for the person's own files (until 0.2.36 Balanced sat in the models folder, like Inkling's).
+# Vision is on and the update feed is blocked for both; the GGUF set keeps Hugging Face reachable for the draft
+# layer setup builds once (see below).
 # nemochonk is NemoChonk-Nano-95B-A7B (models/nemochonk-nano-95b-a7b/strata/, Strata 0.2.35+): Strata's own .strata
 # pack (Compact or Ultra) on its strata-nemochonk shape engine, read as the person's own files from /gguf (the whole
 # folder mounted there: the pack, its DMTP5 drafter shard, its Vision shard and tokenizer/ beside them). On two
@@ -89,7 +91,7 @@ mkdir -p /data/club3090
 export MODEL="$SET" FAMILY MODEL_PATH=/gguf VISION=off
 no_proxy_list=127.0.0.1,localhost
 case "$FAMILY/$SET" in
-  inkling-2-mini/*|qwen4-35b-a3b/Balanced)
+  inkling-2-mini/*)
     unset MODEL_PATH ;;                      # the .strata files sit in setup's own models folder (see above)
   qwen4-35b-a3b/UD-Q4_K_XL)
     # the person's own GGUF files (MODEL_PATH=/gguf, the default above): setup writes the trunk view and the

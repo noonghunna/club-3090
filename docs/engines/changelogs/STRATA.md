@@ -4,6 +4,56 @@ What each Strata pin changes for the catalog's slugs. The engine page, [STRATA.m
 state: the pin and its rollback, the settings, the caveats. Pins before 0.2.24 are listed in the engine profile's
 `# pin-earlier:` line (`scripts/lib/profiles/engines/strata.yml`); their notes are in their pin PRs.
 
+## 0.2.37 (pinned 2026-12-21; rollback 0.2.36)
+
+`ghcr.io/niko1221/strata:0.2.37-cuda13` at `sha256:ad71fd6c…` (upstream `7c98495a`). The image's overall
+`com.strata.engine` label is still `0.1.84`, and the main `strata` engine (Flash-Next, and Qwen4 on two cards) and
+`strata-inkling` are byte-identical to 0.2.36's. Terminal and Control are 0.1.89. Two bundled engines changed:
+- `strata-q4-lite` (Qwen4-35B-A3B on one card): **0.1.89** (0.2.36 had 0.1.84).
+- `strata-nemochonk`: **0.1.88** (0.2.36 had 0.1.87). The release notes say NemoChonk has no code changes, but the
+  build between the two (upstream `55396fbd` → `5e99cab0`, "NemoChonk pp-pool hotfix") changes two things. The
+  prompt-reading expert pool now records the staging slots it writes and releases them on a reset or a stopped
+  request. The sampler now skips non-finite scores.
+
+**What reaches our slugs:**
+- **Qwen4-35B-A3B Balanced (`strata/qwen4-35b-a3b-balanced-single`): a mount change, or it doesn't start.**
+  - **The cause:** at the first start, setup prepares a pack from the `.strata` file. For files in its own models
+    folder it writes the pack beside them. The slug mounted its weights read-only in that folder, so setup stopped with a
+    read-only error (launch code 6), on our existing data volume and on a fresh one.
+  - **The fix:** the slug now mounts the folder at `/gguf`, and the launcher hands it to Strata as `MODEL_PATH`, as
+    the dual already does with its GGUFs. Setup then writes the pack to the data volume (6.0 GB under
+    `Strata-data/packs/qwen4-35b-a3b/main/`), once. Upstream's notes credit the change as "`--model-path` data isolation".
+  - **0.2.36 has the same failure:** booted again on 2026-12-21 from the 0.2.36 pin's compose (the old mount), it
+    stops the same way, on our existing data volume and on a fresh one. So this slug hasn't started since the 0.2.36
+    pin, whose pin-bump boot ran the NemoChonk slug, and rolling back to 0.2.36 doesn't make it start. The last pin it
+    started on is 0.2.29.
+  - **The launcher's reader still matches:** the run config 0.2.37 writes still names the `qwen4exp_q4_lite` arch and
+    the `strata-q4-lite` component, which the launcher's config reader keys on, with `--kv int8`, the MTP draft layer
+    and `--spec 2`.
+  - **No Hugging Face access needed:** the container still has none, and the `tokenizer/` folder beside the files serves.
+- **DFlash 2 is now upstream's default drafting for Qwen4.** The Qwen4 composes name `DRAFTING=mtp`, so both Qwen4
+  slugs keep MTP. Trying DFlash 2 on them is a follow-up; until then, the launcher's hint that DFlash 2 is for
+  Qwen3.8-Flash-Next only is out of date.
+- **Vision:** on NVIDIA cards under 23 GB, vision now runs on the CPU by default. A 3090 keeps it on the GPU.
+- **An existing data volume:** 0.2.37 refreshes a launch config nobody edited by hand (`state_epoch=2`) and keeps its
+  `user_args`. Our volume's Qwen4 Balanced run config was rewritten at the first 0.2.37 start, which was ready in 140 s.
+- **NemoChonk-Nano-95B-A7B Compact (`strata/nemochonk-nano-95b-a7b-compact-dual`):** carries the 0.1.88 hotfix above.
+  It wasn't booted on 0.2.37 (one slug per pin bump).
+- **Qwen4-35B-A3B UD-Q4_K_XL dual, Qwen3.8-Flash-Next and Inkling-2-Mini:** the same engine builds as 0.2.36. Only their image changes.
+
+**Boot**, on the reference rig, GPU0 at 230 W, `bench.sh` then `verify-full` on the same boot:
+
+| Data volume | Ready | `bench.sh` narrative / code (decode; wall) | Prefill 10K / 90K | Decode @10K / @90K | `verify-full` |
+|---|---|---|---|---|---|
+| fresh | 160 s | 133.88 / 166.73 (133.36 / 165.72); drafts accepted 64.0% | 4,438 / 4,156 | 135.1 / 112.0 | 9 ✓ / 0 ✗ / 2 skipped; vision 4/4 |
+| existing, last used by 0.2.29–0.2.36 | 140 s | 133.61 / 165.84 (133.09 / 164.83); drafts accepted 64.3% | 4,428 / 4,161 | 131.7 / 119.6 | 9 ✓ / 0 ✗ / 2 skipped; vision 4/4 |
+
+Both start times include the one-time pack preparation. The card peaked at 23,460 MiB on the fresh boot.
+The closest earlier boot is 0.2.29 with the same draft layer (2026-12-09, GPU1 at 390 W, so not like-for-like):
+decode 132.05 / 166.12, prefill 2,930 / 2,812, drafts accepted 72.4% at `--spec 2`. On 0.2.37 the engine runs the
+model from the prepared pack (`--pack`, `--native`): acceptance is about 8 points lower, decode about the same, and
+prefill about 50% higher.
+
 ## 0.2.36 (pinned 2026-12-20; rollback 0.2.29)
 
 `ghcr.io/niko1221/strata:0.2.36-cuda13` at `sha256:2f36b6f4…` (upstream `498e8344`). The image's overall
