@@ -87,6 +87,10 @@ cat <<'JSON'
              "compose_default": "high", "default_when_unset": "high"}},
  {"model": "qwen4-35b-a3b", "served_name": "qwen4-35b-a3b", "port": 8206,
   "effort": {"levels": ["low", "high", "xhigh"], "refuses": null, "maps": {},
+             "compose_default": null, "default_when_unset": "high"}},
+ {"model": "nemochonk-nano-95b-a7b", "served_name": "nemochonk-compact", "port": 8240,
+  "effort": {"levels": ["low", "high", "max"], "refuses": null,
+             "maps": {"minimal": "low", "medium": "high", "xhigh": "max"},
              "compose_default": null, "default_when_unset": "high"}}
 ]}
 JSON

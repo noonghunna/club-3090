@@ -917,6 +917,47 @@
        ]
       }
      ]
+    },
+    {
+     "match": {
+      "engine": [
+       "strata"
+      ],
+      "model": [
+       "nemochonk-nano-95b-a7b"
+      ],
+      "compose_contains": "strata-entrypoint.sh"
+     },
+     "enforced": "boot",
+     "min": 4096,
+     "source": {
+      "file": "models/qwen3.8-flash-next/strata/launcher/strata_config.py",
+      "what": "settings(): CONTEXT must be a whole number >= 4096 or the boot exits 2 (the same check for every family); for NemoChonk-Nano-95B-A7B, Strata's setup writes it into the strata-nemochonk run config as --ctx and re-runs when it changes"
+     },
+     "checks": [
+      {
+       "kind": "program",
+       "compose": "models/nemochonk-nano-95b-a7b/strata/compose/dual/strata-compact/mtp.yml",
+       "program": "models/qwen3.8-flash-next/strata/launcher/strata_config.py",
+       "args": [
+        "validate",
+        "nemochonk"
+       ],
+       "accept": [
+        "4096",
+        "65536",
+        "131072",
+        "1048576"
+       ],
+       "reject": [
+        "0",
+        "4095",
+        "-1",
+        "x",
+        "64K"
+       ]
+      }
+     ]
     }
    ],
    "interacts": [
@@ -1789,6 +1830,51 @@
         "1",
         "yes",
         "off"
+       ]
+      }
+     ]
+    },
+    {
+     "match": {
+      "engine": [
+       "strata"
+      ],
+      "model": [
+       "nemochonk-nano-95b-a7b"
+      ]
+     },
+     "enforced": "boot",
+     "values": [
+      "true",
+      "false"
+     ],
+     "spelling": {
+      "on": "true",
+      "off": "false"
+     },
+     "default": "",
+     "source": {
+      "file": "models/qwen3.8-flash-next/strata/launcher/strata_config.py",
+      "what": "false -> \"reasoning_effort\": \"none\" in Strata's run config (thinking off for requests that don't ask for it); true leaves the template's default; anything else exits 2 before setup"
+     },
+     "checks": [
+      {
+       "kind": "program",
+       "compose": "models/nemochonk-nano-95b-a7b/strata/compose/dual/strata-compact/mtp.yml",
+       "program": "models/qwen3.8-flash-next/strata/launcher/strata_config.py",
+       "args": [
+        "validate",
+        "nemochonk"
+       ],
+       "accept": [
+        "true",
+        "false"
+       ],
+       "reject": [
+        "off",
+        "no",
+        "1",
+        "TRUE"
        ]
       }
      ]
@@ -2825,6 +2911,58 @@
         "off",
         "HIGH",
         "x"
+       ]
+      }
+     ]
+    },
+    {
+     "match": {
+      "engine": [
+       "strata"
+      ],
+      "model": [
+       "nemochonk-nano-95b-a7b"
+      ]
+     },
+     "enforced": "boot",
+     "values": [
+      "none",
+      "low",
+      "medium",
+      "high",
+      "xhigh",
+      "max"
+     ],
+     "aliases": {
+      "medium": "high",
+      "xhigh": "max"
+     },
+     "default": "",
+     "source": {
+      "file": "models/qwen3.8-flash-next/strata/launcher/strata_config.py",
+      "what": "written into the strata-nemochonk run config as \"reasoning_effort\": Strata's NemoChonk dialect takes low | high | max (high is the template's default), medium folds to high and xhigh / max to max, and none turns thinking off; anything else exits 2 before setup"
+     },
+     "checks": [
+      {
+       "kind": "program",
+       "compose": "models/nemochonk-nano-95b-a7b/strata/compose/dual/strata-compact/mtp.yml",
+       "program": "models/qwen3.8-flash-next/strata/launcher/strata_config.py",
+       "args": [
+        "validate",
+        "nemochonk"
+       ],
+       "accept": [
+        "none",
+        "low",
+        "medium",
+        "high",
+        "xhigh",
+        "max"
+       ],
+       "reject": [
+        "minimal",
+        "LOW",
+        "extreme"
        ]
       }
      ]

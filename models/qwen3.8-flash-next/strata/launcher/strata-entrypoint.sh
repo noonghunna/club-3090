@@ -38,6 +38,12 @@
 # (/data/Strata-data/models/qwen4-35b-a3b); UD-Q4_K_XL is Unsloth's GGUF on the Strata engine, which splits the
 # layers over the cards, read as the person's own files from /gguf. Vision is on and the update feed is blocked for
 # both; the GGUF set keeps Hugging Face reachable for the draft layer setup builds once (see below).
+# nemochonk is NemoChonk-Nano-95B-A7B (models/nemochonk-nano-95b-a7b/strata/, Strata 0.2.35+): Strata's own .strata
+# pack (Compact or Ultra) on its strata-nemochonk shape engine, read as the person's own files from /gguf (the whole
+# folder mounted there: the pack, its DMTP5 drafter shard, its Vision shard and tokenizer/ beside them). On two
+# cards setup plans the CUDA peer path (--peer-device: all experts in video memory across the two); Vision is on
+# (the picture reader runs on the CPU on cards under 40 GB) and the update feed is blocked, so the engine is the one
+# the pinned image ships. It needs no network at all: every file setup reads is in the mounted folder.
 #
 # The first start for a model in a topology (its own folder on the data volume) runs setup before there
 # is a run config to write the settings into, so it serves on a port nothing outside reaches
@@ -64,7 +70,9 @@ case "$FAMILY/$SET" in
   inkling-2-mini/SQ-20) tag="inkling-2-mini-sq-20" ;;   # setup's tag for Inkling's .strata builds (inkling_family.TAG)
   qwen4-35b-a3b/Balanced|qwen4-35b-a3b/UD-Q4_K_XL)
     tag="qwen4-35b-a3b-$(printf '%s' "$SET" | tr '[:upper:]' '[:lower:]')" ;;   # setup's run_tag (qwen4_family.TAG + build), lower case
-  *) echo "[strata-recipe] the family and set must be qwen or swift with IQ3_S, unsloth with UD-IQ4_XS-v31 or UD-IQ3_XXS, inkling-2-mini with SQ-20, or qwen4-35b-a3b with Balanced or UD-Q4_K_XL, not '$FAMILY $SET'" >&2; exit 1 ;;
+  nemochonk/Compact|nemochonk/Ultra)
+    tag="nemochonk-$(printf '%s' "$SET" | tr '[:upper:]' '[:lower:]')" ;;   # setup's run_tag (nemochonk_family.TAG + build), lower case
+  *) echo "[strata-recipe] the family and set must be qwen or swift with IQ3_S, unsloth with UD-IQ4_XS-v31 or UD-IQ3_XXS, inkling-2-mini with SQ-20, qwen4-35b-a3b with Balanced or UD-Q4_K_XL, or nemochonk with Compact or Ultra, not '$FAMILY $SET'" >&2; exit 1 ;;
 esac
 PY=/opt/strata/terminal/python/bin/python3   # the image's python (it has no other)
 knobs=/opt/club3090/strata_config.py
@@ -90,7 +98,7 @@ case "$FAMILY/$SET" in
     export STRATA_SOURCE=huggingface ;;
 esac
 case "$FAMILY" in
-  inkling-2-mini|qwen4-35b-a3b)
+  inkling-2-mini|qwen4-35b-a3b|nemochonk)
     export VISION=on
     # Strata's update feed unreachable: setup and every start keep the engine and Control the pinned image ships
     # (0.2.28: "the next start of a model takes the new Control first, and the new Control installs the new engine")
@@ -112,7 +120,7 @@ case "$FAMILY/$GPUS" in
 esac
 export CONTEXT="${CONTEXT:-131072}"
 case "$FAMILY" in
-  unsloth|qwen4-35b-a3b) export PRESET="club-$tag" ;;   # one preset per set: two sets of a family can share a data volume
+  unsloth|qwen4-35b-a3b|nemochonk) export PRESET="club-$tag" ;;   # one preset per set: two sets of a family can share a data volume
   *)       export PRESET="club-$FAMILY" ;;   # unchanged, so existing volumes keep their launch configs
 esac
 launch="${XDG_STATE_HOME:-/data/state}/strata/launch/$PRESET.json"   # what the server starts from (Strata 0.2.11+)

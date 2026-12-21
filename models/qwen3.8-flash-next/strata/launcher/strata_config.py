@@ -94,6 +94,12 @@ QWEN4_KV_FORMATS = ("int8", "fp16", "k8v4", "fp8", "q4_0")  # Strata's Qwen4-35B
 QWEN4_FAMILY = "qwen4-35b-a3b"                 # the entrypoint's family argument for the Qwen4-35B-A3B composes
 QWEN4_ARCH = "qwen4exp_q4_lite"                # setup's "arch" for a Qwen4-35B-A3B run config, the .strata and the GGUF build alike
 QWEN4_REFUSED = ("REASONING_EFFORT", "ENABLE_THINKING", "THINKING_BUDGET", "SPEC_N", "ROPE_SCALING", "ROPE_SCALE")
+NEMOCHONK_FAMILY = "nemochonk"
+NEMOCHONK_ARCH = "nemochonk"                   # setup's "arch" for a NemoChonk-Nano-95B-A7B run config
+NEMOCHONK_KV_FORMATS = ("bf16", "q8_0", "q4_0")  # strata-nemochonk's formats (nemochonk_family.KV_FORMATS; bf16 is its default)
+NEMOCHONK_EFFORTS = {"none": "none", "low": "low", "medium": "high", "high": "high", "xhigh": "max", "max": "max"}
+NEMOCHONK_SAMPLING_DEFAULTS = {"temperature": 1.0, "top_p": 1.0, "min_p": 0.005}  # setup.py install_nemochonk writes these
+NEMOCHONK_REFUSED = ("SPEC_N", "ROPE_SCALING", "ROPE_SCALE", "PREFILL_CHUNK", "PRESENCE_PENALTY", "REPEAT_PENALTY")
 ROPE_METHODS = ("none", "linear", "yarn")      # `strata --help`: --rope-scaling choices (setup.py's resolve_rope set)
 ROPE_FLAGS = ("--rope-scaling", "--rope-scale")
 CHUNK_FLAG = "--chunk"                         # strata-inkling's prefill chunk (PREFILL_CHUNK); setup never writes it
@@ -132,13 +138,16 @@ def as_float(name, v, ok, rule):
     return x
 
 
-def settings(inkling=False, qwen4=False):
+def settings(inkling=False, qwen4=False, nemochonk=False):
     """The settings in the environment, checked: (config keys, sampling keys, spec, engine flags {flag: value} -- the rope
     pair and --chunk --, notes).
     `inkling`: the slug runs Inkling-2-Mini, whose KV formats are strata-inkling's, not the Qwen engine's.
     `qwen4`: the slug runs Qwen4-35B-A3B, whose KV formats are its own, and whose run config keeps effort and thinking in
     keys of its own (qwen4_family.effort_keys) and the draft window and rope in setup's arguments: none of the settings
-    that write those apply, so each one stops the boot instead of writing a key Strata would not read for this model."""
+    that write those apply, so each one stops the boot instead of writing a key Strata would not read for this model.
+    `nemochonk`: the slug runs NemoChonk-Nano-95B-A7B, whose KV formats (bf16, q8_0, q4_0) and effort levels (low, high,
+    max; medium folds to high, xhigh / max to max) are its own, and whose engine rejects penalties: flags it has no
+    setting for stop the boot instead of writing a key it would ignore or refuse."""
     keys, sampling, notes = {}, {}, []
     spec = None
     if qwen4:
@@ -147,12 +156,19 @@ def settings(inkling=False, qwen4=False):
                 raise Bad(f"{name}={env(name)!r}: not a setting of the Qwen4-35B-A3B slugs on Strata. Effort and thinking "
                           f"are per request (reasoning_effort, chat_template_kwargs.enable_thinking); the draft window and "
                           f"the context's rope are setup's")
+    if nemochonk:
+        for name in NEMOCHONK_REFUSED:
+            if env(name) is not None:
+                raise Bad(f"{name}={env(name)!r}: not a setting of the NemoChonk-Nano-95B-A7B slugs on Strata. Its DMTP5 "
+                          f"drafter and context planning are Strata's own, and the engine refuses penalty fields "
+                          f"(repetition, presence); set reasoning effort, the sampler and SERVED_NAME instead")
     effort = env("REASONING_EFFORT")
     if effort is not None:
-        if effort not in EFFORTS:
+        efforts = NEMOCHONK_EFFORTS if nemochonk else EFFORTS
+        if effort not in efforts:
             raise Bad(f"REASONING_EFFORT={effort!r}: expected none, low, medium, high (or xhigh / max, "
-                      f"which Strata runs as high)")
-        keys["reasoning_effort"] = EFFORTS[effort]
+                      f"which Strata runs as {'max' if nemochonk else 'high'})")
+        keys["reasoning_effort"] = efforts[effort]
     thinking = env("ENABLE_THINKING")
     if thinking is not None:
         if thinking not in ("true", "false"):
@@ -186,6 +202,7 @@ def settings(inkling=False, qwen4=False):
         keys["aliases"] = [served]
     kv = env("KV")
     formats, model = ((INKLING_KV_FORMATS, "Inkling-2-Mini") if inkling else (QWEN4_KV_FORMATS, "Qwen4-35B-A3B") if qwen4
+                      else (NEMOCHONK_KV_FORMATS, "NemoChonk-Nano-95B-A7B") if nemochonk
                       else (KV_FORMATS, "Qwen3.8-Flash-Next"))
     if kv is not None and kv not in formats:
         raise Bad(f"KV={kv!r}: expected one of {', '.join(formats)} for {model}. The formats differ between models, and a "
@@ -306,7 +323,7 @@ def setup_rope(cfg):
     return {"--rope-scaling": "yarn", "--rope-scale": "%g" % max(1.0, ctx / TRAINED_CTX)}
 
 
-def strip_managed(cfg, args_too=True):
+def strip_managed(cfg, args_too=True, sampling_baseline=None):
     """Take out what an earlier apply wrote: the managed keys, --spec back to setup's own value, and the rope pair back
     to setup's own for the context. `args_too=False` (a Qwen4-35B-A3B run config) leaves the arguments alone: no setting
     writes one there, and setup's own --chunk and --spec are in them.
@@ -320,6 +337,10 @@ def strip_managed(cfg, args_too=True):
     for k in MANAGED:
         cfg.pop(k, None)
     sampling = {k: v for k, v in (cfg.get("sampling") or {}).items() if k not in MANAGED_SAMPLING}
+    if sampling_baseline is not None and isinstance(cfg.get("sampling"), dict):
+        # NemoChonk's setup writes the model card's sampling block; a removed TEMP/TOP_P/MIN_P
+        # returns to those values instead of deleting the block setup made.
+        sampling = {**sampling, **sampling_baseline}
     if sampling:
         cfg["sampling"] = sampling
     else:
@@ -365,8 +386,10 @@ def strip_managed(cfg, args_too=True):
 def apply(in_cfg):
     inkling = in_cfg.get("arch") == INKLING_ARCH
     qwen4 = in_cfg.get("arch") == QWEN4_ARCH
-    keys, sampling, spec, flags, notes = settings(inkling, qwen4)
-    cfg = strip_managed(json.loads(json.dumps(in_cfg)), args_too=not qwen4)   # a deep copy: the input is never touched
+    nemochonk = in_cfg.get("arch") == NEMOCHONK_ARCH
+    keys, sampling, spec, flags, notes = settings(inkling, qwen4, nemochonk)
+    cfg = strip_managed(json.loads(json.dumps(in_cfg)), args_too=not qwen4,   # a deep copy: the input is never touched
+                        sampling_baseline=NEMOCHONK_SAMPLING_DEFAULTS if nemochonk else None)
     cfg.update(keys)
     if sampling:
         cfg["sampling"] = {**(cfg.get("sampling") or {}), **sampling}
@@ -377,7 +400,7 @@ def apply(in_cfg):
     unblocked = drafter_unblocked(cfg)
     kv_left = inkling_kv_reset(cfg) if inkling else None
     context = env("CONTEXT")
-    if context is not None and int(context) > TRAINED_CTX and "--rope-scaling" not in (cfg.get("args") or []):
+    if not nemochonk and context is not None and int(context) > TRAINED_CTX and "--rope-scaling" not in (cfg.get("args") or []):
         notes.append(f"CONTEXT={context} is past the trained {TRAINED_CTX} and the live args carry no rope scaling: "
                      f"a CONTEXT change re-runs setup, which derives yarn itself; until then this run extrapolates")
     shown = [f"{k}={v}" for k, v in keys.items()] + [f"sampling.{k}={v}" for k, v in sampling.items()]
@@ -502,7 +525,8 @@ def main(argv):
     try:
         if cmd == "validate" and len(argv) <= 3:     # validate [<family>]: the entrypoint's family argument
             for n in settings(inkling=len(argv) == 3 and argv[2] == INKLING_FAMILY,
-                              qwen4=len(argv) == 3 and argv[2] == QWEN4_FAMILY)[4]:
+                              qwen4=len(argv) == 3 and argv[2] == QWEN4_FAMILY,
+                              nemochonk=len(argv) == 3 and argv[2] == NEMOCHONK_FAMILY)[4]:
                 print(f"[strata-recipe] {n}")
             return 0
         if cmd == "effective" and len(argv) == 3:       # what the server runs of our settings
