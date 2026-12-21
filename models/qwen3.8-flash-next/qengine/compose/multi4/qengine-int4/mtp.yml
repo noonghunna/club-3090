@@ -247,7 +247,7 @@
 #   ordinary outputs slightly (upstream's own notes; every published number is with steering off).
 services:
   qengine-qwen38-flash-next-multi4:
-    image: ${QENGINE_IMAGE:-ghcr.io/bpx03/qengine@sha256:db4f3a45b5e419428afe0f1035e83a5f296a3484511351538463d44d78a5a39e}
+    image: ${QENGINE_IMAGE:-ghcr.io/bpx03/qengine@sha256:f7c20574211b4ef08719790959d89aaf55cac1addccbc5f9dbea092c9814a00f}
     # qengine- is the container prefix our tooling discovers the engine by
     container_name: "${ESTATE_CONTAINER:-qengine-qwen38-flash-next-multi4}"
     user: "0:${DOCKER_GID:-1000}"
@@ -393,7 +393,7 @@ services:
         # send none (1.3.1 on). Unset, it is its template's own default, xhigh.
         _reff="$${REASONING_EFFORT:-low}"
         case "$$_reff" in low|medium|xhigh) : ;; *) echo "[reasoning] REASONING_EFFORT='$$_reff' must be low|medium|xhigh" >&2; exit 1 ;; esac
-        if ! grep -qF QE_REASONING_EFFORT /app/server/app.py; then
+        if ! grep -qrF QE_REASONING_EFFORT /app/server/; then
           echo "[reasoning] this image's server/app.py doesn't read QE_REASONING_EFFORT, so the default effort can't be set." >&2
           echo "[reasoning] Fix: QEngine 1.3.1 or later; see docs/engines/QENGINE.md." >&2
           exit 1
@@ -404,7 +404,7 @@ services:
         # thinking budget per effort (1.3.4.3 on: the server picks the entry from the effort the prompt is rendered
         # with). Unset = 4096 / 16384 / 32768; THINKING_BUDGETS=off = none; a hand-set QE_THINKING_BUDGET wins; a bad
         # value stops the boot. The boot log carries one [effort-budget] v1 readback line.
-        if ! grep -qF budget_from /app/server/think_budget.py; then
+        if ! grep -qrF budget_from /app/server/; then
           echo "[effort-budget] this image's server can't take a thinking budget per effort (QEngine 1.3.4.2 and older ignore the map)." >&2
           echo "[effort-budget] Fix: QEngine 1.3.4.3 or later; see docs/engines/QENGINE.md." >&2
           exit 1

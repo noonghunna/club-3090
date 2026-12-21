@@ -94,7 +94,7 @@
 #   This model: supported (steering layers are its 48 layer visits), no vector included: your own only.
 services:
   qengine-inkling-2-mini-single:
-    image: ${QENGINE_IMAGE:-ghcr.io/bpx03/qengine@sha256:db4f3a45b5e419428afe0f1035e83a5f296a3484511351538463d44d78a5a39e}
+    image: ${QENGINE_IMAGE:-ghcr.io/bpx03/qengine@sha256:f7c20574211b4ef08719790959d89aaf55cac1addccbc5f9dbea092c9814a00f}
     # qengine- is the container prefix our tooling discovers the engine by
     container_name: "${ESTATE_CONTAINER:-qengine-inkling-2-mini-single}"
     user: "0:${DOCKER_GID:-1000}"
@@ -184,7 +184,7 @@ services:
         # Unset, it is the template's own default, high (0.9).
         _reff="$${REASONING_EFFORT:-high}"
         case "$$_reff" in none|minimal|low|medium|high|xhigh|max) : ;; *) echo "[reasoning] REASONING_EFFORT='$$_reff' must be none|minimal|low|medium|high|xhigh|max" >&2; exit 1 ;; esac
-        if ! grep -qF QE_REASONING_EFFORT /app/server/app.py; then
+        if ! grep -qrF QE_REASONING_EFFORT /app/server/; then
           echo "[reasoning] this image's server/app.py doesn't read QE_REASONING_EFFORT, so the default effort can't be set." >&2
           echo "[reasoning] Fix: QEngine 1.3.1 or later; see docs/engines/QENGINE.md." >&2
           exit 1

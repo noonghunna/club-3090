@@ -2796,12 +2796,12 @@
      "default": "low",
      "every_consumer_contains": [
       "case \"$$_reff\" in low|medium|xhigh) : ;;",
-      "grep -qF QE_REASONING_EFFORT /app/server/app.py",
+      "grep -qrF QE_REASONING_EFFORT /app/server/",
       "export QE_REASONING_EFFORT=\"$$_reff\""
      ],
      "source": {
       "file": "models/qwen3.8-27b/qengine/compose/dual/redhat-int4/mtp.yml",
-      "what": "`case \"$$_reff\" in low|medium|xhigh) : ;; *) exit 1`; the entrypoint exports the value as QE_REASONING_EFFORT, QEngine's own default effort for requests that send none (from 1.3.1; exit 1 when the image's server/app.py doesn't read it, so an older image can't quietly serve its template's xhigh). Stricter than the template on purpose, as on HyperQwen: the boot takes the three efforts it acts on. A request's own effort goes to QEngine's template, which maps high -> xhigh and anything else outside the three (minimal, max) -> medium; the Flash-Next compose carries the same lines"
+      "what": "`case \"$$_reff\" in low|medium|xhigh) : ;; *) exit 1`; the entrypoint exports the value as QE_REASONING_EFFORT, QEngine's own default effort for requests that send none (from 1.3.1; exit 1 when the image's server doesn't read it anywhere under /app/server, so an older image can't quietly serve its template's xhigh). Stricter than the template on purpose, as on HyperQwen: the boot takes the three efforts it acts on. A request's own effort goes to QEngine's template, which maps high -> xhigh and anything else outside the three (minimal, max) -> medium; the Flash-Next compose carries the same lines"
      },
      "checks": [
       {
@@ -2864,12 +2864,12 @@
      "default": "high",
      "every_consumer_contains": [
       "case \"$$_reff\" in none|minimal|low|medium|high|xhigh|max) : ;;",
-      "grep -qF QE_REASONING_EFFORT /app/server/app.py",
+      "grep -qrF QE_REASONING_EFFORT /app/server/",
       "export QE_REASONING_EFFORT=\"$$_reff\""
      ],
      "source": {
       "file": "models/inkling-2-mini/qengine/compose/single/nvfp4-mxfp8/dspark.yml",
-      "what": "`case \"$$_reff\" in none|minimal|low|medium|high|xhigh|max) : ;; *) exit 1`, the checkpoint template's effort names; the entrypoint exports the value as QE_REASONING_EFFORT, QEngine's default effort for requests that send none (exit 1 when the image's server/app.py doesn't read it). MEASURED read on Inkling 2026-11-27 (QEngine 1.6.2): with QE_REASONING_EFFORT=low a request without an effort reasoned exactly as one sending low (1,004 chars, 467 tokens), with high exactly as high. Unset = high, the template's own 0.9; a request's own effort wins, and the template refuses any other name (HTTP 400)"
+      "what": "`case \"$$_reff\" in none|minimal|low|medium|high|xhigh|max) : ;; *) exit 1`, the checkpoint template's effort names; the entrypoint exports the value as QE_REASONING_EFFORT, QEngine's default effort for requests that send none (exit 1 when the image's server doesn't read it anywhere under /app/server). MEASURED read on Inkling 2026-11-27 (QEngine 1.6.2): with QE_REASONING_EFFORT=low a request without an effort reasoned exactly as one sending low (1,004 chars, 467 tokens), with high exactly as high. Unset = high, the template's own 0.9; a request's own effort wins, and the template refuses any other name (HTTP 400)"
      },
      "checks": [
       {
