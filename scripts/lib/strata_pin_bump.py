@@ -198,6 +198,16 @@ def strata_checks(root: Path, ref: str) -> list[str]:
     if ink_missing:
         raise Failed(f"strata-inkling --serve --kv no longer takes {', '.join(ink_missing)} (strata_config.py INKLING_KV_FORMATS: "
                      f"{', '.join(ink_formats)}; the engine takes {', '.join(sorted(ink_offered)) or 'none'})")
+    # Muse-Glimmer's formats are its family module's (glimmer_family.KV_FORMATS, which `strata launch` and setup take for
+    # this family), read with the image's own python from its Terminal folder.
+    glim_formats = ast.literal_eval(re.search(r"^GLIMMER_KV_FORMATS = (\([^)]*\))", src, re.M).group(1))
+    glim_out = _in_image(ref, """cd /opt/strata/terminal && /opt/strata/terminal/python/bin/python3 -c 'from strata_control import glimmer_family as g; print("KV:", " ".join(g.KV_FORMATS))' 2>&1""")
+    glim_kv = re.search(r"^KV: (.*)$", glim_out, re.M)
+    glim_offered = set(glim_kv.group(1).split()) if glim_kv else set()
+    glim_missing = [k for k in glim_formats if k not in glim_offered]
+    if glim_missing:
+        raise Failed(f"glimmer_family.KV_FORMATS no longer has {', '.join(glim_missing)} (strata_config.py GLIMMER_KV_FORMATS: "
+                     f"{', '.join(glim_formats)}; the image has {', '.join(sorted(glim_offered)) or 'none'})")
     # The help's own exit status is read, not obeyed: Strata 0.2.24's engine segfaults (139)
     # partway through printing --help, after the --spec paragraph. The content check below
     # stays the gate, so a binary that dies before printing that paragraph still fails.
@@ -218,6 +228,7 @@ def strata_checks(root: Path, ref: str) -> list[str]:
     new = sorted(offered - set(kv_formats))
     return [f"`strata launch --kv` still offers {', '.join(kv_formats)}" + (f" (new: {', '.join(new)})" if new else ""),
             f"strata-inkling --kv still takes {', '.join(ink_formats)}",
+            f"Muse-Glimmer's KV formats still include {', '.join(glim_formats)}",
             f"--spec help still says setup writes {setup_spec}"
             + (f" (the engine's --help exits {help_rc} after printing it; read up to there)" if help_rc else ""),
             f"the entrypoint still reads {', '.join(STRATA_ENTRYPOINT_ENV)}"]

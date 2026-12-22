@@ -17,8 +17,9 @@ engine 0.1.84, `strata-inkling` 0.1.83, `strata-nemochonk` 0.1.88 and `strata-q4
   `</think>` token now always ends the thinking, and a ```` ``` ```` fence right after it is read as the answer instead
   of a closing quote; the parser holds one or two backticks until it can tell a fence from an inline quote.
 - **Qwen3.8-Flash-Next, Inkling-2-Mini, NemoChonk Compact:** the same engine builds as 0.2.37. Only their image changes.
-- **New in the image, not catalogued here:** Meta Muse-Glimmer 1.5 30B on `strata-glimmer` (Meta's DFlash-2 drafter,
-  vision), and its tool-call dialect in Control.
+- **New in the image, not catalogued by the pin:** Meta Muse-Glimmer 1.5 30B on `strata-glimmer` (Meta's DFlash-2
+  drafter, vision), and its tool-call dialect in Control. Its slug, `strata/muse-glimmer-1.5-30b-iq3s-single`, came
+  after the pin in a PR of its own ([STRATA.md](../STRATA.md), "Muse-Glimmer 1.5 30B").
 - **Not for the container:** `strata update` now finishes in one pass, and a warning when an older local server still
   runs after an update.
 

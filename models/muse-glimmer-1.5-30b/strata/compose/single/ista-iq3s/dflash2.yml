@@ -1,0 +1,98 @@
+# ===========================================================================
+# Profile (at-a-glance):
+#   Model:     Meta Muse-Glimmer 1.5 30B — ISTA-DASLab's GSQ-RCO IQ3_S GGUF (ISTA-DASLab/Muse-Glimmer-1.5-30B-GSQ-RCO-GGUF,
+#              revision 50d3ef7c: Muse-Glimmer-1.5-30B-GSQ-RCO-IQ3_S.gguf 13.44 GB, Strata's own pick for a 16-24 GB card),
+#              with Meta's DFlash-2 drafter (dflash-Muse-Glimmer-1.5-30B-Q4_K.gguf, 1.65 GB) and the vision projector
+#              (mmproj-Muse-Glimmer-1.5-30B-Q8_0.gguf, 2.06 GB) beside it. Dense 30B: 52 layers, 13 full-attention and
+#              39 sliding-window (2,048 tokens), GQA 32/2.
+#   Engine:    Strata (the release engines/strata.yml pins) — upstream's own image ghcr.io/niko1221/strata:<release>-cuda13,
+#              pinned by digest, running its strata-glimmer engine (0.1.90 in 0.2.38's image); club-3090's launcher
+#              (models/qwen3.8-flash-next/strata/launcher/) applies the launch settings
+#   Topology:  Single 3090 (GPU0; ESTATE_GPUS picks another), Strata `--gpu 0`
+#   Drafter:   DFlash-2 — Meta's block drafter, dflash-Muse-Glimmer-1.5-30B-Q4_K.gguf beside the model (Strata's plan turns
+#              it on for a card of 15 GB or more; the launcher has no switch for it)
+#   KV:        q8_0 (KV=q8_0, what Strata's auto picks on a 24 GB card past 64K; auto, fp16, q5_0, q4_1 or q4_0 for one launch)
+#   Vision:    yes (the Q8_0 projector on the card, `--vision-mode gpu`: the engine loads it at start)
+#   Max ctx:   262144
+#   Genesis:   N/A — Genesis is Qwen3-Next-specific
+#   Status:    🐣 Incubating
+#   Caveats:   Not gate-passing yet: quality unmeasured (8-pack pending), no verify-stress or soak. The model has NO
+#              thinking off: its template takes low, medium, high or xhigh (the unset default, the most thinking), and
+#              Strata runs none / off / enable_thinking false as low, so ENABLE_THINKING=false and REASONING_EFFORT=none
+#              write low (the launcher says so). SPEC_N, ROPE_* and PREFILL_CHUNK stop the boot (the DFlash-2 drafter
+#              has no depth option; the model is trained to 1048576 tokens). The launcher makes Strata's update feed
+#              unreachable inside the container, so the engine is the one the pinned image ships; setup exports the
+#              tokenizer from the GGUF, so the first start needs no network. Host needs NVIDIA driver >= 580 (CUDA 13)
+#              and an AVX2 CPU; x86-64 only. Model license: Apache-2.0, with Meta's Muse Glimmer 1.5 USAGE_POLICY.md.
+#              Strata 0.2.38's launcher prints "Pictures could not be switched on" for this model: a false alarm (its
+#              check doesn't know --mmproj); the engine loads the projector, /health says images true, pictures work.
+#              MEASURED 2026-12-22 on one 3090 (GPU0) at 230 W, 0.2.38's image (strata-glimmer 0.1.90), the shared
+#              data volume, the defaults: ready 36 s at the first start (setup exports the tokenizer from the GGUF),
+#              16 s at a later one. Engine: all 13 global KV layers on the card (q8_0, ring of fp16 for the sliding
+#              layers), DFlash-2 on, 16.39 GiB of device buffers; 17,586 MiB on the card idle and at peak; the server
+#              holds 3.3 GiB of RAM. bench.sh on that fresh boot (it sends effort none, which this model runs as
+#              low): 39.97 / 73.14 tok/s narrative / code (decode; wall
+#              39.82 / 72.48), prefill 893 / 787 tok/s at 10K / 90K, decode at depth 39.8 @10K and 38.1 @90K,
+#              TTFT 98 ms, drafts accepted 14.0% of drafted tokens over the run (Strata's /metrics). verify-full: all
+#              pass (8 pass, 3 skipped: Genesis, the budget step, vision): its vision step runs out of its 400-token cap while the model reasons at
+#              xhigh; by hand at effort low it reads the test image as "red oval, blue square, green triangle, 47"
+#              (the circle called an oval). REASONING_EFFORT=low at boot: a request that names no effort used 48
+#              reasoning tokens, one asking xhigh 215.
+#   Best for:  Meta Muse-Glimmer 1.5 30B on ONE 3090 (vision, long context) on Strata
+# ---------------------------------------------------------------------------
+# Strata (github.com/Niko1221/Strata) runs Muse-Glimmer 1.5 30B's GGUFs on its strata-glimmer engine: see
+# docs/engines/STRATA.md. The weights folder is mounted read-only at /gguf and named as the person's own files
+# (MODEL_PATH=/gguf); setup picks Muse-Glimmer-1.5-30B-GSQ-RCO-IQ3_S.gguf by --model GSQ-RCO-IQ3_S, finds the DFlash-2
+# drafter and the projector beside it (glimmer_family.dflash_sidecar / mmproj_sidecar), and exports the tokenizer and
+# chat template from the GGUF into the data volume (strata-glimmer --export-tokenizer). Nothing is downloaded.
+#   bash scripts/switch.sh --force strata/muse-glimmer-1.5-30b-iq3s-single
+# Every request needs `Authorization: Bearer <key>`: the container's API_KEY, club-3090's default
+# (club-3090-strata-local-key) unless STRATA_API_KEY is set; our scripts send it themselves.
+services:
+  strata:
+    image: ${STRATA_IMAGE:-ghcr.io/niko1221/strata@sha256:8c1b3e72540e32d46bbf66100e08c8e09a7b2082c0dcddf094f764b7bcc51e42}
+    container_name: ${ESTATE_CONTAINER:-strata-muse-glimmer-1.5-30b-iq3s-single}
+    restart: ${CLUB3090_RESTART:-unless-stopped}
+    # root, with the launcher's group: what Strata writes to the data volume stays
+    # removable by the user (the entrypoint sets umask 0002)
+    user: "0:${DOCKER_GID:-1000}"
+    # tini first, as in the image: it reaps the launcher's children and passes `docker stop` on
+    entrypoint: ["/usr/bin/tini", "--", "/bin/sh", "/opt/club3090/strata-entrypoint.sh", "glimmer", "GSQ-RCO-IQ3_S"]
+    ulimits:
+      memlock: -1            # Strata pins (locks) RAM for the GPU; upstream's docker run uses -1
+    shm_size: "2g"           # and --shm-size 2g
+    stop_grace_period: 120s  # and --stop-timeout 120: on `docker stop` the server drains, then stops the model
+    ports:
+      - "${BIND_HOST:-0.0.0.0}:${ESTATE_PORT:-${PORT:-8262}}:8080"
+    environment:
+      CONTEXT: "${CONTEXT:-262144}"
+      KV: "${KV:-q8_0}"
+      STRATA_START_GPUS: "${STRATA_START_GPUS:-0}"
+      API_KEY: "${STRATA_API_KEY:-club-3090-strata-local-key}"
+      # Strata run-config settings, written into its config at every boot by strata_config.py
+      # (mounted below); unset = Strata's own default. CONTEXT and KV run setup again when changed.
+      REASONING_EFFORT:
+      ENABLE_THINKING:
+      THINKING_BUDGET:
+      TEMP:
+      TOP_P:
+      TOP_K:
+      MIN_P:
+      PRESENCE_PENALTY:
+      REPEAT_PENALTY:
+      SERVED_NAME:
+    # The data volume is the Flash-Next Strata slugs' (the launchers set CLUB3090_DATA_DIR; a bare `docker compose`
+    # falls back to their folder in the repo): one Strata install, its own run config and preset for this model.
+    volumes:
+      - "${MODEL_DIR:-../../../../../../models-cache}/muse-glimmer-1.5-30b-gsq-rco-gguf:/gguf:ro"
+      - "${STRATA_DATA_DIR:-${CLUB3090_DATA_DIR:-../../../../../qwen3.8-flash-next/strata}/strata-data-v2}/single:/data"
+      - "${STRATA_DATA_DIR:-${CLUB3090_DATA_DIR:-../../../../../qwen3.8-flash-next/strata}/strata-data-v2}/Strata-data:/data/Strata-data"
+      - "../../../../../qwen3.8-flash-next/strata/launcher/strata-entrypoint.sh:/opt/club3090/strata-entrypoint.sh:ro"
+      - "../../../../../qwen3.8-flash-next/strata/launcher/strata_config.py:/opt/club3090/strata_config.py:ro"
+    deploy:
+      resources:
+        reservations:
+          devices:
+            - driver: nvidia
+              device_ids: ['${ESTATE_GPUS:-${CUDA_VISIBLE_DEVICES:-0}}']
+              capabilities: [gpu]

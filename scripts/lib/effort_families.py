@@ -155,7 +155,8 @@ STRATA_FAMILY_NAMES = {"qwen": "qwen3.8-flash-next", "swift": "swift-1.5",
                        "unsloth": "qwen3.8-flash-next-unsloth",  # Strata setup.py FAMILIES
                        "inkling-2-mini": "inkling-2-mini",       # inkling_family.TAG: "inkling-2-mini-sq-20"
                        "qwen4-35b-a3b": "qwen4-35b-a3b",         # qwen4_family.TAG: "qwen4-35b-a3b-balanced", "qwen4-35b-a3b-ud-q4_k_xl"
-                       "nemochonk": "nemochonk"}                 # nemochonk_family.TAG: "nemochonk-compact", "nemochonk-ultra"
+                       "nemochonk": "nemochonk",                 # nemochonk_family.TAG: "nemochonk-compact", "nemochonk-ultra"
+                       "glimmer": "glimmer"}                     # glimmer_family.TAG "glimmer-": "glimmer-gsq-rco-iq3_s"
 _SERVED_FLAGS = r"--(?:served-model-name|served-name|alias|model-name)"
 
 

@@ -8913,6 +8913,37 @@ entries:
     weights_companions: []
     gateway: false
     serve_aliases: []
+  strata/muse-glimmer-1.5-30b-iq3s-single:
+    origin: core
+    model: muse-glimmer-1.5-30b
+    weights_variant: ista-iq3s
+    workload: long-ctx-single
+    engine: strata
+    drafter: null
+    spec_method: dflash2
+    kv_format: q8_0
+    act_format: 16bit
+    act8_capable: false
+    offload: null
+    moe_cache: false
+    host_ram_gb: null
+    kv_offload: null
+    chat_template: native
+    tp: 1
+    max_ctx: 262144
+    max_num_seqs: 1
+    mem_util: null
+    compose_path: models/muse-glimmer-1.5-30b/strata/compose/single/ista-iq3s/dflash2.yml
+    requires_nvlink: false
+    requires_homogeneous_arch: false
+    required_engine_features: []
+    default_port: 8262
+    kvcalc_key: SKIP
+    status: incubating
+    status_note: "Meta Muse-Glimmer 1.5 30B on one card on Strata's strata-glimmer engine (0.1.90 in the pinned 0.2.38 image; the launcher blocks the update feed): ISTA-DASLab's GSQ-RCO IQ3_S GGUF (ISTA-DASLab/Muse-Glimmer-1.5-30B-GSQ-RCO-GGUF 50d3ef7c: 13.44 GB, Strata's own pick for a 16-24 GB card) with Meta's DFlash-2 drafter (Q4_K, 1.65 GB) and the vision projector (Q8_0, 2.06 GB) beside it, mounted read-only at /gguf as the person's own files. Everything on the card (Strata's 24 GB tier: DFlash-2 on, the projector on the card), q8_0 KV (what Strata's auto picks past 64K on 24 GB; only the 13 full-attention layers grow it), one request at a time. Setup exports the tokenizer from the GGUF, so the first start needs no network. The model has no thinking off: effort low, medium, high or xhigh (the unset default), none / enable_thinking false run as low; model-card sampling temperature 1.0, top_p 0.95, top_k 64; penalties read. Host needs NVIDIA driver >= 580 (CUDA 13) and an AVX2 CPU; x86-64 only. Model license: Apache-2.0 with Meta's Muse Glimmer 1.5 USAGE_POLICY.md. Measured 2026-12-22 (GPU0, 230 W, 0.2.38): 39.97 / 73.14 tok/s narrative / code decode, prefill 893 / 787 tok/s at 10K / 90K, 17,586 MiB on the card, 3.3 GiB of RAM; verify-full all pass. ⚠️ Quality unmeasured; no verify-stress or soak yet."
+    weights_companions: []
+    gateway: false
+    serve_aliases: []
   strata-maya/nemochonk-nano-95b-a7b-single-maya-s:
     origin: core
     model: nemochonk-nano-95b-a7b
