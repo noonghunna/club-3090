@@ -17,19 +17,29 @@
 #   Genesis:   none
 #   Status:    🐣 Incubating
 #   Caveats:   QEngine is MIT-licensed; the weights keep their own licence (Mistral's preview checkpoint,
-#              LICENSE.md in its repo). A new model on this engine, booted first on QEngine 2.6.0.
-#              The model has no mode without reasoning: ENABLE_THINKING=false (and a request's thinking off) is
-#              served as effort low, as on the Project Maya slugs. Efforts are low, high (the card's default), max.
-#              Upstream on three RTX 3090s with P2P (2.6.0 release build, fast mode, effort low via thinking
-#              off): club-3090 bench.sh 498 / 606 tok/s narrative / code, prefill 14,141 / 12,401 tok/s at
-#              10K / 90K; 8 / 32 conversations 1,416 / 2,065 tok/s in all; the 8-pack 128 / 150 (effort low)
-#              and 135 / 150 (high).
+#              LICENSE.md in its repo). A new model's first slugs on this engine. The model has no mode without
+#              reasoning: ENABLE_THINKING=false (and a request's thinking off) is served as effort low, as on the
+#              Project Maya slugs. Efforts are low, high (the card's default), max. Upstream on three RTX 3090s
+#              with P2P (2.6.0 release build, fast mode, effort low via thinking off): club-3090 bench.sh 498 / 606
+#              tok/s narrative / code, prefill 14,141 / 12,401 tok/s at 10K / 90K; 8 / 32 conversations 1,416 /
+#              2,065 tok/s in all; the 8-pack 128 / 150 (effort low) and 135 / 150 (high). Booted here 2026-12-22
+#              on this compose (GPUs 0-2, 230 W; ready in 24 s with the checkpoint still in the page cache from its
+#              download): peer access between all three cards, prefill copies over P2P, decode collectives through
+#              pinned host memory (QEngine's own rule here: "P2P tax severe"); 23,816 / 23,780 / 23,350 MiB.
+#              bench.sh (thinking off, served as effort low) 390.24 / 433.27 tok/s narrative / code, TTFT ~48 ms,
+#              prefill 10,303 / 8,893 tok/s at 10K / 90K; verify-full 9 pass, 0 fail, 2 skipped (Genesis; no
+#              default thinking budget declared), MTP acceptance length 4.72, vision 4/4. Over the wire (both
+#              slugs, 2026-12-22): unset and medium are high, none, minimal, low and enable_thinking false are low,
+#              xhigh and max are max, any other name is refused (400).
 #   Best for:  NemoChonk-Nano-95B-A7B on three cards, fastest of its slugs, up to 32 conversations
 # ---------------------------------------------------------------------------
-# CPU-Offload-Host-RAM-GB: 16
-#   ⤷ ESTIMATE, not measured: upstream's "about 12 GB for the server" plus 3.3 GB for the image encoder.
+# CPU-Offload-Host-RAM-GB: 15
+#   ⤷ MEASURED 2026-12-22: MemAvailable fell 13.0 GiB (14.0 GB) from 232.9 GiB idle to its low across
+#     bench.sh and verify-full (the server, and the image encoder's 3.3 GB in pinned host memory). The
+#     estimate was 16.
 #     The archive of idle conversations comes on top (QE_KV_ARCHIVE_GB: a third of the host RAM the
-#     engine's plan leaves, at least 128 GiB where that fits) and gives memory back when the host is short.
+#     engine's plan leaves, at least 128 GiB where that fits: 128 GiB here) and gives memory back when the
+#     host is short.
 # Requires-min-vram-gb: 24
 # Requires-min-gpu-count: 3
 # Tensor-parallel: 3

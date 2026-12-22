@@ -357,6 +357,7 @@ QEngine 2.6.0 adds Mistral 5 Nano on an engine of its own (`src/models/mistral5`
 - **K/V:** FP8 (E4M3 with a scale per 32 values), split by position over the cards (`M5_KV=split`; `copy` needs three cards, `ram` keeps the rows in host RAM at about 4.75 GB per million tokens). The archive of idle conversations defaults to at least 128 GiB where the host has it (`QE_KV_ARCHIVE_GB`).
 - **Not supported here:** activation steering and the disk cache.
 - **Upstream on RTX 3090s with P2P** (2.6.0 release build, fast mode, effort low): `bench.sh` 498 / 606 tok/s narrative / code on three cards, 256 / 303 on two.
+- **Booted here** (2026-12-22, 230 W a card, each slug on its own boot: `bench.sh`, whose thinking off is served as effort low, then verify-full): three cards 390.24 / 433.27 tok/s narrative / code, prefill 10,303 / 8,893 tok/s at 10K / 90K, host RAM 14.0 GB; two cards (the NVLinked pair) 228.39 / 289.37, prefill 6,514 / 5,913, host RAM 32.1 GB with 194 of 512 experts a layer in host RAM on each card. Both: verify-full 9 pass, 0 fail, 2 n/a, MTP acceptance length 4.72 / 4.87, vision 4/4. On three cards QEngine's own rule sent the decode collectives through pinned host memory here. A request's `reasoning_effort: none` is served as low too.
 
 ## Activation steering
 

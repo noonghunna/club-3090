@@ -990,6 +990,47 @@ baselines:
     tier: local
     # Owed before a promotion gate: verify-stress, soak-continuous, quality-test.sh.
 
+  qengine/nemochonk-nano-95b-a7b-multi3:
+    # 2026-12-22 — the compose's defaults on its own boot through switch.sh on the pinned QEngine 2.6.0 image (GPUs
+    # 0-2, 230 W, fp8 K/V split over the cards, vision on, 262144; ready in 24 s with the checkpoint still in the page
+    # cache from its download). bench.sh first, then verify-full.sh on the same boot (9 pass, 0 fail, 2 n/a: Genesis,
+    # no default thinking budget; MTP acceptance length 4.72, vision 4/4). bench sends thinking off, which the engine
+    # serves as effort low (the model has no mode without reasoning). Decode-class means; wall 383.38 / 420.54 (CV 7.2
+    # / 4.6%). Peer access between all three cards; QEngine's own rule sent decode collectives through pinned host
+    # memory ("P2P tax severe"). 23,816 / 23,780 / 23,350 MiB; MemAvailable fell 13.0 GiB. Upstream on three 3090s
+    # with P2P (2.6.0 release build): 498 / 606.
+    narr_tps: 390.24
+    code_tps: 433.27
+    ttft_ms: 48
+    prefill_tps: { 10k: 10303, 90k: 8893 }
+    date: 2026-12-22
+    engine_pin: "ghcr.io/bpx03/qengine@sha256:038132e9d9e73bfa5c2a34f69cd84b6bbc56ac7268458fbc385d8f807bf343fe"
+    rig: "3x3090-pcie"
+    power_cap_w: [230, 230, 230]
+    submitted_by: "noonghunna"
+    tier: local
+    # Owed before a promotion gate: verify-stress, soak-continuous, quality-test.sh.
+
+  qengine/nemochonk-nano-95b-a7b-dual:
+    # 2026-12-22 — the compose's defaults on its own boot through switch.sh on the pinned QEngine 2.6.0 image (GPU0 +
+    # GPU1, the NVLinked pair, 230 W, fp8 K/V split over the cards, vision on, 262144; ready in 24 s, the checkpoint
+    # in the page cache). bench.sh first, then verify-full.sh on the same boot (9 pass, 0 fail, 2 n/a: Genesis, no
+    # default thinking budget; MTP acceptance length 4.87, vision 4/4). bench sends thinking off, served as effort
+    # low. Decode-class means; wall 223.20 / 278.39 (CV 5.9 / 1.3%). 194 of 512 routed experts per layer in pinned
+    # host RAM on each card (8.45 GiB a card), decode collectives over P2P; 23,810 MiB a card; MemAvailable fell
+    # 29.9 GiB. Upstream on two 3090s with P2P (cards 0 and 2, 2.6.0 release build): 256 / 303.
+    narr_tps: 228.39
+    code_tps: 289.37
+    ttft_ms: 102
+    prefill_tps: { 10k: 6514, 90k: 5913 }
+    date: 2026-12-22
+    engine_pin: "ghcr.io/bpx03/qengine@sha256:038132e9d9e73bfa5c2a34f69cd84b6bbc56ac7268458fbc385d8f807bf343fe"
+    rig: "2x3090-nvlink"
+    power_cap_w: [230, 230]
+    submitted_by: "noonghunna"
+    tier: local
+    # Owed before a promotion gate: verify-stress, soak-continuous, quality-test.sh.
+
   vllm/qwen4-35b-a3b-single-fast:
     # 2026-12-07 — bench.sh then verify-full.sh on a fresh boot through switch.sh with Qwen's updated MTP (the weights at
     # @94890df0, whose only weights change is model_extra_tensors.safetensors), the compose's defaults (MTP n=2, GPU0,
