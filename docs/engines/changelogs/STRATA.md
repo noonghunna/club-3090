@@ -4,6 +4,37 @@ What each Strata pin changes for the catalog's slugs. The engine page, [STRATA.m
 state: the pin and its rollback, the settings, the caveats. Pins before 0.2.24 are listed in the engine profile's
 `# pin-earlier:` line (`scripts/lib/profiles/engines/strata.yml`); their notes are in their pin PRs.
 
+## 0.2.38 (pinned 2026-12-22; rollback 0.2.37)
+
+`ghcr.io/niko1221/strata:0.2.38-cuda13` at `sha256:8c1b3e72…` (upstream `91eb3c22`). Every engine our slugs run is
+byte-identical to 0.2.37's (compared by SHA-256 of each component's binaries in the two images): the main `strata`
+engine 0.1.84, `strata-inkling` 0.1.83, `strata-nemochonk` 0.1.88 and `strata-q4-lite` 0.1.89. The one new engine is
+`strata-glimmer` 0.1.90, for Meta Muse-Glimmer 1.5 30B. Terminal and Control are 0.1.90.
+
+**What reaches our slugs:**
+- **Qwen4-35B-A3B (both Strata slugs): a reply-parser fix in Control.** "Fixed a Qwen4 thinking-to-code transition
+  edge case where fenced code blocks right after thinking could stall." In `serve/frontend.py`, Qwen4's dedicated
+  `</think>` token now always ends the thinking, and a ```` ``` ```` fence right after it is read as the answer instead
+  of a closing quote; the parser holds one or two backticks until it can tell a fence from an inline quote.
+- **Qwen3.8-Flash-Next, Inkling-2-Mini, NemoChonk Compact:** the same engine builds as 0.2.37. Only their image changes.
+- **New in the image, not catalogued here:** Meta Muse-Glimmer 1.5 30B on `strata-glimmer` (Meta's DFlash-2 drafter,
+  vision), and its tool-call dialect in Control.
+- **Not for the container:** `strata update` now finishes in one pass, and a warning when an older local server still
+  runs after an update.
+
+**Checked:**
+- `strata launch --kv` still offers every format our launcher uses (new: `fp8`, `k8v8`).
+- `strata-inkling --kv` still takes fp16, fp8, k8v8 and k8v4, and `--spec` still says setup writes 4.
+- The entrypoint still reads the nine settings the launcher sets, and the image reads all 12 settings keys.
+
+**Boot**, on the reference rig with a fresh data volume, GPU0 at 230 W, `bench.sh` then `verify-full` on the same boot:
+- **The slug:** `strata/qwen4-35b-a3b-balanced-single` (the one-slug rule's pick, and a model this release changes).
+- **Start:** ready in 168 s, the one-time pack preparation included (0.2.37 on a fresh volume: 160 s).
+- **`bench.sh`:** 134.76 / 165.46 tok/s narrative / code (decode; wall 134.22 / 164.47), prefill 4,467 / 4,171 tok/s
+  at 10K / 90K, decode at 10K / 90K depth 126.6 / 120.9, drafts accepted 64.4%, TTFT 29 ms.
+- **`verify-full`** on the same boot: 9 ✓ / 0 ✗ / 2 skipped, vision 4/4, draft acceptance 0.97.
+- **Against 0.2.37** on the same slug, card and fresh-volume path: 133.88 / 166.73, prefill 4,438 / 4,156, 64.0%.
+
 ## 0.2.37 (pinned 2026-12-21; rollback 0.2.36)
 
 `ghcr.io/niko1221/strata:0.2.37-cuda13` at `sha256:ad71fd6c…` (upstream `7c98495a`). The image's overall
