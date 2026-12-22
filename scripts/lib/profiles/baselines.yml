@@ -1011,16 +1011,19 @@ baselines:
     # Owed before a promotion gate: verify-stress, soak-continuous, quality-test.sh.
 
   strata-maya/nemochonk-nano-95b-a7b-single-maya-m:
-    # 2026-12-22 — the compose's default (drafting off: Maya's setup's rule on one card) on its own cold boot through
-    # switch.sh on the pinned v1.2.35 image (GPU0, 230 W, f16 KV, vision on, 262144; ready 48 s with the SHA-256 check).
-    # bench.sh first, then verify-full.sh on the same boot (8 pass, 0 fail, 3 n/a: Genesis, the thinking-budget
-    # counters, MTP: no draft block on one card; vision 4/4). bench sends effort none, which Maya runs at low. Decode-class
-    # means; wall 77.93 / 79.33 (CV 0.4 / 0.5%); engine decode 78.47. 5,476 of 14,336 routed experts in VRAM, 8,860 in
-    # pinned RAM; 23,720 MiB on the card; MemAvailable fell 25.4 GiB. The drafting auto A/B Maya-S had is not run.
-    narr_tps: 78.13
-    code_tps: 79.60
-    ttft_ms: 33
-    prefill_tps: { 10k: 2256, 90k: 2145 }
+    # 2026-12-22 — the compose's default (drafting auto: club-3090's choice for Maya-M on one card, from this A/B) on
+    # its own boot through switch.sh on the pinned v1.2.35 image (GPU0, 230 W, f16 KV, vision on, 262144; the volume's
+    # second start, ready 16 s). bench.sh first, then verify-full.sh on the same boot (9 pass, 0 fail, 2 n/a: Genesis,
+    # the thinking-budget counters; MTP draft acceptance 0.96, vision 4/4). bench sends effort none, which Maya runs at
+    # low. Decode-class means; wall 77.87 / 84.20 (CV 2.5 / 2.5%); engine decode 84.64; 64% of drafts kept. 5,134 of
+    # 14,336 routed experts in VRAM, 9,202 in pinned RAM; 23,576 MiB on the card; MemAvailable fell 27.1 GiB.
+    # DRAFTING=off (Maya's own rule on one card), the slug's first boot the same day, same card: 78.13 / 79.60 (CV
+    # 0.4 / 0.5%), TTFT 33 ms, prefill 2,256 / 2,145, verify-full 8 pass / 0 fail / 3 n/a: code +6.4% with drafting,
+    # narrative +0%, prefill -4%.
+    narr_tps: 78.15
+    code_tps: 84.68
+    ttft_ms: 45
+    prefill_tps: { 10k: 2173, 90k: 2058 }
     date: 2026-12-22
     engine_pin: "ghcr.io/noonghunna/strata-maya-club3090@sha256:2362495c9fd0620d274dc56cd073e1f123f8603df0920eb4d861ed8cebb53514"
     rig: "1x3090-pcie"
@@ -1068,17 +1071,19 @@ baselines:
     # Owed before a promotion gate: verify-stress, soak-continuous, quality-test.sh.
 
   strata-maya/nemochonk-nano-95b-a7b-single-maya-l:
-    # 2026-12-22 — the compose's default (drafting off: Maya's setup's rule on one card) on its own cold boot through
-    # switch.sh on the pinned v1.2.35 image (GPU0, 230 W, f16 KV, vision on, 262144; ready 56 s with the SHA-256 check).
-    # bench.sh first, then verify-full.sh on the same boot (8 pass, 0 fail, 3 n/a: Genesis, the thinking-budget
-    # counters, MTP: no draft block on one card; vision 4/4). bench sends effort none, which Maya runs at low. Decode-class
-    # means; wall 70.78 / 71.83 (CV 0.4 / 0.4%); engine decode 80.21. 3,314 of 14,336 routed experts in VRAM, 11,022 in
-    # pinned RAM (expert cache ~23% hit); 23,540 MiB on the card; MemAvailable fell 38.4 GiB. The drafting auto A/B
-    # Maya-S had is not run.
-    narr_tps: 70.95
-    code_tps: 72.07
-    ttft_ms: 34
-    prefill_tps: { 10k: 1968, 90k: 1858 }
+    # 2026-12-22 — the compose's default (drafting auto: club-3090's choice for Maya-L on one card, from this A/B) on
+    # its own boot through switch.sh on the pinned v1.2.35 image (GPU0, 230 W, f16 KV, vision on, 262144; the volume's
+    # second start, ready 16 s). bench.sh first, then verify-full.sh on the same boot (9 pass, 0 fail, 2 n/a: Genesis,
+    # the thinking-budget counters; MTP draft acceptance 0.97, vision 4/4). bench sends effort none, which Maya runs at
+    # low. Decode-class means; wall 79.22 / 85.72 (CV 9.2 / 1.9%: one narrative run of five at 70.88); engine decode
+    # 86.50; 66% of drafts kept. 3,057 of 14,336 routed experts in VRAM, 11,279 in pinned RAM; 23,576 MiB on the card;
+    # MemAvailable fell 40.8 GiB. DRAFTING=off (Maya's own rule on one card), the slug's first boot the same day, same
+    # card: 70.95 / 72.07 (CV 0.4 / 0.4%), TTFT 34 ms, prefill 1,968 / 1,858, verify-full 8 pass / 0 fail / 3 n/a:
+    # narrative +12.1% and code +19.6% with drafting, prefill -4%.
+    narr_tps: 79.54
+    code_tps: 86.18
+    ttft_ms: 51
+    prefill_tps: { 10k: 1896, 90k: 1788 }
     date: 2026-12-22
     engine_pin: "ghcr.io/noonghunna/strata-maya-club3090@sha256:2362495c9fd0620d274dc56cd073e1f123f8603df0920eb4d861ed8cebb53514"
     rig: "1x3090-pcie"

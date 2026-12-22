@@ -7,8 +7,8 @@
 #   1. no settings, per quant: effort high; sampling 1.0 / 1.0 / min_p 0.005; the name nemochonk-nano-95b-a7b (the model id); the
 #      installer record Maya's setup writes (family nemochonk, the manifest's quant name, nemochonk_quant = Maya's
 #      key); args --serve --backend cuda --model <the first part> --max-context --kv auto --drafting --mmproj
-#      <the projector>; no --gpus on one GPU, --drafting off there except Maya-S (auto, club-3090's A/B); auto and
-#      --gpus 0..N-1 on two or four;
+#      <the projector>; no --gpus on one GPU and --drafting auto there too (club-3090's A/B for each quant, against
+#      Maya's rule of off on one card); auto and --gpus 0..N-1 on two or four;
 #   2. each setting lands on Maya's key; none / off / minimal / ENABLE_THINKING=false run at low (no off for this model
 #      on Maya), with a note; medium / xhigh become high / max;
 #   3. the config is rewritten from scratch each time, so a setting removed is gone;
@@ -19,7 +19,7 @@
 #      the same; a changed GGUF runs it again; a failed extraction stops the boot;
 #   8. the launcher's SHA-256 tables name the files the model profile downloads, and the composes mount them: each
 #      compose's quant tag, its quant folder, the projector, its GPU count and port match the registry entry; one card
-#      is base.yml (no drafter) except Maya-S (mtp.yml: it drafts on one card), two and four are mtp.yml.
+#      is mtp.yml like two and four (every quant drafts on one card).
 set -uo pipefail
 export PYTHONDONTWRITEBYTECODE=1   # the launcher folder is mounted into the container: leave no __pycache__
 export CLUB3090_CONFIG_DIR=/nonexistent/club-3090-test-config   # tests never read your real settings (#1466)
@@ -71,8 +71,8 @@ for tag in nemochonk-maya-s nemochonk-maya-m nemochonk-maya-l; do
   first="$(python3 -c "import sys; sys.path.insert(0, '$L'); import nc_prepare; print(next(iter(nc_prepare.WEIGHTS['$tag']['gguf'])))")"
   [[ "$(get 'a[:5]')" == "['--serve', '--backend', 'cuda', '--model', '/gguf/$first']" ]] \
     && ok "$tag: --serve --backend cuda --model <its first part>" || bad "$tag head: $(get 'a')"
-  # Maya-S drafts on one card by club-3090's own A/B (nc_settings.DRAFT_ON_ONE_GPU); Maya-M / Maya-L keep Maya's rule
-  [[ $tag == nemochonk-maya-s ]] && d1=auto || d1=off
+  # every quant drafts on one card by club-3090's own A/B (nc_settings.DRAFT_ON_ONE_GPU), against Maya's rule (off)
+  d1=auto
   [[ "$(arg --max-context) $(arg --kv) $(arg --drafting) $(arg --mmproj) $(arg --gpus)" == "65536 auto $d1 /vision/mmproj-$P-BF16.gguf None" ]] \
     && ok "$tag on one GPU: --max-context 65536, --kv auto, --drafting $d1, --mmproj the projector, no --gpus" || bad "$tag args: $(get 'a')"
   [[ "$(get '"--cpu-threads" in a or "--reserve-gb" in a or "loop_guard" in c or "--mtp" in a')" == False ]] \
@@ -111,6 +111,9 @@ done
 write $T 0 SERVED_NAME=llm >/dev/null; [[ "$(get 'c["model_name"]')" == llm ]] && ok "SERVED_NAME=llm -> model_name llm" || bad "served name: $(get 'c["model_name"]')"
 write $T 0 LOOP_GUARD=false >/dev/null; [[ "$(get 'c["loop_guard"]')" == False ]] && ok "LOOP_GUARD=false -> loop_guard false" || bad "loop guard off: $(get 'c.get("loop_guard")')"
 write $T 0,1 DRAFTING=off >/dev/null; [[ "$(arg --drafting)" == off ]] && ok "DRAFTING=off wins over two GPUs' auto" || bad "drafting off: $(get 'a')"
+for q in nemochonk-maya-m nemochonk-maya-l; do
+  write $q 0 DRAFTING=off >/dev/null; [[ "$(arg --drafting)" == off ]] && ok "$q: DRAFTING=off on one GPU restores Maya's rule" || bad "$q one-GPU drafting off: $(get 'a')"
+done
 out="$(write $T 0 ENABLE_THINKING=false REASONING_EFFORT=max)"
 [[ "$(get 'c["reasoning_effort"]')" == low ]] && command grep -q "wins over REASONING_EFFORT=max" <<<"$out" \
   && ok "ENABLE_THINKING=false -> low, winning over REASONING_EFFORT, with a note" || bad "thinking off: $out"
@@ -250,7 +253,7 @@ for slug, e in sorted(reg.items()):
     serving = Path(e["compose_path"]).stem
     good = (tag == "nemochonk-" + q and gpus == dev and len(gpus.split(",")) == tp and folder.lower() == q
             and "nemochonk-nano-95b-a7b-preview-maya-gguf/vision:/vision:ro" in c and f"PORT:-{e['port']}}}" in c
-            and serving == ("base" if tp == 1 and q != "maya-s" else "mtp") and e.get("model") == "nemochonk-nano-95b-a7b")
+            and serving == "mtp" and e.get("model") == "nemochonk-nano-95b-a7b")
     print(f"compose {slug}: {'ok' if good else f'BAD tag={tag} gpus={gpus}/{dev} tp={tp} folder={folder} serving={serving}'}")
 print("slugs:", n)
 PY
@@ -263,7 +266,7 @@ command grep -q "^vision: True$" <<<"$out" && ok "the projector: the launcher's 
 command grep -q "^slugs: 9$" <<<"$out" && ok "nine registry slugs for the model on Maya" || bad "slug count: $out"
 # nine "ok" lines, not "no BAD line": a registry read that fails prints neither (a false clean)
 if [[ "$(command grep -c '^compose strata-maya/nemochonk-nano-95b-a7b-.*: ok$' <<<"$out")" == 9 ]]; then
-  ok "each of the nine composes: its tag, its quant folder, the projector, GPUs = its topology, the port, base.yml on one card (mtp.yml for Maya-S) / mtp.yml on more"
+  ok "each of the nine composes: its tag, its quant folder, the projector, GPUs = its topology, the port, mtp.yml on every topology"
 else bad "the composes against their registry entries: $out"; fi
 
 if [[ "$rc" -eq 0 ]]; then echo "test-maya-nc-config: ok"; else echo "test-maya-nc-config: FAILED" >&2; fi

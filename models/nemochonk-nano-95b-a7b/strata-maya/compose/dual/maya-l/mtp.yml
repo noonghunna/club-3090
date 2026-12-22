@@ -50,7 +50,7 @@
 # the same files and SHA-256s, and its launcher writes the config the way Maya's setup does (installer
 # nemochonk_quant maya-l), so Maya names the quant and applies its own rules for it. The Strata engine's own
 # NemoChonk build is a different pack: ../../../../strata/.
-# Siblings: ../../single/maya-l/base.yml (single), ../../multi4/maya-l/mtp.yml (multi4);
+# Siblings: ../../single/maya-l/mtp.yml (single), ../../multi4/maya-l/mtp.yml (multi4);
 #   other quants: ../maya-s/mtp.yml (Maya-S), ../maya-m/mtp.yml (Maya-M).
 #   Maya-S / Maya-M / Maya-L: 38.6 / 45.9 / 60.0 GB, KL 0.0444 / 0.0197 / 0 against Maya-L (Maya's own),
 #   the same vision projector.

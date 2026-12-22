@@ -8984,27 +8984,27 @@ entries:
     workload: long-ctx-single
     engine: strata-maya
     drafter: null
-    spec_method: null
+    spec_method: mtp
     kv_format: fp16
     act_format: 16bit
     act8_capable: false
     offload: engine
     moe_cache: false
-    host_ram_gb: 29
+    host_ram_gb: 31
     kv_offload: null
     chat_template: native
     tp: 1
     max_ctx: 262144
     max_num_seqs: 1
     mem_util: null
-    compose_path: models/nemochonk-nano-95b-a7b/strata-maya/compose/single/maya-m/base.yml
+    compose_path: models/nemochonk-nano-95b-a7b/strata-maya/compose/single/maya-m/mtp.yml
     requires_nvlink: false
     requires_homogeneous_arch: false
     required_engine_features: []
     default_port: 8252
     kvcalc_key: SKIP
     status: incubating
-    status_note: "🐣 Booted 2026-12-22 through switch.sh on the pinned v1.2.35 image (2362495c), one RTX 3090 (GPU0) at 230 W, its default (drafting off: Maya's setup's rule on one card; the first boot, the SHA-256 check included): ready in 48 s, 5,476 of 14,336 routed experts in VRAM and 8,860 in pinned RAM (expert cache ~38% hit), 23,720 MiB on the card; verify-full 8 pass, 0 fail, 3 n/a (Genesis, the thinking-budget counters, MTP: no draft block on one card); bench.sh on the same boot, effort low (bench sends none): decode 78.13 / 79.60 tok/s narrative / code (CV 0.4 / 0.5%), TTFT 33 ms, prefill 2,256 / 2,145 tok/s at 10K / 90K. Not run: the drafting auto A/B (Maya-S's +17.5% code), verify-stress, soak, quality. Single 3090, Project Maya's maya-nemochonk (Mistral 5 Nano engine by Peasant Smith / Project Maya - https://github.com/mw00/project-maya) with drafting off by default (Maya's setup's rule on one card under 60 GB; the MTP block is in the GGUF, DRAFTING turns it on) and vision (the BF16 projector, loaded on demand). Project Maya's own NemoChonk-Nano-95B-A7B Maya-M (routed experts IQ3_S, dense weights Q8_0, the MTP block inside; 45.9 GB in two parts; peasantsmith/NemoChonk-Nano-95B-A7B-Preview-Maya-GGUF @89cb2ae0), on the strata-maya engine (club-3090's image strata-maya-club3090, Maya v1.2.35 on). host_ram_gb is MEASURED: 2026-12-22 on this image (v1.2.35) with drafting off, on its bench + verify-full boot: MemAvailable fell 25.4 GiB (27.3 GB decimal) from 232.92 GiB with nothing running to its lowest reading (sampled each second from before the start to the end of verify-full). The derived figure was 40. Field values: kv_format fp16 is --kv auto (f16 up to 512K positions); offload 'engine' = maya-nemochonk's VRAM expert cache + pinned RAM tier, with a CPU lane computing the RAM experts. NemoChonk always thinks (none / off run at low on Maya). Default sampling 1.0 / 1.0 / min_p 0.005; effort high. Host needs NVIDIA driver >= 580 (CUDA 13) and an AVX2 CPU; x86-64 only."
+    status_note: "🐣 Booted 2026-12-22 through switch.sh on the pinned v1.2.35 image (2362495c), one RTX 3090 (GPU0) at 230 W, one boot per drafting setting. The default (drafting auto: club-3090's A/B on one card; the volume's second start): ready in 16 s, 5,134 of 14,336 routed experts in VRAM and 9,202 in pinned RAM, 23,576 MiB on the card; verify-full 9 pass, 0 fail, 2 n/a (Genesis, the thinking-budget counters), MTP draft acceptance 0.96, vision 4/4; bench.sh on the same boot, effort low (bench sends none): decode 78.15 / 84.68 tok/s narrative / code (CV 2.5 / 2.5%), TTFT 45 ms, prefill 2,173 / 2,058 tok/s at 10K / 90K, 64% of drafts kept. DRAFTING=off (Maya's setup's rule on one card; the first boot, ready in 48 s with the SHA-256 check): 78.13 / 79.60 (CV 0.4 / 0.5%), TTFT 33 ms, prefill 2,256 / 2,145, 5,476 experts in VRAM, verify-full 8 pass, 0 fail, 3 n/a: drafting adds code +6.4%, narrative +0%, prompts -4%. Not run: verify-stress, soak, quality. Single 3090, Project Maya's maya-nemochonk (Mistral 5 Nano engine by Peasant Smith / Project Maya - https://github.com/mw00/project-maya) with drafting auto by default (club-3090's A/B; Maya's setup's rule is off on one card under 60 GB, and DRAFTING=off restores it; the MTP block is in the GGUF) and vision (the BF16 projector, loaded on demand). Project Maya's own NemoChonk-Nano-95B-A7B Maya-M (routed experts IQ3_S, dense weights Q8_0, the MTP block inside; 45.9 GB in two parts; peasantsmith/NemoChonk-Nano-95B-A7B-Preview-Maya-GGUF @89cb2ae0), on the strata-maya engine (club-3090's image strata-maya-club3090, Maya v1.2.35 on). host_ram_gb is MEASURED: 2026-12-22 on this image (v1.2.35) with drafting auto, on its bench + verify-full boot: MemAvailable fell 27.1 GiB (29.1 GB decimal) from the rig's level with nothing running (~232.9 GiB) to its lowest reading (sampled each second). With DRAFTING=off 25.4 GiB (27.3 GB): the MTP block takes card space, so 342 more experts sit in pinned RAM with it. The derived figure was 40. Field values: kv_format fp16 is --kv auto (f16 up to 512K positions); offload 'engine' = maya-nemochonk's VRAM expert cache + pinned RAM tier, with a CPU lane computing the RAM experts. NemoChonk always thinks (none / off run at low on Maya). Default sampling 1.0 / 1.0 / min_p 0.005; effort high. Host needs NVIDIA driver >= 580 (CUDA 13) and an AVX2 CPU; x86-64 only."
     weights_companions:
       - nc-maya-vision
     gateway: false
@@ -9017,27 +9017,27 @@ entries:
     workload: long-ctx-single
     engine: strata-maya
     drafter: null
-    spec_method: null
+    spec_method: mtp
     kv_format: fp16
     act_format: 16bit
     act8_capable: false
     offload: engine
     moe_cache: false
-    host_ram_gb: 43
+    host_ram_gb: 45
     kv_offload: null
     chat_template: native
     tp: 1
     max_ctx: 262144
     max_num_seqs: 1
     mem_util: null
-    compose_path: models/nemochonk-nano-95b-a7b/strata-maya/compose/single/maya-l/base.yml
+    compose_path: models/nemochonk-nano-95b-a7b/strata-maya/compose/single/maya-l/mtp.yml
     requires_nvlink: false
     requires_homogeneous_arch: false
     required_engine_features: []
     default_port: 8253
     kvcalc_key: SKIP
     status: incubating
-    status_note: "🐣 Booted 2026-12-22 through switch.sh on the pinned v1.2.35 image (2362495c), one RTX 3090 (GPU0) at 230 W, its default (drafting off: Maya's setup's rule on one card; the first boot, the SHA-256 check included): ready in 56 s, 3,314 of 14,336 routed experts in VRAM and 11,022 in pinned RAM (expert cache ~23% hit), 23,540 MiB on the card; verify-full 8 pass, 0 fail, 3 n/a (Genesis, the thinking-budget counters, MTP: no draft block on one card); bench.sh on the same boot, effort low (bench sends none): decode 70.95 / 72.07 tok/s narrative / code (CV 0.4 / 0.4%), TTFT 34 ms, prefill 1,968 / 1,858 tok/s at 10K / 90K. Not run: the drafting auto A/B (Maya-S's +17.5% code), verify-stress, soak, quality. Single 3090, Project Maya's maya-nemochonk (Mistral 5 Nano engine by Peasant Smith / Project Maya - https://github.com/mw00/project-maya) with drafting off by default (Maya's setup's rule on one card under 60 GB; the MTP block is in the GGUF, DRAFTING turns it on) and vision (the BF16 projector, loaded on demand). Project Maya's own NemoChonk-Nano-95B-A7B Maya-L (routed experts MXFP4, dense weights BF16 (lossless: Mistral's own weights, byte for byte), the MTP block inside; 60.0 GB in two parts; peasantsmith/NemoChonk-Nano-95B-A7B-Preview-Maya-GGUF @89cb2ae0), on the strata-maya engine (club-3090's image strata-maya-club3090, Maya v1.2.35 on). host_ram_gb is MEASURED: 2026-12-22 on this image (v1.2.35) with drafting off, on its bench + verify-full boot: MemAvailable fell 38.4 GiB (41.2 GB decimal) from 232.80 GiB with nothing running to its lowest reading (sampled each second from before the start to the end of verify-full). The derived figure was 50. Field values: kv_format fp16 is --kv auto (f16 up to 512K positions); offload 'engine' = maya-nemochonk's VRAM expert cache + pinned RAM tier, with a CPU lane computing the RAM experts. NemoChonk always thinks (none / off run at low on Maya). Default sampling 1.0 / 1.0 / min_p 0.005; effort high. Host needs NVIDIA driver >= 580 (CUDA 13) and an AVX2 CPU; x86-64 only."
+    status_note: "🐣 Booted 2026-12-22 through switch.sh on the pinned v1.2.35 image (2362495c), one RTX 3090 (GPU0) at 230 W, one boot per drafting setting. The default (drafting auto: club-3090's A/B on one card; the volume's second start): ready in 16 s, 3,057 of 14,336 routed experts in VRAM and 11,279 in pinned RAM, 23,576 MiB on the card; verify-full 9 pass, 0 fail, 2 n/a (Genesis, the thinking-budget counters), MTP draft acceptance 0.97, vision 4/4; bench.sh on the same boot, effort low (bench sends none): decode 79.54 / 86.18 tok/s narrative / code (CV 9.2 / 1.9%: one narrative run of five at 70.88), TTFT 51 ms, prefill 1,896 / 1,788 tok/s at 10K / 90K, 66% of drafts kept. DRAFTING=off (Maya's setup's rule on one card; the first boot, ready in 56 s with the SHA-256 check): 70.95 / 72.07 (CV 0.4 / 0.4%), TTFT 34 ms, prefill 1,968 / 1,858, 3,314 experts in VRAM, verify-full 8 pass, 0 fail, 3 n/a: drafting adds narrative +12.1%, code +19.6%, prompts -4%. Not run: verify-stress, soak, quality. Single 3090, Project Maya's maya-nemochonk (Mistral 5 Nano engine by Peasant Smith / Project Maya - https://github.com/mw00/project-maya) with drafting auto by default (club-3090's A/B; Maya's setup's rule is off on one card under 60 GB, and DRAFTING=off restores it; the MTP block is in the GGUF) and vision (the BF16 projector, loaded on demand). Project Maya's own NemoChonk-Nano-95B-A7B Maya-L (routed experts MXFP4, dense weights BF16 (lossless: Mistral's own weights, byte for byte), the MTP block inside; 60.0 GB in two parts; peasantsmith/NemoChonk-Nano-95B-A7B-Preview-Maya-GGUF @89cb2ae0), on the strata-maya engine (club-3090's image strata-maya-club3090, Maya v1.2.35 on). host_ram_gb is MEASURED: 2026-12-22 on this image (v1.2.35) with drafting auto, on its bench + verify-full boot: MemAvailable fell 40.8 GiB (43.8 GB decimal) from the rig's level with nothing running (~232.9 GiB) to its lowest reading (sampled each second). With DRAFTING=off 38.4 GiB (41.2 GB): the MTP block takes card space, so 257 more experts sit in pinned RAM with it. The derived figure was 50. Field values: kv_format fp16 is --kv auto (f16 up to 512K positions); offload 'engine' = maya-nemochonk's VRAM expert cache + pinned RAM tier, with a CPU lane computing the RAM experts. NemoChonk always thinks (none / off run at low on Maya). Default sampling 1.0 / 1.0 / min_p 0.005; effort high. Host needs NVIDIA driver >= 580 (CUDA 13) and an AVX2 CPU; x86-64 only."
     weights_companions:
       - nc-maya-vision
     gateway: false
