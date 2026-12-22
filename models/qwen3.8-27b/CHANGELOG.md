@@ -445,3 +445,7 @@ The `qengine` pin jumps from 2.1.0 to 2.5.0 (`2.5.0-vision`, `sha256:f7c20574…
 ## 2026-12-21 — QEngine 2.6.0 for the `qengine/qwen38-27b-*` slugs
 
 The `qengine` pin moves from 2.5.0 to 2.6.0 (`2.6.0-vision`, `sha256:038132e9…`, tag v2.6.0 `45a0b08b`). For the 27B upstream reports GPU code equal to 2.5.0's and the same speed. Two defaults change with no compose change: the thinking-loop and cross-turn loop guards are now **off** on the 27B (upstream keeps them on only for Qwen4-35B-A3B, the one model that looped; `QE_THINK_LOOP_GUARD=1` / `QE_LOOP_GUARD_TURNS=3` turn them on), and the archive of idle conversations is sized by host RAM, a third of what the engine's plan leaves and at least the old 32 GiB (upstream: 34 → 71 GB on a 251 GiB machine). The archive comes on top of the slugs' declared host RAM, as before. Not booted on a 27B slug (the bump's one boot was the Qwen4 AutoRound single); `docs/engines/changelogs/QENGINE.md` → 2.6.0.
+
+## 2026-12-22 — QEngine 2.6.1 for the `qengine/qwen38-27b-*` slugs
+
+The `qengine` pin moves from 2.6.0 to 2.6.1 (`2.6.1-vision`, `sha256:29620762…`, tag v2.6.1 `6696cefb`), a quick fix release for Mistral 5 Nano (a full K/V pool could stop the server; faster long conversations with `M5_KV=ram`). Upstream: "The other models are unchanged", so the 27B runs as on 2.6.0. The composes change only their image pin. Not booted on this bump (the one-slug rule boots `qengine/qwen4-35b-a3b-single-autoround`).

@@ -249,3 +249,7 @@ The `qengine` pin jumps from 2.1.0 to 2.5.0 (`2.5.0-vision`, `sha256:f7c20574…
 ## 2026-12-21 — QEngine 2.6.0 for the `qengine/qwen38-flash-next-*` slugs
 
 The `qengine` pin moves from 2.5.0 to 2.6.0 (`2.6.0-vision`, `sha256:038132e9…`, tag v2.6.0 `45a0b08b`). For Flash-Next upstream reports greedy text equal to 2.5.0's (4 of 4) and the same speed on three cards (+0.3 % one conversation, −0.7 % at four). Two defaults change with no compose change: the thinking-loop and cross-turn loop guards are now **off** on Flash-Next (upstream keeps them on only for Qwen4-35B-A3B; `QE_THINK_LOOP_GUARD=1` / `QE_LOOP_GUARD_TURNS=3` turn them on), and the archive of idle conversations (`FLASH_KV_ARCHIVE_GB`) is sized by host RAM, a third of what the engine's plan leaves and at least the old 48 GB (upstream: 48 → 52 GB on a 251 GiB machine). The archive comes on top of the slugs' declared host RAM, as before. Not booted on a Flash-Next slug (the bump's one boot was the Qwen4 AutoRound single); `docs/engines/changelogs/QENGINE.md` → 2.6.0.
+
+## 2026-12-22 — QEngine 2.6.1 for the `qengine/qwen38-flash-next-*` slugs
+
+The `qengine` pin moves from 2.6.0 to 2.6.1 (`2.6.1-vision`, `sha256:29620762…`, tag v2.6.1 `6696cefb`), a quick fix release for Mistral 5 Nano (a full K/V pool could stop the server; faster long conversations with `M5_KV=ram`). Upstream: "The other models are unchanged", so Flash-Next runs as on 2.6.0. The composes change only their image pin. Not booted on this bump (the one-slug rule boots `qengine/qwen4-35b-a3b-single-autoround`).
