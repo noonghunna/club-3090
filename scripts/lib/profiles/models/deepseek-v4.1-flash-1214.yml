@@ -23,7 +23,7 @@ vision_capable: true             # DeepSeek's vision tower (vision_config: 32 la
                                  # (vision/vision.bin, BF16); maya-ds4 runs it from RAM (src/ds4/ds4_vision.cu)
 default_weight_variant: maya-xs
 valid_tp: [1, 2, 4]              # the registry's tp counts GPUs: maya-ds4's layer split (--tp 1) on one, two or four
-compatible_drafters: [maya-1214-dspark-xs2]
+compatible_drafters: [maya-1214-dspark-xs2, qengine-1214-dspark]
 # kv-calc has no model for MLA + a sliding window + the DSA indexer + Engram: every slug sets kvcalc_key="SKIP",
 # as the 1017 model's.
 kv_calc_supported: false
@@ -148,3 +148,45 @@ weights:
       - dspark/dspark-xs2.json
     verify_glob: "dspark/dspark-xs2.*"
     manual_note: "DeepSeek-V4.1-Flash-1214's DSpark drafter (peasantsmith): experts IQ2_XXS, dense weights Q8_0, in Maya's drafter_pack.py format (a .bin and its .json tensor table), which Maya's pack reads with --drafter."
+  qengine-ud-iq2xxs:
+    path: deepseek-v4.1-flash-1214-qengine-gguf/UD-IQ2_XXS
+    # QEngine's own set of the 1214 checkpoint (bpx03): files 2-5 are Unsloth's UD-IQ2_XXS files for the routed experts
+    # (165.3 GB; qengine_set.json names each one's source, unsloth/DeepSeek-V4.1-Flash-1214-GGUF @d84dcdef) with only
+    # header bytes changed (split.count, and an "x" for the first letter of every tensor name file 1 holds in QEngine's
+    # types; the repo's gguf_set.py assemble makes them from Unsloth's own files instead), and the
+    # author's own conversion of the rest: dense weights Q8_0 (file 1, 9.2 GB) and the two Engram tables Q6_K (files
+    # 6-7, 161.3 GB, read from the disk a few rows a token: keep them on an SSD). Only QEngine's DSV4 engine reads it
+    # (2.5.0 on); Maya's files are another format, and Maya's Engram tables differ by SHA-256 from files 6-7
+    local_subdir: deepseek-v4.1-flash-1214-qengine-gguf
+    size_gb: 335.75
+    format: qengine-gguf
+    status: incubating
+    hf_repo: bpx03/DeepSeek-V4.1-Flash-1214-UD-IQ2_XXS-QEngine
+    revision: 336951587d52e48d3391b58d6e90a79def7ca936
+    shards: 7
+    files:
+      - UD-IQ2_XXS/DeepSeek-V4.1-Flash-1214-UD-IQ2_XXS-QE-00001-of-00007.gguf
+      - UD-IQ2_XXS/DeepSeek-V4.1-Flash-1214-UD-IQ2_XXS-QE-00002-of-00007.gguf
+      - UD-IQ2_XXS/DeepSeek-V4.1-Flash-1214-UD-IQ2_XXS-QE-00003-of-00007.gguf
+      - UD-IQ2_XXS/DeepSeek-V4.1-Flash-1214-UD-IQ2_XXS-QE-00004-of-00007.gguf
+      - UD-IQ2_XXS/DeepSeek-V4.1-Flash-1214-UD-IQ2_XXS-QE-00005-of-00007.gguf
+      - UD-IQ2_XXS/DeepSeek-V4.1-Flash-1214-UD-IQ2_XXS-QE-00006-of-00007.gguf
+      - UD-IQ2_XXS/DeepSeek-V4.1-Flash-1214-UD-IQ2_XXS-QE-00007-of-00007.gguf
+    verify_glob: "UD-IQ2_XXS/DeepSeek-V4.1-Flash-1214-UD-IQ2_XXS-QE-0000[1-7]-of-00007.gguf"
+    manual_note: "🐣 QEngine's DeepSeek-V4.1-Flash-1214 set (bpx03; QEngine 2.5.0 on): Unsloth's UD-IQ2_XXS routed experts (IQ1_S to IQ3_XXS, 2.31 bits a weight, 165.3 GB), dense weights Q8_0, Engram tables Q6_K; 335.8 GB in seven files, plus the DSpark drafter beside them (qengine-1214-dspark). Three 24 GB cards and about 170 GB of free host RAM."
+  qengine-1214-dspark:
+    path: deepseek-v4.1-flash-1214-qengine-gguf/dspark
+    # QEngine's DSpark drafter for the 1214 set (the author's conversion): the server reads it from <model dir>/../dspark,
+    # so it sits beside UD-IQ2_XXS/ in the same folder
+    local_subdir: deepseek-v4.1-flash-1214-qengine-gguf
+    size_gb: 7.97
+    format: qengine-dspark
+    status: incubating
+    hf_repo: bpx03/DeepSeek-V4.1-Flash-1214-UD-IQ2_XXS-QEngine
+    revision: 336951587d52e48d3391b58d6e90a79def7ca936
+    kind: draft
+    files:
+      - dspark/dspark.bin
+      - dspark/dspark.json
+    verify_glob: "dspark/dspark.*"
+    manual_note: "QEngine's DSpark drafter for DeepSeek-V4.1-Flash-1214 (bpx03): dspark.bin + dspark.json, 8.0 GB, in VRAM. Read from the folder beside UD-IQ2_XXS/."

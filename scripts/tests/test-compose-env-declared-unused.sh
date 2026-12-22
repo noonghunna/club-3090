@@ -52,6 +52,9 @@ ENGINE_PREFIXES = (
     "QE_",
     # QEngine's Mistral 5 engine (libqmistral5.so, 2.6.0 on) reads M5_* (upstream docs/advanced.md → Mistral 5 Nano)
     "M5_",
+    # QEngine's DSV4 engine (DeepSeek-V4.1-Flash, libqdsv4.so, 2.5.0 on) reads DSV4_* (upstream docs/advanced.md →
+    # DeepSeek-V4.1-Flash)
+    "DSV4_",
 )
 ENGINE_EXACT = {"PATH", "HOME", "HOSTNAME", "LD_LIBRARY_PATH", "PWD", "IFS",
                 # Project Maya's maya-ds4 (DeepSeek-V4.1-Flash-1017) reads these straight from its environment

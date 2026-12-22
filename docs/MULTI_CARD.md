@@ -35,6 +35,7 @@ or not yet at all. If you have the hardware, your run is the validation:
 <!-- BEGIN GENERATED: slug-table multi3 -->
 | Model | Slug | Status | Max ctx | Compose | Announced in | Notes |
 |---|---|---|--:|---|---|---|
+| **DeepSeek-V4.1-Flash-1214 (MoE with Engram tables, vision)** | `qengine/deepseek41-flash-1214-multi3` | 🐣 incubating | 262144 | [multi3/qengine-ud-iq2xxs/dspark.yml](../models/deepseek-v4.1-flash-1214/qengine/compose/multi3/qengine-ud-iq2xxs/dspark.yml) | — | host RAM ≥ 170 GB |
 | **Hy4-Flash (220B MoE, Tencent)** | `strata-maya/hy4-flash-multi3-maya-l` | 🐣 incubating | 262144 | [multi3/maya-l/mtp.yml](../models/hy4-flash/strata-maya/compose/multi3/maya-l/mtp.yml) | [#1700](https://github.com/noonghunna/club-3090/discussions/1700) | host RAM ≥ 100 GB |
 |  | `strata-maya/hy4-flash-multi3-maya-m` | 🐣 incubating | 262144 | [multi3/maya-m/mtp.yml](../models/hy4-flash/strata-maya/compose/multi3/maya-m/mtp.yml) | [#1700](https://github.com/noonghunna/club-3090/discussions/1700) | host RAM ≥ 76 GB |
 |  | `strata-maya/hy4-flash-multi3-maya-s` | 🐣 incubating | 262144 | [multi3/maya-s/mtp.yml](../models/hy4-flash/strata-maya/compose/multi3/maya-s/mtp.yml) | [#1700](https://github.com/noonghunna/club-3090/discussions/1700) | host RAM ≥ 64 GB |
@@ -43,7 +44,7 @@ or not yet at all. If you have the hardware, your run is the validation:
 | **Qwen 3.8 27B** | `qengine/qwen38-27b-multi3` | 🧪 experimental | 262144 | [multi3/redhat-int4/mtp.yml](../models/qwen3.8-27b/qengine/compose/multi3/redhat-int4/mtp.yml) | — |  |
 | **Qwen3.8-Flash-Next (MoE, Qwen)** | `qengine/qwen38-flash-next-multi3` | 🐣 incubating | 262144 | [multi3/qengine-int4/mtp.yml](../models/qwen3.8-flash-next/qengine/compose/multi3/qengine-int4/mtp.yml) | — | host RAM ≥ 75 GB |
 
-7 slugs. Generated from the registry by `tools/docs/slug_tables.py`; don't edit by hand.
+8 slugs. Generated from the registry by `tools/docs/slug_tables.py`; don't edit by hand.
 <!-- END GENERATED: slug-table multi3 -->
 
 ### 4 cards
@@ -55,7 +56,8 @@ or not yet at all. If you have the hardware, your run is the validation:
 |  | `llamacpp/deepseek-flash-multi4-q8` | 🧪 experimental | 204800 | [multi4/unsloth-q8-kxl/offload.yml](../models/deepseek-v4-flash-0731/llama-cpp/compose/multi4/unsloth-q8-kxl/offload.yml) | [#909](https://github.com/noonghunna/club-3090/discussions/909) | host RAM ≥ 120 GB |
 | **DeepSeek-V4-Flash-Vision-Exp (deepseek4 MoE)** | `llamacpp-club3090/deepseek-flash-vision-multi4-q8-moecache` | 🧪 experimental | 204800 | [multi4/unsloth-ud-q8kxl/moecache.yml](../models/deepseek-v4-flash-vision-exp/llamacpp-club3090/compose/multi4/unsloth-ud-q8kxl/moecache.yml) | — | host RAM ≥ 156 GB |
 | **DeepSeek-V4.1-Flash-1017 (MoE with Engram tables)** | `strata-maya/deepseek41-flash-multi4-ud-iq3-s` | 🐣 incubating | 65536 | [multi4/ud-iq3-s/base.yml](../models/deepseek-v4.1-flash-1017/strata-maya/compose/multi4/ud-iq3-s/base.yml) | [#1700](https://github.com/noonghunna/club-3090/discussions/1700) | host RAM ≥ 229 GB |
-| **DeepSeek-V4.1-Flash-1214 (MoE with Engram tables, vision)** | `strata-maya/deepseek41-flash-1214-multi4-maya-m` | 🐣 incubating | 262144 | [multi4/maya-m/dspark.yml](../models/deepseek-v4.1-flash-1214/strata-maya/compose/multi4/maya-m/dspark.yml) | [#1700](https://github.com/noonghunna/club-3090/discussions/1700) | host RAM ≥ 110 GB |
+| **DeepSeek-V4.1-Flash-1214 (MoE with Engram tables, vision)** | `qengine/deepseek41-flash-1214-multi4` | 🐣 incubating | 262144 | [multi4/qengine-ud-iq2xxs/dspark.yml](../models/deepseek-v4.1-flash-1214/qengine/compose/multi4/qengine-ud-iq2xxs/dspark.yml) | — | host RAM ≥ 170 GB |
+|  | `strata-maya/deepseek41-flash-1214-multi4-maya-m` | 🐣 incubating | 262144 | [multi4/maya-m/dspark.yml](../models/deepseek-v4.1-flash-1214/strata-maya/compose/multi4/maya-m/dspark.yml) | [#1700](https://github.com/noonghunna/club-3090/discussions/1700) | host RAM ≥ 110 GB |
 |  | `strata-maya/deepseek41-flash-1214-multi4-maya-s` | 🐣 incubating | 262144 | [multi4/maya-s/dspark.yml](../models/deepseek-v4.1-flash-1214/strata-maya/compose/multi4/maya-s/dspark.yml) | [#1700](https://github.com/noonghunna/club-3090/discussions/1700) | host RAM ≥ 86 GB |
 |  | `strata-maya/deepseek41-flash-1214-multi4-maya-xs` | 🐣 incubating | 262144 | [multi4/maya-xs/dspark.yml](../models/deepseek-v4.1-flash-1214/strata-maya/compose/multi4/maya-xs/dspark.yml) | [#1700](https://github.com/noonghunna/club-3090/discussions/1700) | host RAM ≥ 45 GB |
 | **Gemma 4 31B** | `vllm/gemma-31b-multi-google-qat-w4a16` | ⚠️ caveats | 262144 | [multi4/google-qat-w4a16/base.yml](../models/gemma-4-31b/vllm/compose/multi4/google-qat-w4a16/base.yml) | — |  |
@@ -106,7 +108,7 @@ or not yet at all. If you have the hardware, your run is the validation:
 |  | `vllm/thinkingcap38-27b-multi4-ultrafast` | 🧪 experimental | 262144 | [multi4/autoround-int4/dflash2.yml](../models/thinkingcap-qwen3.8-27b/vllm/compose/multi4/autoround-int4/dflash2.yml) | [#1418](https://github.com/noonghunna/club-3090/discussions/1418) |  |
 |  | `vllm/thinkingcap38-27b-multi4-ultramax` | 🧪 experimental | 262144 | [multi4/fp8/dflash2.yml](../models/thinkingcap-qwen3.8-27b/vllm/compose/multi4/fp8/dflash2.yml) | [#1418](https://github.com/noonghunna/club-3090/discussions/1418) |  |
 
-54 slugs. Generated from the registry by `tools/docs/slug_tables.py`; don't edit by hand.
+55 slugs. Generated from the registry by `tools/docs/slug_tables.py`; don't edit by hand.
 <!-- END GENERATED: slug-table multi4 -->
 
 ### 8 cards

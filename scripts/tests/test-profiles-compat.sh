@@ -194,7 +194,7 @@ run_test "C2 engine TP list: QEngine runs three cards, vLLM still may not" <<'PY
 from scripts.lib.profiles.compat import load_profiles, fits
 p = load_profiles()
 qe = p.engines["qengine"]
-assert qe.valid_tp_by_family == {"qwen35-dense": (1, 2, 3, 4), "qwen4exp": (2, 3, 4), "inkling2-loop-moe": (1, 2), "qwen4-moe": (1, 2)}, qe.valid_tp_by_family
+assert qe.valid_tp_by_family == {"qwen35-dense": (1, 2, 3, 4), "qwen4exp": (2, 3, 4), "inkling2-loop-moe": (1, 2), "qwen4-moe": (1, 2), "deepseek41-moe": (3, 4)}, qe.valid_tp_by_family
 hw3 = [p.hardware["rtx-3090"]] * 3
 wl = p.workloads["multi-stream-tenant"]
 def c2(model, engine, tp, hw):
@@ -216,6 +216,11 @@ assert not c2("qwen4-35b-a3b", "qengine", 1, [p.hardware["rtx-3090"]]), c2("qwen
 assert not c2("qwen4-35b-a3b", "qengine", 2, hw3[:2]), c2("qwen4-35b-a3b", "qengine", 2, hw3[:2])
 bad = c2("qwen4-35b-a3b", "qengine", 3, hw3)
 assert bad and "valid_tp_by_family.qwen4-moe" in bad[0], bad
+# DeepSeek-V4.1-Flash-1214 on QEngine: three and four cards pass, two (refused at start upstream) are refused
+assert not c2("deepseek-v4.1-flash-1214", "qengine", 3, hw3), c2("deepseek-v4.1-flash-1214", "qengine", 3, hw3)
+assert not c2("deepseek-v4.1-flash-1214", "qengine", 4, hw3 + hw3[:1]), c2("deepseek-v4.1-flash-1214", "qengine", 4, hw3 + hw3[:1])
+bad = c2("deepseek-v4.1-flash-1214", "qengine", 2, hw3[:2])
+assert bad and "valid_tp_by_family.deepseek41-moe" in bad[0], bad
 # an engine with no list keeps the model's: vLLM at tp=2 passes C2
 assert not c2("qwen3.8-27b", "vllm-stable", 2, hw3[:2])
 PY
@@ -332,6 +337,17 @@ assert "autoround" not in p.engines["qengine"].supported_weight_formats, p.engin
 r = fits(hw1, p.models["qwen4-35b-a3b"], p.workloads["long-ctx-single"], p.engines["strata"], kv_format="fp8_e4m3", tp=1, weights_variant="autoround-int4-fp8ple", project_vram=False)
 assert "C14" in r.diagnostics["constraints_failed"], r.reasons
 r = fits(hw1, p.models["qwen4-35b-a3b"], p.workloads["long-ctx-single"], p.engines["qengine"], kv_format="fp8_e4m3", tp=1, weights_variant="unsloth-ud-q4km", project_vram=False)
+assert "C14" in r.diagnostics["constraints_failed"], r.reasons
+# DeepSeek-V4.1-Flash-1214: QEngine's own GGUF set (qengine-gguf) passes, Maya's plain GGUF of the same model doesn't,
+# and the set doesn't reach the Maya engine either
+hw3 = [p.hardware["rtx-3090"]] * 3
+ds = p.models["deepseek-v4.1-flash-1214"]
+r = fits(hw3, ds, p.workloads["long-ctx-single"], p.engines["qengine"], kv_format="bf16", tp=3, weights_variant="qengine-ud-iq2xxs", project_vram=False)
+assert "C14" not in r.diagnostics["constraints_failed"], r.reasons
+assert "gguf" not in p.engines["qengine"].supported_weight_formats, p.engines["qengine"].supported_weight_formats
+r = fits(hw3, ds, p.workloads["long-ctx-single"], p.engines["qengine"], kv_format="bf16", tp=3, weights_variant="maya-s", project_vram=False)
+assert "C14" in r.diagnostics["constraints_failed"], r.reasons
+r = fits(hw3, ds, p.workloads["long-ctx-single"], p.engines["strata-maya"], kv_format="fp16", tp=3, weights_variant="qengine-ud-iq2xxs", project_vram=False)
 assert "C14" in r.diagnostics["constraints_failed"], r.reasons
 PY
 

@@ -1821,7 +1821,8 @@
        "qwen3.8-27b",
        "qwen3.8-flash-next",
        "qwen4-35b-a3b",
-       "nemochonk-nano-95b-a7b"
+       "nemochonk-nano-95b-a7b",
+       "deepseek-v4.1-flash-1214"
       ]
      },
      "enforced": "boot",
@@ -1930,6 +1931,40 @@
       {
        "kind": "shell",
        "compose": "models/nemochonk-nano-95b-a7b/qengine/compose/dual/mxfp4-fp8/mtp.yml",
+       "from": "^\\s*_think=\"\\$\\$\\{ENABLE_THINKING",
+       "to": "^\\s*echo \"\\[thinking\\] default enable_thinking=",
+       "accept": [
+        "true",
+        "false"
+       ],
+       "reject": [
+        "on",
+        "True",
+        "1",
+        "yes",
+        "off"
+       ]
+      },
+      {
+       "kind": "shell",
+       "compose": "models/deepseek-v4.1-flash-1214/qengine/compose/multi3/qengine-ud-iq2xxs/dspark.yml",
+       "from": "^\\s*_think=\"\\$\\$\\{ENABLE_THINKING",
+       "to": "^\\s*echo \"\\[thinking\\] default enable_thinking=",
+       "accept": [
+        "true",
+        "false"
+       ],
+       "reject": [
+        "on",
+        "True",
+        "1",
+        "yes",
+        "off"
+       ]
+      },
+      {
+       "kind": "shell",
+       "compose": "models/deepseek-v4.1-flash-1214/qengine/compose/multi4/qengine-ud-iq2xxs/dspark.yml",
        "from": "^\\s*_think=\"\\$\\$\\{ENABLE_THINKING",
        "to": "^\\s*echo \"\\[thinking\\] default enable_thinking=",
        "accept": [
@@ -3275,6 +3310,78 @@
         "none",
         "off",
         "HIGH",
+        "x"
+       ]
+      }
+     ]
+    },
+    {
+     "match": {
+      "engine": [
+       "qengine"
+      ],
+      "model": [
+       "deepseek-v4.1-flash-1214"
+      ]
+     },
+     "enforced": "boot",
+     "values": [
+      "low",
+      "medium",
+      "high",
+      "xhigh",
+      "max"
+     ],
+     "default": "high",
+     "every_consumer_contains": [
+      "case \"$$_reff\" in low|medium|high|xhigh|max) : ;;",
+      "grep -qrF QE_REASONING_EFFORT /app/server/",
+      "export QE_REASONING_EFFORT=\"$$_reff\""
+     ],
+     "source": {
+      "file": "models/deepseek-v4.1-flash-1214/qengine/compose/multi3/qengine-ud-iq2xxs/dspark.yml",
+      "what": "`case \"$$_reff\" in low|medium|high|xhigh|max) : ;; *) exit 1`, the DSV4 path's effort names (server/dsv4_chat.py EFFORTS: low 50, medium and high 75, xhigh and max 100 of DeepSeek's 1-100), exported as QE_REASONING_EFFORT, QEngine's default effort for requests that send none; ENABLE_THINKING=false is the model's chat mode"
+     },
+     "checks": [
+      {
+       "kind": "shell",
+       "compose": "models/deepseek-v4.1-flash-1214/qengine/compose/multi3/qengine-ud-iq2xxs/dspark.yml",
+       "from": "^\\s*_reff=\"\\$\\$\\{REASONING_EFFORT",
+       "to": "^\\s*case \"\\$\\$_reff\" in",
+       "accept": [
+        "low",
+        "medium",
+        "high",
+        "xhigh",
+        "max"
+       ],
+       "reject": [
+        "none",
+        "off",
+        "minimal",
+        "HIGH",
+        "75",
+        "x"
+       ]
+      },
+      {
+       "kind": "shell",
+       "compose": "models/deepseek-v4.1-flash-1214/qengine/compose/multi4/qengine-ud-iq2xxs/dspark.yml",
+       "from": "^\\s*_reff=\"\\$\\$\\{REASONING_EFFORT",
+       "to": "^\\s*case \"\\$\\$_reff\" in",
+       "accept": [
+        "low",
+        "medium",
+        "high",
+        "xhigh",
+        "max"
+       ],
+       "reject": [
+        "none",
+        "off",
+        "minimal",
+        "HIGH",
+        "75",
         "x"
        ]
       }

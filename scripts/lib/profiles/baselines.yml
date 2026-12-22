@@ -1171,6 +1171,50 @@ baselines:
     tier: local
     # Owed before a promotion gate: verify-stress, soak-continuous, quality-test.sh.
 
+  qengine/deepseek41-flash-1214-multi3:
+    # 2026-12-22 — the compose's defaults on its SECOND start through switch.sh on the pinned QEngine 2.6.1 image (GPUs
+    # 0-2, 230 W, bf16 K/V, DSpark drafting, text only, 262144; ready 44 s; the first start, 56 s, converted the
+    # drafter's experts, 5.3 GB in the engine cache). bench.sh first, then verify-full.sh on the same boot (8 pass, 0
+    # fail, 4 n/a: Genesis, no default thinking budget, no SpecDecoding line (libqdsv4 has no draft counters; with
+    # DSV4_STATS=1 a first-start boot drafted 3.2-3.5 tokens a pass), text only). bench sends enable_thinking false,
+    # DeepSeek's chat mode. Decode-class means; wall 74.79 / 90.90 (CV 2.2 / 2.2%). P2P between the cards (attention
+    # and the expert pool split; the expert split itself off), 5,434 of 15,360 routed experts in VRAM, every expert
+    # pinned in RAM, the CPU lane 24 threads AVX2; 23,676 / 23,694 / 23,702 MiB; MemAvailable fell 163 GB at ready,
+    # 166 GB at the lowest during the run. A second bench boot: 74.42 / 91.48, prefill 2,804 / 3,340. Upstream on three
+    # 3090s with P2P (2.5.0 candidate build, AVX-512 CPU): 96 / 123, prefill 4,136 / 4,886.
+    narr_tps: 75.00
+    code_tps: 91.33
+    ttft_ms: 38
+    prefill_tps: { 10k: 2480, 90k: 3170 }
+    date: 2026-12-22
+    engine_pin: "ghcr.io/bpx03/qengine@sha256:29620762da22573ef0cee853eaa4e32885f411c464d095eda40c970410491e17"
+    rig: "3x3090-pcie"
+    power_cap_w: [230, 230, 230]
+    submitted_by: "noonghunna"
+    tier: local
+    # Owed before a promotion gate: verify-stress, soak-continuous, quality-test.sh.
+
+  qengine/deepseek41-flash-1214-multi4:
+    # 2026-12-22 — the compose's defaults on its SECOND start through switch.sh on the pinned QEngine 2.6.1 image (four
+    # cards, DSV4_NC=4, 230 W, bf16 K/V, DSpark drafting, text only, 262144; ready 48 s). bench.sh first, then
+    # verify-full.sh on the same boot (8 pass, 0 fail, 4 n/a, as multi3; DSV4_STATS=1 on its first start: 3.1-3.3
+    # tokens a pass). Decode-class means; wall 75.94 / 101.46 (CV 3.1 / 4.1%). The engine's exchange test passed
+    # between all 6 pairs; 7,783 of 15,360 routed experts in VRAM; the helpers' partial sums are added one after
+    # another (the pairwise combine is for three cards); 23,788 / 23,752 / 23,608 / 23,636 MiB; MemAvailable fell
+    # 164 GB at ready, 165 GB at the lowest. A second bench boot: 77.92 / 98.93, prefill 2,616 / 3,167. Against
+    # multi3 over two boots each: +3% narrative, +10% code, prefill the same.
+    narr_tps: 76.12
+    code_tps: 101.90
+    ttft_ms: 31
+    prefill_tps: { 10k: 2484, 90k: 3135 }
+    date: 2026-12-22
+    engine_pin: "ghcr.io/bpx03/qengine@sha256:29620762da22573ef0cee853eaa4e32885f411c464d095eda40c970410491e17"
+    rig: "4x3090-pcie"
+    power_cap_w: [230, 230, 230, 230]
+    submitted_by: "noonghunna"
+    tier: local
+    # Owed before a promotion gate: verify-stress, soak-continuous, quality-test.sh.
+
   strata-maya/deepseek41-flash-1214-single-maya-xs:
     # 2026-12-22 — the compose's defaults on its SECOND start through switch.sh on the pinned v1.2.35 image (GPU0, 230 W,
     # fp16 latent KV, DSpark drafting, vision on, 262144; ready 56 s). bench.sh first, then verify-full.sh on the same

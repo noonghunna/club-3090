@@ -9305,6 +9305,74 @@ entries:
     gateway: false
     serve_aliases: []
     required_sm: 8.6
+  qengine/deepseek41-flash-1214-multi3:
+    origin: core
+    model: deepseek-v4.1-flash-1214
+    weights_variant: qengine-ud-iq2xxs
+    workload: long-ctx-single
+    engine: qengine
+    drafter: qengine-1214-dspark
+    spec_method: null
+    kv_format: bf16
+    act_format: 16bit
+    act8_capable: false
+    offload: engine
+    moe_cache: false
+    host_ram_gb: 170
+    kv_offload: null
+    chat_template: native
+    tp: 3
+    max_ctx: 262144
+    max_num_seqs: 8
+    mem_util: null
+    compose_path: models/deepseek-v4.1-flash-1214/qengine/compose/multi3/qengine-ud-iq2xxs/dspark.yml
+    requires_nvlink: false
+    requires_homogeneous_arch: false
+    required_engine_features: []
+    default_port: 8263
+    kvcalc_key: SKIP
+    status: incubating
+    status_note: "🐣 Booted 2026-12-22 (GPUs 0-2, 230 W, the second start): 75.00 / 91.33 tok/s narrative / code, prefill 2,480 / 3,170 at 10K / 90K, verify-full 8 pass / 0 fail (drafter check skipped: libqdsv4 has no draft counters; DSV4_STATS=1 showed 3.2-3.5 tokens a pass). QEngine's DSV4 engine (QEngine 2.6.1, bpx03 - https://github.com/bpx03/QEngine, MIT) on QEngine's own GGUF set of the 1214 checkpoint (bpx03/DeepSeek-V4.1-Flash-1214-UD-IQ2_XXS-QEngine @33695158, 343.7 GB): Unsloth's UD-IQ2_XXS expert files (165.3 GB, header bytes patched), the author's Q8_0 dense weights, Q6_K Engram tables (read from the disk) and DSpark drafter. The busiest experts in each card's VRAM pool, every expert in pinned host RAM, the rest on the CPU lane (AVX2 on this rig's EPYC 7543: no AVX-512). Upstream on three RTX 3090s with P2P (2.5.0 candidate, AVX-512 CPU): 96 / 123, prefill 4,136 / 4,886; the gap here is not isolated (AVX2, and the engine warns DSpark with this pack is unmeasured upstream). host_ram_gb MEASURED: MemAvailable fell 163-166 GB (decimal) through bench and verify-full; the archive of idle conversations (32 GiB cap) held under 0.2 GB then, so a busy server takes more. Greedy output is not reproducible boot to boot; in chat mode a two-step time sum came out wrong on 13 of 21 tries on three and four cards alike (with thinking on: right every time). Field values: kv_format bf16 is the DSV4 engine's compressed K/V pool (src/models/dsv4/load_cards.cuh:184 at v2.6.1); offload 'engine' = its VRAM expert pool + pinned host copies + CPU lane; drafter = the set's DSpark (spec_method null, as on the Maya 1214 slugs). Text only on QEngine (the model's vision tower is Maya's); no presence / frequency penalty. Effort: low 50, high and medium 75 (the default), max and xhigh 100 of DeepSeek's 1-100; enable_thinking false is its chat mode."
+    weights_companions:
+      - qengine-1214-dspark
+    gateway: false
+    serve_aliases: []
+    required_sm: 8.6
+    category: frontier
+  qengine/deepseek41-flash-1214-multi4:
+    origin: core
+    model: deepseek-v4.1-flash-1214
+    weights_variant: qengine-ud-iq2xxs
+    workload: long-ctx-single
+    engine: qengine
+    drafter: qengine-1214-dspark
+    spec_method: null
+    kv_format: bf16
+    act_format: 16bit
+    act8_capable: false
+    offload: engine
+    moe_cache: false
+    host_ram_gb: 170
+    kv_offload: null
+    chat_template: native
+    tp: 4
+    max_ctx: 262144
+    max_num_seqs: 8
+    mem_util: null
+    compose_path: models/deepseek-v4.1-flash-1214/qengine/compose/multi4/qengine-ud-iq2xxs/dspark.yml
+    requires_nvlink: false
+    requires_homogeneous_arch: false
+    required_engine_features: []
+    default_port: 8264
+    kvcalc_key: SKIP
+    status: incubating
+    status_note: "🐣 Booted 2026-12-22 on four cards (230 W, the second start): 76.12 / 101.90 tok/s narrative / code, prefill 2,484 / 3,135 at 10K / 90K, verify-full 8 pass / 0 fail (drafter check skipped, as multi3; 3.1-3.3 tokens a pass). Four cards (DSV4_NC=4) are opt-in upstream, checked there with four ranks on three cards; here the exchange test passed between all 6 pairs, and over two boots each four cards ran +3 % narrative / +10 % code against three (7,783 vs 5,434 experts in VRAM), prefill the same. QEngine's DSV4 engine (QEngine 2.6.1, bpx03 - https://github.com/bpx03/QEngine, MIT) on QEngine's own GGUF set of the 1214 checkpoint (bpx03/DeepSeek-V4.1-Flash-1214-UD-IQ2_XXS-QEngine @33695158, 343.7 GB): Unsloth's UD-IQ2_XXS expert files (165.3 GB, header bytes patched), the author's Q8_0 dense weights, Q6_K Engram tables (read from the disk) and DSpark drafter. The busiest experts in each card's VRAM pool, every expert in pinned host RAM, the rest on the CPU lane (AVX2 on this rig's EPYC 7543: no AVX-512). Upstream on three RTX 3090s with P2P (2.5.0 candidate, AVX-512 CPU): 96 / 123, prefill 4,136 / 4,886; the gap here is not isolated (AVX2, and the engine warns DSpark with this pack is unmeasured upstream). host_ram_gb MEASURED: MemAvailable fell 163-166 GB (decimal) through bench and verify-full; the archive of idle conversations (32 GiB cap) held under 0.2 GB then, so a busy server takes more. Greedy output is not reproducible boot to boot; in chat mode a two-step time sum came out wrong on 13 of 21 tries on three and four cards alike (with thinking on: right every time). Field values: kv_format bf16 is the DSV4 engine's compressed K/V pool (src/models/dsv4/load_cards.cuh:184 at v2.6.1); offload 'engine' = its VRAM expert pool + pinned host copies + CPU lane; drafter = the set's DSpark (spec_method null, as on the Maya 1214 slugs). Text only on QEngine (the model's vision tower is Maya's); no presence / frequency penalty. Effort: low 50, high and medium 75 (the default), max and xhigh 100 of DeepSeek's 1-100; enable_thinking false is its chat mode."
+    weights_companions:
+      - qengine-1214-dspark
+    gateway: false
+    serve_aliases: []
+    required_sm: 8.6
+    category: frontier
 
 defaults:
   qwen3.6-27b:

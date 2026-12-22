@@ -118,7 +118,9 @@ for f in sorted(pathlib.Path("scripts/lib/profiles/models").glob("*.yml")):
         if not isinstance(meta, dict):
             continue
         glob = meta.get("verify_glob") or "*.safetensors"   # weights.py default
-        is_gguf = str(meta.get("format", "")).lower() == "gguf"
+        # GGUF files: `gguf`, or an engine's own GGUF set (`qengine-gguf`, which only that engine reads)
+        fmt = str(meta.get("format", "")).lower()
+        is_gguf = fmt == "gguf" or fmt.endswith("-gguf")
         if is_gguf != glob.endswith(".gguf"):
             bad.append(f"  {f.name}::{key}  format={meta.get('format')}  "
                        f"verify_glob={glob}"
