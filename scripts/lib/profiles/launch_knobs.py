@@ -97,7 +97,7 @@ MOUNTED_READERS = (
         # the Strata composes' entrypoint (#1695 follow-up): it runs strata_config.py, which
         # writes these into Strata's run config at every boot and refuses a bad value (exit 1)
         "invoke": '"/opt/club3090/strata-entrypoint.sh"',
-        "unless": ('"inkling-2-mini"', '"qwen4-35b-a3b"', '"nemochonk"'),   # those families' invocations (below) read CONTEXT (and effort) only
+        "unless": ('"inkling-2-mini"', '"qwen4-35b-a3b"', '"nemochonk"', '"glimmer"'),   # those families' invocations (below) read CONTEXT (and effort) only
         "file": "models/qwen3.8-flash-next/strata/launcher/strata_config.py",
         "knobs": {
             "REASONING_EFFORT": None,
@@ -132,6 +132,18 @@ MOUNTED_READERS = (
         # context settings, but not the Flash-Next draft window or rope flags (strata_config.py refuses them for
         # this family; the DMTP5 drafter shard has no depth flag and the pack's context scaling is setup's)
         "invoke": '"/opt/club3090/strata-entrypoint.sh", "nemochonk"',
+        "file": "models/qwen3.8-flash-next/strata/launcher/strata_config.py",
+        "knobs": {
+            "REASONING_EFFORT": None,
+            "ENABLE_THINKING": None,
+            "CONTEXT": None,          # checked here; Strata's own entrypoint hands it to setup
+        },
+    },
+    {
+        # the same entrypoint for Meta Muse-Glimmer 1.5 30B (strata-glimmer): its compose forwards the effort and
+        # context settings, but not the Flash-Next draft window or rope flags (strata_config.py refuses them for
+        # this family; the DFlash-2 drafter has no depth option and the model is trained to 1048576 tokens)
+        "invoke": '"/opt/club3090/strata-entrypoint.sh", "glimmer"',
         "file": "models/qwen3.8-flash-next/strata/launcher/strata_config.py",
         "knobs": {
             "REASONING_EFFORT": None,

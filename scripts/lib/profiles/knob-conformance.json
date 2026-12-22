@@ -143,6 +143,12 @@
    "REASONING_EFFORT": true,
    "THINKING_BUDGETS": "the per-effort budget knobs are effort_budget.py's, which only the vLLM / SGLang composes run; Maya's server takes one budget for every level (THINKING_BUDGET)"
   },
+  "muse-glimmer-1.5-30b": {
+   "evidence": "Muse-Glimmer 1.5 30B's own chat template (embedded in the GSQ-RCO GGUF): reasoning_effort low / medium / high / xhigh (default xhigh; any other value raises), no enable_thinking; Strata 0.2.38's serve/muse_dialect.py runs none / off / minimal / false as low (no off switch) and max as xhigh, and strata_config.py writes ENABLE_THINKING=false and REASONING_EFFORT=none as effort low with a note",
+   "ENABLE_THINKING": true,
+   "REASONING_EFFORT": true,
+   "THINKING_BUDGETS": "the per-effort budget knobs are effort_budget.py's Qwen3.8 levels (low / medium / xhigh); this model's ladder is low / medium / high / xhigh and the engine takes one THINKING_BUDGET cap for every request (reasoning_budget_tokens), not a per-effort map"
+  },
   "nanbeige4.3-33b": {
    "evidence": "the checkpoint's own chat_template.jinja (Nanbeige/Nanbeige4.3-33B, byte-identical in our AutoRound INT4): reads enable_thinking, preserve_thinking and tool_call_format only",
    "ENABLE_THINKING": true,
@@ -316,6 +322,24 @@
    "source": {
     "file": "docs/engines/STRATA.md",
     "contains": "so `SPEC_N`, `ROPE_*`, `PREFILL_CHUNK`, `PRESENCE_PENALTY` and `REPEAT_PENALTY` stop the boot"
+   }
+  },
+  {
+   "knobs": [
+    "SPEC_N"
+   ],
+   "match": {
+    "engine": [
+     "strata"
+    ],
+    "model": [
+     "muse-glimmer-1.5-30b"
+    ]
+   },
+   "why": "Meta's DFlash-2 drafter on strata-glimmer has no depth option (glimmer_fit.ENGINE_FLAGS has no --spec or draft-length flag), so strata_config.py refuses SPEC_N for this family",
+   "source": {
+    "file": "docs/engines/STRATA.md",
+    "contains": "`SPEC_N`, `ROPE_*` and `PREFILL_CHUNK` stop the boot for Muse-Glimmer"
    }
   }
  ],

@@ -929,6 +929,26 @@ baselines:
     # Contributor PR #2331 reports bench, verify-stress, fresh-session soak and thinking-ON quality at context 131072;
     # the compose default is now 262144; continuous soak and thinking-OFF quality remain owed before promotion.
 
+  strata/muse-glimmer-1.5-30b-iq3s-single:
+    # 2026-12-22 — the compose's defaults on the slug's first boot through switch.sh on the pinned 0.2.38 image
+    # (strata-glimmer 0.1.90, GPU0, 230 W, q8_0 KV, 262144, DFlash-2, vision), the shared data volume. bench.sh first,
+    # then verify-full.sh on the same boot (8 pass, 0 fail, 3 skipped: Genesis, the thinking-budget counters, and
+    # vision, whose 400-token cap the model spends reasoning at xhigh; by hand at effort low it reads the test image
+    # as red oval / blue square / green triangle / 47). bench sends effort none, which this model runs as low (no
+    # thinking off). Decode-class means; wall 39.82 / 72.48 (CV 0.2 / 0.0%); engine decode 49.44; 14.0% of drafted
+    # tokens accepted over the run (Strata's /metrics). 17,586 MiB on the card; server RSS 3.3 GiB. No NIAH ladder:
+    # ctx_validated deliberately ABSENT (bench's 93K prompt measures prefill, not recall).
+    narr_tps: 39.97
+    code_tps: 73.14
+    ttft_ms: 98
+    prefill_tps: { 10k: 893, 90k: 787 }
+    date: 2026-12-22
+    engine_pin: "ghcr.io/niko1221/strata@sha256:8c1b3e72540e32d46bbf66100e08c8e09a7b2082c0dcddf094f764b7bcc51e42"
+    rig: "1x3090-pcie"
+    power_cap_w: [230]
+    submitted_by: "noonghunna"
+    tier: local
+
   strata-maya/nemochonk-nano-95b-a7b-single-maya-s:
     # 2026-12-21 — the compose's default (drafting auto: club-3090's choice for Maya-S on one card) on its own cold
     # boot through switch.sh on the pinned v1.2.35 image (GPU0, 230 W, f16 KV, vision on, 262144). bench.sh first,

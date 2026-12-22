@@ -177,6 +177,14 @@ MODEL_FAMILIES = [
      "maxTokens": 32768,
      "compat": {"supportsReasoningEffort": True, "qwenTemplateReasoningEffort": True,
                 "supportsReasoningSummary": False}},
+    # Meta Muse-Glimmer 1.5 30B on Strata's strata-glimmer engine (strata/muse-glimmer-1.5-30b-iq3s-single): its
+    # template reads reasoning_effort (low / medium / high / xhigh, default xhigh; no thinking off), and the 0.2.38
+    # server's Muse dialect maps the same names (none / minimal -> low, max -> xhigh). supportsReasoningSummary false
+    # is the conservative side of an unprobed claim; no thinking_token_budget (the model has no Qwen budget hook).
+    {"models": ["muse-glimmer-1.5-30b"],
+     "maxTokens": 32768,
+     "compat": {"supportsReasoningEffort": True, "qwenTemplateReasoningEffort": True,
+                "supportsReasoningSummary": False}},
 ]
 
 # MODEL_FAMILIES is the one hand-maintained input left, and the renderer below INDEXES

@@ -171,6 +171,10 @@ PER_ID = {
     # engine (qengine/nemochonk-nano-95b-a7b-{dual,multi3}, 🐣, 2026-12-21) serves the same id with the same ladder and
     # folds (server/formats/mistral.py ALIASES; engines/qengine.yml by_model), and no off either.
     "nemochonk-nano-95b-a7b": (["low", "high", "max", "medium", "minimal", "xhigh"], "high", "nemochonk"),
+    # Meta Muse-Glimmer 1.5 30B on Strata's strata-glimmer engine (strata/muse-glimmer-1.5-30b-iq3s-single, 🐣,
+    # 2026-12-22): the template's levels low / medium / high / xhigh, default xhigh, with the fold sources Strata's
+    # Muse dialect takes that litellm names (minimal -> low, max -> xhigh; engines/strata.yml). No off.
+    "glimmer-gsq-rco-iq3_s": (["low", "medium", "high", "xhigh", "max", "minimal"], "xhigh", "glimmer"),
 }
 # The client families, not the routes: which sit behind LiteLLM's Responses -> chat
 # bridge (omp adds `summary: "auto"` to the reasoning object and the bridge forwards the
@@ -179,7 +183,7 @@ PER_ID = {
 # 2026-12-04: "llamacpp" joins for Qwen4-35B-A3B — mainline llama.cpp ships no /v1/responses, so
 # the same bridge would forward omp's whole {effort, summary} object as reasoning_effort. Same
 # reason class as flashnext/glm; unprobed on this slug.
-SUMMARY_FALSE = {"flashnext", "glm", "llamacpp", "nemochonk"}
+SUMMARY_FALSE = {"flashnext", "glm", "llamacpp", "nemochonk", "glimmer"}
 BUDGET = {"qwen38", "flashnext"}
 
 # Which engines' rows answer to each route id. The ladder and the default can stay equal
@@ -213,6 +217,7 @@ PER_ID_ENGINES = {
     "qwen4-35b-a3b-balanced": {"strata"},
     "qwen4-35b-a3b-ud-q4_k_xl": {"strata"},
     "nemochonk-compact": {"strata"},
+    "glimmer-gsq-rco-iq3_s": {"strata"},
     "nemochonk-nano-95b-a7b": {"qengine", "strata-maya"},
 }
 
@@ -240,7 +245,7 @@ root, printed = sys.argv[1], sys.argv[2]
 FLAGS = {"--served-model-name", "--served-name", "--alias", "--model-name"}
 STRATA = {"qwen": "qwen3.8-flash-next", "swift": "swift-1.5",
           "unsloth": "qwen3.8-flash-next-unsloth", "inkling-2-mini": "inkling-2-mini",
-          "qwen4-35b-a3b": "qwen4-35b-a3b", "nemochonk": "nemochonk"}
+          "qwen4-35b-a3b": "qwen4-35b-a3b", "nemochonk": "nemochonk", "glimmer": "glimmer"}
 NAME = re.compile(r"[A-Za-z0-9][\w.\-]*")
 def resolved(tok):
     m = re.fullmatch(r"\$\{\w+:-([^}]+)\}", tok)      # ${SERVED_NAME:-x} -> its default
@@ -266,7 +271,7 @@ served = set()
 by_file = {}
 for model_dir in ("qwen3.8-27b", "thinkingcap-qwen3.8-27b", "qwen3.8-flash-next",
                   "glm-5.3-flash", "hy4-flash", "inkling-2-mini", "qwen4-35b-a3b",
-                  "nemochonk-nano-95b-a7b"):
+                  "nemochonk-nano-95b-a7b", "muse-glimmer-1.5-30b"):
     for f in sorted(glob.glob(os.path.join(root, "models", model_dir, "*", "compose",
                                            "*", "*", "*.yml"))):
         doc = yaml.safe_load(open(f, encoding="utf-8")) or {}
@@ -313,7 +318,8 @@ for model_dir in ("qwen3.8-27b", "thinkingcap-qwen3.8-27b", "qwen3.8-flash-next"
 # generator's rule is "the compose's names, or the registry name when it declares none",
 # so the expected set here needs the same fallback.
 COVERED = {"qwen3.8-27b", "thinkingcap-qwen3.8-27b", "qwen3.8-flash-next", "glm-5.3-flash",
-           "hy4-flash", "inkling-2-mini", "qwen4-35b-a3b", "nemochonk-nano-95b-a7b"}
+           "hy4-flash", "inkling-2-mini", "qwen4-35b-a3b", "nemochonk-nano-95b-a7b",
+           "muse-glimmer-1.5-30b"}
 sys.path.insert(0, os.path.join(root, "scripts", "lib"))     # the registry reader only
 from litellm_sync import registry_variants
 for _v in registry_variants(root):

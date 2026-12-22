@@ -1004,6 +1004,48 @@
        "strata"
       ],
       "model": [
+       "muse-glimmer-1.5-30b"
+      ],
+      "compose_contains": "strata-entrypoint.sh"
+     },
+     "enforced": "boot",
+     "min": 4096,
+     "source": {
+      "file": "models/qwen3.8-flash-next/strata/launcher/strata_config.py",
+      "what": "settings(): CONTEXT must be a whole number >= 4096 or the boot exits 2 (the same check for every family); for Muse-Glimmer 1.5 30B, Strata's setup writes it into the strata-glimmer run config as --ctx (clamped to the trained 1048576) and re-runs when it changes"
+     },
+     "checks": [
+      {
+       "kind": "program",
+       "compose": "models/muse-glimmer-1.5-30b/strata/compose/single/ista-iq3s/dflash2.yml",
+       "program": "models/qwen3.8-flash-next/strata/launcher/strata_config.py",
+       "args": [
+        "validate",
+        "glimmer"
+       ],
+       "accept": [
+        "4096",
+        "65536",
+        "131072",
+        "262144",
+        "1048576"
+       ],
+       "reject": [
+        "0",
+        "4095",
+        "-1",
+        "x",
+        "64K"
+       ]
+      }
+     ]
+    },
+    {
+     "match": {
+      "engine": [
+       "strata"
+      ],
+      "model": [
        "nemochonk-nano-95b-a7b"
       ],
       "compose_contains": "nc-entrypoint.sh"
@@ -2024,6 +2066,52 @@
        "args": [
         "validate",
         "nemochonk"
+       ],
+       "accept": [
+        "true",
+        "false"
+       ],
+       "reject": [
+        "off",
+        "no",
+        "1",
+        "TRUE"
+       ]
+      }
+     ]
+    },
+    {
+     "match": {
+      "engine": [
+       "strata"
+      ],
+      "model": [
+       "muse-glimmer-1.5-30b"
+      ],
+      "compose_contains": "strata-entrypoint.sh"
+     },
+     "enforced": "boot",
+     "values": [
+      "true",
+      "false"
+     ],
+     "spelling": {
+      "on": "true",
+      "off": "false"
+     },
+     "default": "",
+     "source": {
+      "file": "models/qwen3.8-flash-next/strata/launcher/strata_config.py",
+      "what": "false -> \"reasoning_effort\": \"low\" in Strata's run config, with a note: Muse-Glimmer 1.5 has no thinking off (Strata's Muse dialect runs off as low, the least thinking); true leaves the template's default (xhigh); anything else exits 2 before setup"
+     },
+     "checks": [
+      {
+       "kind": "program",
+       "compose": "models/muse-glimmer-1.5-30b/strata/compose/single/ista-iq3s/dflash2.yml",
+       "program": "models/qwen3.8-flash-next/strata/launcher/strata_config.py",
+       "args": [
+        "validate",
+        "glimmer"
        ],
        "accept": [
         "true",
@@ -3287,6 +3375,62 @@
        "reject": [
         "LOW",
         "extreme"
+       ]
+      }
+     ]
+    },
+    {
+     "match": {
+      "engine": [
+       "strata"
+      ],
+      "model": [
+       "muse-glimmer-1.5-30b"
+      ],
+      "compose_contains": "strata-entrypoint.sh"
+     },
+     "enforced": "boot",
+     "values": [
+      "none",
+      "minimal",
+      "low",
+      "medium",
+      "high",
+      "xhigh",
+      "max"
+     ],
+     "aliases": {
+      "none": "low",
+      "minimal": "low",
+      "max": "xhigh"
+     },
+     "default": "",
+     "source": {
+      "file": "models/qwen3.8-flash-next/strata/launcher/strata_config.py",
+      "what": "written into the strata-glimmer run config as \"reasoning_effort\": the template takes low | medium | high | xhigh (xhigh is its default) and has no off, so none and minimal run as low (none with a note) and max as xhigh, as Strata's Muse dialect does; anything else exits 2 before setup"
+     },
+     "checks": [
+      {
+       "kind": "program",
+       "compose": "models/muse-glimmer-1.5-30b/strata/compose/single/ista-iq3s/dflash2.yml",
+       "program": "models/qwen3.8-flash-next/strata/launcher/strata_config.py",
+       "args": [
+        "validate",
+        "glimmer"
+       ],
+       "accept": [
+        "none",
+        "minimal",
+        "low",
+        "medium",
+        "high",
+        "xhigh",
+        "max"
+       ],
+       "reject": [
+        "LOW",
+        "extreme",
+        "off"
        ]
       }
      ]

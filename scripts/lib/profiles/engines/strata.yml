@@ -11,7 +11,7 @@ lineage:
   source: "https://github.com/Niko1221/Strata"
   source_ref: "91eb3c22e7e3986030e2304a5d6c77d7672c3494"
   chain: []
-  delta: "Independent C++/CUDA engine for Qwen3.8-Flash-Next (and, on engines bundled in the same image, Inkling-2-Mini on strata-inkling, Qwen4-35B-A3B on the strata-q4-lite component and NemoChonk-Nano-95B-A7B on its strata-nemochonk shape engine) with its own Python server and Terminal; uses ggml's CPU backend and llama.cpp's mtmd/gguf-py as libraries. Pinned to the image upstream publishes (ghcr.io/niko1221/strata:<release>-cuda13, from 0.2.1 on), built from its signed engine packages"
+  delta: "Independent C++/CUDA engine for Qwen3.8-Flash-Next (and, on engines bundled in the same image, Inkling-2-Mini on strata-inkling, Qwen4-35B-A3B on the strata-q4-lite component, NemoChonk-Nano-95B-A7B on its strata-nemochonk shape engine and Muse-Glimmer 1.5 30B on its strata-glimmer engine) with its own Python server and Terminal; uses ggml's CPU backend and llama.cpp's mtmd/gguf-py as libraries. Pinned to the image upstream publishes (ghcr.io/niko1221/strata:<release>-cuda13, from 0.2.1 on), built from its signed engine packages"
 image_env: STRATA_IMAGE
 install:
   method: docker_image
@@ -28,6 +28,8 @@ supported_model_families:
                           # Unsloth's GGUFs on the Strata engine at the q4_lite geometry (layer split over the cards)
   - nemochonk-moe         # NemoChonk-Nano-95B-A7B (0.2.35+): Strata's .strata Compact/Ultra packs on its strata-nemochonk shape engine,
                           # one card or two together with --peer-device (CUDA, all experts resident across the two cards)
+  - muse-glimmer-swa-dense  # Meta Muse-Glimmer 1.5 30B (0.2.38+): GGUFs (ISTA-DASLab GSQ-RCO) on its strata-glimmer engine,
+                          # one card, with Meta's DFlash-2 drafter and the vision projector beside the model
 supported_weight_formats:
   - gguf                  # ISTA-DASLab GSQ-RCO i-quants (+ Unsloth UD-Q4_K_XL, experimental)
   - strata                # Strata's own .strata builds (Inkling-2-Mini SQ-20)
@@ -139,6 +141,25 @@ effort:
         else DEFAULT_REASONING = "high" (the model card's default), which our
         launcher leaves unset. Not yet wire-probed on a booted slug: these
         are the pinned server's and model card's tables.
+    muse-glimmer-1.5-30b:
+      default_when_unset: xhigh
+      supports_none: false
+      maps: {minimal: low, max: xhigh}
+      evidence: >-
+        Strata 0.2.38's Muse dialect (serve/muse_dialect.py EFFORT, which
+        serve/glimmer_dialect.py re-exports, read in the pinned 0.2.38 image)
+        hands the request's effort to the template on its own words: low,
+        medium, high, xhigh; none / off / minimal / disabled / false -> low
+        ("It has no off switch: the closest request is low"), max / maximum
+        -> xhigh; any other name raises ("unknown reasoning effort ... use
+        none, low, medium, high or xhigh"). The template (embedded in the
+        GGUF) defaults to xhigh and raises on any other value; it has no
+        enable_thinking, and a request's enable_thinking false runs as low
+        (frontend.py _OFF_KWARGS for the muse family). A request that names
+        none gets the run config's reasoning_effort, which setup writes only
+        when given --effort (our launcher writes REASONING_EFFORT when set),
+        else the template's xhigh. Not yet wire-probed: these are the pinned
+        server's and the template's tables.
   evidence: >-
     Engine-wide (off_switch / supports_none): measured 2026-11-15 on
     qwen3.8-flash-next-iq3s-dual (:8018) — reasoning_effort none -> 0 chars of
@@ -149,8 +170,8 @@ effort:
 
 notes: >
   Strata (github.com/Niko1221/Strata, MIT): its own C++/CUDA engine for Qwen3.8-Flash-Next (the image also
-  bundles its strata-inkling engine for Inkling-2-Mini, its strata-q4-lite component for Qwen4-35B-A3B and its
-  strata-nemochonk shape engine for NemoChonk-Nano-95B-A7B) plus a
+  bundles its strata-inkling engine for Inkling-2-Mini, its strata-q4-lite component for Qwen4-35B-A3B, its
+  strata-nemochonk shape engine for NemoChonk-Nano-95B-A7B and its strata-glimmer engine for Muse-Glimmer 1.5 30B) plus a
   Python server and a Terminal (`strata launch`), not a llama.cpp fork; it uses ggml's CPU backend
   and llama.cpp's mtmd / gguf-py as libraries. From 0.2.1 upstream publishes a Docker image per
   release (ghcr.io/niko1221/strata:<release>-<flavor>; cuda13 for RTX 20-50 with driver >= 580),

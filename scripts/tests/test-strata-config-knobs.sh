@@ -36,6 +36,9 @@
 #      one out of the launch config's user_args.
 #  12. Qwen4-35B-A3B: its own KV formats and refused settings;
 #  13. NemoChonk-Nano-95B-A7B: its own KV formats, effort aliases, sampler defaults and refused settings.
+#  14. Muse-Glimmer 1.5 30B: its own KV formats, effort ladder with no off (none / thinking off -> low), sampler
+#      defaults a removed setting returns to, penalties read, refused settings, args left alone, and an unset KV putting
+#      the run config's --kv back to auto.
 set -uo pipefail
 export CLUB3090_CONFIG_DIR=/nonexistent/club-3090-test-config   # tests never read your real settings (#1466)
 export PYTHONUTF8="${PYTHONUTF8:-1}"
@@ -588,5 +591,78 @@ python3 -c 'import json,sys; c=json.load(open(sys.argv[1])); sys.exit(0 if c.get
 CMD=(apply "$work/nemo.json" "$work/nemo-refused.json")
 err="$(run PRESENCE_PENALTY=1.5 2>&1)"; r=$?
 [[ $r -eq 2 && "$err" == *PRESENCE_PENALTY* ]] && ok "NemoChonk apply refuses PRESENCE_PENALTY" || bad "NemoChonk apply refusal: rc=$r $err"
+
+echo "== 14. Muse-Glimmer 1.5 30B: its own KV formats, effort ladder with no off, sampler defaults and refused settings"
+CMD=(validate glimmer)
+for kv in auto fp16 q8_0 q5_0 q4_1 q4_0; do
+  run KV=$kv >/dev/null && ok "Glimmer KV=$kv passes" || bad "Glimmer KV=$kv refused"
+done
+for kv in int8 bf16 k8v4 fp8 nvfp4; do
+  err="$(run KV=$kv 2>&1)"; r=$?
+  [[ $r -eq 2 && "$err" == *Muse-Glimmer* ]] && ok "Glimmer KV=$kv refused, naming the model" || bad "Glimmer KV=$kv: rc=$r $err"
+done
+for probe in REASONING_EFFORT=extreme REASONING_EFFORT=off REASONING_EFFORT=LOW ENABLE_THINKING=off SPEC_N=3 ROPE_SCALING=yarn ROPE_SCALE=2 PREFILL_CHUNK=1024; do
+  err="$(run "$probe" 2>&1)"; r=$?
+  [[ $r -eq 2 && "$err" == *"${probe%%=*}"* ]] && ok "Glimmer refuses $probe" || bad "Glimmer $probe: rc=$r $err"
+done
+for probe in REASONING_EFFORT=max REASONING_EFFORT=none PRESENCE_PENALTY=1.5 REPEAT_PENALTY=1.05 CONTEXT=1048576; do
+  run "$probe" >/dev/null && ok "Glimmer validate accepts $probe" || bad "Glimmer validate rejects $probe"
+done
+
+cat > "$work/glim.json" <<'JSON'
+{"exe": "/opt/strata/engines/glimmer/strata-glimmer", "arch": "muse-glimmer", "model_name": "glimmer-gsq-rco-iq3_s",
+ "args": ["--model", "/gguf/Muse-Glimmer-1.5-30B-GSQ-RCO-IQ3_S.gguf", "--ctx", "262144", "--parallel", "1", "--kv", "q8_0", "--draft", "/gguf/dflash-Muse-Glimmer-1.5-30B-Q4_K.gguf"],
+ "args_written": ["--model", "/gguf/Muse-Glimmer-1.5-30B-GSQ-RCO-IQ3_S.gguf", "--ctx", "262144", "--parallel", "1", "--kv", "q8_0", "--draft", "/gguf/dflash-Muse-Glimmer-1.5-30B-Q4_K.gguf"],
+ "sampling": {"temperature": 1.0, "top_p": 0.95, "top_k": 64}}
+JSON
+glim_effort() {
+  python3 -c 'import json,sys; print(json.load(open(sys.argv[1])).get("reasoning_effort"))' "$1"
+}
+glim_kv() {
+  python3 -c 'import json,sys; c=json.load(open(sys.argv[1])); a,w=c["args"],c["args_written"]; print(a[a.index("--kv")+1], w[w.index("--kv")+1])' "$1"
+}
+CMD=(apply "$work/glim.json" "$work/glim-same.json")
+out="$(run KV=q8_0)" || bad "Glimmer apply with no settings failed: $out"
+same "$work/glim.json" "$work/glim-same.json" && ok "Glimmer no-settings apply (KV set) leaves the run config unchanged" || bad "Glimmer no-settings apply changed the config"
+command grep -q "settings: none" <<<"$out" && ok "Glimmer summary says settings: none" || bad "Glimmer summary: $out"
+
+for pair in none:low minimal:low low:low medium:medium high:high xhigh:xhigh max:xhigh; do
+  effort="${pair%%:*}"; expected="${pair##*:}"
+  CMD=(apply "$work/glim.json" "$work/glim-effort.json")
+  out="$(run KV=q8_0 REASONING_EFFORT="$effort")" || bad "Glimmer REASONING_EFFORT=$effort failed"
+  actual="$(glim_effort "$work/glim-effort.json")"
+  [[ "$actual" == "$expected" ]] && ok "Glimmer REASONING_EFFORT=$effort -> $expected" || bad "Glimmer effort $effort -> $actual (expected $expected)"
+  if [[ "$effort" == none ]]; then
+    command grep -q "no thinking off" <<<"$out" && ok "Glimmer REASONING_EFFORT=none says the model has no off" || bad "Glimmer none note: $out"
+  fi
+done
+
+CMD=(apply "$work/glim.json" "$work/glim-thinking.json")
+out="$(run KV=q8_0 ENABLE_THINKING=false REASONING_EFFORT=high)" || bad "Glimmer thinking-off apply failed: $out"
+[[ "$(glim_effort "$work/glim-thinking.json")" == low ]] && command grep -q "ENABLE_THINKING=false wins" <<<"$out" \
+  && command grep -q "no thinking off" <<<"$out" && ok "Glimmer ENABLE_THINKING=false writes low over high, with notes" || bad "Glimmer thinking-off result: $out"
+
+CMD=(apply "$work/glim.json" "$work/glim-sampler.json")
+run KV=q8_0 TEMP=0.7 TOP_P=0.9 TOP_K=20 MIN_P=0.1 PRESENCE_PENALTY=1.5 REPEAT_PENALTY=1.05 >/dev/null || bad "Glimmer sampler apply failed"
+python3 -c 'import json,sys; c=json.load(open(sys.argv[1])); s=c["sampling"]; sys.exit(0 if s=={"temperature":0.7,"top_p":0.9,"top_k":20,"min_p":0.1,"presence_penalty":1.5,"repetition_penalty":1.05} else 1)' "$work/glim-sampler.json" \
+  && ok "Glimmer sampler and penalty settings land" || bad "Glimmer sampler settings: $(cat "$work/glim-sampler.json")"
+python3 -c 'import json,sys; a,b=json.load(open(sys.argv[1])),json.load(open(sys.argv[2])); sys.exit(0 if a["args"]==b["args"] and a["args_written"]==b["args_written"] else 1)' "$work/glim.json" "$work/glim-sampler.json" \
+  && ok "Glimmer settings leave the engine args alone" || bad "Glimmer settings changed the args"
+CMD=(apply "$work/glim-sampler.json" "$work/glim-restored.json")
+run KV=q8_0 >/dev/null || bad "Glimmer sampler removal failed"
+python3 -c 'import json,sys; c=json.load(open(sys.argv[1])); sys.exit(0 if c.get("sampling")=={"temperature":1.0,"top_p":0.95,"top_k":64} else 1)' "$work/glim-restored.json" \
+  && ok "Glimmer sampler removal restores 1.0 / 0.95 / 64 and drops min_p and the penalties" || bad "Glimmer restored sampling: $(cat "$work/glim-restored.json")"
+
+CMD=(apply "$work/glim.json" "$work/glim-kv.json")
+out="$(run)" || bad "Glimmer KV-unset apply failed: $out"
+[[ "$(glim_kv "$work/glim-kv.json")" == "auto auto" ]] && command grep -q -- "--kv q8_0 back to auto" <<<"$out" \
+  && ok "Glimmer KV unset puts --kv back to auto in args and args_written" || bad "Glimmer KV unset: $(glim_kv "$work/glim-kv.json") $out"
+CMD=(apply "$work/glim-kv.json" "$work/glim-kv2.json")
+run >/dev/null || bad "Glimmer second KV-unset apply failed"
+same "$work/glim-kv.json" "$work/glim-kv2.json" && ok "Glimmer --kv auto stays as it is" || bad "Glimmer --kv auto changed"
+
+CMD=(apply "$work/glim.json" "$work/glim-ctx.json")
+out="$(run KV=q8_0 CONTEXT=1048576)" || bad "Glimmer CONTEXT=1048576 apply failed: $out"
+command grep -q "trained" <<<"$out" && bad "Glimmer CONTEXT past 262144 got the Flash-Next rope note: $out" || ok "Glimmer CONTEXT=1048576: no rope note (trained to 1M)"
 if [[ "$rc" -eq 0 ]]; then echo "test-strata-config-knobs: ok"; else echo "test-strata-config-knobs: FAILED" >&2; fi
 exit "$rc"
