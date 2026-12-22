@@ -238,7 +238,8 @@ reg = {e["slug"]: e for e in json.loads(subprocess.run(["bash", "scripts/lib/reg
                                                        check=True).stdout)["variants"]}
 n = 0
 for slug, e in sorted(reg.items()):
-    if e.get("model") != "deepseek-v4.1-flash-1214":
+    # the Maya slugs only: QEngine's (qengine/deepseek41-flash-1214-*) run another set and launcher
+    if e.get("model") != "deepseek-v4.1-flash-1214" or not slug.startswith("strata-maya/"):
         continue
     n += 1
     c = Path(e["compose_path"]).read_text(encoding="utf-8")

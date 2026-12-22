@@ -1,0 +1,181 @@
+# ===========================================================================
+# Profile (at-a-glance):
+#   Model:     DeepSeek-V4.1-Flash-1214 — QEngine's own GGUF set (bpx03/DeepSeek-V4.1-Flash-1214-UD-IQ2_XXS-QEngine
+#              @33695158, 343.7 GB): Unsloth's UD-IQ2_XXS files for the routed experts (IQ1_S to IQ3_XXS, 2.31 bits a
+#              weight, 165.3 GB) with only header bytes changed (the set's file count, and the names of the tensors file
+#              1 holds in QEngine's types), the author's own conversion of the dense weights (Q8_0, 9.2 GB), the two
+#              Engram tables (Q6_K, 161.3 GB) and the DSpark drafter (8.0 GB)
+#   Engine:    QEngine 2.6.1 (bpx03), its DeepSeek-V4.1 engine (src/models/dsv4, build_dsv4/libqdsv4.so) in the
+#              author's own image ghcr.io/bpx03/qengine (the :vision image the engine profile pins; this model
+#              doesn't use its PyTorch)
+#   Topology:  Three 3090s: attention, the experts and the output head split over the cards, the busiest routed
+#              experts in each card's VRAM pool, every expert in pinned host RAM, the rest run by the CPU lane;
+#              the Engram rows are read from the GGUF files on disk while a prompt runs. GPU-to-GPU P2P when the
+#              driver grants it (then the long-context memory is borrowed from the expert pool only while a long
+#              prompt needs it), else through host memory with a static reservation
+#   Drafter:   DSpark, the set's own draft model (dspark/, in VRAM); drafts are verified while the product of
+#              their confidences stays at or above 0.5 (--dspark-tau); QE_EXTRA_ARGS=--no-dspark turns it off
+#   KV:        bf16: the DSV4 engine's compressed K/V pool (src/models/dsv4/load_cards.cuh:184 at v2.6.1)
+#   Vision:    no — QEngine serves this model text only
+#   Max ctx:   262144 (QE_EXTRA_ARGS="--max-ctx 1048576" up to 1M)
+#   Genesis:   none
+#   Status:    🐣 Incubating
+#   Caveats:   QEngine is MIT-licensed, and so are the weights (deepseek-ai's checkpoint, Unsloth's GGUF and bpx03's set
+#              all carry MIT on HF). Booted here 2026-12-22 (GPUs 0-2 at 230 W, the second start): 75.00 / 91.33 tok/s
+#              narrative / code, prefill 2,480 / 3,170 tok/s at 10K / 90K, verify-full 8 pass / 0 fail. Upstream on
+#              three RTX 3090s with P2P (2.5.0 candidate build, club-3090 bench.sh): 96 / 123 and 4,136 / 4,886; the
+#              club-3090 8-pack 128 / 150 thinking off, 135 thinking on. This rig's EPYC 7543 has no AVX-512, so the
+#              CPU lane runs its AVX2 kernels (same output, slower decode), and the engine warns that DSpark with this
+#              set's pack is not measured upstream; the gap to upstream is not isolated.
+#              Docker's default seccomp profile blocks io_uring, so the Engram rows are read with plain reads
+#              (upstream: barely slower on prose, ~10 % on prompts that read many rows). Text only; no presence or
+#              frequency penalty on this engine. One conversation decodes at a time (up to 8 take turns). The DSV4
+#              library reports no draft counters, so the server prints no SpecDecoding line and verify-full's drafter
+#              check skips; DSV4_STATS=1 prints the decode passes and tokens instead (here 3.2-3.5 tokens a pass).
+#              Greedy output is not reproducible from boot to boot (which experts sit in VRAM depends on what ran
+#              before): in chat mode the model got a two-step time sum wrong on 13 of 21 tries over six boots, three
+#              and four cards alike (164 / 170 / 185 / 193 for 191); with thinking on, every try was right. Not run
+#              here: verify-stress, soak, the 8-pack.
+#   Best for:  DeepSeek-V4.1-Flash-1214 on three cards, text only, with ~170 GB of free RAM
+# ---------------------------------------------------------------------------
+# CPU-Offload-Host-RAM-GB: 170
+#   ⤷ MEASURED 2026-12-22 on three cards (decimal GB): MemAvailable fell 163 GB at ready (RSS 156.8 GiB: every
+#     routed expert pinned, 146.1 GiB in the engine's plan) and 166 GB at the lowest through bench.sh and
+#     verify-full (prompts to 90K tokens). The archive of idle conversations (QE_KV_ARCHIVE_GB, 32 GiB by
+#     default, lowered to what MemAvailable allows) held under 0.2 GB in those runs, so a busy server takes
+#     more. With less RAM the engine keeps fewer host copies of the experts and reads the rarest from the GGUF
+#     files: slower, not an out-of-memory kill.
+# Requires-min-vram-gb: 24
+# Requires-min-gpu-count: 3
+# Tensor-parallel: 3
+#
+# QEngine's DSV4 engine (2.6.1, docs/models/deepseek-v4.1-flash.md upstream): 40 layers of 384 routed experts (top
+# 6) and a shared expert, Engram n-gram memory, compressed sparse attention. The server knows the model from the
+# first GGUF file's architecture (deepseek41) and writes the prompt format itself (server/dsv4_chat.py, DeepSeek's
+# own V4.1 encoding). The first start writes a few derived files (tokenizer, the drafter's experts re-packed for the
+# GPU, Engram hash constants) into the engine cache below; later starts are ready in about 35 s upstream, in
+# 41-44 s here (the first start here: 54 s, 13.5 s of it converting the drafter's experts, 5.3 GB).
+#
+#   bash scripts/setup.sh qengine/deepseek41-flash-1214-multi3          # 343.7 GB, the set as published
+#   READY_TIMEOUT=1800 bash scripts/switch.sh --force qengine/deepseek41-flash-1214-multi3
+#
+# Knobs (ours, mapped onto QEngine's flags and variables by the entrypoint below):
+#   ENABLE_THINKING   true (default) | false: --think 1 | 0, the default for requests that set none; false is
+#                     DeepSeek's chat mode (no reasoning)
+#   REASONING_EFFORT  high (default, 75 of DeepSeek's 1-100) | low (50) | medium (= high) | xhigh (= max) | max
+#                     (100): QE_REASONING_EFFORT, the default effort for requests that send none; a request's own
+#                     effort (a name, or an integer 1-100) wins
+# The DSV4 engine's own settings, passed through when set (upstream docs/advanced.md → DeepSeek-V4.1-Flash):
+#   DSV4_NOP2P        set: never enable peer access (host-memory exchanges, static context reservation)
+#   DSV4_NOCTXLAZY    set: static context reservation even with peer access (fewer experts fit in VRAM)
+#   DSV4_SEEDTIER     1 (default) | 0: the experts a long prompt uses most are copied into VRAM for its reply
+#   DSV4_CPU_ISA      auto (default) | avx2 | avx512: the CPU lane's kernels
+#   DSV4_EGURING      1 (default) | 0: Engram reads with io_uring (in Docker's default seccomp profile it can't
+#                     start, and the engine falls back to plain reads with one log line)
+#   DSV4_GUARD_GIB, DSV4_HOSTGUARD_GIB  host RAM floors while serving (8) and at load (4)
+#   DSV4_ROUTE_MARGIN opt-in, APPROXIMATES the routing (0.05 is upstream's tested value; off by default)
+#   DSV4_STATS        1: decode-pass statistics after each request (for benchmarks)
+#   QE_KV_ARCHIVE_GB  host RAM for idle conversations, GiB (32; 0 = off, then one request at a time)
+#   QE_MAX_SEQS       requests in service at once, taking turns (8); more wait in the queue
+#   QE_THINKING_BUDGET  default thinking budget for requests that send none (unset = none); a request's own wins
+#   QE_METRICS_PORT   its dashboard, /metrics and qetop's /api/stats, on 9393 in the container and not published:
+#                     <port> publishes them on 127.0.0.1:<port> (switch.sh adds the mapping); 0 turns it off
+#   QE_EXTRA_ARGS     more server flags, after ours: --max-ctx 1048576, --no-dspark, --route-margin 0.05,
+#                     --tier-reset, --engine-args "--cpu-threads N" (24 by default, pinned to CPUs 0..N-1)
+# Sampling: the GGUF's defaults, temperature 1.0, top_p 1.0, for requests that send none. Not on this model:
+# images, logprobs, presence / frequency penalties.
+services:
+  qengine-deepseek41-flash-1214-multi3:
+    image: ${QENGINE_IMAGE:-ghcr.io/bpx03/qengine@sha256:29620762da22573ef0cee853eaa4e32885f411c464d095eda40c970410491e17}
+    # qengine- is the container prefix our tooling discovers the engine by
+    container_name: "${ESTATE_CONTAINER:-qengine-deepseek41-flash-1214-multi3}"
+    user: "0:${DOCKER_GID:-1000}"
+    restart: ${CLUB3090_RESTART:-unless-stopped}
+    # upstream's docker run: --ipc=host --ulimit memlock=-1 (the engine pins its expert copies and archive)
+    ipc: host
+    ulimits:
+      memlock: -1
+    stop_grace_period: 60s
+    ports:
+      - "${BIND_HOST:-0.0.0.0}:${ESTATE_PORT:-${PORT:-8263}}:8080"
+    deploy:
+      resources:
+        reservations:
+          devices:
+            - driver: nvidia
+              # the container sees only the chosen cards, numbered 0, 1 and 2 (QE_GPUS below); the engine runs on
+              # the first three it sees
+              device_ids: ['${ESTATE_GPUS:-${CUDA_VISIBLE_DEVICES:-0,1,2}}']
+              capabilities: [gpu]
+    volumes:
+      # the whole set: UD-IQ2_XXS/ (the seven GGUF files) and dspark/ beside it; the server reads the drafter from
+      # <model dir>/../dspark, so a mount of UD-IQ2_XXS/ alone would leave it out
+      - ${MODEL_DIR:-../../../../../../models-cache}/deepseek-v4.1-flash-1214-qengine-gguf:/app/models/dsv4:ro
+      # ~/.cache/qengine: the DSV4 engine's derived files (dsv4/), tune tables, stats, logs and the locks
+      - ${CLUB3090_ENGINE_CACHE_DIR:-../../../cache}/qengine:/root/.cache/qengine
+    environment:
+      # the cards as the container numbers them (device_ids above picks which)
+      - QE_GPUS=0,1,2
+      - QE_PORT=8080
+      - QE_MODEL=/app/models/dsv4/UD-IQ2_XXS
+      - DSV4_NOP2P
+      - DSV4_NOCTXLAZY
+      - DSV4_SEEDTIER
+      - DSV4_CPU_ISA
+      - DSV4_EGURING
+      - DSV4_GUARD_GIB
+      - DSV4_HOSTGUARD_GIB
+      - DSV4_ROUTE_MARGIN
+      - DSV4_STATS
+      - QE_KV_ARCHIVE_GB
+      - QE_MAX_SEQS
+      - QE_THINKING_BUDGET
+      - QE_METRICS_PORT
+      - QE_EXTRA_ARGS
+      # our launch knobs, mapped onto QEngine's flags by the entrypoint below
+      - ENABLE_THINKING
+      - REASONING_EFFORT
+    entrypoint:
+      - bash
+      - -c
+      - |
+        umask 0002
+        set -euo pipefail
+        _args=()
+        # The model id every DeepSeek-V4.1-Flash-1214 slug serves, so the gateway routes apply; QEngine's own
+        # default is the GGUF's name.
+        _args+=( --served-name deepseek-v4.1-flash-1214 )
+        # ENABLE_THINKING (our knob) -> --think 1|0, QEngine's default for requests that set none.
+        _think="$${ENABLE_THINKING:-true}"
+        case "$$_think" in
+          true)  _args+=(--think 1) ;;
+          false) _args+=(--think 0) ;;
+          *) echo "[thinking] ENABLE_THINKING='$$_think' must be true or false" >&2; exit 1 ;;
+        esac
+        echo "[thinking] default enable_thinking=$$_think (false is DeepSeek's chat mode; a request's own setting wins)" >&2
+        # REASONING_EFFORT (our knob) -> QE_REASONING_EFFORT, QEngine's default effort for requests that send none.
+        # The DSV4 path's names (server/dsv4_chat.py): low 50, high and medium 75, max and xhigh 100.
+        _reff="$${REASONING_EFFORT:-high}"
+        case "$$_reff" in low|medium|high|xhigh|max) : ;; *) echo "[reasoning] REASONING_EFFORT='$$_reff' must be low|medium|high|xhigh|max" >&2; exit 1 ;; esac
+        if ! grep -qrF QE_REASONING_EFFORT /app/server/; then
+          echo "[reasoning] this image's server doesn't read QE_REASONING_EFFORT, so the default effort can't be set." >&2
+          echo "[reasoning] Fix: QEngine 2.5.0 or later (the first with this checkpoint); see docs/engines/QENGINE.md." >&2
+          exit 1
+        fi
+        export QE_REASONING_EFFORT="$$_reff"
+        echo "[reasoning] default reasoning_effort=$$_reff (QE_REASONING_EFFORT; a request's own effort wins)" >&2
+        # The engine library makes ~/.cache/qengine/locks 0755 whatever the umask; group-writable, the
+        # lock files it leaves in the shared engine cache stay removable by the user.
+        mkdir -p /root/.cache/qengine/locks && chmod g+w /root/.cache/qengine/locks
+        # Ours first, so a flag in QE_EXTRA_ARGS wins (the server takes the last one).
+        export QE_EXTRA_ARGS="$${_args[*]} $${QE_EXTRA_ARGS:-}"
+        exec /usr/local/bin/qengine-entrypoint
+    healthcheck:
+      # The image has no curl. The container's own hostname, not loopback, so a bad bind
+      # address can't look healthy.
+      test: ["CMD-SHELL", "python3 -c \"import os, urllib.request; urllib.request.urlopen('http://' + os.environ['HOSTNAME'] + ':8080/health', timeout=4)\""]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      # ~176 GB of experts and dense weights to read, and the derived files to write on the first start
+      start_period: 1800s

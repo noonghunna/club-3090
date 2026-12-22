@@ -194,7 +194,9 @@ def candidate_repos(data: dict[str, Any]) -> list[str]:
         meta = weights.get(v) if v else None
         if not isinstance(meta, dict):
             continue
-        if str(meta.get("format", "")).lower() == "gguf" or meta.get("kind") not in (None, "main"):
+        fmt = str(meta.get("format", "")).lower()
+        # GGUF files have no config.json: `gguf`, or an engine's own GGUF set (`qengine-gguf`)
+        if fmt == "gguf" or fmt.endswith("-gguf") or meta.get("kind") not in (None, "main"):
             continue
         for r in [meta.get("hf_repo"), *(meta.get("hf_repos") or [])]:
             if r and str(r) not in repos:

@@ -312,6 +312,24 @@
    ],
    "match": {
     "engine": [
+     "qengine"
+    ],
+    "model": [
+     "deepseek-v4.1-flash-1214"
+    ]
+   },
+   "why": "QEngine's DSV4 server takes the DSpark drafter on or off only (dsv4_app.py: --dspark 0|1 from --no-dspark): it verifies drafts while the product of their confidences stays at or above --dspark-tau (0.5), with no depth flag; QE_EXTRA_ARGS=--no-dspark turns it off",
+   "source": {
+    "file": "docs/engines/QENGINE.md",
+    "contains": "the DSpark drafter has no depth setting"
+   }
+  },
+  {
+   "knobs": [
+    "SPEC_N"
+   ],
+   "match": {
+    "engine": [
      "strata"
     ],
     "model": [

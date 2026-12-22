@@ -112,6 +112,28 @@ check "QEngine Qwen, its boot log -> fp8_e4m3" \
 check "QEngine, a log with two boots -> the last boot's engine" \
   "bf16 (QEngine's Inkling engine: its only KV format; source: boot log)" \
   "$(kvlog "$QE" "python3 server/app.py --model /app/models/m" qengine "$TMP/qe-both.log")"
+# QEngine 2.5.0 added a DeepSeek-V4.1-Flash engine (libqdsv4) whose compressed K/V pool is bf16; its benches
+# said fp8_e4m3 (the Qwen label) because its boot log has neither line above. It prints "[dsv4] engine ready in".
+printf '%s\n' "[dsv4] engine ready in 54 s; context 262144" \
+  "[dsv4] request: prompt 70, reused 0 (none), completion 83, prefill 0.544 s; archive 2 conversations 0.05 GB; KV pool: 0 parked in VRAM 0 MB/card" \
+  > "$TMP/qe-dsv4.log"
+cat "$TMP/qe-qwen.log" "$TMP/qe-dsv4.log" > "$TMP/qe-qwen-then-dsv4.log"
+cat "$TMP/qe-dsv4.log" "$TMP/qe-qwen.log" > "$TMP/qe-dsv4-then-qwen.log"
+check "QEngine DeepSeek, its boot log -> bf16, whatever the folder is called" \
+  "bf16 (QEngine's DeepSeek-V4.1-Flash engine: its only KV format; source: boot log)" \
+  "$(kvlog "$QE" "python3 server/app.py --model /app/models/m" qengine "$TMP/qe-dsv4.log")"
+check "QEngine DeepSeek, no log -> bf16 from the club's /app/models/dsv4 mount" \
+  "bf16 (QEngine's DeepSeek-V4.1-Flash engine: its only KV format; source: the model folder in argv)" \
+  "$(kv "$QE" "python3 server/app.py --model /app/models/dsv4/UD-IQ2_XXS --served-name deepseek-v4.1-flash-1214" qengine)"
+check "QEngine, a Qwen boot then a DeepSeek boot -> the last boot's engine (bf16)" \
+  "bf16 (QEngine's DeepSeek-V4.1-Flash engine: its only KV format; source: boot log)" \
+  "$(kvlog "$QE" "python3 server/app.py --model /app/models/m" qengine "$TMP/qe-qwen-then-dsv4.log")"
+check "QEngine, a DeepSeek boot then a Qwen boot -> the last boot's engine (fp8_e4m3)" \
+  "fp8_e4m3 (QEngine's Qwen engines: their only KV format; source: boot log)" \
+  "$(kvlog "$QE" "python3 server/app.py --model /app/models/m" qengine "$TMP/qe-dsv4-then-qwen.log")"
+check "QEngine, a folder merely NAMED like dsv4 -> still the Qwen label (whole path component only)" \
+  "fp8_e4m3 (QEngine's Qwen engines: their only KV format)" \
+  "$(kv "$QE" "python3 server/app.py --model /app/models/notdsv4x/Qwen3.8-27B" qengine)"
 check "llama.cpp with no KV flag -> its f16 default (unchanged)" "f16 (engine default; no -ctk/-ctv in argv)" \
   "$(kv "$LC" "llama-server -m /m/x.gguf -ngl 99" "")"
 check "a family that names another engine -> no f16 guess" "UNAVAILABLE" \
