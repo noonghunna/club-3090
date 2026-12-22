@@ -287,3 +287,15 @@ Sections named here as "above" or "below" (Thinking and effort, Disk cache, Sett
   - `bench.sh` on that fresh boot: 289.65 / 481.34 tok/s narrative / code (decode means; wall 285.73 / 469.02; CV 2.2 %), prefill 7,200 / 6,616 tok/s at 10K / 90K, decode at depth 201.3 / 187.0, TTFT 44 ms, peak 23,940 MiB. 2.1.0's 324.54 / 505.47 on the same slug ran at 390 W: not comparable;
   - then `verify-full` all pass (11 pass, Genesis n/a) with vision 4/4 and MTP acceptance length 7.67.
 
+
+**2.6.1** (pinned 2026-12-22) is upstream's quick fix release for Mistral 5 Nano, published 2026-12-21 three hours after 2.6.0. Its revision label is git tag `v2.6.1` (`6696cefb`), verified against the pulled image's `org.opencontainers.image.revision`, with `VERSION` 2.6.1 and the server's start line `build 6696cef`. Upstream: "The other models are unchanged."
+- **Mistral 5 Nano no longer stops in a full K/V pool.** A running reply that found no room was moved to host RAM until there was some; three faults could then leave the server waiting forever with idle cards, and after 180 s it ended itself. A request that arrived meanwhile could fail after 60 s; it now stays queued. Upstream's test: 10 agents of 355K tokens, more than the pool holds, 60 of 60 replies.
+- **Long conversations faster** (upstream, three 3090s with P2P, `M5_KV=ram`): one 332K-token conversation 299 → 323 tok/s, eight 632 → 868; conversations under ~49K tokens decode as before.
+- **With `M5_KV=ram`, pool shares by free memory** when equal shares hold too little (12-16 % slower decode, so equal shares stay first), `M5_KV_SPLIT=equal` to turn it off; a start-up warning when the pool is much smaller than `M5_KV_RAM_TOKENS` asks; new prompts get more of the time while others are answered (`--prefill-share-min 0.10`, `--prefill-chunk 8192` for this model).
+- **Not forwarded:** `M5_KV_SPLIT` (it only acts with `M5_KV=ram`; our NemoChonk composes run `M5_KV=split`).
+- **Upstream's tests** were the quick set on three cards: not run again were two cards, the original mode, images and the 8-pack.
+- **Interfaces:** the composes pass no new names. The vendored AutoRound converter still applies: `check-patches-on-image.py` PASSes on the 2.6.1 image.
+- **Booted** (2026-12-22, 230 W, `qengine/qwen4-35b-a3b-single-autoround`, the one-slug rule's pick; a model 2.6.1 doesn't change): ready in 36 s;
+  - `bench.sh` on that fresh boot: 292.75 / 490.95 tok/s narrative / code (decode means; wall 288.62 / 477.58; CV 2.5 / 2.3 %), prefill 7,174 / 6,631 tok/s at 10K / 90K, decode at depth 217.9 / 209.6, TTFT 46 ms, peak 23,928 MiB; 2.6.0's 289.65 / 481.34 on the same slug and card;
+  - then `verify-full` all pass (11 pass, Genesis n/a) with vision 4/4 and MTP acceptance length 7.67.
+  - The NemoChonk slugs, the model the release changes, were not booted on 2.6.1.
