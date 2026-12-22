@@ -1150,6 +1150,68 @@ baselines:
     tier: local
     # Owed before a promotion gate: verify-stress, soak-continuous, quality-test.sh.
 
+  strata-maya/deepseek41-flash-1214-single-maya-m:
+    # 2026-12-22 — the compose's defaults on its SECOND start through switch.sh on the pinned v1.2.35 image (GPU0, 230 W,
+    # fp16 latent KV, DSpark drafting, vision on, 262144; ready 80 s). bench.sh first, then verify-full.sh on the same
+    # boot (9 pass, 0 fail, 2 n/a: Genesis, the thinking-budget counters; vision 4/4). bench sends effort none, which
+    # maya-ds4 answers in chat mode. 1,229 of 15,744 routed experts in VRAM, 14,515 (153.8 GB) pinned in RAM; 23,920 MiB
+    # peak. Decode-class means; wall 38.06 / 42.85 (CV 1.8 / 2.0%); MemAvailable fell 153.1 GiB (the declared host RAM).
+    # The first start (same day, ready 176 s, the one-GPU decode path on while it timed the PCIe lane, 1,213 experts in
+    # VRAM): 36.14 / 44.66, prefill 1,054 / 1,321, MemAvailable fell 152.3 GiB.
+    narr_tps: 38.13
+    code_tps: 42.95
+    ttft_ms: 46
+    prefill_tps: { 10k: 1044, 90k: 1312 }
+    date: 2026-12-22
+    engine_pin: "ghcr.io/noonghunna/strata-maya-club3090@sha256:2362495c9fd0620d274dc56cd073e1f123f8603df0920eb4d861ed8cebb53514"
+    rig: "1x3090-pcie"
+    power_cap_w: [230]
+    submitted_by: "noonghunna"
+    tier: local
+    # Owed before a promotion gate: verify-stress, soak-continuous, quality-test.sh.
+
+  strata-maya/deepseek41-flash-1214-dual-maya-m:
+    # 2026-12-22 — the compose's defaults on its own boot through switch.sh on the pinned v1.2.35 image (GPU0 + GPU1,
+    # the NVLinked pair, 230 W, fp16 latent KV, DSpark drafting, vision on, 262144; ready 76 s). bench.sh first, then
+    # verify-full.sh on the same container once the engine was back up (9 pass, 0 fail, 2 n/a: Genesis, the
+    # thinking-budget counters; vision 4/4). Layer split; 3,432 of 15,744 routed experts in VRAM, 12,312 (130.5 GB)
+    # pinned in RAM; 47,760 MiB peak over both cards. Decode-class means; wall 50.95 / 66.32 (CV 2.2 / 4.3%);
+    # MemAvailable fell 137.0 GiB. ⚠️ No 90K figure: both of bench's 90K prompts stalled (94,808 tokens at 0, 98,209
+    # after 16,283; the layer-split stall, docs/UPSTREAM.md, Project Maya issue 1948) and the engine's watchdog stopped
+    # it after 600 s each time.
+    narr_tps: 51.05
+    code_tps: 66.54
+    ttft_ms: 41
+    prefill_tps: { 10k: 1092 }
+    date: 2026-12-22
+    engine_pin: "ghcr.io/noonghunna/strata-maya-club3090@sha256:2362495c9fd0620d274dc56cd073e1f123f8603df0920eb4d861ed8cebb53514"
+    rig: "2x3090-nvlink"
+    power_cap_w: [230, 230]
+    submitted_by: "noonghunna"
+    tier: local
+    # Owed before a promotion gate: verify-stress, soak-continuous, quality-test.sh.
+
+  strata-maya/deepseek41-flash-1214-multi4-maya-m:
+    # 2026-12-22 — the compose's defaults on its own boot through switch.sh on the pinned v1.2.35 image (four cards,
+    # 230 W, fp16 latent KV, DSpark drafting, vision on, 262144; ready 80 s). bench.sh first, then verify-full.sh on
+    # the same container (9 pass, 0 fail, 2 n/a: Genesis, the thinking-budget counters; vision 4/4). Layer split over
+    # four; 7,825 of 15,744 routed experts in VRAM, 7,919 (83.9 GB) pinned in RAM; 95,276 MiB peak over the four.
+    # Decode-class means; wall 56.68 / 79.35 (CV 3.8 / 2.4%); MemAvailable fell 101.3 GiB. ⚠️ No 90K figure: bench's
+    # 90K warm-up (91,422 tokens) stalled at 0 (the layer-split stall, Project Maya issue 1948) and the watchdog
+    # stopped the engine after 600 s; the measured 98,194-token prompt then went through, but bench's 748 tok/s
+    # (ttft 131 s) counts the ~73 s restart (the engine log: read in ~56 s).
+    narr_tps: 56.78
+    code_tps: 79.60
+    ttft_ms: 30
+    prefill_tps: { 10k: 705 }
+    date: 2026-12-22
+    engine_pin: "ghcr.io/noonghunna/strata-maya-club3090@sha256:2362495c9fd0620d274dc56cd073e1f123f8603df0920eb4d861ed8cebb53514"
+    rig: "4x3090-pcie"
+    power_cap_w: [230, 230, 230, 230]
+    submitted_by: "noonghunna"
+    tier: local
+    # Owed before a promotion gate: verify-stress, soak-continuous, quality-test.sh.
+
   vllm/qwen4-35b-a3b-single-fast:
     # 2026-12-07 — bench.sh then verify-full.sh on a fresh boot through switch.sh with Qwen's updated MTP (the weights at
     # @94890df0, whose only weights change is model_extra_tensors.safetensors), the compose's defaults (MTP n=2, GPU0,

@@ -41,7 +41,8 @@ detected at boot, so you don't choose a compose for it.
 |  | `strata-maya/deepseek41-flash-dual-maya-s` | 🐣 incubating | 65536 | [dual/maya-s/dspark.yml](../models/deepseek-v4.1-flash-1017/strata-maya/compose/dual/maya-s/dspark.yml) | [#1700](https://github.com/noonghunna/club-3090/discussions/1700) | host RAM ≥ 190 GB |
 |  | `strata-maya/deepseek41-flash-dual-maya-xs` | 🐣 incubating | 262144 | [dual/maya-xs/dspark.yml](../models/deepseek-v4.1-flash-1017/strata-maya/compose/dual/maya-xs/dspark.yml) | [#1700](https://github.com/noonghunna/club-3090/discussions/1700) | host RAM ≥ 80 GB |
 |  | `strata-maya/deepseek41-flash-dual-ud-iq3-s` | 🐣 incubating | 65536 | [dual/ud-iq3-s/base.yml](../models/deepseek-v4.1-flash-1017/strata-maya/compose/dual/ud-iq3-s/base.yml) | [#1700](https://github.com/noonghunna/club-3090/discussions/1700) | host RAM ≥ 229 GB |
-| **DeepSeek-V4.1-Flash-1214 (MoE with Engram tables, vision)** | `strata-maya/deepseek41-flash-1214-dual-maya-s` | 🐣 incubating | 262144 | [dual/maya-s/dspark.yml](../models/deepseek-v4.1-flash-1214/strata-maya/compose/dual/maya-s/dspark.yml) | [#1700](https://github.com/noonghunna/club-3090/discussions/1700) | host RAM ≥ 126 GB |
+| **DeepSeek-V4.1-Flash-1214 (MoE with Engram tables, vision)** | `strata-maya/deepseek41-flash-1214-dual-maya-m` | 🐣 incubating | 262144 | [dual/maya-m/dspark.yml](../models/deepseek-v4.1-flash-1214/strata-maya/compose/dual/maya-m/dspark.yml) | [#1700](https://github.com/noonghunna/club-3090/discussions/1700) | host RAM ≥ 149 GB |
+|  | `strata-maya/deepseek41-flash-1214-dual-maya-s` | 🐣 incubating | 262144 | [dual/maya-s/dspark.yml](../models/deepseek-v4.1-flash-1214/strata-maya/compose/dual/maya-s/dspark.yml) | [#1700](https://github.com/noonghunna/club-3090/discussions/1700) | host RAM ≥ 126 GB |
 |  | `strata-maya/deepseek41-flash-1214-dual-maya-xs` | 🐣 incubating | 262144 | [dual/maya-xs/dspark.yml](../models/deepseek-v4.1-flash-1214/strata-maya/compose/dual/maya-xs/dspark.yml) | [#1700](https://github.com/noonghunna/club-3090/discussions/1700) | host RAM ≥ 92 GB |
 | **Gemma 4 12B (unified)** | `vllm/gemma-12b-dual-bf16-mtp` | ⚠️ caveats | 262144 | [dual/bf16/mtp.yml](../models/gemma-4-12b/vllm/compose/dual/bf16/mtp.yml) | [#412](https://github.com/noonghunna/club-3090/discussions/412) |  |
 | **Gemma 4 26B-A4B (MoE)** | `vllm/gemma-26ba4b-dual` | 🧪 experimental | 262144 | [dual/awq/mtp.yml](../models/gemma-4-26b-a4b/vllm/compose/dual/awq/mtp.yml) | — |  |
@@ -117,7 +118,7 @@ detected at boot, so you don't choose a compose for it.
 |  | `vllm/thinkingcap38-27b-dual-ultrafast` | 🧪 experimental | 262144 | [dual/autoround-int4/dflash2.yml](../models/thinkingcap-qwen3.8-27b/vllm/compose/dual/autoround-int4/dflash2.yml) | [#1418](https://github.com/noonghunna/club-3090/discussions/1418) |  |
 |  | `vllm/thinkingcap38-27b-dual-ultramax` | 🧪 experimental | 262144 | [dual/fp8/dflash2.yml](../models/thinkingcap-qwen3.8-27b/vllm/compose/dual/fp8/dflash2.yml) | [#1418](https://github.com/noonghunna/club-3090/discussions/1418) |  |
 
-84 slugs. ⭐ = the model's default for this topology (`bash scripts/switch.sh <model>/default`). Generated from the registry by `tools/docs/slug_tables.py`; don't edit by hand.
+85 slugs. ⭐ = the model's default for this topology (`bash scripts/switch.sh <model>/default`). Generated from the registry by `tools/docs/slug_tables.py`; don't edit by hand.
 <!-- END GENERATED: slug-table dual -->
 
 ## Launch
