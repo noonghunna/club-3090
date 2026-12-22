@@ -51,7 +51,7 @@
 # nemochonk_quant maya-s), so Maya names the quant and applies its own rules for it. The Strata engine's own
 # NemoChonk build is a different pack: ../../../../strata/.
 # Siblings: ../../single/maya-s/mtp.yml (single), ../../multi4/maya-s/mtp.yml (multi4);
-#   other quants: none catalogued yet (Maya-M and Maya-L join once booted).
+#   other quants: ../maya-m/mtp.yml (Maya-M), ../maya-l/mtp.yml (Maya-L).
 #   Maya-S / Maya-M / Maya-L: 38.6 / 45.9 / 60.0 GB, KL 0.0444 / 0.0197 / 0 against Maya-L (Maya's own),
 #   the same vision projector.
 #   bash scripts/switch.sh --force strata-maya/nemochonk-nano-95b-a7b-dual-maya-s

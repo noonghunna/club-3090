@@ -260,11 +260,10 @@ for key in maya-s maya-m maya-l; do
   command grep -q "^$key: True$" <<<"$out" && ok "$key: the launcher's parts = the profile's files, in order" || bad "$key files: $out"
 done
 command grep -q "^vision: True$" <<<"$out" && ok "the projector: the launcher's = the profile's nc-maya-vision" || bad "vision files: $out"
-# Maya-S only for now: Maya-M and Maya-L get their slugs once booted (their launcher tags and weights are checked above).
-command grep -q "^slugs: 3$" <<<"$out" && ok "three registry slugs for the model on Maya (Maya-S)" || bad "slug count: $out"
-# three "ok" lines, not "no BAD line": a registry read that fails prints neither (a false clean)
-if [[ "$(command grep -c '^compose strata-maya/nemochonk-nano-95b-a7b-.*: ok$' <<<"$out")" == 3 ]]; then
-  ok "each of the three composes: its tag, its quant folder, the projector, GPUs = its topology, the port, base.yml on one card (mtp.yml for Maya-S) / mtp.yml on more"
+command grep -q "^slugs: 9$" <<<"$out" && ok "nine registry slugs for the model on Maya" || bad "slug count: $out"
+# nine "ok" lines, not "no BAD line": a registry read that fails prints neither (a false clean)
+if [[ "$(command grep -c '^compose strata-maya/nemochonk-nano-95b-a7b-.*: ok$' <<<"$out")" == 9 ]]; then
+  ok "each of the nine composes: its tag, its quant folder, the projector, GPUs = its topology, the port, base.yml on one card (mtp.yml for Maya-S) / mtp.yml on more"
 else bad "the composes against their registry entries: $out"; fi
 
 if [[ "$rc" -eq 0 ]]; then echo "test-maya-nc-config: ok"; else echo "test-maya-nc-config: FAILED" >&2; fi
