@@ -17,8 +17,7 @@
 #      Maya-XS's table pair through --engram and their own pair left out with --without; the drafter's .json and the
 #      vision folder for all three; a pack built without the vision tower stops the boot;
 #   8. the launcher's SHA-256 tables name the files the model profile downloads, and the composes mount them: each
-#      compose's quant tag, its /engram mounts (Maya-S only; Maya-M has no compose yet) and its GPU count match the
-#      registry entry.
+#      compose's quant tag, its /engram mounts (Maya-S / Maya-M only) and its GPU count match the registry entry.
 set -uo pipefail
 export PYTHONDONTWRITEBYTECODE=1   # the launcher folder is mounted into the container: leave no __pycache__
 export CLUB3090_CONFIG_DIR=/nonexistent/club-3090-test-config   # tests never read your real settings (#1466)
@@ -261,10 +260,10 @@ PY
 command grep -q "^xs: True$" <<<"$out" && ok "Maya-XS: the launcher's five shards = the profile's maya-xs + ds1214-ngram files" || bad "xs files: $out"
 command grep -q "^s: True m: True$" <<<"$out" && ok "Maya-S / Maya-M: the launcher's four shards = the profile's files" || bad "s/m files: $out"
 command grep -q "^tables: True drafter: True vision: True$" <<<"$out" && ok "tables, drafter and tower: the launcher's = the profile's companions" || bad "companions: $out"
-command grep -q "^slugs: 6$" <<<"$out" && ok "six registry slugs for the model (Maya-XS and Maya-S; Maya-M's follow later)" || bad "slug count: $out"
-# six "ok" lines, not "no BAD line": a registry read that fails prints neither (a false clean)
-if [[ "$(command grep -c '^compose strata-maya/deepseek41-flash-1214-.*: ok$' <<<"$out")" == 6 ]]; then
-  ok "each of the six composes: its tag, its quant folder, its /engram mounts (S only), GPUs = its topology, the port, /dspark and /vision"
+command grep -q "^slugs: 9$" <<<"$out" && ok "nine registry slugs for the model" || bad "slug count: $out"
+# nine "ok" lines, not "no BAD line": a registry read that fails prints neither (a false clean)
+if [[ "$(command grep -c '^compose strata-maya/deepseek41-flash-1214-.*: ok$' <<<"$out")" == 9 ]]; then
+  ok "each of the nine composes: its tag, its quant folder, its /engram mounts (S / M only), GPUs = its topology, the port, /dspark and /vision"
 else bad "the composes against their registry entries: $out"; fi
 
 if [[ "$rc" -eq 0 ]]; then echo "test-maya-ds1214-config: ok"; else echo "test-maya-ds1214-config: FAILED" >&2; fi

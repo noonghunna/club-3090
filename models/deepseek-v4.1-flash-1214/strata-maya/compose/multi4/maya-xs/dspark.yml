@@ -35,12 +35,13 @@
 #              CPU; x86-64 only. Long prompts can stall on a layer split: Maya v1.2.35's chunked prompt pass can
 #              deadlock between the cards (mw00/project-maya#1948, open; docs/UPSTREAM.md), and the engine's
 #              watchdog then stops it after 600 s, the request fails and the next request starts it again. Seen
-#              here on two RTX 3090s with Maya-S: all four prompts of 91K-98K tokens bench.sh sent over two boots
-#              (2026-12-21 and 2026-12-22, a warm-up and a measured one each) stalled, two at 0 tokens and two
-#              after 15,155 and 16,283 tokens, while every prompt of up to 10K tokens on those boots went through;
-#              Maya-XS on two cards, and Maya-XS and Maya-S on four, read both of their boot's 90K prompts. The
-#              issue lists no setting that avoids it; for long prompts use the single-card slug, which runs no
-#              layer split.
+#              here, bench.sh sending a warm-up and a measured prompt of 91K-98K tokens on each boot: on two RTX
+#              3090s every one stalled, four with Maya-S over two boots (2026-12-21 and 2026-12-22; two at 0
+#              tokens, two after 15,155 and 16,283) and both with Maya-M (2026-12-22; at 0 and after 16,283), while
+#              every prompt of up to 10K tokens on those boots went through; on four 3090s Maya-M's warm-up stalled
+#              at 0 tokens and its measured prompt went through after the restart. Maya-XS on two cards, and
+#              Maya-XS and Maya-S on four, read both of their boot's 90K prompts. The issue lists no setting that
+#              avoids it; for long prompts use the single-card slug, which runs no layer split.
 # CPU-Offload-Host-RAM-GB: 45
 #   ⤷ MEASURED 2026-12-21: MemAvailable fell 40.8 GiB (43.8 GB) from 231.2 GiB idle to its low across
 #     bench.sh and verify-full; the CPU lane's pinned experts are 31.8 GB of it. The derived figure was
@@ -53,7 +54,7 @@
 # this compose reads the same files and SHA-256s, and its launcher writes the config the way Maya's setup does
 # (installer ds4_quant 1214-maya-xs), so Maya names the quant and applies its own rules for it.
 # Siblings: ../../single/maya-xs/dspark.yml (single), ../../dual/maya-xs/dspark.yml (dual);
-#   other quants: ../maya-s/dspark.yml (Maya-S).
+#   other quants: ../maya-s/dspark.yml (Maya-S), ../maya-m/dspark.yml (Maya-M).
 #   Maya-XS / Maya-S / Maya-M: 116.8 / 149.3 / 172.0 GB of model, 121 / 154 / 177 GB of VRAM + RAM (Maya's
 #   manifest), the same n-gram tables, drafter and vision tower.
 #   bash scripts/switch.sh --force strata-maya/deepseek41-flash-1214-multi4-maya-xs
