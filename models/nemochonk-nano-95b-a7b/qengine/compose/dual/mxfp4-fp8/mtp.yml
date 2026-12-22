@@ -1,0 +1,233 @@
+# ===========================================================================
+# Profile (at-a-glance):
+#   Model:     NemoChonk-Nano-95B-A7B (Mistral 5 Nano), Mistral's own checkpoint as published
+#              (mistralai/NemoChonk-Nano-95B-A7B-Preview @8b1fcd46, 63.3 GB: routed experts MXFP4, FP8 layers
+#              rounded once at load, the rest BF16), read with no conversion and no extra files
+#   Engine:    QEngine 2.6.0 (bpx03), its Mistral 5 engine (src/models/mistral5, libqmistral5.so) in the author's
+#              own image ghcr.io/bpx03/qengine (the :vision image: PyTorch for the image encoder)
+#   Topology:  Two 3090s, tensor parallel with QEngine's two-card build (build_mistral5_2, picked by itself when
+#              QE_GPUS lists two cards); the least-used routed experts of each layer stay in pinned host RAM and the
+#              cards read them over PCIe (upstream: 38 % of them, 8.4 GiB a card); GPU-to-GPU P2P when the driver
+#              grants it (NVLink on the reference rig's pair), else through host memory
+#   Drafter:   MTP from the checkpoint's own MTP layer, up to 5 drafts a step chosen by the drafter's confidence
+#              (SPEC_N sets the most, 0 turns MTP off) + lookup drafts from the conversation (M5_LOOKUP)
+#   KV:        fp8_e4m3 with an E8M0 scale per 32 values, read in QEngine 2.6.0's source (src/models/mistral5/
+#              kernels/kv.cuh: a 528-byte K/V row per position and attention layer, against 1,024 in bf16, plus a
+#              132-byte row of index keys), split by position over the cards (M5_KV=split)
+#   Vision:    yes (VISION=0 turns it off): the encoder (1.67B, kept in host RAM) runs on the last card
+#   Max ctx:   262144 (--max-ctx up to 1M through QE_EXTRA_ARGS: 974,848 served on two cards upstream)
+#   Genesis:   none
+#   Status:    🐣 Incubating
+#   Caveats:   QEngine is MIT-licensed; the weights keep their own licence (Mistral's preview checkpoint,
+#              LICENSE.md in its repo). A new model's first slugs on this engine. The model has no mode without
+#              reasoning: ENABLE_THINKING=false (and a request's thinking off) is served as effort low, as on the
+#              Project Maya slugs. Efforts are low, high (the card's default), max. Two cards can't hold every
+#              expert: about 10 % of a token's expert reads come from host RAM, and the text is not bit-identical
+#              to three cards (sums in another order; near-ties in the router). M5_KV=copy needs three cards.
+#              Upstream on two RTX 3090s with P2P (cards 0 and 2, 2.6.0 release build, fast mode, effort low via
+#              thinking off): club-3090 bench.sh 256 / 303 tok/s narrative / code, prefill 7,978 / 7,684 tok/s at
+#              10K / 90K; 8 / 32 conversations 604 / 794 tok/s in all. Booted here 2026-12-22 on this compose (GPUs
+#              0 and 1, the NVLinked pair, 230 W; ready in 24 s with the checkpoint still in the page cache from
+#              its download): 194 of 512 routed experts per layer in pinned host RAM on each card (8.45 GiB a
+#              card), decode collectives over P2P; 23,810 MiB a card. bench.sh (thinking off, served as effort low)
+#              228.39 / 289.37 tok/s narrative / code, TTFT ~102 ms, prefill 6,514 / 5,913 tok/s at 10K / 90K;
+#              verify-full 9 pass, 0 fail, 2 skipped (Genesis; no default thinking budget declared), MTP acceptance
+#              length 4.87, vision 4/4. Over the wire (both slugs, 2026-12-22): unset and medium are high, none,
+#              minimal, low and enable_thinking false are low, xhigh and max are max, any other name is refused
+#              (400).
+#   Best for:  NemoChonk-Nano-95B-A7B on two cards with host RAM to spare, up to 32 conversations
+# ---------------------------------------------------------------------------
+# CPU-Offload-Host-RAM-GB: 34
+#   ⤷ MEASURED 2026-12-22: MemAvailable fell 29.9 GiB (32.1 GB) from 232.9 GiB idle to its low across
+#     bench.sh and verify-full; the host-resident experts are 16.9 GiB of it (8.45 GiB a card), the server
+#     and the image encoder's 3.3 GB the rest. The estimate was 34.
+#     The archive of idle conversations comes on top (QE_KV_ARCHIVE_GB: a third of the host RAM the
+#     engine's plan leaves, at least 128 GiB where that fits: 128 GiB here) and gives memory back when the
+#     host is short.
+# Requires-min-vram-gb: 24
+# Requires-min-gpu-count: 2
+# Tensor-parallel: 2
+#
+# QEngine's Mistral 5 engine (2.6.0, docs/models/mistral-5-nano.md upstream): 40 blocks, 32 recurrent GDP layers
+# and 8 sparse attention layers whose indexer picks the 2,048 most relevant earlier tokens; 28 blocks with 512
+# routed experts (top 10) and a shared expert, 4 dense. The engine recognises the checkpoint from params.json and
+# tekken.json (no config.json, no chat template: the server writes the prompt format itself). Fast mode (the
+# default, M5_GDP=int8) computes the 32 recurrent layers' projections in INT8 at load; upstream KLD against an
+# fp32 CPU reference of the published weights, 768 positions: 0.0059 mean (fast) and 0.0052 (M5_GDP=bf16).
+#
+#   bash scripts/setup.sh qengine/nemochonk-nano-95b-a7b-dual          # 63.3 GB, the checkpoint as published
+#   READY_TIMEOUT=1800 bash scripts/switch.sh --force qengine/nemochonk-nano-95b-a7b-dual
+#
+# Knobs (ours, mapped onto QEngine's flags and variables by the entrypoint below):
+#   ENABLE_THINKING   true (default) | false: --think 1 | 0, the default for requests that set none; this model has
+#                     no mode without reasoning, so QEngine serves --think 0 as effort low (one log line)
+#   REASONING_EFFORT  high (default, the model card's) | low | max: QE_REASONING_EFFORT, the default effort for
+#                     requests that send none; a request's own effort wins
+#   SPEC_N=<n>        --mtp-k, the most MTP drafts a step (QEngine's default for this model 5; the engine picks the
+#                     number below it); 0 = no MTP (lookup drafts stay on unless M5_LOOKUP=0)
+#   VISION            1 (default) | 0: --vision 1 | 0, image input (OpenAI image_url, Anthropic image blocks)
+# The Mistral 5 engine's own settings, passed through when set (upstream docs/advanced.md → Mistral 5 Nano):
+#   M5_GDP            int8 (default, fast mode) | bf16 (the recurrent projections as published: ~20 % slower decode)
+#   M5_KV             split (default) | ram (K/V rows in pinned host RAM, about 4.75 GB per million tokens); copy
+#                     needs three cards
+#   M5_KV_RAM_TOKENS, M5_KV_CACHE_ROWS  with M5_KV=ram: the host pool (positions or GiB) and the rows per layer
+#                     each card caches (32768)
+#   M5_COLD, M5_COLD_KEEP_GB  routed experts per layer kept in host RAM (unset: as many as keep M5_COLD_KEEP_GB
+#                     free) and the GiB each card keeps free after the experts (4); more GiB, a longer context and
+#                     more experts in host RAM
+#   M5_SLOTS          conversations at once, 1-32 (32); a slot holds pool pages only while its request runs
+#   M5_LOOKUP         0 turns lookup drafts off (1)
+#   M5_CACHE_LOG      1: a log line per conversation saved to or restored from the archive
+#   QE_RESERVE_GB     GiB each card keeps free beside the K/V pool (0.75; 1.25 on a card that drives a display)
+#   QE_KV_ARCHIVE_GB  host RAM for idle conversations, GiB (a third of what the plan leaves, at least 128; 0 = off)
+#   QE_VISION_WAIT_S, QE_VISION_DTYPE  an image request's wait for free pool pages (600 s), the encoder's dtype
+#                     (bf16; fp32 is ~4.5x slower)
+#   QE_THINKING_BUDGET  default thinking budget for requests that send none (unset = none); a request's own wins
+#   QE_THINK_LOOP_GUARD, QE_LOOP_GUARD_TURNS  the loop guards, off on this model by default (it has not looped
+#                     upstream): 1 and 3 turn them on
+#   QE_P2P, QE_COMM, QE_DECODE_COMM  the transfer paths (QE_P2P=0 forces host memory; the [comm] lines say which)
+#   QE_HOST_RESERVE_GB, QE_RAM_WAIT_S  host RAM the start-up plan leaves to the system; seconds a start waits for it
+#   QE_EXIT_HOOK_S    seconds open requests get their error before a device fault exits 75 (5)
+#   QE_PRESENCE_PENALTY, QE_FREQUENCY_PENALTY  defaults for requests that send none (slower decode when set)
+#   QE_METRICS_PORT   its dashboard, /metrics and qetop's /api/stats, on 9393 in the container and not published:
+#                     <port> publishes them on 127.0.0.1:<port> (switch.sh adds the mapping); 0 turns it off
+#   QE_EXTRA_ARGS     more server flags (--max-ctx 512K / 1M, ...), after ours
+# Sampling: the model card's defaults, temperature 1.0, top_p 1.0, min_p 0.005, for requests that send none
+# (Mistral warns that a lower top_p makes endless replies more likely). Not supported on this model: activation
+# steering and the disk cache.
+services:
+  qengine-nemochonk-nano-95b-a7b-dual:
+    image: ${QENGINE_IMAGE:-ghcr.io/bpx03/qengine@sha256:038132e9d9e73bfa5c2a34f69cd84b6bbc56ac7268458fbc385d8f807bf343fe}
+    # qengine- is the container prefix our tooling discovers the engine by
+    container_name: "${ESTATE_CONTAINER:-qengine-nemochonk-nano-95b-a7b-dual}"
+    user: "0:${DOCKER_GID:-1000}"
+    restart: ${CLUB3090_RESTART:-unless-stopped}
+    # upstream's docker run: --ipc=host --ulimit memlock=-1 (the engine pins the host-resident experts, its archive and
+    # staging buffers)
+    ipc: host
+    ulimits:
+      memlock: -1
+    stop_grace_period: 60s
+    ports:
+      - "${BIND_HOST:-0.0.0.0}:${ESTATE_PORT:-${PORT:-8260}}:8080"
+    deploy:
+      resources:
+        reservations:
+          devices:
+            - driver: nvidia
+              # the container sees only the chosen cards, numbered 0 and 1 (QE_GPUS below)
+              device_ids: ['${ESTATE_GPUS:-${CUDA_VISIBLE_DEVICES:-0,1}}']
+              capabilities: [gpu]
+    volumes:
+      # mistralai/NemoChonk-Nano-95B-A7B-Preview as published: params.json, tekken.json, consolidated-*.safetensors
+      - ${MODEL_DIR:-../../../../../../models-cache}/nemochonk-nano-95b-a7b-preview:/app/models/mistral5:ro
+      # ~/.cache/qengine: tune tables, stats, logs and the one-engine-per-GPU locks
+      - ${CLUB3090_ENGINE_CACHE_DIR:-../../../cache}/qengine:/root/.cache/qengine
+    environment:
+      # the cards as the container numbers them (device_ids above picks which); two cards load the two-card build
+      - QE_GPUS=0,1
+      - QE_PORT=8080
+      - QE_MODEL=/app/models/mistral5
+      - M5_GDP
+      - M5_KV
+      - M5_KV_RAM_TOKENS
+      - M5_KV_CACHE_ROWS
+      - M5_COLD
+      - M5_COLD_KEEP_GB
+      - M5_SLOTS
+      - M5_LOOKUP
+      - M5_CACHE_LOG
+      - QE_RESERVE_GB
+      - QE_KV_ARCHIVE_GB
+      - QE_VISION_WAIT_S
+      - QE_VISION_DTYPE
+      - QE_THINKING_BUDGET
+      - QE_THINK_LOOP_GUARD
+      - QE_LOOP_GUARD_TURNS
+      - QE_P2P
+      - QE_COMM
+      - QE_DECODE_COMM
+      - QE_HOST_RESERVE_GB
+      - QE_RAM_WAIT_S
+      - QE_EXIT_HOOK_S
+      - QE_PRESENCE_PENALTY
+      - QE_FREQUENCY_PENALTY
+      - QE_METRICS_PORT
+      - QE_EXTRA_ARGS
+      # our launch knobs, mapped onto QEngine's flags by the entrypoint below
+      - ENABLE_THINKING
+      - REASONING_EFFORT
+      - SPEC_N
+      - VISION
+    entrypoint:
+      - bash
+      - -c
+      - |
+        umask 0002
+        set -euo pipefail
+        _args=()
+        # The model id every NemoChonk-Nano-95B-A7B slug serves, so the gateway routes and omp's effort overrides
+        # (scripts/omp-setup.sh) apply; QEngine's own default is mistral-5-nano-qengine.
+        _args+=( --served-name nemochonk-nano-95b-a7b )
+        # ENABLE_THINKING (our knob) -> --think 1|0, QEngine's default for requests that set none. This model has no
+        # mode without reasoning: QEngine serves --think 0 as effort low.
+        _think="$${ENABLE_THINKING:-true}"
+        case "$$_think" in
+          true)  _args+=(--think 1) ;;
+          false) _args+=(--think 0) ;;
+          *) echo "[thinking] ENABLE_THINKING='$$_think' must be true or false" >&2; exit 1 ;;
+        esac
+        echo "[thinking] default enable_thinking=$$_think (false is served as effort low; a request's own setting wins)" >&2
+        # SPEC_N (our knob) -> --mtp-k, the most MTP drafts a step. Unset keeps QEngine's 5 for this model.
+        if [ -n "$${SPEC_N:-}" ]; then
+          case "$$SPEC_N" in
+            *[!0-9]*) echo "[spec] SPEC_N='$$SPEC_N' is not a non-negative integer." >&2
+                      echo "[spec] Fix: SPEC_N=<n> sets the most MTP drafts a step; SPEC_N=0 turns MTP off." >&2
+                      exit 1 ;;
+          esac
+          _args+=(--mtp-k "$$SPEC_N")
+          if [ "$$SPEC_N" -eq 0 ]; then
+            echo "[spec] MTP OFF (SPEC_N=0); lookup drafts stay on unless M5_LOOKUP=0" >&2
+          else
+            echo "[spec] MTP ON, at most $$SPEC_N drafts a step (SPEC_N)" >&2
+          fi
+        fi
+        # REASONING_EFFORT (our knob) -> QE_REASONING_EFFORT, QEngine's default effort for requests that send none.
+        # The model's efforts are low, high and max; it has no mode without reasoning.
+        _reff="$${REASONING_EFFORT:-high}"
+        case "$$_reff" in low|high|max) : ;; *) echo "[reasoning] REASONING_EFFORT='$$_reff' must be low|high|max" >&2; exit 1 ;; esac
+        if ! grep -qrF QE_REASONING_EFFORT /app/server/; then
+          echo "[reasoning] this image's server doesn't read QE_REASONING_EFFORT, so the default effort can't be set." >&2
+          echo "[reasoning] Fix: QEngine 2.6.0 or later (the first with this model); see docs/engines/QENGINE.md." >&2
+          exit 1
+        fi
+        export QE_REASONING_EFFORT="$$_reff"
+        echo "[reasoning] default reasoning_effort=$$_reff (QE_REASONING_EFFORT; a request's own effort wins)" >&2
+        # VISION (our knob) -> --vision 1|0: image input. Needs the :vision image (PyTorch); engines/qengine.yml pins it.
+        _vis="$${VISION:-1}"
+        case "$$_vis" in
+          1) if ! python3 -c 'import importlib.util, sys; sys.exit(importlib.util.find_spec("torch") is None)'; then
+               echo "[vision] VISION=1, but this image has no PyTorch for the vision encoder." >&2
+               echo "[vision] Fix: VISION=0, or QEngine's :<release>-vision image (the one engines/qengine.yml pins)." >&2
+               exit 1
+             fi
+             _args+=(--vision 1) ;;
+          0) _args+=(--vision 0) ;;
+          *) echo "[vision] VISION='$$_vis' must be 1 or 0" >&2; exit 1 ;;
+        esac
+        echo "[vision] image input $$( [ "$$_vis" = 1 ] && echo on || echo off ) (VISION=$$_vis)" >&2
+        # The engine library makes ~/.cache/qengine/locks 0755 whatever the umask; group-writable, the
+        # lock files it leaves in the shared engine cache stay removable by the user.
+        mkdir -p /root/.cache/qengine/locks && chmod g+w /root/.cache/qengine/locks
+        # Ours first, so a flag in QE_EXTRA_ARGS wins (the server takes the last one).
+        export QE_EXTRA_ARGS="$${_args[*]} $${QE_EXTRA_ARGS:-}"
+        exec /usr/local/bin/qengine-entrypoint
+    healthcheck:
+      # The image has no curl. The container's own hostname, not loopback, so a bad bind
+      # address can't look healthy.
+      test: ["CMD-SHELL", "python3 -c \"import os, urllib.request; urllib.request.urlopen('http://' + os.environ['HOSTNAME'] + ':8080/health', timeout=4)\""]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      # 63.3 GB to read and the INT8 recurrent projections to compute before the server answers
+      start_period: 1800s

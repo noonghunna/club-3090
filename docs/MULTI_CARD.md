@@ -39,10 +39,11 @@ or not yet at all. If you have the hardware, your run is the validation:
 |  | `strata-maya/hy4-flash-multi3-maya-m` | 🐣 incubating | 262144 | [multi3/maya-m/mtp.yml](../models/hy4-flash/strata-maya/compose/multi3/maya-m/mtp.yml) | [#1700](https://github.com/noonghunna/club-3090/discussions/1700) | host RAM ≥ 76 GB |
 |  | `strata-maya/hy4-flash-multi3-maya-s` | 🐣 incubating | 262144 | [multi3/maya-s/mtp.yml](../models/hy4-flash/strata-maya/compose/multi3/maya-s/mtp.yml) | [#1700](https://github.com/noonghunna/club-3090/discussions/1700) | host RAM ≥ 64 GB |
 |  | `strata-maya/hy4-flash-multi3-maya-xs` | 🐣 incubating | 262144 | [multi3/maya-xs/mtp.yml](../models/hy4-flash/strata-maya/compose/multi3/maya-xs/mtp.yml) | [#1700](https://github.com/noonghunna/club-3090/discussions/1700) | host RAM ≥ 52 GB |
+| **NemoChonk-Nano-95B-A7B (Mistral 5 Nano, 95.2B-A7B MoE)** | `qengine/nemochonk-nano-95b-a7b-multi3` | 🐣 incubating | 262144 | [multi3/mxfp4-fp8/mtp.yml](../models/nemochonk-nano-95b-a7b/qengine/compose/multi3/mxfp4-fp8/mtp.yml) | — | host RAM ≥ 15 GB |
 | **Qwen 3.8 27B** | `qengine/qwen38-27b-multi3` | 🧪 experimental | 262144 | [multi3/redhat-int4/mtp.yml](../models/qwen3.8-27b/qengine/compose/multi3/redhat-int4/mtp.yml) | — |  |
 | **Qwen3.8-Flash-Next (MoE, Qwen)** | `qengine/qwen38-flash-next-multi3` | 🐣 incubating | 262144 | [multi3/qengine-int4/mtp.yml](../models/qwen3.8-flash-next/qengine/compose/multi3/qengine-int4/mtp.yml) | — | host RAM ≥ 75 GB |
 
-6 slugs. Generated from the registry by `tools/docs/slug_tables.py`; don't edit by hand.
+7 slugs. Generated from the registry by `tools/docs/slug_tables.py`; don't edit by hand.
 <!-- END GENERATED: slug-table multi3 -->
 
 ### 4 cards
