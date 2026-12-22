@@ -26,8 +26,8 @@
 #
 # The server's defaults for requests that name none, with nothing set: effort high (the model's own; NemoChonk always
 # thinks, low is its lightest), sampling 1.0 / 1.0 / min_p 0.005 (mistralai's card), the name nemochonk-nano-95b-a7b,
-# the cache in f16 (--kv auto: Q8 past 512K positions), drafting off on one card and auto on two or four (Maya's setup's
-# rule). A request's own reasoning_effort wins, and so do the Chat settings saved from Maya's web page. Pictures are
+# the cache in f16 (--kv auto: Q8 past 512K positions), drafting auto (Maya's setup's rule on two or four cards; on one
+# card club-3090's choice from its A/B, where Maya's rule is off). A request's own reasoning_effort wins, and so do the Chat settings saved from Maya's web page. Pictures are
 # read through the projector (maya-nemochonk --mmproj). One request at a time.
 #
 # Its one argument is the quant (nemochonk-maya-s, -m or -l), fixed by the compose, never a setting, so a saved value

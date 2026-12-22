@@ -54,7 +54,7 @@
 # nemochonk_quant maya-s), so Maya names the quant and applies its own rules for it. The Strata engine's own
 # NemoChonk build is a different pack: ../../../../strata/.
 # Siblings: ../../dual/maya-s/mtp.yml (dual), ../../multi4/maya-s/mtp.yml (multi4);
-#   other quants: ../maya-m/base.yml (Maya-M), ../maya-l/base.yml (Maya-L).
+#   other quants: ../maya-m/mtp.yml (Maya-M), ../maya-l/mtp.yml (Maya-L).
 #   Maya-S / Maya-M / Maya-L: 38.6 / 45.9 / 60.0 GB, KL 0.0444 / 0.0197 / 0 against Maya-L (Maya's own),
 #   the same vision projector.
 #   bash scripts/switch.sh --force strata-maya/nemochonk-nano-95b-a7b-single-maya-s
@@ -82,8 +82,8 @@ services:
       MAYA_GPUS: "${MAYA_GPUS:-0}"
       # Maya's server defaults, written into maya-nemochonk.json at every boot by nc_prepare.py
       # (launcher/nc_settings.py maps each); unset = effort high, sampling 1.0 / 1.0 / min_p 0.005, the name
-      # nemochonk-nano-95b-a7b (the model id), the cache f16 (--kv auto), drafting off on one card
-      # (Maya's rule), the loop guard on (Maya's own)
+      # nemochonk-nano-95b-a7b (the model id), the cache f16 (--kv auto), drafting auto (club-3090's A/B;
+      # Maya's own rule is off on one card), the loop guard on (Maya's own)
       REASONING_EFFORT:
       ENABLE_THINKING:
       TEMP:

@@ -1,19 +1,20 @@
 # ===========================================================================
 # Profile (at-a-glance):
-#   Model:     NemoChonk-Nano-95B-A7B (Mistral 5 Nano Preview) — Project Maya's Maya-L GGUF: routed experts MXFP4,
-#              dense weights BF16 (lossless: Mistral's own weights, byte for byte), the MTP block inside; 60.0 GB
-#              in two parts (peasantsmith/NemoChonk-Nano-95B-A7B-Preview-Maya-GGUF @89cb2ae0, the sha256s Maya
-#              v1.2.35's tools/nemochonk/download.json pins), plus the BF16 vision projector (3.34 GB). The
-#              launcher checks their SHA-256 once
+#   Model:     NemoChonk-Nano-95B-A7B (Mistral 5 Nano Preview) — Project Maya's Maya-M GGUF: routed experts IQ3_S,
+#              dense weights Q8_0, the MTP block inside; 45.9 GB in two parts
+#              (peasantsmith/NemoChonk-Nano-95B-A7B-Preview-Maya-GGUF @89cb2ae0, the sha256s Maya v1.2.35's
+#              tools/nemochonk/download.json pins); Maya's KL against Maya-L: 0.0197, plus the BF16 vision
+#              projector (3.34 GB). The launcher checks their SHA-256 once
 #   Engine:    Project Maya's maya-nemochonk (the Mistral 5 Nano engine in Project Maya, a Strata fork; v1.2.23 on,
 #              built into club-3090's image from v1.2.35) — ghcr.io/noonghunna/strata-maya-club3090
 #              (models/glm-5.3-flash/strata-maya/image/); club-3090's launcher (../../../launcher/) writes the
 #              config. Mistral 5 Nano engine by Peasant Smith / Project Maya - https://github.com/mw00/project-maya
 #   Topology:  Single 3090: the card holds the dense weights, the recent KV and the most-used routed experts
 #              (--expert-cache auto); the rest sit in pinned host RAM and run on the CPU lane
-#   Drafter:   none by default: the model's own MTP block is in the GGUF, but Maya's setup turns drafting off on
-#              one card under 60 GB (verifying drafts multiplies the experts' RAM -> VRAM copies); DRAFTING=auto /
-#              mtp / lookup turns it on
+#   Drafter:   MTP — the model's own block, inside the GGUF, with --drafting auto: club-3090's default for Maya-M
+#              on one card from its own A/B on a 3090 (2026-12-22: code +6.4%, narrative +0%, prompts -4%). Maya's
+#              setup turns drafting off on one card under 60 GB (verifying drafts multiplies the experts' RAM -> VRAM
+#              copies); DRAFTING=off restores that
 #   KV:        f16 (--kv auto, Maya's setup's choice: f16 up to 512K positions, then Q8; the recent window in VRAM,
 #              the full history in pinned RAM: --kv-streaming auto). ~3.0 GB at 262K: only the 8 sparse-attention
 #              layers and the MTP layer keep a cache
@@ -23,54 +24,55 @@
 #   Genesis:   N/A — Genesis is Qwen3-Next-specific
 #   Status:    🐣 Incubating
 #   Caveats:   Booted 2026-12-22 through switch.sh on the pinned v1.2.35 image (2362495c), one RTX 3090 (GPU0) at
-#              230 W, its default (drafting off: Maya's setup's rule on one card; the first boot, the SHA-256 check
-#              included): ready in 56 s, 3,314 of 14,336 routed experts in VRAM and 11,022 in pinned RAM (expert
-#              cache ~23% hit), 23,540 MiB on the card; verify-full 8 pass, 0 fail, 3 n/a (Genesis, the
-#              thinking-budget counters, MTP: no draft block on one card); bench.sh on the same boot, effort low
-#              (bench sends none): decode 70.95 / 72.07 tok/s narrative / code (CV 0.4 / 0.4%), TTFT 34 ms, prefill
-#              1,968 / 1,858 tok/s at 10K / 90K. Not run: the drafting auto A/B (Maya-S's +17.5% code),
-#              verify-stress, soak, quality. One request at a time. NemoChonk always thinks: effort low / high
-#              (default) / max; none, off and enable_thinking false run at low, its lightest (Maya's frontend has
-#              no off for this model). Default sampling 1.0 / 1.0 / min_p 0.005 (mistralai's card, as Maya's setup
-#              writes it). The first start SHA-256-checks the files (63 GB) and extracts the tokenizer from the
-#              GGUF onto the data volume; later starts skip both. Maya's GPU path for this model is new (v1.2.23,
-#              2026-12-18): its own notes list fixes up to v1.2.33. Weights under the Mistral 5 Ecosystem
-#              Open-Weight License; the engine under the Project Maya Attribution License 1.0. Host needs NVIDIA
-#              driver >= 580 (CUDA 13) and an AVX2 CPU; x86-64 only
-#   Best for:  NemoChonk-Nano-95B-A7B (Maya-L) with vision on one 3090 and ~43 GB of free RAM
+#              230 W, one boot per drafting setting. The default (drafting auto; the volume's second start): ready in
+#              16 s, 5,134 of 14,336 routed experts in VRAM and 9,202 in pinned RAM, 23,576 MiB on the card;
+#              verify-full 9 pass, 0 fail, 2 n/a (Genesis, the thinking-budget counters), MTP draft acceptance 0.96,
+#              vision 4/4; bench.sh on the same boot, effort low (bench sends none): decode 78.15 / 84.68 tok/s
+#              narrative / code (CV 2.5 / 2.5%), TTFT 45 ms, prefill 2,173 / 2,058 tok/s at 10K / 90K, 64% of drafts
+#              kept. DRAFTING=off (Maya's own rule on one card; the first boot, ready in 48 s with the SHA-256 check):
+#              78.13 / 79.60 (CV 0.4 / 0.5%), TTFT 33 ms, prefill 2,256 / 2,145, 5,476 experts in VRAM, verify-full 8
+#              pass, 0 fail, 3 n/a. Not run: verify-stress, soak, quality. One request at a time.
+#              NemoChonk always thinks: effort low / high (default) / max; none, off and enable_thinking false run at
+#              low, its lightest (Maya's frontend has no off for this model). Default sampling 1.0 / 1.0 / min_p 0.005
+#              (mistralai's card, as Maya's setup writes it). The first start SHA-256-checks the files (49 GB) and
+#              extracts the tokenizer from the GGUF onto the data volume; later starts skip both. Maya's GPU path for
+#              this model is new (v1.2.23, 2026-12-18): its own notes list fixes up to v1.2.33. Weights under the
+#              Mistral 5 Ecosystem Open-Weight License; the engine under the Project Maya Attribution License 1.0. Host
+#              needs NVIDIA driver >= 580 (CUDA 13) and an AVX2 CPU; x86-64 only
+#   Best for:  NemoChonk-Nano-95B-A7B (Maya-M) with vision on one 3090 and ~31 GB of free RAM
 # ---------------------------------------------------------------------------
-# CPU-Offload-Host-RAM-GB: 43
-#   ⤷ MEASURED 2026-12-22 on this image (v1.2.35) with drafting off, on its bench + verify-full boot:
-#     MemAvailable fell 38.4 GiB (41.2 GB decimal) from 232.80 GiB with nothing running to its lowest
-#     reading (sampled each second from before the start to the end of verify-full). The derived figure
-#     was 50.
+# CPU-Offload-Host-RAM-GB: 31
+#   ⤷ MEASURED 2026-12-22 on this image (v1.2.35) with drafting auto, on its bench + verify-full boot:
+#     MemAvailable fell 27.1 GiB (29.1 GB decimal) from the rig's level with nothing running (~232.9 GiB) to
+#     its lowest reading (sampled each second). With DRAFTING=off 25.4 GiB (27.3 GB): the MTP block takes card
+#     space, so 342 more experts sit in pinned RAM with it. The derived figure was 40.
 # ---------------------------------------------------------------------------
 # Project Maya (github.com/mw00/project-maya) runs NemoChonk-Nano-95B-A7B on its own maya-nemochonk engine: see
-# docs/engines/STRATA_MAYA.md. Maya-L is in Maya's own setup list (setup id nemochonk-maya-l); this compose reads
+# docs/engines/STRATA_MAYA.md. Maya-M is in Maya's own setup list (setup id nemochonk-maya-m); this compose reads
 # the same files and SHA-256s, and its launcher writes the config the way Maya's setup does (installer
-# nemochonk_quant maya-l), so Maya names the quant and applies its own rules for it. The Strata engine's own
+# nemochonk_quant maya-m), so Maya names the quant and applies its own rules for it. The Strata engine's own
 # NemoChonk build is a different pack: ../../../../strata/.
-# Siblings: ../../dual/maya-l/mtp.yml (dual), ../../multi4/maya-l/mtp.yml (multi4);
-#   other quants: ../maya-s/mtp.yml (Maya-S), ../maya-m/base.yml (Maya-M).
+# Siblings: ../../dual/maya-m/mtp.yml (dual), ../../multi4/maya-m/mtp.yml (multi4);
+#   other quants: ../maya-s/mtp.yml (Maya-S), ../maya-l/mtp.yml (Maya-L).
 #   Maya-S / Maya-M / Maya-L: 38.6 / 45.9 / 60.0 GB, KL 0.0444 / 0.0197 / 0 against Maya-L (Maya's own),
 #   the same vision projector.
-#   bash scripts/switch.sh --force strata-maya/nemochonk-nano-95b-a7b-single-maya-l
+#   bash scripts/switch.sh --force strata-maya/nemochonk-nano-95b-a7b-single-maya-m
 # The launcher checks the files' SHA-256 once, extracts the tokenizer (the GGUF's own Tekken vocabulary and chat
 # template) on the data volume, writes the config and starts Maya's server. By hand: SETUP_ONLY=1 docker compose
-# -f base.yml run --rm strata-maya, then up -d.
+# -f mtp.yml run --rm strata-maya, then up -d.
 services:
   strata-maya:
     image: ${STRATA_MAYA_IMAGE:-ghcr.io/noonghunna/strata-maya-club3090@sha256:2362495c9fd0620d274dc56cd073e1f123f8603df0920eb4d861ed8cebb53514}
-    container_name: ${ESTATE_CONTAINER:-strata-maya-nemochonk-nano-95b-a7b-single-maya-l}
+    container_name: ${ESTATE_CONTAINER:-strata-maya-nemochonk-nano-95b-a7b-single-maya-m}
     restart: ${CLUB3090_RESTART:-unless-stopped}
     # root, with the launcher's group: what Maya writes to the data volume stays removable by the user
     # (the entrypoint sets umask 0002)
     user: "0:${DOCKER_GID:-1000}"
-    entrypoint: ["/bin/sh", "/opt/club3090/nc-entrypoint.sh", "nemochonk-maya-l"]
+    entrypoint: ["/bin/sh", "/opt/club3090/nc-entrypoint.sh", "nemochonk-maya-m"]
     ulimits:
       memlock: -1            # Maya pins (locks) the experts and the KV history it keeps in RAM for the GPUs
     ports:
-      - "${BIND_HOST:-0.0.0.0}:${ESTATE_PORT:-${PORT:-8253}}:8080"
+      - "${BIND_HOST:-0.0.0.0}:${ESTATE_PORT:-${PORT:-8252}}:8080"
     environment:
       CONTEXT: "${CONTEXT:-262144}"
       SETUP_ONLY: "${SETUP_ONLY:-0}"
@@ -79,8 +81,8 @@ services:
       MAYA_GPUS: "${MAYA_GPUS:-0}"
       # Maya's server defaults, written into maya-nemochonk.json at every boot by nc_prepare.py
       # (launcher/nc_settings.py maps each); unset = effort high, sampling 1.0 / 1.0 / min_p 0.005, the name
-      # nemochonk-nano-95b-a7b (the model id), the cache f16 (--kv auto), drafting off on one card
-      # (Maya's rule), the loop guard on (Maya's own)
+      # nemochonk-nano-95b-a7b (the model id), the cache f16 (--kv auto), drafting auto (club-3090's A/B;
+      # Maya's own rule is off on one card), the loop guard on (Maya's own)
       REASONING_EFFORT:
       ENABLE_THINKING:
       TEMP:
@@ -103,7 +105,7 @@ services:
       # the entrypoint passes --host 0.0.0.0 and --port 8080 itself
     volumes:
       # the quant's own folder (Maya's repo layout: one folder a quant; a second part is found beside the first)
-      - "${MODEL_DIR:-../../../../../../models-cache}/nemochonk-nano-95b-a7b-preview-maya-gguf/Maya-L:/gguf:ro"
+      - "${MODEL_DIR:-../../../../../../models-cache}/nemochonk-nano-95b-a7b-preview-maya-gguf/Maya-M:/gguf:ro"
       # the BF16 vision projector, shared by every quant
       - "${MODEL_DIR:-../../../../../../models-cache}/nemochonk-nano-95b-a7b-preview-maya-gguf/vision:/vision:ro"
       # one folder per quant (the tokenizer, the config, the engine's log); the launchers put it under

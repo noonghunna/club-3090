@@ -176,8 +176,8 @@ def config(tag: str, d: Path, f: dict, tok: Path, a) -> Path:
     drafting = args[args.index("--drafting") + 1]
     # Maya's setup for NVIDIA cards (maya.py nemochonk_platform_args): --serve, the CUDA backend, the first part read in
     # place (the second found beside it), the context, the cache (--kv: auto unless KV says), --gpus 0..N-1 on more
-    # than one card, drafting (the model's own MTP block: auto on more than one card and for Maya-S on one, else off,
-    # unless DRAFTING says: nc_settings.default_drafting), the projector (--mmproj). Then THREADS / VRAM_RESERVE_GB
+    # than one card, drafting (the model's own MTP block: auto on any number of cards for these three quants, club-3090's
+    # choice on one; DRAFTING says otherwise: nc_settings.default_drafting), the projector (--mmproj). Then THREADS / VRAM_RESERVE_GB
     # when set. No --mtp: the MTP block is in the GGUF
     cfg_args = ["--serve", "--backend", "cuda", "--model", str(f["gguf"][0]), "--max-context", str(a.context)]
     cfg_args += args[:2]                                         # --kv

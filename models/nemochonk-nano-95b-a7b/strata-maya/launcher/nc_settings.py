@@ -32,12 +32,12 @@ Maya's serve/server.py (the strata-maya-club3090 image, v1.2.35 on: the first wi
   KV                     args: --kv            auto (Maya's setup's choice: f16 up to 512K positions, then Q8 in place;
                                                the indexer keys stay f16) | f16 | q8
   DRAFTING               args: --drafting      auto | on | off | mtp | lookup | mtp+lookup (maya-nemochonk --drafting;
-                                               the MTP block is in the quant's own GGUF). Unset: auto on two or more
-                                               cards and for Maya-S on one (club-3090's A/B on a 3090, 2026-12-21:
-                                               code +17.5%, narrative within noise, prompts -4%); otherwise Maya's
-                                               setup's rule (maya.py nemochonk_default_drafting): off on one card
-                                               under 60 GB (verifying drafts multiplies the experts' RAM -> VRAM
-                                               copies)
+                                               the MTP block is in the quant's own GGUF). Unset: auto, on any number
+                                               of cards. On one card that is club-3090's choice from its A/B on a
+                                               3090 for each quant (code +17.5% / +6.4% / +19.6% for Maya-S / M / L,
+                                               prompts -4%), against Maya's setup's rule (maya.py
+                                               nemochonk_default_drafting): off on one card under 60 GB (verifying
+                                               drafts multiplies the experts' RAM -> VRAM copies); off restores it
   THREADS                args: --cpu-threads   the CPU lane's threads (the experts VRAM does not hold run there); a
                                                whole number >= 1. Unset: the engine's own (its physical cores)
   VRAM_RESERVE_GB        args: --reserve-gb    GB of each card the engine's placement leaves free; a number >= 0.
@@ -115,9 +115,11 @@ def context():
 
 
 # Quants that draft on ONE card by club-3090's own measurement, against Maya's setup's rule (off on one card under
-# 60 GB). nemochonk-maya-s: one 3090, one cold boot per arm (2026-12-21): decode 95.95 / 96.67 off -> 99.32 / 113.60
-# auto (code +17.5%, narrative inside the noise), prompts -4%, 64% of drafts kept; verify-full passes either way.
-DRAFT_ON_ONE_GPU = ("nemochonk-maya-s",)
+# 60 GB). One 3090 at 230 W, one boot per arm, bench.sh then verify-full (passes either way), prompts -4% with drafting:
+#   nemochonk-maya-s (2026-12-21): decode 95.95 / 96.67 off -> 99.32 / 113.60 auto (code +17.5%, narrative in the noise)
+#   nemochonk-maya-m (2026-12-22): 78.13 / 79.60 -> 78.15 / 84.68 (code +6.4%, narrative +0%), +1.8 GB of host RAM
+#   nemochonk-maya-l (2026-12-22): 70.95 / 72.07 -> 79.54 / 86.18 (narrative +12.1%, code +19.6%), +2.6 GB of host RAM
+DRAFT_ON_ONE_GPU = ("nemochonk-maya-s", "nemochonk-maya-m", "nemochonk-maya-l")
 
 
 def default_drafting(n_gpus, tag=None):
