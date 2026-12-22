@@ -9,7 +9,7 @@
 #     two 3090s is catalogued (strata/nemochonk-nano-95b-a7b-compact-dual).
 #   - Project Maya's maya-nemochonk (the `strata-maya` engine profile, club-3090's image, v1.2.35 on) from Maya's
 #     own GGUFs: Maya-S / Maya-M / Maya-L with the MTP block inside and the BF16 vision projector beside them
-#     (strata-maya/nemochonk-nano-95b-a7b-{single,dual,multi4}-maya-s; Maya-M and Maya-L get theirs once booted).
+#     (strata-maya/nemochonk-nano-95b-a7b-{single,dual,multi4}-maya-{s,m,l}).
 #   - QEngine's Mistral 5 engine (libqmistral5.so, the `qengine` engine profile, 2.6.0 on) from Mistral's own checkpoint as
 #     published (mxfp4-fp8 below), on three cards with every expert in VRAM or on two with the least-used experts in host
 #     RAM (qengine/nemochonk-nano-95b-a7b-{multi3,dual}).
@@ -149,7 +149,7 @@ weights:
     verify_glob: "Maya-M/NemoChonk-Nano-95B-A7B-Preview-Maya-M-IQ3_S-0000[12]-of-00002.gguf"
     engine: strata-maya
     kind: main
-    manual_note: "🐣 Project Maya's NemoChonk-Nano-95B-A7B Maya-M (peasantsmith; Maya v1.2.24 on): routed experts IQ3_S, dense weights Q8_0, the model's MTP block inside; 45.9 GB in two parts. Maya's KL against Maya-L: 0.0197. Served by the strata-maya engine's maya-nemochonk with the vision projector (nc-maya-vision). License: Mistral 5 Ecosystem Open-Weight License. No slug yet: its slugs join the catalog once booted."
+    manual_note: "🐣 Project Maya's NemoChonk-Nano-95B-A7B Maya-M (peasantsmith; Maya v1.2.24 on): routed experts IQ3_S, dense weights Q8_0, the model's MTP block inside; 45.9 GB in two parts. Maya's KL against Maya-L: 0.0197. Served by the strata-maya engine's maya-nemochonk with the vision projector (nc-maya-vision). License: Mistral 5 Ecosystem Open-Weight License."
   maya-l:
     path: nemochonk-nano-95b-a7b-preview-maya-gguf/Maya-L
     local_subdir: nemochonk-nano-95b-a7b-preview-maya-gguf
@@ -165,7 +165,7 @@ weights:
     verify_glob: "Maya-L/NemoChonk-Nano-95B-A7B-Preview-Maya-L-MXFP4-0000[12]-of-00002.gguf"
     engine: strata-maya
     kind: main
-    manual_note: "🐣 Project Maya's lossless NemoChonk-Nano-95B-A7B Maya-L (peasantsmith; Maya v1.2.23 on): routed experts MXFP4, dense weights BF16 (Mistral's own weights, byte for byte), the model's MTP block inside; 60.0 GB in two parts. Served by the strata-maya engine's maya-nemochonk with the vision projector (nc-maya-vision). License: Mistral 5 Ecosystem Open-Weight License. No slug yet: its slugs join the catalog once booted."
+    manual_note: "🐣 Project Maya's lossless NemoChonk-Nano-95B-A7B Maya-L (peasantsmith; Maya v1.2.23 on): routed experts MXFP4, dense weights BF16 (Mistral's own weights, byte for byte), the model's MTP block inside; 60.0 GB in two parts. Served by the strata-maya engine's maya-nemochonk with the vision projector (nc-maya-vision). License: Mistral 5 Ecosystem Open-Weight License."
   nc-maya-vision:
     path: nemochonk-nano-95b-a7b-preview-maya-gguf/vision
     # the BF16 vision projector (mmproj) every Maya quant reads (maya-nemochonk --mmproj)
