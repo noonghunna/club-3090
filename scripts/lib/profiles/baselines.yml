@@ -1031,6 +1031,125 @@ baselines:
     tier: local
     # Owed before a promotion gate: verify-stress, soak-continuous, quality-test.sh.
 
+  strata-maya/deepseek41-flash-1214-single-maya-xs:
+    # 2026-12-22 — the compose's defaults on its SECOND start through switch.sh on the pinned v1.2.35 image (GPU0, 230 W,
+    # fp16 latent KV, DSpark drafting, vision on, 262144; ready 56 s). bench.sh first, then verify-full.sh on the same
+    # boot (9 pass, 0 fail, 2 n/a: Genesis, the thinking-budget counters; vision 4/4). bench sends effort none, which
+    # maya-ds4 answers in chat mode. 1,941 of 15,744 routed experts in VRAM, 13,803 (98.5 GB) pinned in RAM; 23,878 MiB
+    # peak. Decode-class means; wall 43.33 / 49.22 (CV 2.1 / 3.1%); MemAvailable fell 100.7 GiB. The first start
+    # (2026-12-21, ready 176 s with the SHA-256 check and pack build) ran Maya's one-GPU decode path while it timed the
+    # PCIe lane, with 904 experts in VRAM: 31.90 / 39.61, prefill 1,165 / 1,301, MemAvailable fell 107.7 GiB. Later
+    # starts follow the timing it records in the pack (lane-times.txt): the path off on this rig.
+    narr_tps: 43.41
+    code_tps: 49.34
+    ttft_ms: 41
+    prefill_tps: { 10k: 1137, 90k: 1331 }
+    date: 2026-12-22
+    engine_pin: "ghcr.io/noonghunna/strata-maya-club3090@sha256:2362495c9fd0620d274dc56cd073e1f123f8603df0920eb4d861ed8cebb53514"
+    rig: "1x3090-pcie"
+    power_cap_w: [230]
+    submitted_by: "noonghunna"
+    tier: local
+    # Owed before a promotion gate: verify-stress, soak-continuous, quality-test.sh.
+
+  strata-maya/deepseek41-flash-1214-dual-maya-xs:
+    # 2026-12-21 — the compose's defaults on its own boot through switch.sh on the pinned v1.2.35 image (GPU0 + GPU1,
+    # the NVLinked pair, 230 W, fp16 latent KV, DSpark drafting, vision on, 262144; ready 56 s). bench.sh first, then
+    # verify-full.sh on the same boot (9 pass, 0 fail, 2 n/a: Genesis, the thinking-budget counters; vision 4/4).
+    # bench sends effort none, which maya-ds4 answers in chat mode. Layer split; 5,212 of 15,744 routed experts in
+    # VRAM, 10,532 (75.3 GB) pinned in RAM; 47,502 MiB peak over both cards. Decode-class means; wall 53.25 / 68.63
+    # (CV 2.5 / 3.2%); MemAvailable fell 84.6 GiB. Prefill at 90K is one run below the 10K mean.
+    narr_tps: 53.37
+    code_tps: 68.9
+    ttft_ms: 43
+    prefill_tps: { 10k: 1156, 90k: 859 }
+    date: 2026-12-21
+    engine_pin: "ghcr.io/noonghunna/strata-maya-club3090@sha256:2362495c9fd0620d274dc56cd073e1f123f8603df0920eb4d861ed8cebb53514"
+    rig: "2x3090-nvlink"
+    power_cap_w: [230, 230]
+    submitted_by: "noonghunna"
+    tier: local
+    # Owed before a promotion gate: verify-stress, soak-continuous, quality-test.sh.
+
+  strata-maya/deepseek41-flash-1214-multi4-maya-xs:
+    # 2026-12-21 — the compose's defaults on its own boot through switch.sh on the pinned v1.2.35 image (four cards,
+    # 230 W, fp16 latent KV, DSpark drafting, vision on, 262144; ready 56 s). bench.sh first, then verify-full.sh on
+    # the same boot (9 pass, 0 fail, 2 n/a: Genesis, the thinking-budget counters; vision 4/4). bench sends effort
+    # none, which maya-ds4 answers in chat mode. Layer split over four; 11,295 of 15,744 routed experts in VRAM,
+    # 4,449 (31.8 GB) pinned in RAM; 94,758 MiB peak over the four. Decode-class means; wall 55.39 / 76.87 (CV 3.9 /
+    # 3.0%); MemAvailable fell 40.8 GiB.
+    narr_tps: 55.5
+    code_tps: 77.13
+    ttft_ms: 35
+    prefill_tps: { 10k: 1519, 90k: 2157 }
+    date: 2026-12-21
+    engine_pin: "ghcr.io/noonghunna/strata-maya-club3090@sha256:2362495c9fd0620d274dc56cd073e1f123f8603df0920eb4d861ed8cebb53514"
+    rig: "4x3090-pcie"
+    power_cap_w: [230, 230, 230, 230]
+    submitted_by: "noonghunna"
+    tier: local
+    # Owed before a promotion gate: verify-stress, soak-continuous, quality-test.sh.
+
+  strata-maya/deepseek41-flash-1214-single-maya-s:
+    # 2026-12-22 — the compose's defaults on its SECOND start through switch.sh on the pinned v1.2.35 image (GPU0, 230 W,
+    # fp16 latent KV, DSpark drafting, vision on, 262144; ready 72 s). bench.sh first, then verify-full.sh on the same
+    # boot (9 pass, 0 fail, 2 n/a: Genesis, the thinking-budget counters; vision 4/4). bench sends effort none, which
+    # maya-ds4 answers in chat mode. 1,370 of 15,744 routed experts in VRAM, 14,374 (131.1 GB) pinned in RAM; 23,878 MiB
+    # peak. Decode-class means; wall 40.05 / 45.85 (CV 1.9 / 1.5%); MemAvailable fell 117.8 GiB. The first start
+    # (2026-12-21, ready 188 s, the one-GPU decode path on while it timed the PCIe lane, 1,289 experts in VRAM): 27.92 /
+    # 29.40, prefill 1,090 / 1,337, MemAvailable fell 131.1 GiB (the declared host RAM).
+    narr_tps: 40.12
+    code_tps: 45.97
+    ttft_ms: 44
+    prefill_tps: { 10k: 1090, 90k: 1297 }
+    date: 2026-12-22
+    engine_pin: "ghcr.io/noonghunna/strata-maya-club3090@sha256:2362495c9fd0620d274dc56cd073e1f123f8603df0920eb4d861ed8cebb53514"
+    rig: "1x3090-pcie"
+    power_cap_w: [230]
+    submitted_by: "noonghunna"
+    tier: local
+    # Owed before a promotion gate: verify-stress, soak-continuous, quality-test.sh.
+
+  strata-maya/deepseek41-flash-1214-dual-maya-s:
+    # 2026-12-22 — the compose's defaults on its own boot through switch.sh on the pinned v1.2.35 image (GPU0 + GPU1,
+    # the NVLinked pair, 230 W, fp16 latent KV, DSpark drafting, vision on, 262144; ready 64 s). bench.sh first, then
+    # verify-full.sh on the same container once the engine was back up (9 pass, 0 fail, 2 n/a: Genesis, the
+    # thinking-budget counters; vision 4/4). Layer split; 3,926 of 15,744 routed experts in VRAM, 11,818 (107.8 GB)
+    # pinned in RAM; 47,628 MiB peak over both cards. Decode-class means; wall 54.96 / 70.64 (CV 1.6 / 4.0%);
+    # MemAvailable fell 115.6 GiB. ⚠️ No 90K figure: both of bench's 90K prompts stalled (the layer-split stall,
+    # docs/UPSTREAM.md, Project Maya issue 1948) and the engine's watchdog stopped it after 600 s, as on the 2026-12-21
+    # boot (whose bench also overlapped a test suite on the host: 50.98 / 66.33 there).
+    narr_tps: 55.07
+    code_tps: 70.88
+    ttft_ms: 38
+    prefill_tps: { 10k: 1115 }
+    date: 2026-12-22
+    engine_pin: "ghcr.io/noonghunna/strata-maya-club3090@sha256:2362495c9fd0620d274dc56cd073e1f123f8603df0920eb4d861ed8cebb53514"
+    rig: "2x3090-nvlink"
+    power_cap_w: [230, 230]
+    submitted_by: "noonghunna"
+    tier: local
+    # Owed before a promotion gate: verify-stress, soak-continuous, quality-test.sh.
+
+  strata-maya/deepseek41-flash-1214-multi4-maya-s:
+    # 2026-12-21 — the compose's defaults on its own boot through switch.sh on the pinned v1.2.35 image (four cards,
+    # 230 W, fp16 latent KV, DSpark drafting, vision on, 262144; ready 68 s). bench.sh first, then verify-full.sh on
+    # the same boot (9 pass, 0 fail, 2 n/a: Genesis, the thinking-budget counters; vision 4/4). bench sends effort
+    # none, which maya-ds4 answers in chat mode. Layer split over four; 9,025 of 15,744 routed experts in VRAM, 6,719
+    # (61.3 GB) pinned in RAM; 94,986 MiB peak over the four. Decode-class means; wall 59.35 / 79.30 (CV 3.3 / 2.8%);
+    # MemAvailable fell 79.2 GiB. Both 90K prompts went through.
+    narr_tps: 59.46
+    code_tps: 79.57
+    ttft_ms: 32
+    prefill_tps: { 10k: 728, 90k: 842 }
+    date: 2026-12-21
+    engine_pin: "ghcr.io/noonghunna/strata-maya-club3090@sha256:2362495c9fd0620d274dc56cd073e1f123f8603df0920eb4d861ed8cebb53514"
+    rig: "4x3090-pcie"
+    power_cap_w: [230, 230, 230, 230]
+    submitted_by: "noonghunna"
+    tier: local
+    # Owed before a promotion gate: verify-stress, soak-continuous, quality-test.sh.
+
   vllm/qwen4-35b-a3b-single-fast:
     # 2026-12-07 — bench.sh then verify-full.sh on a fresh boot through switch.sh with Qwen's updated MTP (the weights at
     # @94890df0, whose only weights change is model_extra_tensors.safetensors), the compose's defaults (MTP n=2, GPU0,

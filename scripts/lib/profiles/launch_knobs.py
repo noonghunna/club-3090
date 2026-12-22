@@ -162,6 +162,18 @@ MOUNTED_READERS = (
         },
     },
     {
+        # the DeepSeek-V4.1-Flash-1214 Project Maya composes' entrypoint (maya-ds4): ds1214_prepare.py writes these into
+        # maya-ds4.json at every boot through ds1214_settings.py, which refuses a bad value (exit 1, before the SHA-256
+        # check)
+        "invoke": '"/opt/club3090/ds1214-entrypoint.sh"',
+        "file": "models/deepseek-v4.1-flash-1214/strata-maya/launcher/ds1214_settings.py",
+        "knobs": {
+            "REASONING_EFFORT": None,
+            "ENABLE_THINKING": None,
+            "CONTEXT": None,          # checked here; ds1214_prepare.py writes it into maya-ds4.json's --max-context
+        },
+    },
+    {
         # the MiniMax-M3.1-Flash Project Maya composes' entrypoint (maya-mm3): mm3_prepare.py writes these into
         # maya-mm3.json at every boot through mm3_settings.py, which refuses a bad value (exit 1, before the SHA-256 check)
         "invoke": '"/opt/club3090/mm3-entrypoint.sh"',

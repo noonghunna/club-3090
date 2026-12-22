@@ -215,6 +215,61 @@
     "loop_guard": "loop_guard_setting(), from main(): svc.loop_guard (serve/loop_guard.py; MAYA_LOOP_GUARD in the environment wins, and no compose forwards it)"
    }
   },
+  "strata-maya:ds1214": {
+   "engine_profile": "scripts/lib/profiles/engines/strata-maya.yml",
+   "verified_image": "ghcr.io/noonghunna/strata-maya-club3090@sha256:2362495c9fd0620d274dc56cd073e1f123f8603df0920eb4d861ed8cebb53514",
+   "render": "maya_ds1214_prepare",
+   "programs": [
+    "models/deepseek-v4.1-flash-1214/strata-maya/launcher/ds1214_settings.py",
+    "models/deepseek-v4.1-flash-1214/strata-maya/launcher/ds1214_prepare.py"
+   ],
+   "settings": {
+    "REASONING_EFFORT": "low",
+    "ENABLE_THINKING": "false",
+    "THINKING_BUDGET": "256",
+    "TEMP": "0.7",
+    "TOP_P": "0.9",
+    "TOP_K": "10",
+    "MIN_P": "0.05",
+    "PRESENCE_PENALTY": "0.5",
+    "REPEAT_PENALTY": "1.1",
+    "CONTEXT": "32768",
+    "SERVED_NAME": "llm",
+    "THREADS": "7",
+    "LOOP_GUARD": "false",
+    "MMAP_EXPERTS": "on"
+   },
+   "setup_only": {},
+   "server": "/opt/maya/serve/server.py",
+   "engine_help": [
+    "/opt/maya/build/maya-ds4",
+    "--help"
+   ],
+   "config_receivers": [
+    "cfg",
+    "cfg or {}"
+   ],
+   "config_scopes": [
+    "main",
+    "sampling_defaults_from_config",
+    "loop_guard_setting"
+   ],
+   "reads": {
+    "reasoning_effort": "main(): svc.default_effort (DeepSeek's template: deepseek_effort_kwargs, logged 'thinking level when a request names none: ...')",
+    "thinking_budget": "main(): svc.think_budget (logged 'thinking budget: N tokens')",
+    "sampling.temperature": "sampling_defaults_from_config(): a default for requests that leave the field out",
+    "sampling.top_p": "sampling_defaults_from_config()",
+    "sampling.top_k": "sampling_defaults_from_config()",
+    "sampling.min_p": "sampling_defaults_from_config()",
+    "sampling.presence_penalty": "sampling_defaults_from_config()",
+    "sampling.repetition_penalty": "sampling_defaults_from_config()",
+    "args:--max-context": "maya-ds4's own flag: KV capacity",
+    "args:--cpu-threads": "maya-ds4's own flag: the CPU lane's threads (the experts VRAM doesn't hold)",
+    "args:--mmap-experts": "maya-ds4's own flag (src/ds4/ds4_main.cpp, v1.1.61): on reads the CPU lane's experts in place, off copies them into RAM, anything else is auto",
+    "model_name": "main(): the served name (/v1/models, /props, every answer's model field)",
+    "loop_guard": "loop_guard_setting(), from main(): svc.loop_guard (serve/loop_guard.py; MAYA_LOOP_GUARD in the environment wins, and no compose forwards it)"
+   }
+  },
   "strata-maya:hy4": {
    "engine_profile": "scripts/lib/profiles/engines/strata-maya.yml",
    "verified_image": "ghcr.io/noonghunna/strata-maya-club3090@sha256:2362495c9fd0620d274dc56cd073e1f123f8603df0920eb4d861ed8cebb53514",
