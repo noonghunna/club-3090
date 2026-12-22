@@ -1,0 +1,150 @@
+schema_version: 1
+id: deepseek-v4.1-flash-1214
+display_name: DeepSeek-V4.1-Flash-1214 (MoE with Engram tables, vision)
+description: DeepSeek-V4.1-Flash-1214 — DeepSeek's December update of V4.1-Flash, the 1017 model's geometry (a 40-layer MoE, 384 routed experts top-6, MLA single-KV-head attention, a DSA indexer, two Engram hash-table layers) with a vision tower, parallel tool calls and a 1-100 effort level; served on one, two or four 3090s by Project Maya's maya-ds4 engine from Maya's own 1214 GGUF quants (Maya-XS / S / M), the experts VRAM doesn't hold computed on the CPU from RAM and the Engram tables read from the disk.
+family: deepseek41-moe
+# Arch: `deepseek41` (GGUF) / DeepseekV41ForCausalLM (model_type deepseek_v41). The values below are DeepSeek's own
+# config.json (text_config, deepseek-ai/DeepSeek-V4.1-Flash-1214 @8108c1f4, the revision Maya's vendored encoder pins),
+# and the Maya GGUF's header says the same (deepseek41.*, read 2026-12-21 through Maya v1.2.35's pack_gguf.py).
+facts_source:
+  hf_repo: deepseek-ai/DeepSeek-V4.1-Flash-1214
+hidden_size: 5120                # hidden_size
+num_hidden_layers: 40            # num_hidden_layers (+ 3 DSpark drafter blocks, layers 40-42, not counted)
+num_attn_heads: 64               # num_attention_heads
+num_kv_heads: 1                  # MLA: one latent KV head
+head_dim_attn: 512               # head_dim
+attention_k_eq_v: true
+sliding_window: 128              # sliding_window
+max_ctx_supported: 1048576       # max_position_embeddings (yarn factor 16 over 65536) — we SHIP 262144
+num_experts: 384                 # n_routed_experts
+num_experts_per_tok: 6           # num_experts_per_tok
+moe_intermediate_size: 2304      # moe_intermediate_size
+vision_capable: true             # DeepSeek's vision tower (vision_config: 32 layers), pre-packed in Maya's repo
+                                 # (vision/vision.bin, BF16); maya-ds4 runs it from RAM (src/ds4/ds4_vision.cu)
+default_weight_variant: maya-xs
+valid_tp: [1, 2, 4]              # the registry's tp counts GPUs: maya-ds4's layer split (--tp 1) on one, two or four
+compatible_drafters: [maya-1214-dspark-xs2]
+# kv-calc has no model for MLA + a sliding window + the DSA indexer + Engram: every slug sets kvcalc_key="SKIP",
+# as the 1017 model's.
+kv_calc_supported: false
+requires_genesis: false
+
+# #1951 — honest placeholder, as for the 1017 model: the strata-maya composes carry the REASONING_EFFORT knob (the
+# engine's SERVER-side effort), so the effort gate fires, but the WIRE ladder for this model has never been probed.
+# The render emits NOTHING for it. Probe it like gate M10 and replace this block.
+effort:
+  status: unprobed
+  evidence: >-
+    ds1214_settings.py is this model's launcher: DEFAULT_EFFORT = "high",
+    EFFORTS = {none, low, medium->high, high, xhigh->max, max} (a request may also
+    send DeepSeek's own level 1..100: frontend.py deepseek_effort_kwargs at Maya
+    v1.2.35). That is the launcher's server-knob vocabulary, not a measured
+    request-surface promise for this model; no wire probe exists. Do not copy the
+    knob's value set to the wire without one.
+
+weights:
+  maya-xs:
+    path: deepseek-v4.1-flash-1214-maya-gguf/Maya-XS
+    # local_subdir is the BUCKET: Maya's repo keeps each quant in a folder of its own (Maya-XS/, Maya-S/, Maya-M/) with
+    # the shared dspark/ and vision/ folders beside them, so files and the glob carry the folder prefix. Maya-XS is a
+    # five-shard split: shards 1-3 the model (here), shards 4-5 the two Q6_K n-gram (Engram) tables (ds1214-ngram below,
+    # the copy all three quants read). Its compose mounts Maya-XS/ and the pack takes all five shards.
+    local_subdir: deepseek-v4.1-flash-1214-maya-gguf
+    size_gb: 116.84
+    format: gguf
+    status: incubating
+    hf_repo: peasantsmith/DeepSeek-V4.1-Flash-1214-Maya-GGUF
+    revision: a868d1ecdeaa7d88e41385741642980992134234
+    shards: 3
+    files:
+      - Maya-XS/DeepSeek-V4.1-Flash-1214-Maya-XS-IQ1_S-00001-of-00005.gguf
+      - Maya-XS/DeepSeek-V4.1-Flash-1214-Maya-XS-IQ1_S-00002-of-00005.gguf
+      - Maya-XS/DeepSeek-V4.1-Flash-1214-Maya-XS-IQ1_S-00003-of-00005.gguf
+    verify_glob: "Maya-XS/DeepSeek-V4.1-Flash-1214-Maya-XS-IQ1_S-0000[123]-of-00005.gguf"
+    manual_note: "🐣 Project Maya's smallest DeepSeek-V4.1-Flash-1214 quant (peasantsmith; Maya v1.2.17 on): routed experts IQ1_S (95.6 GB) and IQ2_XXS (14.0 GB), dense weights Q6_K; 116.8 GB of model in shards 1-3, plus the 161.3 GB Q6_K n-gram table pair (ds1214-ngram), the 1214 DSpark drafter and the vision tower. Maya's manifest (tools/ds4/download_1214.json) puts the VRAM + RAM that hold it at 121 GB, its drafter included; the tables stay on the disk. Maya's setup recommends it first for 1214 and gives it its own sampling (0.6 / 0.95 / top_k 20). Served by the strata-maya engine's maya-ds4."
+  maya-s:
+    path: deepseek-v4.1-flash-1214-maya-gguf/Maya-S
+    # Maya-S/ holds shards 1-4 of a six-shard split here: the model. Its shards 5-6 are the same two n-gram tables as
+    # Maya-XS's 4-5 (the same tensors, other split headers), so they are not fetched: the pack reads Maya-XS's pair with
+    # --engram and leaves 5-6 out with --without, as Maya's own setup does when another 1214 quant's pair is on the disk
+    # (maya.py ds4_shared_tables).
+    local_subdir: deepseek-v4.1-flash-1214-maya-gguf
+    size_gb: 149.31
+    format: gguf
+    status: incubating
+    hf_repo: peasantsmith/DeepSeek-V4.1-Flash-1214-Maya-GGUF
+    revision: a868d1ecdeaa7d88e41385741642980992134234
+    shards: 4
+    files:
+      - Maya-S/DeepSeek-V4.1-Flash-1214-Maya-S-IQ2_XXS-00001-of-00006.gguf
+      - Maya-S/DeepSeek-V4.1-Flash-1214-Maya-S-IQ2_XXS-00002-of-00006.gguf
+      - Maya-S/DeepSeek-V4.1-Flash-1214-Maya-S-IQ2_XXS-00003-of-00006.gguf
+      - Maya-S/DeepSeek-V4.1-Flash-1214-Maya-S-IQ2_XXS-00004-of-00006.gguf
+    verify_glob: "Maya-S/DeepSeek-V4.1-Flash-1214-Maya-S-IQ2_XXS-0000[1234]-of-00006.gguf"
+    manual_note: "🐣 Project Maya's DeepSeek-V4.1-Flash-1214 Maya-S (peasantsmith; Maya v1.2.20 on): routed experts IQ2_XXS (140.1 GB), dense weights Q8_0; 149.3 GB of model in shards 1-4, plus the n-gram table pair it shares with Maya-XS (ds1214-ngram; its own copy, shards 5-6, is not fetched), the 1214 DSpark drafter and the vision tower. Maya's manifest: 154 GB of VRAM + RAM hold it. Served by the strata-maya engine's maya-ds4."
+  maya-m:
+    path: deepseek-v4.1-flash-1214-maya-gguf/Maya-M
+    # as maya-s: shards 1-4 of six; 5-6 (the tables) come from Maya-XS's pair
+    local_subdir: deepseek-v4.1-flash-1214-maya-gguf
+    size_gb: 171.97
+    format: gguf
+    status: incubating
+    hf_repo: peasantsmith/DeepSeek-V4.1-Flash-1214-Maya-GGUF
+    revision: a868d1ecdeaa7d88e41385741642980992134234
+    shards: 4
+    files:
+      - Maya-M/DeepSeek-V4.1-Flash-1214-Maya-M-IQ3_XXS-00001-of-00006.gguf
+      - Maya-M/DeepSeek-V4.1-Flash-1214-Maya-M-IQ3_XXS-00002-of-00006.gguf
+      - Maya-M/DeepSeek-V4.1-Flash-1214-Maya-M-IQ3_XXS-00003-of-00006.gguf
+      - Maya-M/DeepSeek-V4.1-Flash-1214-Maya-M-IQ3_XXS-00004-of-00006.gguf
+    verify_glob: "Maya-M/DeepSeek-V4.1-Flash-1214-Maya-M-IQ3_XXS-0000[1234]-of-00006.gguf"
+    manual_note: "🐣 Project Maya's largest DeepSeek-V4.1-Flash-1214 quant (peasantsmith; Maya v1.2.23 on): routed experts IQ3_XXS (69.4 GB) and IQ2_XXS (93.4 GB), dense weights Q8_0; 172.0 GB of model in shards 1-4, plus the n-gram table pair it shares with Maya-XS (ds1214-ngram), the 1214 DSpark drafter and the vision tower. Maya's manifest: 177 GB of VRAM + RAM hold it. Served by the strata-maya engine's maya-ds4."
+  ds1214-ngram:
+    path: deepseek-v4.1-flash-1214-maya-gguf/Maya-XS
+    # the two Q6_K n-gram (Engram) tables: Maya-XS's shards 4-5. Every 1214 compose reads this one copy - Maya-XS's
+    # as shards of its own split, Maya-S's and Maya-M's mounted at /engram (pack_gguf.py --engram). Read from the disk
+    # a few rows a token, never copied into RAM: keep them on an SSD
+    local_subdir: deepseek-v4.1-flash-1214-maya-gguf
+    size_gb: 161.28
+    format: gguf
+    status: incubating
+    hf_repo: peasantsmith/DeepSeek-V4.1-Flash-1214-Maya-GGUF
+    revision: a868d1ecdeaa7d88e41385741642980992134234
+    kind: companion
+    files:
+      - Maya-XS/DeepSeek-V4.1-Flash-1214-Maya-XS-IQ1_S-00004-of-00005.gguf
+      - Maya-XS/DeepSeek-V4.1-Flash-1214-Maya-XS-IQ1_S-00005-of-00005.gguf
+    verify_glob: "Maya-XS/DeepSeek-V4.1-Flash-1214-Maya-XS-IQ1_S-0000[45]-of-00005.gguf"
+    manual_note: "The DeepSeek-V4.1-Flash-1214 n-gram (Engram) tables, Q6_K, 161.3 GB in two files (Maya-XS's shards 4-5), which every Maya 1214 quant reads."
+  ds1214-vision:
+    path: deepseek-v4.1-flash-1214-maya-gguf/vision
+    # DeepSeek-V4.1-Flash-1214's vision tower, pre-packed by Maya from DeepSeek's checkpoint (vision.bin, BF16, and
+    # its vision.json); the pack takes it with --vision
+    local_subdir: deepseek-v4.1-flash-1214-maya-gguf
+    size_gb: 0.97
+    format: maya-vision
+    status: incubating
+    hf_repo: peasantsmith/DeepSeek-V4.1-Flash-1214-Maya-GGUF
+    revision: a868d1ecdeaa7d88e41385741642980992134234
+    kind: companion
+    files:
+      - vision/vision.bin
+      - vision/vision.json
+    verify_glob: "vision/vision.*"
+    manual_note: "DeepSeek-V4.1-Flash-1214's vision tower (BF16, 0.97 GB, Maya's vision_pack.py format: a .bin and its .json), which every Maya 1214 quant reads. Its weights stay in RAM; about 320 MB of VRAM while a picture is read."
+  maya-1214-dspark-xs2:
+    path: deepseek-v4.1-flash-1214-maya-gguf/dspark
+    # the 1214 DSpark drafter every Maya quant of it uses (download_1214.json, each quant's "drafter"): not 1017's
+    # dspark-xs2 (another .bin, the same .json)
+    local_subdir: deepseek-v4.1-flash-1214-maya-gguf
+    size_gb: 4.25
+    format: maya-dspark
+    status: incubating
+    hf_repo: peasantsmith/DeepSeek-V4.1-Flash-1214-Maya-GGUF
+    revision: a868d1ecdeaa7d88e41385741642980992134234
+    kind: draft
+    files:
+      - dspark/dspark-xs2.bin
+      - dspark/dspark-xs2.json
+    verify_glob: "dspark/dspark-xs2.*"
+    manual_note: "DeepSeek-V4.1-Flash-1214's DSpark drafter (peasantsmith): experts IQ2_XXS, dense weights Q8_0, in Maya's drafter_pack.py format (a .bin and its .json tensor table), which Maya's pack reads with --drafter."

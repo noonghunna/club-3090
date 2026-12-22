@@ -7744,6 +7744,216 @@ entries:
     gateway: false
     serve_aliases: []
     category: frontier
+  strata-maya/deepseek41-flash-1214-single-maya-xs:
+    origin: core
+    model: deepseek-v4.1-flash-1214
+    weights_variant: maya-xs
+    workload: long-ctx-single
+    engine: strata-maya
+    drafter: maya-1214-dspark-xs2
+    spec_method: null
+    kv_format: fp16
+    act_format: 16bit
+    act8_capable: false
+    offload: engine
+    moe_cache: false
+    host_ram_gb: 117
+    kv_offload: null
+    chat_template: native
+    tp: 1
+    max_ctx: 262144
+    max_num_seqs: 1
+    mem_util: null
+    compose_path: models/deepseek-v4.1-flash-1214/strata-maya/compose/single/maya-xs/dspark.yml
+    requires_nvlink: false
+    requires_homogeneous_arch: false
+    required_engine_features: []
+    default_port: 8242
+    kvcalc_key: SKIP
+    status: incubating
+    status_note: "🐣 BOOTED 2026-12-21, incubating (a new model's first slugs). Booted 2026-12-21 and 2026-12-22 on this compose (230 W). The second start, whose figures these are: ready in 56 s; 1,941 of the 15,744 routed experts in VRAM, the CPU lane's 13,803 (98.5 GB) copied into RAM and pinned; 23,878 MiB peak. bench.sh 43.41 / 49.34 tok/s narrative / code, TTFT ~41 ms, prefill 1,137 / 1,331 tok/s at 10K / 90K; verify-full 9 pass, 0 fail, 2 skipped (Genesis; the QEngine-only thinking counters), vision 4/4. The first start (ready in 176 s, the SHA-256 check and the pack build included; 904 experts in VRAM) decoded 31.90 / 39.61 (the first-start note below). Single 3090, Project Maya's maya-ds4 (one GPU, --threads on) with DSpark drafting (the 1214 dspark-xs2) and vision (DeepSeek's BF16 tower from Maya's repo). Project Maya's own DeepSeek-V4.1-Flash-1214 Maya-XS (routed experts IQ1_S (95.6 GB) and IQ2_XXS (14.0 GB), dense weights Q6_K; 116.8 GB of model in shards 1-3 of a five-shard split, whose shards 4-5 are the two Q6_K n-gram (Engram) tables (161.3 GB)), on the strata-maya engine (club-3090's image strata-maya-club3090, Maya v1.2.17 on). Maya's manifest puts 121 GB of VRAM + RAM around it, its drafter included; the n-gram tables stay on the disk. host_ram_gb: MEASURED: MemAvailable fell 107.7 GiB (115.6 GB) from 230.8 GiB idle across bench.sh and verify-full on the first start (2026-12-21) and 100.7 GiB (108.2 GB) on the second; the larger is declared. The CPU lane's pinned experts are 98.5-105.8 GB of it. The derived figure was 110. Field values: kv_format fp16 is the engine's latent cache; offload 'engine' = a per-layer VRAM expert pool + a pinned RAM tier sized from free memory + the model files, with a CPU lane computing the RAM experts. Default sampling 0.6 / 0.95 / top_k 20 / min_p 0 (Maya's Balanced preset, which Maya's setup gives this quant); effort high. Host needs NVIDIA driver >= 580 (CUDA 13) and an AVX2 CPU; x86-64 only. On one card the first start is slower: Maya times the card's PCIe lane and decodes with its one-GPU path on while it does, then records the timing in the pack (lane-times.txt), and later starts follow it (on this rig: the path off, and more experts in VRAM, 1,370 against 1,289 with Maya-S). Maya-S decoded 27.92 / 29.40 tok/s narrative / code on its first start and 40.12 / 45.97 on the next, Maya-XS 31.90 / 39.61 and 43.41 / 49.34. Restart once after the first session before measuring."
+    weights_companions:
+      - maya-1214-dspark-xs2
+      - ds1214-ngram
+      - ds1214-vision
+    gateway: false
+    serve_aliases: []
+    category: frontier
+  strata-maya/deepseek41-flash-1214-single-maya-s:
+    origin: core
+    model: deepseek-v4.1-flash-1214
+    weights_variant: maya-s
+    workload: long-ctx-single
+    engine: strata-maya
+    drafter: maya-1214-dspark-xs2
+    spec_method: null
+    kv_format: fp16
+    act_format: 16bit
+    act8_capable: false
+    offload: engine
+    moe_cache: false
+    host_ram_gb: 142
+    kv_offload: null
+    chat_template: native
+    tp: 1
+    max_ctx: 262144
+    max_num_seqs: 1
+    mem_util: null
+    compose_path: models/deepseek-v4.1-flash-1214/strata-maya/compose/single/maya-s/dspark.yml
+    requires_nvlink: false
+    requires_homogeneous_arch: false
+    required_engine_features: []
+    default_port: 8243
+    kvcalc_key: SKIP
+    status: incubating
+    status_note: "🐣 BOOTED 2026-12-21, incubating (a new model's first slugs). Booted 2026-12-21 and 2026-12-22 on this compose (230 W). The second start, whose figures these are: ready in 72 s; 1,370 of the 15,744 routed experts in VRAM, the CPU lane's 14,374 (131.1 GB) copied into RAM and pinned; 23,878 MiB peak. bench.sh 40.12 / 45.97 tok/s narrative / code, TTFT ~44 ms, prefill 1,090 / 1,297 tok/s at 10K / 90K; verify-full 9 pass, 0 fail, 2 skipped (Genesis; the QEngine-only thinking counters), vision 4/4. The first start (ready in 188 s, the SHA-256 check and the pack build included) decoded 27.92 / 29.40 (the first-start note below). Single 3090, Project Maya's maya-ds4 (one GPU, --threads on) with DSpark drafting (the 1214 dspark-xs2) and vision (DeepSeek's BF16 tower from Maya's repo). Project Maya's own DeepSeek-V4.1-Flash-1214 Maya-S (routed experts IQ2_XXS (140.1 GB), dense weights Q8_0; 149.3 GB of model in shards 1-4 of a six-shard split, plus Maya-XS's two Q6_K n-gram (Engram) table shards (161.3 GB), the same tables as this split's shards 5-6, which are not fetched), on the strata-maya engine (club-3090's image strata-maya-club3090, Maya v1.2.20 on). Maya's manifest puts 154 GB of VRAM + RAM around it, its drafter included; the n-gram tables stay on the disk. host_ram_gb: MEASURED: MemAvailable fell 131.1 GiB (140.7 GB) from 229.8 GiB idle across bench.sh and verify-full on the first start (2026-12-21) and 117.8 GiB (126.5 GB) on the second; the larger is declared. The CPU lane's pinned experts are ~131 GB of it. The derived figure was 140. Field values: kv_format fp16 is the engine's latent cache; offload 'engine' = a per-layer VRAM expert pool + a pinned RAM tier sized from free memory + the model files, with a CPU lane computing the RAM experts. Default sampling 1.0 / 1.0 (DeepSeek's own, as Maya's setup writes it); effort high. Host needs NVIDIA driver >= 580 (CUDA 13) and an AVX2 CPU; x86-64 only. On one card the first start is slower: Maya times the card's PCIe lane and decodes with its one-GPU path on while it does, then records the timing in the pack (lane-times.txt), and later starts follow it (on this rig: the path off, and more experts in VRAM, 1,370 against 1,289 with Maya-S). Maya-S decoded 27.92 / 29.40 tok/s narrative / code on its first start and 40.12 / 45.97 on the next, Maya-XS 31.90 / 39.61 and 43.41 / 49.34. Restart once after the first session before measuring."
+    weights_companions:
+      - maya-1214-dspark-xs2
+      - ds1214-ngram
+      - ds1214-vision
+    gateway: false
+    serve_aliases: []
+    category: frontier
+  strata-maya/deepseek41-flash-1214-dual-maya-xs:
+    origin: core
+    model: deepseek-v4.1-flash-1214
+    weights_variant: maya-xs
+    workload: long-ctx-single
+    engine: strata-maya
+    drafter: maya-1214-dspark-xs2
+    spec_method: null
+    kv_format: fp16
+    act_format: 16bit
+    act8_capable: false
+    offload: engine
+    moe_cache: false
+    host_ram_gb: 92
+    kv_offload: null
+    chat_template: native
+    tp: 2
+    max_ctx: 262144
+    max_num_seqs: 1
+    mem_util: null
+    compose_path: models/deepseek-v4.1-flash-1214/strata-maya/compose/dual/maya-xs/dspark.yml
+    requires_nvlink: false
+    requires_homogeneous_arch: false
+    required_engine_features: []
+    default_port: 8245
+    kvcalc_key: SKIP
+    status: incubating
+    status_note: "🐣 BOOTED 2026-12-21, incubating (a new model's first slugs). Booted 2026-12-21 on this compose (230 W): ready in 56 s (the pack already built), layer split over GPUs 0 and 1; 5,212 of the 15,744 routed experts in VRAM (2,477 + 2,735), the CPU lane's 10,532 (75.3 GB) copied into RAM and pinned; 47,502 MiB peak over both cards. bench.sh 53.37 / 68.90 tok/s narrative / code, TTFT ~43 ms, prefill 1,156 / 859 tok/s at 10K / 90K; verify-full 9 pass, 0 fail, 2 skipped (Genesis; the QEngine-only thinking counters), vision 4/4. Dual 3090, Project Maya's maya-ds4 (layer split, --tp 1) with DSpark drafting (the 1214 dspark-xs2) and vision (DeepSeek's BF16 tower from Maya's repo). Project Maya's own DeepSeek-V4.1-Flash-1214 Maya-XS (routed experts IQ1_S (95.6 GB) and IQ2_XXS (14.0 GB), dense weights Q6_K; 116.8 GB of model in shards 1-3 of a five-shard split, whose shards 4-5 are the two Q6_K n-gram (Engram) tables (161.3 GB)), on the strata-maya engine (club-3090's image strata-maya-club3090, Maya v1.2.17 on). Maya's manifest puts 121 GB of VRAM + RAM around it, its drafter included; the n-gram tables stay on the disk. host_ram_gb: MEASURED 2026-12-21: MemAvailable fell 84.6 GiB (90.9 GB) from 231.3 GiB idle to its low across bench.sh and verify-full; the CPU lane's pinned experts are 75.3 GB of it. The derived figure was 80. Field values: kv_format fp16 is the engine's latent cache; offload 'engine' = a per-layer VRAM expert pool + a pinned RAM tier sized from free memory + the model files, with a CPU lane computing the RAM experts. Default sampling 0.6 / 0.95 / top_k 20 / min_p 0 (Maya's Balanced preset, which Maya's setup gives this quant); effort high. Host needs NVIDIA driver >= 580 (CUDA 13) and an AVX2 CPU; x86-64 only. Long prompts can stall on a layer split: Maya v1.2.35's chunked prompt pass can deadlock between the cards (mw00/project-maya#1948, open; docs/UPSTREAM.md), and the engine's watchdog then stops it after 600 s, the request fails and the next request starts it again. Seen here on two RTX 3090s with Maya-S: all four prompts of 91K-98K tokens bench.sh sent over two boots (2026-12-21 and 2026-12-22, a warm-up and a measured one each) stalled, two at 0 tokens and two after 15,155 and 16,283 tokens, while every prompt of up to 10K tokens on those boots went through; Maya-XS on two cards, and Maya-XS and Maya-S on four, read both of their boot's 90K prompts. The issue lists no setting that avoids it; for long prompts use the single-card slug, which runs no layer split."
+    weights_companions:
+      - maya-1214-dspark-xs2
+      - ds1214-ngram
+      - ds1214-vision
+    gateway: false
+    serve_aliases: []
+    category: frontier
+  strata-maya/deepseek41-flash-1214-dual-maya-s:
+    origin: core
+    model: deepseek-v4.1-flash-1214
+    weights_variant: maya-s
+    workload: long-ctx-single
+    engine: strata-maya
+    drafter: maya-1214-dspark-xs2
+    spec_method: null
+    kv_format: fp16
+    act_format: 16bit
+    act8_capable: false
+    offload: engine
+    moe_cache: false
+    host_ram_gb: 126
+    kv_offload: null
+    chat_template: native
+    tp: 2
+    max_ctx: 262144
+    max_num_seqs: 1
+    mem_util: null
+    compose_path: models/deepseek-v4.1-flash-1214/strata-maya/compose/dual/maya-s/dspark.yml
+    requires_nvlink: false
+    requires_homogeneous_arch: false
+    required_engine_features: []
+    default_port: 8246
+    kvcalc_key: SKIP
+    status: incubating
+    status_note: "🐣 BOOTED 2026-12-21, incubating (a new model's first slugs). Booted 2026-12-22 on this compose (230 W): ready in 64 s (the pack already built), layer split over GPUs 0 and 1; 3,926 of the 15,744 routed experts in VRAM (1,949 + 1,977), the CPU lane's 11,818 (107.8 GB) copied into RAM and pinned; 47,628 MiB peak over both cards. bench.sh 55.07 / 70.88 tok/s narrative / code, TTFT ~38 ms, prefill 1,115 tok/s at 10K; its 90K step stalled (the caveat below). verify-full 9 pass, 0 fail, 2 skipped (Genesis; the QEngine-only thinking counters), vision 4/4, run once the engine was back up after the stall. Dual 3090, Project Maya's maya-ds4 (layer split, --tp 1) with DSpark drafting (the 1214 dspark-xs2) and vision (DeepSeek's BF16 tower from Maya's repo). Project Maya's own DeepSeek-V4.1-Flash-1214 Maya-S (routed experts IQ2_XXS (140.1 GB), dense weights Q8_0; 149.3 GB of model in shards 1-4 of a six-shard split, plus Maya-XS's two Q6_K n-gram (Engram) table shards (161.3 GB), the same tables as this split's shards 5-6, which are not fetched), on the strata-maya engine (club-3090's image strata-maya-club3090, Maya v1.2.20 on). Maya's manifest puts 154 GB of VRAM + RAM around it, its drafter included; the n-gram tables stay on the disk. host_ram_gb: MEASURED 2026-12-22: MemAvailable fell 115.6 GiB (124.1 GB) from 233.0 GiB idle to its low across bench.sh and verify-full (115.2 GiB on the 2026-12-21 boot); the CPU lane's pinned experts are 107.8 GB of it. The derived figure was 110. Field values: kv_format fp16 is the engine's latent cache; offload 'engine' = a per-layer VRAM expert pool + a pinned RAM tier sized from free memory + the model files, with a CPU lane computing the RAM experts. Default sampling 1.0 / 1.0 (DeepSeek's own, as Maya's setup writes it); effort high. Host needs NVIDIA driver >= 580 (CUDA 13) and an AVX2 CPU; x86-64 only. Long prompts can stall on a layer split: Maya v1.2.35's chunked prompt pass can deadlock between the cards (mw00/project-maya#1948, open; docs/UPSTREAM.md), and the engine's watchdog then stops it after 600 s, the request fails and the next request starts it again. Seen here on two RTX 3090s with Maya-S: all four prompts of 91K-98K tokens bench.sh sent over two boots (2026-12-21 and 2026-12-22, a warm-up and a measured one each) stalled, two at 0 tokens and two after 15,155 and 16,283 tokens, while every prompt of up to 10K tokens on those boots went through; Maya-XS on two cards, and Maya-XS and Maya-S on four, read both of their boot's 90K prompts. The issue lists no setting that avoids it; for long prompts use the single-card slug, which runs no layer split."
+    weights_companions:
+      - maya-1214-dspark-xs2
+      - ds1214-ngram
+      - ds1214-vision
+    gateway: false
+    serve_aliases: []
+    category: frontier
+  strata-maya/deepseek41-flash-1214-multi4-maya-xs:
+    origin: core
+    model: deepseek-v4.1-flash-1214
+    weights_variant: maya-xs
+    workload: long-ctx-single
+    engine: strata-maya
+    drafter: maya-1214-dspark-xs2
+    spec_method: null
+    kv_format: fp16
+    act_format: 16bit
+    act8_capable: false
+    offload: engine
+    moe_cache: false
+    host_ram_gb: 45
+    kv_offload: null
+    chat_template: native
+    tp: 4
+    max_ctx: 262144
+    max_num_seqs: 1
+    mem_util: null
+    compose_path: models/deepseek-v4.1-flash-1214/strata-maya/compose/multi4/maya-xs/dspark.yml
+    requires_nvlink: false
+    requires_homogeneous_arch: false
+    required_engine_features: []
+    default_port: 8248
+    kvcalc_key: SKIP
+    status: incubating
+    status_note: "🐣 BOOTED 2026-12-21, incubating (a new model's first slugs). Booted 2026-12-21 on this compose (230 W): ready in 56 s (the pack already built), layer split over four cards; 11,295 of the 15,744 routed experts in VRAM, the CPU lane's 4,449 (31.8 GB) copied into RAM and pinned; 94,758 MiB peak over the four. bench.sh 55.50 / 77.13 tok/s narrative / code, TTFT ~35 ms, prefill 1,519 / 2,157 tok/s at 10K / 90K; verify-full 9 pass, 0 fail, 2 skipped (Genesis; the QEngine-only thinking counters), vision 4/4. 4× 3090, Project Maya's maya-ds4 (layer split, --tp 1) with DSpark drafting (the 1214 dspark-xs2) and vision (DeepSeek's BF16 tower from Maya's repo). Project Maya's own DeepSeek-V4.1-Flash-1214 Maya-XS (routed experts IQ1_S (95.6 GB) and IQ2_XXS (14.0 GB), dense weights Q6_K; 116.8 GB of model in shards 1-3 of a five-shard split, whose shards 4-5 are the two Q6_K n-gram (Engram) tables (161.3 GB)), on the strata-maya engine (club-3090's image strata-maya-club3090, Maya v1.2.17 on). Maya's manifest puts 121 GB of VRAM + RAM around it, its drafter included; the n-gram tables stay on the disk. host_ram_gb: MEASURED 2026-12-21: MemAvailable fell 40.8 GiB (43.8 GB) from 231.2 GiB idle to its low across bench.sh and verify-full; the CPU lane's pinned experts are 31.8 GB of it. The derived figure was 40. Field values: kv_format fp16 is the engine's latent cache; offload 'engine' = a per-layer VRAM expert pool + a pinned RAM tier sized from free memory + the model files, with a CPU lane computing the RAM experts. Default sampling 0.6 / 0.95 / top_k 20 / min_p 0 (Maya's Balanced preset, which Maya's setup gives this quant); effort high. Host needs NVIDIA driver >= 580 (CUDA 13) and an AVX2 CPU; x86-64 only. Long prompts can stall on a layer split: Maya v1.2.35's chunked prompt pass can deadlock between the cards (mw00/project-maya#1948, open; docs/UPSTREAM.md), and the engine's watchdog then stops it after 600 s, the request fails and the next request starts it again. Seen here on two RTX 3090s with Maya-S: all four prompts of 91K-98K tokens bench.sh sent over two boots (2026-12-21 and 2026-12-22, a warm-up and a measured one each) stalled, two at 0 tokens and two after 15,155 and 16,283 tokens, while every prompt of up to 10K tokens on those boots went through; Maya-XS on two cards, and Maya-XS and Maya-S on four, read both of their boot's 90K prompts. The issue lists no setting that avoids it; for long prompts use the single-card slug, which runs no layer split."
+    weights_companions:
+      - maya-1214-dspark-xs2
+      - ds1214-ngram
+      - ds1214-vision
+    gateway: false
+    serve_aliases: []
+    category: frontier
+  strata-maya/deepseek41-flash-1214-multi4-maya-s:
+    origin: core
+    model: deepseek-v4.1-flash-1214
+    weights_variant: maya-s
+    workload: long-ctx-single
+    engine: strata-maya
+    drafter: maya-1214-dspark-xs2
+    spec_method: null
+    kv_format: fp16
+    act_format: 16bit
+    act8_capable: false
+    offload: engine
+    moe_cache: false
+    host_ram_gb: 86
+    kv_offload: null
+    chat_template: native
+    tp: 4
+    max_ctx: 262144
+    max_num_seqs: 1
+    mem_util: null
+    compose_path: models/deepseek-v4.1-flash-1214/strata-maya/compose/multi4/maya-s/dspark.yml
+    requires_nvlink: false
+    requires_homogeneous_arch: false
+    required_engine_features: []
+    default_port: 8249
+    kvcalc_key: SKIP
+    status: incubating
+    status_note: "🐣 BOOTED 2026-12-21, incubating (a new model's first slugs). Booted 2026-12-21 on this compose (230 W): ready in 68 s (the pack already built), layer split over four cards; 9,025 of the 15,744 routed experts in VRAM, the CPU lane's 6,719 (61.3 GB) copied into RAM and pinned; 94,986 MiB peak over the four. bench.sh 59.46 / 79.57 tok/s narrative / code, TTFT ~32 ms, prefill 728 / 842 tok/s at 10K / 90K; verify-full 9 pass, 0 fail, 2 skipped (Genesis; the QEngine-only thinking counters), vision 4/4. 4× 3090, Project Maya's maya-ds4 (layer split, --tp 1) with DSpark drafting (the 1214 dspark-xs2) and vision (DeepSeek's BF16 tower from Maya's repo). Project Maya's own DeepSeek-V4.1-Flash-1214 Maya-S (routed experts IQ2_XXS (140.1 GB), dense weights Q8_0; 149.3 GB of model in shards 1-4 of a six-shard split, plus Maya-XS's two Q6_K n-gram (Engram) table shards (161.3 GB), the same tables as this split's shards 5-6, which are not fetched), on the strata-maya engine (club-3090's image strata-maya-club3090, Maya v1.2.20 on). Maya's manifest puts 154 GB of VRAM + RAM around it, its drafter included; the n-gram tables stay on the disk. host_ram_gb: MEASURED 2026-12-21: MemAvailable fell 79.2 GiB (85.0 GB) from 233.1 GiB idle to its low across bench.sh and verify-full; the CPU lane's pinned experts are 61.3 GB of it. The derived figure was 75. Field values: kv_format fp16 is the engine's latent cache; offload 'engine' = a per-layer VRAM expert pool + a pinned RAM tier sized from free memory + the model files, with a CPU lane computing the RAM experts. Default sampling 1.0 / 1.0 (DeepSeek's own, as Maya's setup writes it); effort high. Host needs NVIDIA driver >= 580 (CUDA 13) and an AVX2 CPU; x86-64 only. Long prompts can stall on a layer split: Maya v1.2.35's chunked prompt pass can deadlock between the cards (mw00/project-maya#1948, open; docs/UPSTREAM.md), and the engine's watchdog then stops it after 600 s, the request fails and the next request starts it again. Seen here on two RTX 3090s with Maya-S: all four prompts of 91K-98K tokens bench.sh sent over two boots (2026-12-21 and 2026-12-22, a warm-up and a measured one each) stalled, two at 0 tokens and two after 15,155 and 16,283 tokens, while every prompt of up to 10K tokens on those boots went through; Maya-XS on two cards, and Maya-XS and Maya-S on four, read both of their boot's 90K prompts. The issue lists no setting that avoids it; for long prompts use the single-card slug, which runs no layer split."
+    weights_companions:
+      - maya-1214-dspark-xs2
+      - ds1214-ngram
+      - ds1214-vision
+    gateway: false
+    serve_aliases: []
+    category: frontier
   strata-maya/minimax31-flash-dual-maya-s:
     origin: core
     model: minimax-m3.1-flash

@@ -83,6 +83,12 @@
    "REASONING_EFFORT": true,
    "THINKING_BUDGETS": "the per-effort budget knobs name Qwen3.8's levels (low / medium / xhigh, effort_budget.py LEVELS); its levels are low / high / max (or a 1-100 budget)"
   },
+  "deepseek-v4.1-flash-1214": {
+   "evidence": "Project Maya's tools/ds4/chat_template.jinja (the template maya-ds4's server renders from the pack's tokenizer/): enable_thinking (false = chat mode), reasoning_effort low / high / max or 1-100",
+   "ENABLE_THINKING": true,
+   "REASONING_EFFORT": true,
+   "THINKING_BUDGETS": "the per-effort budget knobs name Qwen3.8's levels (low / medium / xhigh, effort_budget.py LEVELS); its levels are low / high / max (or a 1-100 budget)"
+  },
   "gemma-4-12b": {
    "evidence": "google/gemma-4-12B-it chat_template.jinja: enable_thinking",
    "ENABLE_THINKING": true,

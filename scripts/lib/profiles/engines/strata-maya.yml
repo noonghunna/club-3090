@@ -23,7 +23,7 @@ install:
   spec: ghcr.io/noonghunna/strata-maya-club3090@sha256:2362495c9fd0620d274dc56cd073e1f123f8603df0920eb4d861ed8cebb53514
 supported_model_families:
   - glm5next-moe          # GLM-5.3-Flash: the `maya` engine
-  - deepseek41-moe        # DeepSeek-V4.1-Flash-1017: the `maya-ds4` engine (the image builds both since #1801)
+  - deepseek41-moe        # DeepSeek-V4.1-Flash-1017 and -1214: the `maya-ds4` engine (the image builds both since #1801)
   - minimax-m3-moe        # MiniMax-M3.1-Flash: the `maya-mm3` engine (Project Maya v1.1.29 on)
   - hy4-moe               # Hy4-Flash: the `maya-hy4` engine (Project Maya v1.1.68 on)
   - inkling2-loop-moe     # Inkling-2-Mini: the `maya-ik2` engine (Project Maya v1.1.72 on)
@@ -152,12 +152,13 @@ effort:
 
 notes: >
   Project Maya (github.com/mw00/project-maya, MIT): a fork of Strata (Niko1221/Strata) for
-  GLM-5.3-Flash, with its own quants, plus DeepSeek-V4.1-Flash-1017, MiniMax-M3.1-Flash, Hy4-Flash and Inkling-2-Mini on engines of their own (maya-ds4, maya-mm3, maya-hy4, maya-ik2). Upstream publishes no Linux image, Dockerfile or
+  GLM-5.3-Flash, with its own quants, plus DeepSeek-V4.1-Flash-1017 and -1214, MiniMax-M3.1-Flash, Hy4-Flash and Inkling-2-Mini on engines of their own (maya-ds4, maya-mm3, maya-hy4, maya-ik2). Upstream publishes no Linux image, Dockerfile or
   engine (maya.sh compiles on the user's PC), so club-3090 builds one per release
   (models/glm-5.3-flash/strata-maya/image/, an image-provenance exception in
   docs/ADDING_ENGINES.md): all five engines (maya, maya-ds4, maya-mm3, maya-hy4, maya-ik2) compiled as maya.py compiles them, ggml's
-  CPU code on an AVX2 baseline, archs 75;80;86;89;120, no separate vision encoder or DeepSeek
-  vision tower and no DFlash2 drafter (Hy4-Flash's engine still reads pictures: vision 4/4, 2026-11-20). Host
+  CPU code on an AVX2 baseline, archs 75;80;86;89;120, no separate vision encoder, no DeepSeek
+  vision-tower weights (maya-ds4's vision code is built; the DeepSeek-V4.1-Flash-1214 slugs mount the
+  tower from Maya's repo) and no DFlash2 drafter (Hy4-Flash's engine still reads pictures: vision 4/4, 2026-11-20). Host
   needs NVIDIA driver >= 580 (CUDA 13) and an AVX2 CPU; x86-64 only. Experts are spread over a
   per-layer VRAM pool, a pinned RAM tier sized from free memory, and the GGUF files; the CPU
   computes part of each token's RAM-tier experts. GLM's MTP drafting runs only on two or more

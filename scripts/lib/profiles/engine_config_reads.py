@@ -160,6 +160,29 @@ def render_maya_ds4_prepare(entry: dict, settings: dict) -> dict:
         return json.loads(text)
 
 
+MAYA_DS1214_RENDER = r"""
+import sys, types
+from pathlib import Path
+sys.path.insert(0, sys.argv[1])
+import ds1214_prepare
+d = Path(sys.argv[2])
+ds1214_prepare.config("1214-maya-s", d, d / "pack", types.SimpleNamespace(gpus="0,1", tp=1, context=int(sys.argv[3])))
+"""
+
+
+def render_maya_ds1214_prepare(entry: dict, settings: dict) -> dict:
+    """DeepSeek-V4.1-Flash-1214 on Maya's maya-ds4 (models/deepseek-v4.1-flash-1214/strata-maya/launcher/
+    ds1214_prepare.py): the same shape as render_maya_ds4_prepare, its own launcher and quant folder."""
+    launcher = ROOT / Path(entry["programs"][-1]).parent
+    settings = dict(settings)
+    context = settings.pop("CONTEXT", "65536")    # the entrypoint passes CONTEXT as ds1214_prepare.py --context
+    with tempfile.TemporaryDirectory() as d:
+        _run([sys.executable, "-c", MAYA_DS1214_RENDER, str(launcher), d, context], _env_for(entry, settings),
+             f"ds1214_prepare.config() {settings or '(no settings)'}")
+        text = (Path(d) / "maya-ds4.json").read_text(encoding="utf-8").replace(json.dumps(d)[1:-1], "/data/1214-maya-s")
+        return json.loads(text)
+
+
 MAYA_MM3_RENDER = r"""
 import sys, types
 from pathlib import Path
@@ -287,7 +310,7 @@ def render_maya_nc_prepare(entry: dict, settings: dict) -> dict:
 
 
 RENDERERS = {"strata_config": render_strata_config, "maya_prepare": render_maya_prepare,
-             "maya_ds4_prepare": render_maya_ds4_prepare, "maya_mm3_prepare": render_maya_mm3_prepare,
+             "maya_ds4_prepare": render_maya_ds4_prepare, "maya_ds1214_prepare": render_maya_ds1214_prepare, "maya_mm3_prepare": render_maya_mm3_prepare,
              "maya_hy4_prepare": render_maya_hy4_prepare, "maya_ik2_prepare": render_maya_ik2_prepare,
              "maya_q4_prepare": render_maya_q4_prepare, "maya_nc_prepare": render_maya_nc_prepare}
 

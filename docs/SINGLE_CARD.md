@@ -22,6 +22,8 @@ before you put an agent on it.
 <!-- BEGIN GENERATED: slug-table single -->
 | Model | Slug | Status | Max ctx | Compose | Announced in | Notes |
 |---|---|---|--:|---|---|---|
+| **DeepSeek-V4.1-Flash-1214 (MoE with Engram tables, vision)** | `strata-maya/deepseek41-flash-1214-single-maya-s` | 🐣 incubating | 262144 | [single/maya-s/dspark.yml](../models/deepseek-v4.1-flash-1214/strata-maya/compose/single/maya-s/dspark.yml) | [#1700](https://github.com/noonghunna/club-3090/discussions/1700) | host RAM ≥ 142 GB |
+|  | `strata-maya/deepseek41-flash-1214-single-maya-xs` | 🐣 incubating | 262144 | [single/maya-xs/dspark.yml](../models/deepseek-v4.1-flash-1214/strata-maya/compose/single/maya-xs/dspark.yml) | [#1700](https://github.com/noonghunna/club-3090/discussions/1700) | host RAM ≥ 117 GB |
 | **Gemma 4 12B (unified)** | `vllm/gemma-12b-single-int8-mtp` | ⚠️ caveats | 262144 | [single/autoround-int8/mtp.yml](../models/gemma-4-12b/vllm/compose/single/autoround-int8/mtp.yml) | [#412](https://github.com/noonghunna/club-3090/discussions/412) |  |
 |  | `llamacpp/gemma-12b-single-q8kxl` | 🧪 experimental | 262144 | [single/unsloth-q8kxl/base.yml](../models/gemma-4-12b/llama-cpp/compose/single/unsloth-q8kxl/base.yml) | [#412](https://github.com/noonghunna/club-3090/discussions/412) |  |
 |  | `vllm/gemma-12b-qat-w4a16-single` | 🧪 experimental | 262144 | [single/qat-w4a16/mtp.yml](../models/gemma-4-12b/vllm/compose/single/qat-w4a16/mtp.yml) | [#412](https://github.com/noonghunna/club-3090/discussions/412) |  |
@@ -61,7 +63,7 @@ before you put an agent on it.
 |  | `strata/qwen4-35b-a3b-balanced-single` | 🐣 incubating | 262144 | [single/strata-balanced/mtp.yml](../models/qwen4-35b-a3b/strata/compose/single/strata-balanced/mtp.yml) | [#1700](https://github.com/noonghunna/club-3090/discussions/1700) | host RAM ≥ 34 GB |
 |  | `vllm/qwen4-35b-a3b-single-fast` | 🐣 incubating | 200192 | [single/autoround-int4-fp8ple/humming-w8-mtp.yml](../models/qwen4-35b-a3b/vllm-qwen4/compose/single/autoround-int4-fp8ple/humming-w8-mtp.yml) | — | host RAM ≥ 8 GB |
 
-38 slugs. ⭐ = the model's default for this topology (`bash scripts/switch.sh <model>/default`). Generated from the registry by `tools/docs/slug_tables.py`; don't edit by hand.
+40 slugs. ⭐ = the model's default for this topology (`bash scripts/switch.sh <model>/default`). Generated from the registry by `tools/docs/slug_tables.py`; don't edit by hand.
 <!-- END GENERATED: slug-table single -->
 
 ## Launch
