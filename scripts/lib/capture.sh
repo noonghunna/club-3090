@@ -484,21 +484,27 @@ cap_kv_type() {
   # QEngine has no KV flag, and its /props (from 1.3.1) is llama.cpp-shaped but carries no cache type,
   # so without this the llama.cpp default below answered "f16". Each of its engines has one KV format:
   # FP8 e4m3 on the Qwen engines (27B, Flash-Next), bf16 on the Inkling-2-Mini engine (libqinkling,
-  # 1.6.0 on: AppState's bf16 K and V). Which engine served is in its start-up lines: "KV pool: N tokens
-  # shared by …" from a Qwen engine, "inkling: K/V pool N rows …" from Inkling; the last one is this boot's.
-  # With no log, the model folder in argv names Inkling; anything else is a Qwen engine, as before 1.6.0.
+  # 1.6.0 on: AppState's bf16 K and V) and on the DeepSeek-V4.1-Flash engine (libqdsv4, 2.5.0 on: its
+  # compressed K/V pool is bf16, src/models/dsv4/load_cards.cuh). Which engine served is in its start-up
+  # lines: "KV pool: N tokens shared by …" from a Qwen engine, "inkling: K/V pool N rows …" from Inkling,
+  # "[dsv4] engine ready in …" from DeepSeek; the last one is this boot's. With no log, the model folder
+  # in argv names Inkling or the club's DeepSeek mount (/app/models/dsv4/…); anything else is a Qwen
+  # engine, as before 1.6.0.
   if [[ "$kind" == qengine ]]; then
     local qe_line=""
     if [[ -n "$CAP_LOG" && -r "$CAP_LOG" ]]; then
-      qe_line="$(command grep -E '^(inkling: K/V pool |KV pool: [0-9]+ tokens)' "$CAP_LOG" 2>/dev/null | tail -1 || true)"
+      qe_line="$(command grep -E '^(inkling: K/V pool |KV pool: [0-9]+ tokens|\[dsv4\] engine ready in )' "$CAP_LOG" 2>/dev/null | tail -1 || true)"
     fi
     case "$qe_line" in
       inkling:*) echo "bf16 (QEngine's Inkling engine: its only KV format; source: boot log)"; return 0 ;;
+      "[dsv4]"*) echo "bf16 (QEngine's DeepSeek-V4.1-Flash engine: its only KV format; source: boot log)"; return 0 ;;
       KV\ pool:*) echo "fp8_e4m3 (QEngine's Qwen engines: their only KV format; source: boot log)"; return 0 ;;
     esac
     v="$(cap_argv_flag "$argv" --model || true)"
     if [[ "${v##*/}" =~ [Ii]nkling ]]; then
       echo "bf16 (QEngine's Inkling engine: its only KV format; source: the model folder in argv)"
+    elif [[ "$v" =~ (^|/)dsv4(/|$) ]]; then
+      echo "bf16 (QEngine's DeepSeek-V4.1-Flash engine: its only KV format; source: the model folder in argv)"
     else
       echo "fp8_e4m3 (QEngine's Qwen engines: their only KV format)"
     fi
