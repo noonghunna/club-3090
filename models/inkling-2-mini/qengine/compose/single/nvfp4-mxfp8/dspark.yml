@@ -78,6 +78,10 @@
 #   QE_KV_ARCHIVE_GB     host RAM for idle conversations (128 GiB)
 #   QE_KV_ARCHIVE_MARGIN_GB  what the archive leaves free below MemAvailable (8 GiB)
 #   QE_PRESENCE_PENALTY / QE_FREQUENCY_PENALTY  defaults for requests that send none
+#   QE_HANG_S            no scheduler progress for this many seconds: stacks to the log, open requests fail,
+#                        the server exits 75 and restart: unless-stopped brings it back (180; 0 = off)
+#   QE_EMPTY_RETRY       a non-streamed sampled reply with no text and no tool call is sampled again up to
+#                        this many times (2; 0 = off)
 #   QE_METRICS_PORT      the monitoring port inside the container (9393)
 #   QE_EXTRA_ARGS        more server/app.py flags, after ours (`--dense-weights g15`, `--park 1`, ...)
 # `switch.sh --set` saves only our knob above for this slug; QEngine's own names are set for one launch, or
@@ -142,6 +146,8 @@ services:
       - QE_KV_ARCHIVE_MARGIN_GB
       - QE_PRESENCE_PENALTY
       - QE_FREQUENCY_PENALTY
+      - QE_HANG_S
+      - QE_EMPTY_RETRY
       - QE_METRICS_PORT
       # activation steering (header): QEngine's entrypoint and server read these
       - QE_STEERING
