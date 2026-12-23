@@ -94,7 +94,7 @@
 #   This model: supported (steering layers are its 48 layer visits), no vector included: your own only.
 services:
   qengine-inkling-2-mini-single:
-    image: ${QENGINE_IMAGE:-ghcr.io/bpx03/qengine@sha256:29620762da22573ef0cee853eaa4e32885f411c464d095eda40c970410491e17}
+    image: ${QENGINE_IMAGE:-ghcr.io/bpx03/qengine@sha256:bb737a03fc1efa9c1df5498545939a8aa5a525a0a8ac6d9cb7d8c0b101cc99fa}
     # qengine- is the container prefix our tooling discovers the engine by
     container_name: "${ESTATE_CONTAINER:-qengine-inkling-2-mini-single}"
     user: "0:${DOCKER_GID:-1000}"

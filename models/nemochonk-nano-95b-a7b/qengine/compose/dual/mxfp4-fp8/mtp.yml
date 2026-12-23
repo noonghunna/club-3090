@@ -93,11 +93,11 @@
 #                     <port> publishes them on 127.0.0.1:<port> (switch.sh adds the mapping); 0 turns it off
 #   QE_EXTRA_ARGS     more server flags (--max-ctx 512K / 1M, ...), after ours
 # Sampling: the model card's defaults, temperature 1.0, top_p 1.0, min_p 0.005, for requests that send none
-# (Mistral warns that a lower top_p makes endless replies more likely). Not supported on this model: activation
-# steering and the disk cache.
+# (Mistral warns that a lower top_p makes endless replies more likely). Not supported on this model: the disk
+# cache. Activation steering is in the engine from QEngine 2.6.2; this compose doesn't pass QE_STEER* yet.
 services:
   qengine-nemochonk-nano-95b-a7b-dual:
-    image: ${QENGINE_IMAGE:-ghcr.io/bpx03/qengine@sha256:29620762da22573ef0cee853eaa4e32885f411c464d095eda40c970410491e17}
+    image: ${QENGINE_IMAGE:-ghcr.io/bpx03/qengine@sha256:bb737a03fc1efa9c1df5498545939a8aa5a525a0a8ac6d9cb7d8c0b101cc99fa}
     # qengine- is the container prefix our tooling discovers the engine by
     container_name: "${ESTATE_CONTAINER:-qengine-nemochonk-nano-95b-a7b-dual}"
     user: "0:${DOCKER_GID:-1000}"

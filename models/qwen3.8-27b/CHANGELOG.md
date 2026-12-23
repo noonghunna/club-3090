@@ -449,3 +449,13 @@ The `qengine` pin moves from 2.5.0 to 2.6.0 (`2.6.0-vision`, `sha256:038132e9…
 ## 2026-12-22 — QEngine 2.6.1 for the `qengine/qwen38-27b-*` slugs
 
 The `qengine` pin moves from 2.6.0 to 2.6.1 (`2.6.1-vision`, `sha256:29620762…`, tag v2.6.1 `6696cefb`), a quick fix release for Mistral 5 Nano (a full K/V pool could stop the server; faster long conversations with `M5_KV=ram`). Upstream: "The other models are unchanged", so the 27B runs as on 2.6.0. The composes change only their image pin. Not booted on this bump (the one-slug rule boots `qengine/qwen4-35b-a3b-single-autoround`).
+
+## 2026-12-23 — QEngine 2.6.2 for the `qengine/qwen38-27b-*` slugs
+
+The `qengine` pin moves from 2.6.1 to 2.6.2 (`2.6.2-vision`, `sha256:bb737a03…`, tag v2.6.2 `ee290462`). The release is mostly about Mistral 5 Nano. Upstream says "The engines of the other models are unchanged", so the 27B runs on the same engine code as on 2.6.1.
+
+The shared server carries two tool-call fixes for the Qwen models:
+- a call whose opening tag lost its last character is now read, where before the agent stopped mid-task;
+- a command that only appears quoted, for example in a file about tool calls, is never handed to the client as a call.
+
+Upstream ran the 27B on the new server code: long prompt, second turn, tool call and four at once, 4 of 4. The composes change only their image pin. Not booted on this bump: the one-slug rule boots `qengine/qwen4-35b-a3b-single-autoround`.

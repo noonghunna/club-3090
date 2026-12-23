@@ -299,3 +299,35 @@ Sections named here as "above" or "below" (Thinking and effort, Disk cache, Sett
   - `bench.sh` on that fresh boot: 292.75 / 490.95 tok/s narrative / code (decode means; wall 288.62 / 477.58; CV 2.5 / 2.3 %), prefill 7,174 / 6,631 tok/s at 10K / 90K, decode at depth 217.9 / 209.6, TTFT 46 ms, peak 23,928 MiB; 2.6.0's 289.65 / 481.34 on the same slug and card;
   - then `verify-full` all pass (11 pass, Genesis n/a) with vision 4/4 and MTP acceptance length 7.67.
   - The NemoChonk slugs, the model the release changes, were not booted on 2.6.1.
+
+**2.6.2** (pinned 2026-12-23) is upstream's release for Mistral 5 Nano, published 2026-12-22. Its revision label is git tag `v2.6.2` (`ee290462`), verified against the pulled image's `org.opencontainers.image.revision`, with `VERSION` 2.6.2 and the server's start line `build ee29046`. Upstream: "The engines of the other models are unchanged; they get the fixes of the shared server below."
+- **Mistral 5 Nano, long prompts and long conversations faster** (upstream, three 3090s with P2P, `M5_KV=ram`, 4M-token pool):
+  - a 202,015-token prompt is read in 10.6 s instead of 18.8;
+  - a short message in a 200K-token conversation gets its first token after 85 ms instead of 346;
+  - one 332K-token conversation writes 439 tok/s instead of 301;
+  - six agents of 315K tokens finish in 15.1 s instead of 25.4;
+  - against 2.6.0, fresh prompts are read at 20.5-21.9K tok/s instead of 13.1-15.3K;
+  - short prompts decode as in 2.6.1.
+- **Mistral 5 Nano, other changes:**
+  - All 4M of a 4M-token `M5_KV=ram` pool now fits; 2.6.1 had room for 3.27M.
+  - A conversation keeps its pool pages between two messages (`M5_WARM=0` turns that off).
+  - The model's own replies are recognised by their tokens when an agent sends them back.
+  - A short side request no longer pushes the main conversation out of the archive.
+  - Broken tool-call JSON no longer ends an agent's session.
+  - With a small `top_k`, a token takes under 1 ms on the CPU, down from up to 19 ms.
+  - Activation steering, on two and three cards.
+  - A four-card build (`build_mistral5_4`, experimental: upstream checked it as four processes on three cards, and a user ran it on four RTX 5080s).
+  - From 16,384 tokens, a prompt is computed with another rounding, so long conversations can give a slightly different text than 2.6.1. Upstream measured the quality equal: KLD 0.0066 on both releases.
+- **Shared server, Qwen tool calls:**
+  - a call whose opening tag lost its last character is now read;
+  - a command that only appears quoted is never handed to the client as a call.
+  - Upstream ran the 27B, Flash-Next and Qwen4 on the new server code: 4 of 4 each.
+- **Not forwarded:**
+  - `M5_ROWS` (8, 16 or 32 rows a decode step: fewer need less VRAM);
+  - `M5_WARM`;
+  - `QE_STEER*` on the NemoChonk composes. Their headers and QENGINE.md now say steering is in the engine but not passed.
+- **Interfaces:** the composes pass no new names. The vendored AutoRound converter still applies: `check-patches-on-image.py` PASSes on the 2.6.2 image.
+- **Booted** (2026-12-23, 230 W, `qengine/qwen4-35b-a3b-single-autoround`, the one-slug rule's pick; a model whose engine 2.6.2 doesn't change): ready in 40 s.
+  - `bench.sh` on that fresh boot: 295.07 / 477.55 tok/s narrative / code (decode means; wall 290.87 / 465.26; CV 3.9 / 4.5 %). Prefill 7,139 / 6,524 tok/s at 10K / 90K, decode at depth 232.9 / 198.4, TTFT 44 ms, peak 23,924 MiB. 2.6.1's figures on the same slug and card were 292.75 / 490.95, with prefill 7,174 / 6,631: within run-to-run spread.
+  - Then `verify-full`: all pass (11 pass, Genesis n/a), with vision 4/4 and MTP acceptance length 7.67.
+  - The NemoChonk slugs, the model the release changes, were not booted on 2.6.2.
