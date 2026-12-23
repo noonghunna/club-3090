@@ -30,12 +30,14 @@ component's binaries against 0.2.38's image:
   [#10922](https://github.com/Niko1221/Strata/issues/10922)); tool-call arguments stream; non-greedy sampling on the GPU;
   `--kv` wired; `--vram-reserve-mib` no longer subtracted twice; better multi-turn caching. Its download list gains a
   GSQ-RCO GGUF entry, switched off (`gsqrco_released: false`).
-- **Qwen4-35B-A3B and Qwen3.8-Flash-Next (main `strata`):** a CPU worker thread-pinning regression in hybrid CPU+GPU
-  generation fixed; a mid-chat out-of-memory error cancels only its request instead of stopping the server
-  ([#10669](https://github.com/Niko1221/Strata/issues/10669)). The 6-16 GB prefill fix and the AMD / Apple fixes are
-  for other cards. Qwen4's DFlash-2 pack has a new SHA-256 ([#10718](https://github.com/Niko1221/Strata/issues/10718):
-  packs built before 0.2.37 lack a header line), and Control still accepts the old one, so an installed pack stays
-  valid.
+- **Qwen4-35B-A3B (both Strata slugs): no engine change.** Its `q4_lite` component, every binary in it, is
+  byte-identical to 0.2.38's (0.1.89), so the notes' "Qwen4 engine fixes" are either already in our pin or in
+  components we don't run. What reaches it is Control's: Qwen4's DFlash-2 pack has a new SHA-256
+  ([#10718](https://github.com/Niko1221/Strata/issues/10718): packs built before 0.2.37 lack a header line), and Control
+  still accepts the old one, so an installed pack stays valid.
+- **Qwen3.8-Flash-Next (main `strata`, 0.1.84 → 0.1.91):** a new build of the engine its seven slugs run. The notes name
+  no Flash-Next change; the binary differs, so the speed and the drafting split on two cards (above) are not measured
+  on this pin.
 - **Every slug (Control):** the `/v1` request body limit rises from 12 MiB to 128 MiB (`STRATA_MAX_BODY_MIB`), with an
   HTTP 413 beyond it ([#10675](https://github.com/Niko1221/Strata/issues/10675)).
 - **Inkling-2-Mini:** the same engine build as 0.2.38. Only the image changes.
