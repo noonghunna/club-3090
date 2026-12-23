@@ -32,10 +32,10 @@
 #              frequency penalty on this engine. One conversation decodes at a time (up to 8 take turns). The DSV4
 #              library reports no draft counters, so the server prints no SpecDecoding line and verify-full's drafter
 #              check skips; DSV4_STATS=1 prints the decode passes and tokens instead (here 3.2-3.5 tokens a pass).
-#              Greedy output is not reproducible from boot to boot (which experts sit in VRAM depends on what ran
-#              before): in chat mode the model got a two-step time sum wrong on 13 of 21 tries over six boots, three
-#              and four cards alike (164 / 170 / 185 / 193 for 191); with thinking on, every try was right. Not run
-#              here: verify-stress, soak, the 8-pack.
+#              Greedy output is not reproducible, from boot to boot or between two requests in one boot (cause not
+#              isolated): in chat mode the model got a two-step time sum wrong on 14 of 21 tries over seven boots,
+#              three and four cards alike (164 / 170 / 173 / 185 / 193 for 191); with thinking on, every try was
+#              right. Not run here: verify-stress, soak, the 8-pack.
 #   Best for:  DeepSeek-V4.1-Flash-1214 on three cards, text only, with ~170 GB of free RAM
 # ---------------------------------------------------------------------------
 # CPU-Offload-Host-RAM-GB: 170
