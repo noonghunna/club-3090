@@ -1,0 +1,173 @@
+# thinkingcap-qwen4-35b-a3b — BottleCap AI's fine-tune of Qwen/Qwen4-35B-A3B for shorter thinking
+# (bottlecapai/ThinkingCap-Qwen4-35B-A3B @150d1874, Apache-2.0). Its config.json is IDENTICAL to Qwen4-35B-A3B's
+# (every key, diffed 2026-12-23), as are its chat template, tokenizer, generation_config and n-gram table (the LFS
+# sha256 of every shard that holds it; only 7 of the 33 shards differ), so every architecture fact and the effort
+# ladder below are copied verbatim from qwen4-35b-a3b.yml. What differs is the weights. Same pattern as
+# thinkingcap-qwen3.8-27b.yml. The one served quant is our AutoRound W4A16 with INT8 DeltaNet/attention projections
+# (wasifb/ThinkingCap-Qwen4-35B-A3B-AutoRound-W4A16), on QEngine through the qwen4-35b-a3b converter.
+schema_version: 1
+id: thinkingcap-qwen4-35b-a3b
+display_name: ThinkingCap Qwen4 35B A3B (BottleCap's shorter-thinking fine-tune of Qwen4-35B-A3B)
+description: >-
+  ThinkingCap-Qwen4-35B-A3B — bottlecapai's fine-tune of Qwen4-35B-A3B that keeps its accuracy on hard and agentic
+  tasks with shorter thinking (BottleCap's card: 29% fewer output tokens on average, 76.7% against the base model's
+  77.9%). Same architecture as qwen4-35b-a3b: 35B total / ~3B active MoE (256 experts, top-8, shared expert),
+  30 GDN + 10 full-attention layers, hyper-connections, QSA indexer, a 20B-parameter PLE n-gram table, one MTP head,
+  vision. Served on QEngine (single and dual) from club-3090's AutoRound W4A16 with INT8 DeltaNet/attention
+  projections, converted at the first start.
+family: qwen4-moe
+hidden_size: 2048
+num_hidden_layers: 40
+# Hybrid split, read from GGUF qwen4exp.attention.recurrent_layers (30 True /
+# 10 False) + config.json full_attention_interval=4: full attention at indices
+# 3,7,11,…,39. ⭐ KV GROWS ON 10 OF 40 LAYERS — sizing KV off num_hidden_layers
+# over-predicts 4x.
+num_gdn_layers: 30
+num_attn_layers: 10
+num_attn_heads: 16
+num_kv_heads: 2
+head_dim_attn: 256
+# ⚠️ The GDN state is PER-SLOT, not per-token, and its k/v sides are NOT symmetric
+# the way qwen3-next's are: the K side is n_groups(16) × head_k_dim(128) = 2048 ==
+# hidden_size, the V side n_v_heads(32) × head_v_dim(128) = 4096. Per layer the
+# recurrent state is n_v_heads × head_k_dim × head_v_dim = 524,288 elements and the
+# conv state is conv_kernel(4) × (2048 + 4096) = 24,576. Per-token KV grows only on
+# the 10 full-attention layers: K and V each num_kv_heads(2) × head_dim_attn(256) = 512, so 1,024 elements per layer per token.
+linear_num_v_heads: 32
+linear_num_k_heads: 16
+linear_v_head_dim: 128
+linear_k_head_dim: 128
+linear_conv_kernel_dim: 4
+max_ctx_supported: 1048576
+attention_k_eq_v: false
+# C12 / kv-calc: the projection is vLLM-shaped (per-token KV over all layers); this
+# hybrid's cost is the per-slot GDN state, so the projection would price the wrong
+# thing. Same declaration the other hybrid / MoE profiles make.
+kv_calc_supported: false
+# C2 in fits(): the registry's tp counts GPUs, so the dual slug's llama.cpp layer
+# split (-sm layer -ts 1,1) is tp=2. tp=1 is valid on one card at Q4_K_M only.
+valid_tp: [1, 2]
+# MoE (GGUF expert_count / expert_used_count / expert_feed_forward_length)
+num_experts: 256
+num_experts_per_tok: 8
+moe_intermediate_size: 512
+shared_expert_intermediate_size: 512
+active_params_b: 3.0
+# MTP: 1 head. unsloth BAKES IT INTO THE QUANT (`blk.40.nextn.*` in the first file,
+# `block_count = 41` = 40 layers + the head), so the drafter is the built-in kind:
+# `--spec-type draft-mtp` with NO `--spec-draft-model`. ggml-org ships the same head
+# as a separate sidecar (mtp-Qwen4-35B-A3B-<quant>.gguf) for its own quants, which is
+# the other form (ggml-org-mtp-gguf).
+vision_capable: true
+effort:
+  levels: [low, high, xhigh]
+  evidence: >-
+    The model's OWN chat template — upstream's
+    models/templates/Qwen4-35B-A3B.jinja (read in the llama.cpp checkout — the
+    shipped GGUF embeds the same template natively, `--jinja`): `enable_thinking`
+    is a template variable (true | false | none, anything else raises),
+    `reasoning_effort` is accepted as xhigh | high | low | off with default('high'),
+    and the template RAISES on a conflicting pair (enable_thinking=true with
+    reasoning_effort=off, or enable_thinking=false with any other effort). So both
+    switches are real and template-level, and `off` is a template value, not only
+    an engine spelling.
+    The ladder here stays low|high|xhigh: thinking-off is the stack-standard
+    ENABLE_THINKING=false, and exposing `off` as an omp-selectable rung would let a
+    request send effort=off while thinking is on — exactly the pair the template
+    rejects. The model card (Qwen/Qwen4-35B-A3B README.md) agrees: reasoning_effort
+    ∈ off | low | high (default) | xhigh, thinking ON by default, and the two
+    sampler rows (thinking 1.0/0.95/20; non-thinking 0.7/0.80/20/1.5) — the same
+    pair qwen3.8-flash-next uses. WIRE-PROBED on this rig 2026-12-04 on the shipped
+    slug (`llamacpp/qwen4-35b-a3b-dual-udq4km`, unsloth UD-Q4_K_M, 262144 ctx) at
+    pin v1.1.1 (b12977): `enable_thinking: false` alone → 200 with no reasoning
+    content, the same plus `reasoning_effort` → the template's 500 (its own
+    raise_exception — live validation, not merely documented), an effort with
+    thinking on → 200 (probed at `low` and `xhigh`; `high` is the template's
+    default), and `reasoning_effort` arrives both as a top-level request
+    field and as a chat_template_kwarg. ⚠️ The trap this shapes the compose around:
+    a SERVER-side `--reasoning-effort <level>` is injected into EVERY request, and
+    `--reasoning off` reaches the template as `enable_thinking=false`, so EITHER
+    one would turn the stack's thinking-off switch into an HTTP 500. The compose
+    passes NEITHER — thinking on/off and effort are both PER-REQUEST
+    (`enable_thinking` / `reasoning_effort`), and the deployment-wide effort
+    default is the engine pair's `default_when_unset`.
+weights:
+  autoround-int4-i8proj-fp8ple:
+    path: thinkingcap-qwen4-35b-a3b-autoround-w4a16
+    local_subdir: thinkingcap-qwen4-35b-a3b-autoround-w4a16
+    size_gb: 43.0
+    format: autoround
+    status: incubating
+    hf_repo: wasifb/ThinkingCap-Qwen4-35B-A3B-AutoRound-W4A16
+    # b4077c96 (2026-12-23): the MTP layer rebuilt from Qwen's updated MTP weights (2026-12-07, as in ThinkingCap
+    # 1f67197a); every other file as in the first upload 2a0ace93 (INT4 experts, INT8 projections, Qwen's FP8 n-gram table)
+    revision: b4077c969c47f70ad9027a3081cc8c8604979cac
+    engine: qengine
+    kind: main
+    verify_glob: '*.safetensors'
+    files:
+      - config.json
+      - generation_config.json
+      - model.safetensors.index.json
+      - model-00001-of-00005.safetensors
+      - model-00002-of-00005.safetensors
+      - model-00003-of-00005.safetensors
+      - model-00004-of-00005.safetensors
+      - model-00005-of-00005.safetensors
+      - model_extra_tensors.safetensors
+      - model-fp8-ple-00001-of-00011.safetensors
+      - model-fp8-ple-00002-of-00011.safetensors
+      - model-fp8-ple-00003-of-00011.safetensors
+      - model-fp8-ple-00004-of-00011.safetensors
+      - model-fp8-ple-00005-of-00011.safetensors
+      - model-fp8-ple-00006-of-00011.safetensors
+      - model-fp8-ple-00007-of-00011.safetensors
+      - model-fp8-ple-00008-of-00011.safetensors
+      - model-fp8-ple-00009-of-00011.safetensors
+      - model-fp8-ple-00010-of-00011.safetensors
+      - model-fp8-ple-00011-of-00011.safetensors
+      - quantization_config.json
+      - tokenizer_config.json
+      - tiktoken.model
+      - preprocessor_config.json
+      - processor_config.json
+      - video_preprocessor_config.json
+      # the HF tokenizer and chat template; QEngine's converter copies them
+      - tokenizer-compat/chat_template.jinja
+      - tokenizer-compat/tokenizer.json
+      - tokenizer-compat/tokenizer_config.json
+    manual_note: "🐣 club-3090's AutoRound W4A16 of ThinkingCap-Qwen4-35B-A3B: the routed experts INT4 g128 symmetric, AutoRound-tuned with our Qwen4 recipe (200 iterations, 512 × 2048-token pile-10k samples); the 130 DeltaNet/attention projections INT8 g128, round-to-nearest from ThinkingCap's BF16 weights (on Qwen4 the INT4 projections doubled agent-session narration); the MTP layer INT4 RTN; Qwen's own FP8 n-gram table (ThinkingCap's BF16 table is byte-identical to Qwen's): 43.0 GB. Published at wasifb/ThinkingCap-Qwen4-35B-A3B-AutoRound-W4A16 (Apache-2.0, as the base model; not gated). The qengine/thinkingcap-qwen4-35b-a3b-* slugs convert it at their first start into thinkingcap-qwen4-35b-a3b-autoround-w4a16-qengine/ (about 40 GB more; models/qwen4-35b-a3b/qengine/patches/qengine-convert/)."
+  autoround-int4-i8proj-fp8ple-qengine:
+    path: thinkingcap-qwen4-35b-a3b-autoround-w4a16-qengine
+    local_subdir: thinkingcap-qwen4-35b-a3b-autoround-w4a16-qengine
+    size_gb: 0.001
+    format: bin
+    status: incubating
+    hf_repo: bpx03/Qwen4-35B-A3B-INT4-DenseINT8-QEngine
+    revision: 4e1657809ec6988422a95d03cbc9455884a6beb8
+    engine: qengine
+    kind: companion
+    files:
+      - token_rank.bin
+    verify_glob: token_rank.bin
+    manual_note: "The folder the qengine/thinkingcap-qwen4-35b-a3b-* slugs serve: setup.sh puts QEngine's MTP draft vocabulary in it (token_rank.bin, 1 MB, fetched from checkpoint A's repo because QEngine's image doesn't ship it; the tokenizer is Qwen4's, unchanged by ThinkingCap), and the first start converts the autoround-int4-i8proj-fp8ple export into it (about 40 GB more). weights.sh removes only token_rank.bin: delete the folder to free the converted files."
+  radixark-dflash2:
+    path: qwen4-35b-a3b-dflash2
+    local_subdir: qwen4-35b-a3b-dflash2
+    size_gb: 0.79
+    format: safetensors
+    status: incubating
+    hf_repo: RadixArk/Qwen4-35B-A3B-Dflash2
+    # sha256 of model.safetensors 50dd263e…3dc9d (= the repo's LFS digest, checked here 2026-12-05).
+    revision: cb9d9b21871526620506c9a6fb4d3f5ffff1bdc7
+    engine: qengine
+    kind: draft
+    files:
+      - config.json
+      - model.safetensors
+      - README.md
+    verify_glob: "*.safetensors"
+    manual_note: "RadixArk's DFlash2 block drafter for Qwen4-35B-A3B (BF16, 5 layers, block size 8; 0.79 GB on disk, about 0.23 GB a card in QEngine). QEngine 1.7.2 and later read it from a sibling folder of the checkpoint, Qwen4-35B-A3B-DFlash2, where the qengine composes mount it read-only, and draft up to 7 tokens a step, switching each conversation between it and the MTP head by how many drafts are accepted. The repository states no licence."
+default_weight_variant: autoround-int4-i8proj-fp8ple
+compatible_drafters:
+  - qwen-mtp-builtin        # the checkpoint's own MTP head, what the QEngine slugs draft with (plus RadixArk's DFlash2)

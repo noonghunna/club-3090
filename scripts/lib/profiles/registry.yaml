@@ -5184,6 +5184,74 @@ entries:
     gateway: false
     serve_aliases: []
     required_sm: 8.6
+  qengine/thinkingcap-qwen4-35b-a3b-single:
+    origin: core
+    model: thinkingcap-qwen4-35b-a3b
+    weights_variant: autoround-int4-i8proj-fp8ple
+    workload: long-ctx-single
+    engine: qengine
+    drafter: null
+    spec_method: mtp
+    kv_format: fp8_e4m3
+    act_format: 16bit
+    act8_capable: false
+    offload: engine
+    moe_cache: false
+    host_ram_gb: 30
+    kv_offload: null
+    chat_template: native
+    tp: 1
+    max_ctx: 262144
+    max_num_seqs: 16
+    mem_util: null
+    compose_path: models/thinkingcap-qwen4-35b-a3b/qengine/compose/single/autoround-int4-i8proj-fp8ple/mtp.yml
+    requires_nvlink: false
+    requires_homogeneous_arch: false
+    required_engine_features: []
+    default_port: 8265
+    kvcalc_key: SKIP
+    status: incubating
+    status_note: "BottleCap AI's ThinkingCap-Qwen4-35B-A3B (shorter thinking, the same architecture as Qwen4-35B-A3B) from club-3090's AutoRound W4A16 with INT8 DeltaNet/attention projections (wasifb/ThinkingCap-Qwen4-35B-A3B-AutoRound-W4A16) on QEngine's Qwen4 engine, converted at the first start with Qwen4-35B-A3B's converter (models/qwen4-35b-a3b/qengine/patches/qengine-convert/: about a minute, 40 GB more); the shared expert is RTN INT4 as on the qwen4 autoround slugs. Narration in 30 replays of a 68K agent session: 1 heavy run on vLLM TP=2 (ThinkingCap with INT4 projections 8, our Qwen4 export 16), 2 on QEngine 2.1.0. Qwen's updated MTP layer of 2026-12-07 (@b4077c96). MEASURED 2026-12-23 (one 3090, 230 W, QEngine 2.6.2, defaults DFlash2 + MTP): 271.90 / 427.39 tok/s narrative / code, prefill 7,180 / 6,525 @10K / 90K, verify-full all pass, vision 4/4; 8 / 10 % below qengine/qwen4-35b-a3b-single-autoround on the same card and cap (the INT8 projections); DFlash2 off: 256.95 / 309.15."
+    weights_companions:
+      - radixark-dflash2
+      - autoround-int4-i8proj-fp8ple-qengine
+    gateway: false
+    serve_aliases: []
+    required_sm: 8.6
+  qengine/thinkingcap-qwen4-35b-a3b-dual:
+    origin: core
+    model: thinkingcap-qwen4-35b-a3b
+    weights_variant: autoround-int4-i8proj-fp8ple
+    workload: multi-stream-tenant
+    engine: qengine
+    drafter: null
+    spec_method: mtp
+    kv_format: fp8_e4m3
+    act_format: 16bit
+    act8_capable: false
+    offload: engine
+    moe_cache: false
+    host_ram_gb: 30
+    kv_offload: null
+    chat_template: native
+    tp: 2
+    max_ctx: 262144
+    max_num_seqs: 16
+    mem_util: null
+    compose_path: models/thinkingcap-qwen4-35b-a3b/qengine/compose/dual/autoround-int4-i8proj-fp8ple/mtp.yml
+    requires_nvlink: false
+    requires_homogeneous_arch: false
+    required_engine_features: []
+    default_port: 8266
+    kvcalc_key: SKIP
+    status: incubating
+    status_note: "BottleCap AI's ThinkingCap-Qwen4-35B-A3B (shorter thinking, the same architecture as Qwen4-35B-A3B) from club-3090's AutoRound W4A16 with INT8 DeltaNet/attention projections (wasifb/ThinkingCap-Qwen4-35B-A3B-AutoRound-W4A16) on QEngine's Qwen4 engine, converted at the first start with Qwen4-35B-A3B's converter (models/qwen4-35b-a3b/qengine/patches/qengine-convert/: about a minute, 40 GB more); the shared expert is RTN INT4 as on the qwen4 autoround slugs. Narration in 30 replays of a 68K agent session: 1 heavy run on vLLM TP=2 (ThinkingCap with INT4 projections 8, our Qwen4 export 16), 2 on QEngine 2.1.0. Qwen's updated MTP layer of 2026-12-07 (@b4077c96). MEASURED 2026-12-23 (two 3090s with NVLink, 230 W, QEngine 2.6.2, defaults D3 + DFlash2 + MTP): 363.31 / 582.01 tok/s narrative / code, prefill 11,905 / 12,339 @10K / 90K, verify-full all pass, vision 4/4."
+    weights_companions:
+      - radixark-dflash2
+      - autoround-int4-i8proj-fp8ple-qengine
+    gateway: false
+    serve_aliases: []
+    required_sm: 8.6
   strata/qwen4-35b-a3b-balanced-single:
     origin: core
     model: qwen4-35b-a3b

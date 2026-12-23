@@ -66,8 +66,9 @@ before you put an agent on it.
 |  | `strata-maya/qwen4-35b-a3b-single-ud-q4kxl` | 🐣 incubating | 262144 | [single/unsloth-ud-q4kxl/mtp.yml](../models/qwen4-35b-a3b/strata-maya/compose/single/unsloth-ud-q4kxl/mtp.yml) | [#1700](https://github.com/noonghunna/club-3090/discussions/1700) | host RAM ≥ 10 GB |
 |  | `strata/qwen4-35b-a3b-balanced-single` | 🐣 incubating | 262144 | [single/strata-balanced/mtp.yml](../models/qwen4-35b-a3b/strata/compose/single/strata-balanced/mtp.yml) | [#1700](https://github.com/noonghunna/club-3090/discussions/1700) | host RAM ≥ 34 GB |
 |  | `vllm/qwen4-35b-a3b-single-fast` | 🐣 incubating | 200192 | [single/autoround-int4-fp8ple/humming-w8-mtp.yml](../models/qwen4-35b-a3b/vllm-qwen4/compose/single/autoround-int4-fp8ple/humming-w8-mtp.yml) | — | host RAM ≥ 8 GB |
+| **thinkingcap-qwen4-35b-a3b** | `qengine/thinkingcap-qwen4-35b-a3b-single` | 🐣 incubating | 262144 | [single/autoround-int4-i8proj-fp8ple/mtp.yml](../models/thinkingcap-qwen4-35b-a3b/qengine/compose/single/autoround-int4-i8proj-fp8ple/mtp.yml) | — | host RAM ≥ 30 GB |
 
-44 slugs. ⭐ = the model's default for this topology (`bash scripts/switch.sh <model>/default`). Generated from the registry by `tools/docs/slug_tables.py`; don't edit by hand.
+45 slugs. ⭐ = the model's default for this topology (`bash scripts/switch.sh <model>/default`). Generated from the registry by `tools/docs/slug_tables.py`; don't edit by hand.
 <!-- END GENERATED: slug-table single -->
 
 ## Launch

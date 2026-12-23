@@ -2186,7 +2186,7 @@ patches:
       drop_when: "The slug moves to vllm-stable once a vLLM release carries vllm-project/vllm#71659 (maintainer 2026-12-06); whether the W8 hooks follow it there is decided then. Also gone if vLLM gains int8 LM-head / hyper-connection / shared-expert weights natively."
     status: verified
   - id: qengine-qwen4-autoround-convert
-    model: [qwen4-35b-a3b]
+    model: [qwen4-35b-a3b, thinkingcap-qwen4-35b-a3b]
     files:
       - models/qwen4-35b-a3b/qengine/patches/qengine-convert/prepare.sh
       - models/qwen4-35b-a3b/qengine/patches/qengine-convert/README.md
@@ -2199,7 +2199,8 @@ patches:
       - models/qwen4-35b-a3b/qengine/patches/qengine-convert/tools/qformats/st.py
       - models/qwen4-35b-a3b/qengine/patches/qengine-convert/tools/qformats/targets.py
     load_bearing_when:
-      - composes: [qengine/qwen4-35b-a3b-single-autoround, qengine/qwen4-35b-a3b-dual-autoround]
+      - composes: [qengine/qwen4-35b-a3b-single-autoround, qengine/qwen4-35b-a3b-dual-autoround,
+                   qengine/thinkingcap-qwen4-35b-a3b-single, qengine/thinkingcap-qwen4-35b-a3b-dual]
         reason: "QEngine reads only its own layout and its image ships no converter. prepare.sh converts wasifb/Qwen4-35B-A3B-AutoRound-W4A16 at the first start with QEngine v1.7.3's tools/ plus bpx03/QEngine#76: 1.7.3's convert_flash_next.py stops on the export's quantized MTP block ('W4A16 tensors this converter does not handle') and convert_ngram_fp8.py assumes Flash-Next's [2500012, 160] table and an F32 scale, where Qwen4's is [1250028, 128] with a BF16 scale. Without it neither slug has a model to serve."
         evidence: "models/qwen4-35b-a3b/qengine/patches/qengine-convert/README.md; bpx03/QEngine#75 (sign-flip invariance byte-identical, verify-full, 8-pack 111 / 123 off and 127 / 135 on, 2026-12-07); the compose headers' MEASURED blocks"
     delivery:

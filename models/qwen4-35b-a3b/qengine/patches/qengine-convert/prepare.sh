@@ -1,12 +1,17 @@
 #!/usr/bin/env bash
-# prepare.sh: build QEngine's layout of wasifb/Qwen4-35B-A3B-AutoRound-W4A16, once. The
-# qengine/qwen4-35b-a3b-*-autoround composes run it inside the QEngine image before the server.
+# prepare.sh: build QEngine's layout of one of our AutoRound Qwen4-35B-A3B exports, once:
+# wasifb/Qwen4-35B-A3B-AutoRound-W4A16 (the qengine/qwen4-35b-a3b-*-autoround composes) or
+# wasifb/ThinkingCap-Qwen4-35B-A3B-AutoRound-W4A16 (qengine/thinkingcap-qwen4-35b-a3b-*). The composes run it inside
+# the QEngine image before the server.
 #
 #   QE_CONVERT_SRC   the AutoRound export as downloaded (read-only; default /app/models/autoround)
 #   QE_TOKEN_RANK    QEngine's MTP draft vocabulary (default: token_rank.bin in QE_MODEL, which setup.sh downloads
 #                    there as the autoround-int4-fp8ple-qengine weights companion; QEngine's image doesn't ship it)
 #   QE_MODEL         the folder QEngine serves, written here (default /app/models/Qwen4-35B-A3B-QE)
 #   QE_RECONVERT=1   convert again even when the folder is current
+#   QE_CHECKPOINT_ID the export's Hugging Face id, written to the converted config.json as qengine_checkpoint (the
+#                    identity QEngine's steering vectors match) and named in the fix hints (default
+#                    wasifb/Qwen4-35B-A3B-AutoRound-W4A16; the ThinkingCap-Qwen4 composes set theirs)
 #
 # The folder is current when its marker names this converter and the source's index, config and MTP layer
 # (model_extra_tensors.safetensors): a later start skips straight to the server. The MTP file is hashed because an
@@ -21,6 +26,7 @@ SRC="${QE_CONVERT_SRC:-/app/models/autoround}"
 DST="${QE_MODEL:-/app/models/Qwen4-35B-A3B-QE}"
 HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 RANK="${QE_TOKEN_RANK:-$DST/token_rank.bin}"
+CKPT="${QE_CHECKPOINT_ID:-wasifb/Qwen4-35B-A3B-AutoRound-W4A16}"
 TOOL_ID="QEngine v1.7.3 tools + bpx03/QEngine#76 @fa36a177"
 
 # With neither model folder mounted, this is scripts/check-patches-on-image.py checking the vendored tools against a
@@ -44,7 +50,7 @@ for f in config.json model.safetensors.index.json quantization_config.json \
          tokenizer-compat/tokenizer.json tokenizer-compat/chat_template.jinja tokenizer-compat/tokenizer_config.json; do
   if [ ! -f "$SRC/$f" ]; then
     echo "[prepare] the AutoRound export is incomplete: $SRC/$f is missing." >&2
-    echo "[prepare] Fix: bash scripts/setup.sh <this slug> (downloads wasifb/Qwen4-35B-A3B-AutoRound-W4A16)." >&2
+    echo "[prepare] Fix: bash scripts/setup.sh <this slug> (downloads $CKPT)." >&2
     exit 1
   fi
 done
@@ -100,7 +106,7 @@ python3 "$HERE/tools/convert_ngram_fp8.py" --model "$SRC" --out "$DST/ngram_int8
   --workers "${QE_CONVERT_WORKERS:-8}" >&2
 QE_NGRAM_EXTERNAL=1 python3 "$HERE/tools/convert_flash_next.py" --src "$SRC" --dst "$DST" \
   --workers "${QE_CONVERT_WORKERS:-4}" --mtp-int4 --keep-bf16 ple.key_proj,ple.value_proj \
-  --token-rank "$RANK" --checkpoint-id wasifb/Qwen4-35B-A3B-AutoRound-W4A16 >&2
+  --token-rank "$RANK" --checkpoint-id "$CKPT" >&2
 # Every sampled INT4 matrix (trunk and MTP experts) must have come through bit for bit.
 python3 - "$DST/convert_report.json" <<'PY'
 import json, sys
