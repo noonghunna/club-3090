@@ -24,9 +24,10 @@
 #              all carry MIT on HF). Four cards are opt-in upstream, which checked them with four ranks on three cards
 #              only; booted here on four real cards 2026-12-22 (230 W, the second start): the engine's exchange test
 #              passed between all 6 pairs, 76.12 / 101.90 tok/s narrative / code, prefill 2,484 / 3,135 tok/s at 10K /
-#              90K, verify-full 8 pass / 0 fail. Over two boots each, +3 % narrative and +10 % code against three
-#              cards (7,783 vs 5,434 experts in VRAM), prefill the same. The helpers' partial sums are added one after
-#              another on four cards (the pairwise combine is for three), so the output differs from three cards'.
+#              90K, verify-full 8 pass / 0 fail. Over two boots each, +10 % code against three cards (7,783 vs 5,434
+#              experts in VRAM; narrative +3 %, within boot-to-boot noise), prefill the same. The helpers' partial
+#              sums are added one after another on four cards (the pairwise combine is for three); one chat reply
+#              still came out byte for byte the same on three and four cards.
 #              Upstream on three RTX 3090s with P2P (2.5.0 candidate build): 96 / 123, prefill 4,136 / 4,886. This
 #              rig's EPYC 7543 has no AVX-512, so the CPU lane runs its AVX2 kernels (same output, slower decode).
 #              Docker's default seccomp profile blocks io_uring, so the Engram rows are read with plain reads
@@ -34,10 +35,10 @@
 #              frequency penalty on this engine. One conversation decodes at a time (up to 8 take turns). The DSV4
 #              library reports no draft counters, so the server prints no SpecDecoding line and verify-full's drafter
 #              check skips; DSV4_STATS=1 prints the decode passes and tokens instead (here 3.1-3.3 tokens a pass).
-#              Greedy output is not reproducible from boot to boot (which experts sit in VRAM depends on what ran
-#              before): in chat mode the model got a two-step time sum wrong on 13 of 21 tries over six boots, three
-#              and four cards alike (164 / 170 / 185 / 193 for 191); with thinking on, every try was right. Not run
-#              here: verify-stress, soak, the 8-pack.
+#              Greedy output is not reproducible, from boot to boot or between two requests in one boot (cause not
+#              isolated): in chat mode the model got a two-step time sum wrong on 14 of 21 tries over seven boots,
+#              three and four cards alike (164 / 170 / 173 / 185 / 193 for 191); with thinking on, every try was
+#              right. Not run here: verify-stress, soak, the 8-pack.
 #   Best for:  DeepSeek-V4.1-Flash-1214 on four cards (more experts in VRAM, ~10 % faster code), text only, with
 #              ~170 GB of free RAM
 # ---------------------------------------------------------------------------

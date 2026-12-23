@@ -1202,7 +1202,7 @@ baselines:
     # between all 6 pairs; 7,783 of 15,360 routed experts in VRAM; the helpers' partial sums are added one after
     # another (the pairwise combine is for three cards); 23,788 / 23,752 / 23,608 / 23,636 MiB; MemAvailable fell
     # 164 GB at ready, 165 GB at the lowest. A second bench boot: 77.92 / 98.93, prefill 2,616 / 3,167. Against
-    # multi3 over two boots each: +3% narrative, +10% code, prefill the same.
+    # multi3 over two boots each: +10% code, prefill the same (+3% narrative, within boot-to-boot noise).
     narr_tps: 76.12
     code_tps: 101.90
     ttft_ms: 31
