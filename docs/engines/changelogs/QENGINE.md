@@ -330,4 +330,7 @@ Sections named here as "above" or "below" (Thinking and effort, Disk cache, Sett
 - **Booted** (2026-12-23, 230 W, `qengine/qwen4-35b-a3b-single-autoround`, the one-slug rule's pick; a model whose engine 2.6.2 doesn't change): ready in 40 s.
   - `bench.sh` on that fresh boot: 295.07 / 477.55 tok/s narrative / code (decode means; wall 290.87 / 465.26; CV 3.9 / 4.5 %). Prefill 7,139 / 6,524 tok/s at 10K / 90K, decode at depth 232.9 / 198.4, TTFT 44 ms, peak 23,924 MiB. 2.6.1's figures on the same slug and card were 292.75 / 490.95, with prefill 7,174 / 6,631: within run-to-run spread.
   - Then `verify-full`: all pass (11 pass, Genesis n/a), with vision 4/4 and MTP acceptance length 7.67.
-  - The NemoChonk slugs, the model the release changes, were not booted on 2.6.2.
+  - The NemoChonk slugs, the model the release changes, were not booted for the pin. They were re-benched on 2.6.2 the same day, each on its own boot (230 W), and verify-full passed on both:
+    - three cards: 401.19 / 471.90 tok/s narrative / code (2.6.0: 390.24 / 433.27), prefill 12,923 / 12,553 at 10K / 90K (10,303 / 8,893), decode after a 90K-token prompt 358 tok/s (183);
+    - two cards: 244.06 / 287.99 (228.39 / 289.37), prefill 8,054 / 7,978 (6,514 / 5,913);
+    - three cards with `QE_DECODE_COMM=p2p` forced: 375.72 / 419.19, so QEngine's own choice of host memory for decode is the faster one on this rig (GPU2 has no NVLink).
