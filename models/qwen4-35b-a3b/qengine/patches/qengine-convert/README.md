@@ -12,13 +12,13 @@ rig). Later starts find its marker and go straight to the server.
 | File | Source |
 |---|---|
 | `tools/qformats/*.py` | [bpx03/QEngine](https://github.com/bpx03/QEngine) tag `v1.7.3` (`7058ef91`), unchanged |
-| `tools/convert_flash_next.py` | `v1.7.3` + [bpx03/QEngine#76](https://github.com/bpx03/QEngine/pull/76) (ours, open): a quantized MTP block is repacked onto its INT4 grid; `--keep-bf16` takes `ple.key_proj,ple.value_proj` on Qwen4; Qwen4's own numbers in `config.json` |
+| `tools/convert_flash_next.py` | `v1.7.3` + [bpx03/QEngine#76](https://github.com/bpx03/QEngine/pull/76) (ours, open): a quantized MTP block is repacked onto its INT4 grid; `--keep-bf16` takes `ple.key_proj,ple.value_proj` on Qwen4; Qwen4's own numbers in `config.json`. Plus ours, not in #76: 8-bit (W8A16) GDN / QSA projections in an AutoRound export are dequantised and kept BF16, which the engine quantizes to INT8 g128 at load (before: refused, "only 4-bit") |
 | `tools/convert_ngram_fp8.py` | `v1.7.3` + bpx03/QEngine#76: the table shape and a BF16 global scale read from the file (Qwen4's FP8 table is `[1250028, 128]` with a BF16 scale) |
 | `LICENSE` | QEngine's MIT license, which covers the files above |
 
 Three of them (`convert_flash_next.py`, `convert_ngram_fp8.py`, `qformats/families.py`) carry one added line, a
 `# ruff: noqa: …` naming the rules club-3090's CI lint would report in QEngine's own style; nothing else differs from
-the sources above. Re-add it when you replace `tools/`.
+the sources above, apart from the 8-bit dense reading in `convert_flash_next.py` (`gptq_bits`, `dequant_gptq8`). Re-add both when you replace `tools/`.
 | `prepare.sh` | ours: the checks, the two conversion steps and the marker |
 
 QEngine's MTP draft vocabulary, `token_rank.bin` (its source's `data/flash-next/token_rank.bin`; the Flash-Next and
