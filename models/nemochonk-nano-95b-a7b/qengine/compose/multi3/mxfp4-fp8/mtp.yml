@@ -67,7 +67,9 @@
 # The Mistral 5 engine's own settings, passed through when set (upstream docs/advanced.md → Mistral 5 Nano):
 #   M5_GDP            int8 (default, fast mode) | bf16 (the recurrent projections as published: ~20 % slower decode)
 #   M5_KV             split (default) | copy (a full copy on every card: shorter contexts, 2.5-2.9 % faster with
-#                     8 or 32 conversations) | ram (K/V rows in pinned host RAM, about 4.75 GB per million tokens)
+#                     8 or 32 conversations) | ram (K/V rows in pinned host RAM, about 4.75 GB per million tokens;
+#                     measured here 2026-12-23 at 262144: a pool of 8.6M tokens instead of 1.87M, but code decode
+#                     -6.9 % and narrative -2.6 %, prefill the same: for many long conversations or longer contexts)
 #   M5_KV_RAM_TOKENS, M5_KV_CACHE_ROWS  with M5_KV=ram: the host pool (positions or GiB) and the rows per layer
 #                     each card caches (32768)
 #   M5_COLD, M5_COLD_KEEP_GB  routed experts per layer kept in host RAM (three cards: 0) and the GiB each card

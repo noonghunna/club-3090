@@ -79,6 +79,8 @@
 #   M5_CACHE_LOG      1: a log line per conversation saved to or restored from the archive
 #   M5_ROWS           rows a decode step can have: 8, 16 or 32 (32); fewer need less VRAM (8: about 0.35 GB and
 #                     200 bytes per token of context less on each card) and run at most that many conversations
+#                     (measured here 2026-12-23 with 8: 3 more experts a layer on each card, 194 of 512 in host
+#                     RAM instead of 197; decode +2-5 % on a boot whose GPU0 clocked 7.5 % higher: no gain shown)
 #   M5_WARM           0: a conversation gives its pool pages back after every reply (1: it keeps them until
 #                     another one needs the room)
 #   QE_RESERVE_GB     GiB each card keeps free beside the K/V pool (0.75; 1.25 on a card that drives a display)
