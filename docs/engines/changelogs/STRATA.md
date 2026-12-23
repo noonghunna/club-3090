@@ -4,6 +4,62 @@ What each Strata pin changes for the catalog's slugs. The engine page, [STRATA.m
 state: the pin and its rollback, the settings, the caveats. Pins before 0.2.24 are listed in the engine profile's
 `# pin-earlier:` line (`scripts/lib/profiles/engines/strata.yml`); their notes are in their pin PRs.
 
+## 0.2.40 (pinned 2026-12-23; rollback 0.2.38; 0.2.39 not pinned on its own)
+
+`ghcr.io/niko1221/strata:0.2.40-cuda13` at `sha256:64495e6e…` (upstream `715c2c3b`). 0.2.39 carries the engine
+changes; 0.2.40 is a hotfix of the app and Control (0.1.92) that keeps 0.2.39's engines. Compared by SHA-256 of each
+component's binaries against 0.2.38's image:
+- **Changed:** the main `strata` engine 0.1.84 → 0.1.91 (archs now 75;80;86;89;90;120), `strata-nemochonk`
+  0.1.88 → 0.1.91, `strata-glimmer` 0.1.90 → 0.1.91.
+- **Byte-identical:** `strata-inkling` 0.1.83 and `strata-q4-lite` 0.1.89 (and the uncatalogued hy4 / ling32 0.1.83).
+- **New:** `strata-dsv41` 0.1.91, DeepSeek-V4.1-Flash-1214. Its catalog in 0.2.40 is ISTA's GSQ-RCO IQ1_S / IQ1_M /
+  IQ2_XXS five-shard GGUFs with an IQ4_NL Engram table, an MXFP4 DSpark-3 drafter and a Q8_0 projector. Not catalogued.
+- **Removed:** the main engine's two-card split binaries `strata-split-2-sm86` and `-sm120`. Control still has the
+  split rules and now declines with "this engine package has no strata-split-2", so a two-card start runs the normal
+  `strata` binary on a layer split. The Qwen4 and NemoChonk dual slugs (262K) were above the rule's 131072 limit.
+  The four Flash-Next dual slugs run at 131072, so they could have met it; which binary they ran on 0.2.38 was not
+  read (the one dual boot read, `ud-iq3xxs-dual` on 0.2.17, ran the layer split), and none was booted on this pin.
+
+**What reaches our slugs** (0.2.39's notes, NVIDIA Linux):
+- **Muse-Glimmer 1.5 30B (`strata-glimmer`):** a ~150 ms pause per short request removed on NVIDIA
+  ([#10790](https://github.com/Niko1221/Strata/issues/10790)); Stop cancels image encoding and generation at once.
+  The Windows CPU vision, Mac long-context and Intel Arc sampling fixes don't apply here.
+- **NemoChonk Compact (`strata-nemochonk`):** memory-growth crashes past 8K / 32K / 112K / 500K tokens with a Q8_0 cache
+  and multi-GPU peer pooling ([#10619](https://github.com/Niko1221/Strata/issues/10619),
+  [#10667](https://github.com/Niko1221/Strata/issues/10667), [#10711](https://github.com/Niko1221/Strata/issues/10711),
+  [#10922](https://github.com/Niko1221/Strata/issues/10922)); tool-call arguments stream; non-greedy sampling on the GPU;
+  `--kv` wired; `--vram-reserve-mib` no longer subtracted twice; better multi-turn caching. Its download list gains a
+  GSQ-RCO GGUF entry, switched off (`gsqrco_released: false`).
+- **Qwen4-35B-A3B and Qwen3.8-Flash-Next (main `strata`):** a CPU worker thread-pinning regression in hybrid CPU+GPU
+  generation fixed; a mid-chat out-of-memory error cancels only its request instead of stopping the server
+  ([#10669](https://github.com/Niko1221/Strata/issues/10669)). The 6-16 GB prefill fix and the AMD / Apple fixes are
+  for other cards. Qwen4's DFlash-2 pack has a new SHA-256 ([#10718](https://github.com/Niko1221/Strata/issues/10718):
+  packs built before 0.2.37 lack a header line), and Control still accepts the old one, so an installed pack stays
+  valid.
+- **Every slug (Control):** the `/v1` request body limit rises from 12 MiB to 128 MiB (`STRATA_MAX_BODY_MIB`), with an
+  HTTP 413 beyond it ([#10675](https://github.com/Niko1221/Strata/issues/10675)).
+- **Inkling-2-Mini:** the same engine build as 0.2.38. Only the image changes.
+- **Not for the container:** the TUI's model delete, Hugging Face cache reuse, the display-aware GPU reserve, the
+  Desktop badges, and 0.2.40's download and setup fixes for the app.
+
+**Checked:**
+- `strata launch --kv` still offers every format our launcher uses (new: `fp8`, `k8v8`).
+- `strata-inkling --kv` still takes fp16, fp8, k8v8 and k8v4, Muse-Glimmer's KV formats still include auto, fp16,
+  q8_0, q5_0, q4_1 and q4_0, and `--spec` still says setup writes 4.
+- The entrypoint still reads the nine settings the launcher sets, and the image reads all 12 settings keys.
+
+**Boot**, on the reference rig with a fresh data volume, GPU0 at 230 W, `bench.sh` then `verify-full` on the same boot:
+- **The slug:** `strata/muse-glimmer-1.5-30b-iq3s-single` (the one-slug rule's pick, and an engine this release changes).
+- **Start:** ready in 44 s on the fresh volume (0.2.38: 36 s).
+- **`bench.sh`:** 36.97 / 72.70 tok/s narrative / code (decode, CV 0.4 / 0.1%; wall 36.84 / 71.76), TTFT 94 / 97 ms,
+  prefill 886-894 / 797 tok/s at 10K / 90K, decode at 10K / 90K depth 38.8 / 39.4 (prompted), DFlash-2 drafts accepted
+  12.0%, 17,586 MiB on the card (as on 0.2.38).
+- **`verify-full`** on the same boot: 8 ✓ / 0 ✗ / 3 skipped (Genesis, the QEngine-only thinking counters, and vision:
+  the probe's reply came back empty while the model reasons, as on 0.2.38).
+- **Against 0.2.38** on the same slug and card (its first boot, 2026-12-22): 39.97 / 73.14, TTFT 98 ms, prefill 893 /
+  787, drafts accepted 14.0%. Code, prefill and TTFT match; narrative is 7.5% lower with fewer drafts accepted. One boot
+  each, and between-boot spread on this rig has reached 10% on one metric, so this is not attributed to the release.
+
 ## 0.2.38 (pinned 2026-12-22; rollback 0.2.37)
 
 `ghcr.io/niko1221/strata:0.2.38-cuda13` at `sha256:8c1b3e72…` (upstream `91eb3c22`). Every engine our slugs run is
