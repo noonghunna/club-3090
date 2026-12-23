@@ -165,7 +165,8 @@ MODEL_FAMILIES = [
     # {effort, summary} object as reasoning_effort. No
     # thinking_token_budget: llama.cpp's budget is the server flag --reasoning-budget, one cap
     # for every level, not a wire field.
-    {"models": ["qwen4-35b-a3b"],
+    # ThinkingCap-Qwen4-35B-A3B (qengine/thinkingcap-qwen4-35b-a3b-*, 🐣, 2026-12-23): the same template and server path.
+    {"models": ["qwen4-35b-a3b", "thinkingcap-qwen4-35b-a3b"],
      "maxTokens": 32768,
      "compat": {"supportsReasoningEffort": True, "qwenTemplateReasoningEffort": True,
                 "supportsReasoningSummary": False}},

@@ -883,6 +883,42 @@ baselines:
     tier: local
     # Owed before a promotion gate: verify-stress, soak-continuous.
 
+  qengine/thinkingcap-qwen4-35b-a3b-single:
+    # 2026-12-23 — the compose's defaults (DFlash2 + MTP) on its own boot through switch.sh on QEngine 2.6.2 (GPU0,
+    # 230 W; weights from setup.sh at @b4077c96, Qwen's updated MTP layer). The first start converted in 56 s (the
+    # 8-bit projections read, sampled matrices bit-exact), ready in 111 s; 29,840 of 40,960 expert groups on the card.
+    # bench.sh first, then verify-full.sh on the same container (all pass, vision 4/4, acceptance length 7.67).
+    # Decode-class means; wall 268.64 / 417.87. qengine/qwen4-35b-a3b-single-autoround the same day on the same card,
+    # cap and pin: 295.07 / 477.55 (the INT8 projections). FLASH_DFLASH=0 (MTP only, its own boot): 256.95 / 309.15.
+    narr_tps: 271.90
+    code_tps: 427.39
+    ttft_ms: 42
+    prefill_tps: { 10k: 7180, 90k: 6525 }
+    date: 2026-12-23
+    engine_pin: "ghcr.io/bpx03/qengine@sha256:bb737a03fc1efa9c1df5498545939a8aa5a525a0a8ac6d9cb7d8c0b101cc99fa"
+    rig: "1x3090-pcie"
+    power_cap_w: [230]
+    submitted_by: "noonghunna"
+    tier: local
+    # Owed before a promotion gate: verify-stress, soak-continuous, quality-test.sh on QEngine.
+
+  qengine/thinkingcap-qwen4-35b-a3b-dual:
+    # 2026-12-23 — the compose's defaults (D3 + DFlash2 + MTP) on its own boot through switch.sh on QEngine 2.6.2
+    # (GPU0 + GPU1 with the NVLink bridge, 230 W; the converted folder was current, ready in 71 s; every expert group on
+    # the cards, KV pool 828,416 / 820,224 tokens per card). bench.sh first, then verify-full.sh on the same container
+    # (all pass, vision 4/4, acceptance length 7.67). Decode-class means; wall 358.45 / 568.47.
+    narr_tps: 363.31
+    code_tps: 582.01
+    ttft_ms: 36
+    prefill_tps: { 10k: 11905, 90k: 12339 }
+    date: 2026-12-23
+    engine_pin: "ghcr.io/bpx03/qengine@sha256:bb737a03fc1efa9c1df5498545939a8aa5a525a0a8ac6d9cb7d8c0b101cc99fa"
+    rig: "2x3090-nvlink"
+    power_cap_w: [230, 230]
+    submitted_by: "noonghunna"
+    tier: local
+    # Owed before a promotion gate: verify-stress, soak-continuous, quality-test.sh on QEngine.
+
   strata/qwen4-35b-a3b-balanced-single:
     # 2026-12-06 — bench.sh, verify-full.sh and verify-stress.sh on a fresh boot through switch.sh (Strata 0.2.28,
     # strata-q4-lite 0.1.75.1, GPU0, the compose's defaults: Balanced .strata, the Q8_0 n-gram table, int8 KV, MTP,

@@ -156,6 +156,10 @@ PER_ID = {
     # composes' REASONING_EFFORT; `off` is an engine spelling, not a rung. vLLM's day-0 Qwen4 image
     # (vllm/qwen4-35b-a3b-single-fast, engine vllm-qwen4, 2026-12-06) serves the same id with REASONING_EFFORT high.
     "qwen4-35b-a3b": (["low", "high", "xhigh"], "high", "llamacpp"),
+    # thinkingcap-qwen4-35b-a3b: QEngine only (qengine/thinkingcap-qwen4-35b-a3b-*, 🐣, 2026-12-23): the model's
+    # ladder plus the fold sources QEngine's Qwen4 path takes (medium -> high, minimal -> low, max -> xhigh; the engine
+    # pair's `maps`), and the composes' REASONING_EFFORT high when a request names none.
+    "thinkingcap-qwen4-35b-a3b": (["low", "high", "xhigh", "max", "medium", "minimal"], "high", "llamacpp"),
     # Strata's own ids for Qwen4 (strata/qwen4-35b-a3b-balanced-single, -ud-q4kxl-dual, 🐣, 2026-12-06): the model's
     # ladder plus the fold sources Strata's Qwen4 dialect takes (medium -> high, max -> xhigh, the engine pair's
     # `maps`), and the run config's high when a request names none (wire-probed on both).
@@ -214,6 +218,7 @@ PER_ID_ENGINES = {
     "inkling-2-mini": {"qengine", "strata-maya", "vllm-inkling"},
     "inkling-2-mini-sq-20": {"strata"},
     "qwen4-35b-a3b": {"llama-cpp-local", "qengine", "strata-maya", "vllm-qwen4"},
+    "thinkingcap-qwen4-35b-a3b": {"qengine"},
     "qwen4-35b-a3b-balanced": {"strata"},
     "qwen4-35b-a3b-ud-q4_k_xl": {"strata"},
     "nemochonk-compact": {"strata"},
@@ -271,7 +276,7 @@ served = set()
 by_file = {}
 for model_dir in ("qwen3.8-27b", "thinkingcap-qwen3.8-27b", "qwen3.8-flash-next",
                   "glm-5.3-flash", "hy4-flash", "inkling-2-mini", "qwen4-35b-a3b",
-                  "nemochonk-nano-95b-a7b", "muse-glimmer-1.5-30b"):
+                  "thinkingcap-qwen4-35b-a3b", "nemochonk-nano-95b-a7b", "muse-glimmer-1.5-30b"):
     for f in sorted(glob.glob(os.path.join(root, "models", model_dir, "*", "compose",
                                            "*", "*", "*.yml"))):
         doc = yaml.safe_load(open(f, encoding="utf-8")) or {}
@@ -318,8 +323,8 @@ for model_dir in ("qwen3.8-27b", "thinkingcap-qwen3.8-27b", "qwen3.8-flash-next"
 # generator's rule is "the compose's names, or the registry name when it declares none",
 # so the expected set here needs the same fallback.
 COVERED = {"qwen3.8-27b", "thinkingcap-qwen3.8-27b", "qwen3.8-flash-next", "glm-5.3-flash",
-           "hy4-flash", "inkling-2-mini", "qwen4-35b-a3b", "nemochonk-nano-95b-a7b",
-           "muse-glimmer-1.5-30b"}
+           "hy4-flash", "inkling-2-mini", "qwen4-35b-a3b", "thinkingcap-qwen4-35b-a3b",
+           "nemochonk-nano-95b-a7b", "muse-glimmer-1.5-30b"}
 sys.path.insert(0, os.path.join(root, "scripts", "lib"))     # the registry reader only
 from litellm_sync import registry_variants
 for _v in registry_variants(root):

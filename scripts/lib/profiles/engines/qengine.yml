@@ -183,6 +183,20 @@ effort:
         map. 1.7.1 changes server/app.py only in the --max-ctx help text and
         leaves think_budget.py alone, and 1.7.2 and 1.7.3 leave server/ untouched, so
         this holds on all three (not re-probed).
+    thinkingcap-qwen4-35b-a3b:
+      default_when_unset: high
+      supports_none: true
+      maps: {medium: high, minimal: low, max: xhigh}
+      evidence: >-
+        ThinkingCap-Qwen4-35B-A3B's config.json, chat template and tokenizer are
+        byte-identical to Qwen4-35B-A3B's (diffed 2026-12-23), so QEngine runs it
+        through the same Qwen4 path and renders the same template: the qwen4-35b-a3b
+        rules above apply unchanged (efforts xhigh / high / low / off, medium /
+        minimal / max folded first, none = thinking off, any other name HTTP 400;
+        QE_REASONING_EFFORT read as the default). The composes pass the same
+        QE_REASONING_EFFORT (default high) and the same budget map with its `high`
+        entry. BottleCap AI evaluated ThinkingCap at xhigh; that stays a request's
+        or REASONING_EFFORT's choice.
     nemochonk-nano-95b-a7b:
       default_when_unset: high
       # `none` is thinking off, which this model doesn't have: QEngine renders it as effort low, so it still reasons.
