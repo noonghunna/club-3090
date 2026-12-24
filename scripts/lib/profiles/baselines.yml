@@ -1341,7 +1341,7 @@ baselines:
     # MemAvailable fell 115.6 GiB. ⚠️ No 90K figure: both of bench's 90K prompts stalled (the layer-split stall,
     # docs/UPSTREAM.md, Project Maya issue 1948) and the engine's watchdog stopped it after 600 s, as on the 2026-12-21
     # boot (whose bench also overlapped a test suite on the host: 50.98 / 66.33 there). The figures below stay this
-    # v1.2.35 boot's. On the pinned v1.2.38 (2026-12-24, bench.sh only) both 90K prompts went through: 55.99 / 69.39,
+    # v1.2.35 boot's. On v1.2.38 (2026-12-24, bench.sh only) both 90K prompts went through: 55.99 / 69.39,
     # prefill 1,106 / 1,442 at 10K / 90K.
     narr_tps: 55.07
     code_tps: 70.88
@@ -1402,7 +1402,7 @@ baselines:
     # pinned in RAM; 47,760 MiB peak over both cards. Decode-class means; wall 50.95 / 66.32 (CV 2.2 / 4.3%);
     # MemAvailable fell 137.0 GiB. ⚠️ No 90K figure: both of bench's 90K prompts stalled (94,808 tokens at 0, 98,209
     # after 16,283; the layer-split stall, docs/UPSTREAM.md, Project Maya issue 1948) and the engine's watchdog stopped
-    # it after 600 s each time. The figures below stay this v1.2.35 boot's. On the pinned v1.2.38 (2026-12-24, bench.sh
+    # it after 600 s each time. The figures below stay this v1.2.35 boot's. On v1.2.38 (2026-12-24, bench.sh
     # only) both 90K prompts went through: 53.76 / 65.90, prefill 1,083 / 1,376 at 10K / 90K.
     narr_tps: 51.05
     code_tps: 66.54
@@ -1425,7 +1425,7 @@ baselines:
     # 90K warm-up (91,422 tokens) stalled at 0 (the layer-split stall, Project Maya issue 1948) and the watchdog
     # stopped the engine after 600 s; the measured 98,194-token prompt then went through, but bench's 748 tok/s
     # (ttft 131 s) counts the ~73 s restart (the engine log: read in ~56 s). The figures below stay this v1.2.35
-    # boot's. On the pinned v1.2.38 (2026-12-24, bench.sh then verify-full, 9 pass, 0 fail, 2 n/a, vision 4/4) both
+    # boot's. On v1.2.38 (2026-12-24, bench.sh then verify-full, 9 pass, 0 fail, 2 n/a, vision 4/4) both
     # 90K prompts went through: 57.54 / 80.94, prefill 704 / 1,811 at 10K / 90K.
     narr_tps: 56.78
     code_tps: 79.60
