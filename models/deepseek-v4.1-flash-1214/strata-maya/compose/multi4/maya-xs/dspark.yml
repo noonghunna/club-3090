@@ -36,9 +36,9 @@
 #              deadlock between the cards until the engine's 600 s watchdog stopped it (mw00/project-maya#1948;
 #              docs/UPSTREAM.md). bench.sh sends a warm-up and a measured prompt of 91K-98K tokens on each boot; on
 #              v1.2.35 all six with Maya-S and Maya-M on two RTX 3090s stalled, and Maya-M's warm-up on four. On
-#              the pinned v1.2.38 (2026-12-24, one boot each) all of them went through: Maya-S and Maya-M on two
-#              cards, and Maya-M on four. An image older than v1.2.37 (the rollback v1.2.36 included) lacks the
-#              warm-up upstream credits with the fix; there, send long prompts to the single-card slug.
+#              v1.2.38 (2026-12-24, one boot each) all of them went through: Maya-S and Maya-M on two cards, and
+#              Maya-M on four; v1.2.39, pinned since, changes no DeepSeek engine code. An image older than v1.2.37
+#              lacks the warm-up upstream credits with the fix; there, send long prompts to the single-card slug.
 # CPU-Offload-Host-RAM-GB: 45
 #   ⤷ MEASURED 2026-12-21: MemAvailable fell 40.8 GiB (43.8 GB) from 231.2 GiB idle to its low across
 #     bench.sh and verify-full; the CPU lane's pinned experts are 31.8 GB of it. The derived figure was
@@ -60,7 +60,7 @@
 # then up -d.
 services:
   strata-maya:
-    image: ${STRATA_MAYA_IMAGE:-ghcr.io/noonghunna/strata-maya-club3090@sha256:bd301eb9921fd43f9ec326ab542b5b47b74387486b439caafee91dd2a5d5aef7}
+    image: ${STRATA_MAYA_IMAGE:-ghcr.io/noonghunna/strata-maya-club3090@sha256:a262c27a43e20deab518a1908ad65379749dc408a7c5bf69914a374ba8be5b3a}
     container_name: ${ESTATE_CONTAINER:-strata-maya-deepseek41-flash-1214-multi4-maya-xs}
     restart: ${CLUB3090_RESTART:-unless-stopped}
     # root, with the launcher's group: what Maya writes to the data volume stays removable by the user
