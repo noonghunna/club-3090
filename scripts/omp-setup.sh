@@ -182,6 +182,8 @@ MODEL_FAMILIES = [
     # template reads reasoning_effort (low / medium / high / xhigh, default xhigh; no thinking off), and the 0.2.38
     # server's Muse dialect maps the same names (none / minimal -> low, max -> xhigh). supportsReasoningSummary false
     # is the conservative side of an unprobed claim; no thinking_token_budget (the model has no Qwen budget hook).
+    # QEngine's Glimmer engine (qengine/muse-glimmer-1.5-30b-{single,dual,multi3}, 🐣, 2026-12-24) serves the model id
+    # itself, renders the same template and folds the same names (server/formats/glimmer.py; engines/qengine.yml).
     {"models": ["muse-glimmer-1.5-30b"],
      "maxTokens": 32768,
      "compat": {"supportsReasoningEffort": True, "qwenTemplateReasoningEffort": True,

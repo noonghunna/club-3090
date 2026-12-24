@@ -8,6 +8,8 @@
 #   - Strata's own strata-glimmer engine (ghcr.io/niko1221/strata, the `strata` engine profile, 0.2.38+) from
 #     ISTA-DASLab's GSQ-RCO GGUF with Meta's DFlash-2 drafter and the vision projector beside it
 #     (strata/muse-glimmer-1.5-30b-iq3s-single).
+#   - QEngine's Glimmer engine (ghcr.io/bpx03/qengine, the `qengine` engine profile, 2.7.0+) from Meta's own INT4
+#     checkpoint with its assistant drafter, on one, two or three cards (qengine/muse-glimmer-1.5-30b-{single,dual,multi3}).
 schema_version: 1
 id: muse-glimmer-1.5-30b
 display_name: Muse-Glimmer 1.5 30B (Meta, dense, vision)
@@ -15,7 +17,8 @@ description: >-
   Meta Muse-Glimmer 1.5 30B — a dense 30B vision-language reasoning model (52 layers: 13 full-attention
   and 39 sliding-window layers of 2,048 tokens, GQA 32/2; 1M trained context; reasoning effort low /
   medium / high / xhigh, default xhigh, no thinking off; tool calls; image input), served from
-  ISTA-DASLab's GSQ-RCO IQ3_S GGUF with Meta's DFlash-2 drafter by Strata's strata-glimmer engine on one 3090.
+  ISTA-DASLab's GSQ-RCO IQ3_S GGUF with Meta's DFlash-2 drafter by Strata's strata-glimmer engine on one 3090,
+  and from Meta's own INT4 checkpoint with its assistant drafter by QEngine on one, two or three cards.
 family: muse-glimmer-swa-dense
 # Arch: MuseGlimmerForConditionalGeneration (model_type muse_glimmer; text_config model_type muse_glimmer_text).
 facts_source:
@@ -31,12 +34,16 @@ head_dim_attn: 128               # text_config.head_dim
 sliding_window: 2048             # text_config.sliding_window
 attention_k_eq_v: false
 max_ctx_supported: 1048576       # text_config.max_position_embeddings (trained, no rope scaling); the compose ships 262144
-vision_capable: true             # the ViT-G/14 projector (mmproj-Muse-Glimmer-1.5-30B-Q8_0.gguf) beside the model
+vision_capable: true             # the ViT-G/14 projector (mmproj-Muse-Glimmer-1.5-30B-Q8_0.gguf) beside the model;
+                                 # Meta's INT4 checkpoint carries the encoder in its shard 4 (QEngine reads it there)
 kv_calc_supported: false         # strata-glimmer sizes its own KV (auto: fp16 to 64K, q8_0 past it on a 24 GB card);
-                                 # tools/kv-calc.py is not wired to this engine
-valid_tp: [1]                    # strata-glimmer: one card here (Strata's own plan for a 24 GB card puts it all on it)
+                                 # QEngine's Glimmer engine sizes its own pool too (4-bit K/V in the 13 global layers);
+                                 # tools/kv-calc.py is wired to neither engine
+valid_tp: [1]                    # strata-glimmer: one card here (Strata's own plan for a 24 GB card puts it all on it);
+                                 # QEngine runs one to three (engines/qengine.yml valid_tp_by_family)
 compatible_drafters: []          # Meta's DFlash-2 drafter (dflash-*.gguf) ships in the weights folder and Strata's setup
-                                 # finds it beside the model; it is not a club drafter
+                                 # finds it beside the model; QEngine reads Meta's INT4 assistant (weights variant
+                                 # meta-qat-int4-assistant) from a sibling folder. Neither is a club drafter
 requires_genesis: false
 default_weight_variant: ista-iq3s
 
@@ -54,6 +61,11 @@ effort:
     none / off / minimal / disabled / false as low and max / maximum as xhigh (no off:
     "the closest request is low"), and strata_control/glimmer_family.py
     DEFAULT_REASONING = "xhigh". Read in the pinned 0.2.38 image; not yet a measured ladder.
+    QEngine 2.7.0 renders the checkpoint's own chat_template.jinja (server/model_profile.py
+    "glimmer": own_template=True) and server/formats/glimmer.py folds the names first:
+    EFFORTS none / minimal -> low, max -> xhigh, EffortRules(levels low / medium / high /
+    xhigh, unset xhigh, refuses=True): any other name is refused. Read in the pinned
+    2.7.0-vision image's source; not yet wire-probed.
 
 weights:
   # ISTA-DASLab's GSQ-RCO GGUFs of Muse-Glimmer 1.5 30B, at the revision Strata 0.2.38 pins
@@ -78,3 +90,57 @@ weights:
     engine: strata
     kind: main
     manual_note: "🐣 ISTA-DASLab's GSQ-RCO IQ3_S GGUF of Meta Muse-Glimmer 1.5 30B (13.44 GB), Strata's own pick for a 16-24 GB card, with Meta's DFlash-2 drafter (Q4_K, 1.65 GB) and the ViT-G/14 vision projector (Q8_0, 2.06 GB) beside it. Strata's strata-glimmer engine (0.1.90 in the pinned 0.2.38 image) reads them; setup exports the tokenizer and chat template from the GGUF. The repo also holds IQ2_XS, IQ2_S, IQ3_XXS and a BF16 projector; `files:` scopes the fetch to this set. License: Apache-2.0, with Meta's Muse Glimmer 1.5 USAGE_POLICY.md."
+  # Meta's own INT4 checkpoint of Muse-Glimmer 1.5 30B and its assistant (the DFlash2 drafter), at the revisions
+  # QEngine 2.7.0 was tested with (upstream docs/models/muse-glimmer-1.5.md: "I tested these revisions"). Both
+  # quantization-aware trained, read by QEngine's Glimmer engine (libqglimmer.so) with no conversion. Sizes: DECIMAL
+  # GB, the repo's byte counts at those revisions (16,048,785,913 B and 1,750,465,110 B).
+  meta-qat-int4:
+    path: muse-glimmer-1.5-30b-int4
+    local_subdir: muse-glimmer-1.5-30b-int4
+    size_gb: 16.05
+    format: meta-fractional-q4
+    status: incubating
+    hf_repo: meta-models/Muse-Glimmer-1.5-30B-INT4
+    revision: a40eef960bfbb0afd41ced4ba1fc168f46d968bf
+    shards: 4
+    files:
+      - model-00001-of-00004.safetensors
+      - model-00002-of-00004.safetensors
+      - model-00003-of-00004.safetensors
+      - model-00004-of-00004.safetensors
+      - model.safetensors.index.json
+      - config.json
+      - generation_config.json
+      - chat_template.jinja
+      - tokenizer.json
+      - tokenizer_config.json
+      - processor_config.json
+      - packed_quant_config.json
+      - qat_quantization_spec.json
+      - LICENSE
+      - README.md
+      - USAGE_POLICY.md
+    verify_glob: "model-0000[1-4]-of-00004.safetensors"
+    engine: qengine
+    kind: main
+    manual_note: "🐣 Meta's own INT4 checkpoint of Muse-Glimmer 1.5 30B as published (Apache-2.0, with Meta's USAGE_POLICY.md; 16.05 GB): quantization-aware trained, weights in Meta's fractional_q4 packing (uint4 codes, an fp16 scale and a fractional zero point per group), INT8 activations, a 4-bit K/V cache in the 13 global layers; shards 1-3 the language model, shard 4 the vision encoder. QEngine 2.7.0's Glimmer engine reads it with no conversion, on one 24 GB card or on two or three."
+  meta-qat-int4-assistant:
+    path: muse-glimmer-1.5-30b-int4-assistant
+    local_subdir: muse-glimmer-1.5-30b-int4-assistant
+    size_gb: 1.75
+    format: meta-fractional-q4
+    status: incubating
+    hf_repo: meta-models/Muse-Glimmer-1.5-30B-INT4-assistant
+    revision: 1966a87abdb368b106ae19d1382667ecf6d0b928
+    files:
+      - model.safetensors
+      - model.safetensors.index.json
+      - config.json
+      - packed_quant_config.json
+      - LICENSE
+      - README.md
+      - USAGE_POLICY.md
+    verify_glob: "model.safetensors"
+    engine: qengine
+    kind: draft
+    manual_note: "Meta's assistant for Muse-Glimmer-1.5-30B-INT4 (Apache-2.0; 1.75 GB): a DFlash2 block drafter (DFlash2DraftModel, 5 layers) in the same fractional_q4 INT4 packing. QEngine 2.7.0 reads it from the model's folder name plus -assistant, where the qengine composes mount it read-only, and drafts blocks of up to 15 tokens that the model checks in one step; without it the model writes one token per step (upstream: 60 tok/s on one RTX 3090)."

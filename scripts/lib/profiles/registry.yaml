@@ -9265,6 +9265,108 @@ entries:
     weights_companions: []
     gateway: false
     serve_aliases: []
+  qengine/muse-glimmer-1.5-30b-single:
+    origin: core
+    model: muse-glimmer-1.5-30b
+    weights_variant: meta-qat-int4
+    workload: long-ctx-single
+    engine: qengine
+    drafter: null
+    spec_method: dflash2
+    kv_format: fractional_q4
+    act_format: int8
+    act8_capable: false
+    offload: null
+    moe_cache: false
+    vision: true
+    host_ram_gb: null
+    kv_offload: null
+    chat_template: native
+    tp: 1
+    max_ctx: 262144
+    max_num_seqs: 16
+    mem_util: null
+    compose_path: models/muse-glimmer-1.5-30b/qengine/compose/single/meta-qat-int4/dflash2.yml
+    requires_nvlink: false
+    requires_homogeneous_arch: false
+    required_engine_features: []
+    default_port: 8267
+    kvcalc_key: SKIP
+    status: incubating
+    status_note: "🐣 Incubating: a new model's first slugs on this engine; verify-stress, soak and quality-test.sh not run here. Booted here 2026-12-24 (QEngine 2.7.0, GPU0, 230 W): bench.sh 109 / 192 tok/s narrative / code, prefill 2,240 / 1,869 tok/s at 10K / 90K, verify-full 10 pass / 0 fail / 2 n/a (vision 4/4). QEngine's Glimmer engine (libqglimmer.so, from 2.7.0) reads Meta's own INT4 checkpoint as published, with no conversion: quantization-aware trained INT4 weights, INT8 activations, a 4-bit K/V cache in the 13 global layers (bf16 in the 39 sliding-window layers); Meta's assistant model drafts blocks of up to 15 tokens (the same text as without it); up to 16 conversations, images and video. Efforts low / medium / high / xhigh (default); the model always reasons, so thinking off is served as low. One 24 GB card, everything in VRAM. Upstream on one RTX 3090 (2.7.0 release build): club-3090 bench.sh 160 / 288 tok/s narrative / code, prefill 3,683 / 3,054 tok/s at 10K / 90K; 8-pack at xhigh 133 of 150."
+    weights_companions:
+      - meta-qat-int4-assistant
+    gateway: false
+    serve_aliases: []
+    required_sm: 8.6
+  qengine/muse-glimmer-1.5-30b-dual:
+    origin: core
+    model: muse-glimmer-1.5-30b
+    weights_variant: meta-qat-int4
+    workload: multi-stream-tenant
+    engine: qengine
+    drafter: null
+    spec_method: dflash2
+    kv_format: fractional_q4
+    act_format: int8
+    act8_capable: false
+    offload: null
+    moe_cache: false
+    vision: true
+    host_ram_gb: null
+    kv_offload: null
+    chat_template: native
+    tp: 2
+    max_ctx: 262144
+    max_num_seqs: 16
+    mem_util: null
+    compose_path: models/muse-glimmer-1.5-30b/qengine/compose/dual/meta-qat-int4/dflash2.yml
+    requires_nvlink: false
+    requires_homogeneous_arch: false
+    required_engine_features: []
+    default_port: 8268
+    kvcalc_key: SKIP
+    status: incubating
+    status_note: "🐣 Incubating: a new model's first slugs on this engine; verify-stress, soak and quality-test.sh not run here. Booted here 2026-12-24 (QEngine 2.7.0, the NVLinked GPU0 + GPU1, 230 W): bench.sh 207 / 366 tok/s narrative / code, prefill 4,312 / 3,523 tok/s at 10K / 90K, verify-full 10 pass / 0 fail / 2 n/a (vision 4/4). QEngine's Glimmer engine (libqglimmer.so, from 2.7.0) reads Meta's own INT4 checkpoint as published, with no conversion: quantization-aware trained INT4 weights, INT8 activations, a 4-bit K/V cache in the 13 global layers (bf16 in the 39 sliding-window layers); Meta's assistant model drafts blocks of up to 15 tokens (the same text as without it); up to 16 conversations, images and video. Efforts low / medium / high / xhigh (default); the model always reasons, so thinking off is served as low. Two cards, every layer shared, GPU-to-GPU P2P when granted (else host RAM: the same text, slower); the engine may leave a card out (the log says why). Upstream on two RTX 3090s with P2P: bench.sh 243 / 411 tok/s narrative / code, prefill 7,067 / 5,919 tok/s at 10K / 90K."
+    weights_companions:
+      - meta-qat-int4-assistant
+    gateway: false
+    serve_aliases: []
+    required_sm: 8.6
+  qengine/muse-glimmer-1.5-30b-multi3:
+    origin: core
+    model: muse-glimmer-1.5-30b
+    weights_variant: meta-qat-int4
+    workload: multi-stream-tenant
+    engine: qengine
+    drafter: null
+    spec_method: dflash2
+    kv_format: fractional_q4
+    act_format: int8
+    act8_capable: false
+    offload: null
+    moe_cache: false
+    vision: true
+    host_ram_gb: null
+    kv_offload: null
+    chat_template: native
+    tp: 3
+    max_ctx: 262144
+    max_num_seqs: 16
+    mem_util: null
+    compose_path: models/muse-glimmer-1.5-30b/qengine/compose/multi3/meta-qat-int4/dflash2.yml
+    requires_nvlink: false
+    requires_homogeneous_arch: false
+    required_engine_features: []
+    default_port: 8269
+    kvcalc_key: SKIP
+    status: incubating
+    status_note: "🐣 Incubating: a new model's first slugs on this engine; verify-stress, soak and quality-test.sh not run here. Booted here 2026-12-24 (QEngine 2.7.0, GPUs 0-2, 230 W; only cards 0 and 1 share NVLink): bench.sh 145 / 237 tok/s narrative / code, 30-35 % slower replies than the dual slug on the same rig (the engine measured its card-to-card stores at about 2 GB/s and logged slow links), but faster prompt reading: 5,947 / 5,317 tok/s at 10K / 90K; verify-full 10 pass / 0 fail / 2 n/a (vision 4/4). QEngine's Glimmer engine (libqglimmer.so, from 2.7.0) reads Meta's own INT4 checkpoint as published, with no conversion: quantization-aware trained INT4 weights, INT8 activations, a 4-bit K/V cache in the 13 global layers (bf16 in the 39 sliding-window layers); Meta's assistant model drafts blocks of up to 15 tokens (the same text as without it); up to 16 conversations, images and video. Efforts low / medium / high / xhigh (default); the model always reasons, so thinking off is served as low. Three cards, the most this engine uses, every layer shared, GPU-to-GPU P2P when granted (else host RAM: the same text, slower); the engine may leave a card out (the log says why). Upstream on three RTX 3090s with P2P: bench.sh 339 / 590 tok/s narrative / code, prefill 10,232 / 8,631 tok/s at 10K / 90K."
+    weights_companions:
+      - meta-qat-int4-assistant
+    gateway: false
+    serve_aliases: []
+    required_sm: 8.6
   strata-maya/nemochonk-nano-95b-a7b-single-maya-s:
     origin: core
     model: nemochonk-nano-95b-a7b
