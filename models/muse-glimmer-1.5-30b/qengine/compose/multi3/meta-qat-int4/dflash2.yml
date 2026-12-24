@@ -28,6 +28,10 @@
 #              TWO (dual: 207 / 366): the engine's start-up probe measured its stores to the other cards at about 2 GB/s
 #              and logged that the links between the cards are slow. Prompts are still read faster than on two cards
 #              (+38 % / +51 % at 10K / 90K). Where only two of the cards share NVLink, the dual slug replies faster.
+#              With QE_P2P=0 (everything through host RAM, its own boot) the same cards reply at 180 / 307 (+24 / +30 %;
+#              prefill 6,212 / 5,327; verify-full the same), still below two: in this VM one card storing into two PCIe
+#              peers at once falls to about 2 GB/s, and the host path's stores into pinned memory reach 3.5-6 GB/s
+#              (docs/UPSTREAM.md, QEngine #197). One launch: QE_P2P=0 bash scripts/switch.sh --force <this slug>.
 #              Incubating: a new model's first slugs on this engine; verify-stress, soak and quality-test.sh not run
 #              here. QEngine is MIT-licensed; the weights are Apache-2.0 with Meta's USAGE_POLICY.md. The model always
 #              reasons: ENABLE_THINKING=false (and a request's thinking off) is served as effort low. Efforts are low,
@@ -73,7 +77,8 @@
 #                     other programs, e.g. a desktop on one of the cards
 #   QE_VISION_CARDS   how many cards compute a video's frames (all in use; 1 = the first card only, which takes longer)
 #   QE_P2P            0: the cards exchange everything through host RAM (auto: GPU-to-GPU P2P when the driver grants it);
-#                     the same text either way
+#                     the same text either way; 24-30 % faster replies on the reference rig, where only cards 0 and 1
+#                     share NVLink (Caveats)
 #   GLIMMER_FRONT     0: off. On (the default), the middle card keeps copies of the oldest parts of long conversations
 #                     and computes on them, so new text behind a long history is read faster (upstream: up to a tenth);
 #                     it uses what is free there and leaves 0.6 GB. The middle card helps with videos only while it is on
