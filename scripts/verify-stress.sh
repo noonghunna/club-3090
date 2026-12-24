@@ -1138,8 +1138,19 @@ PYEOF
       pass "IDE-agent one-shot OK — ${completion_tokens} completion tokens (${content_chars} chars), finish=${finish}"
       ;;
     500)
-      fail "HTTP 500 — likely Cliff 1 mech B (inductor FFN intermediate OOM)" \
-           "This is club-3090#16. Real IDE-agent workloads will crash on this compose. Switch to tools-text.yml (fp8 KV path with PN8) until Genesis PN25 lands default-on. Server logs: docker logs ${CONTAINER} 2>&1 | grep -B5 -A5 empty_strided_cuda"
+      # llama.cpp answers 500 when its chat parser can't read the reply, with the engine
+      # still up: Muse-Glimmer 1.5 addresses a tool even under tool_choice "none", and the
+      # Muse dialect builds no rule for that turn (llama.cpp#35191 in docs/UPSTREAM.md,
+      # #2353). That is not Cliff 1, so name it and show the server's own words.
+      local err_body
+      err_body="$(head -c 300 "${resp_file}" 2>/dev/null | tr '\n' ' ')"
+      if [[ "$err_body" == *"peg-native format"* ]]; then
+        fail "HTTP 500 — llama.cpp's chat parser rejected the reply (a tool call under tool_choice none); not Cliff 1, the engine is up" \
+             "Server body: ${err_body}. The fix is upstream and open: llama.cpp#35191 (docs/UPSTREAM.md)."
+      else
+        fail "HTTP 500 — likely Cliff 1 mech B (inductor FFN intermediate OOM)" \
+             "This is club-3090#16. Real IDE-agent workloads will crash on this compose. Switch to tools-text.yml (fp8 KV path with PN8) until Genesis PN25 lands default-on. Server logs: docker logs ${CONTAINER} 2>&1 | grep -B5 -A5 empty_strided_cuda"
+      fi
       ;;
     000)
       fail "no HTTP response (timeout or container died)" \
