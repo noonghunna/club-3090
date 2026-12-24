@@ -19,8 +19,8 @@ Its profile declares `type: strata` and `lineage.relation: new`, and the tooling
 
 From 0.2.1 Strata publishes its own Docker images, built by its `docker-images` workflow from the signed engine packages of each release: `ghcr.io/niko1221/strata:<release>-<flavor>`. The slugs pin the digest of `<release>-cuda13` (RTX 20–50 and the A-series, NVIDIA driver 580 or newer), and the launchers inject it as `STRATA_IMAGE`. Export `STRATA_IMAGE` in the shell to try another image for one launch; a saved value loses to the pin.
 
-- **Pinned:** 0.2.41 (engine 0.1.93), since 2026-12-23 (0.2.40, engine 0.1.91, from 2026-12-23).
-  The bundled `strata-nemochonk`, `strata-glimmer`, `strata-dsv41` and `strata-q4-lite` engines are 0.1.93 too (0.1.91 / 0.1.91 / 0.1.91 / 0.1.89 in 0.2.40's image); `strata-inkling` stays 0.1.83, byte-identical. `strata-dsv41` is DeepSeek-V4.1-Flash-1214 (no slug here). From 0.1.91 the main engine ships no `strata-split-2-sm86` / `-sm120` two-card split binaries.
+- **Pinned:** 0.2.42 (engine 0.1.94), since 2026-12-24 (0.2.41, engine 0.1.93, from 2026-12-23).
+  The bundled `strata-nemochonk`, `strata-glimmer`, `strata-dsv41` and `strata-q4-lite` engines are 0.1.94 too (all four 0.1.93 in 0.2.41's image); `strata-inkling` stays 0.1.83, byte-identical. `strata-dsv41` is DeepSeek-V4.1-Flash-1214 (no slug here). From 0.1.91 the main engine ships no `strata-split-2-sm86` / `-sm120` two-card split binaries.
 - **Before 0.2.1** upstream published no Linux image, and club-3090 built `ghcr.io/noonghunna/strata-club3090` from upstream's Dockerfile, with ggml's CPU code for an AVX2 baseline (the last one, v0.1.45, until 2026-10-20). Upstream's image now builds that way itself.
 - x86-64 with AVX2 only (no DGX Spark).
 
