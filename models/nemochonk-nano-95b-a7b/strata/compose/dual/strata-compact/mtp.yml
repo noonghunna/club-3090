@@ -27,7 +27,7 @@
 #              Host needs NVIDIA driver >= 580 (CUDA 13) and an AVX2 CPU; x86-64 only. Model license: Mistral 5
 #              Ecosystem Open-Weight License (modified MIT; Model-as-a-Service or > $1B 12-month revenue needs
 #              Mistral's separate commercial license).
-#              MEASURED 2026-12-20 through switch.sh on the pinned 0.2.36 image (strata-nemochonk 0.1.87),
+#              MEASURED 2026-12-20 through switch.sh on 0.2.36, the pin then (strata-nemochonk 0.1.87),
 #              two cards (RTX 3090 + RTX 3090 Ti), the mounted weights read-only at /gguf: ready in 68 s
 #              at the first start (setup checked the files, planned 37.9 GiB across "2 cards together,
 #              fits in video memory" with tier A, and started; the engine log shows Main GPU 1 / Helper

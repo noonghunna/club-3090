@@ -116,17 +116,46 @@ need(isinstance(v0["weights_companions"], list),
      f"variant.weights_companions must be list (got {type(v0['weights_companions']).__name__})")
 need(isinstance(v0["vision"], bool),
      f"variant.vision must be bool (got {type(v0['vision']).__name__})")
-# The Qwen4 slugs serve images under non-vision workloads, and two of them are
-# text-only: the facet follows each compose's own `Vision:` header (#2332), or the
-# LiteLLM route tells clients the wrong thing.
-_vision_rx = re.compile(r"^#\s+Vision:\s*(yes|no)\b", re.M)
+# The vision facet follows each compose's own `Vision:` header (#2332), or the
+# LiteLLM route tells clients the wrong thing: until 2026-12-24 every slug outside a
+# vision-coding workload emitted false, 151 of them with the tower loaded. Every live
+# curated slug is checked. The header's first words decide; an unknown form fails, so
+# a new compose says yes or no. Measured or inferred doesn't matter here: the flag
+# says the default boot loads the tower, and the header records the evidence.
+_vision_rx = re.compile(r"^#\s+Vision:\s*(.*)$", re.M)
+_VISION_ON = re.compile(r"(yes|tower present|measured working|available|⚠️\s*unprobed on this topology"
+                        r"|base is vl-capable \(tower resident\))", re.I)
+_VISION_OFF = re.compile(r"(no\b|off\b|⛔\s*not in this gguf)", re.I)
+# Loads the tower on one tier only, so the default boot depends on the card.
+_VISION_UNCHECKED = re.compile(r"full tier: tower loaded", re.I)
+
+def _header_vision(text):
+    h = re.sub(r"^✅\s*", "", text.strip())
+    if _VISION_UNCHECKED.match(h):
+        return None
+    if _VISION_ON.match(h):
+        return "served text-only here" not in h.lower()
+    if _VISION_OFF.match(h):
+        return False
+    return "unknown"
+
 qwen4 = [v for v in d["variants"] if v["model"].endswith("qwen4-35b-a3b") and v["source"] == "curated"]
 need({v["vision"] for v in qwen4} == {True, False}, "expected both vision and text-only Qwen4 slugs")
-for v in qwen4:
+_live = [v for v in d["variants"] if v["source"] == "curated" and v["status"] != "deprecated"]
+_vision_seen = {True: 0, False: 0}
+for v in _live:
     m = _vision_rx.search(Path(v["compose_path"]).read_text(encoding="utf-8"))
-    need(m is not None, f"{v['slug']}: no yes/no `Vision:` line in the compose header")
-    need(v["vision"] == (m[1] == "yes"),
-         f"{v['slug']}: vision={v['vision']} but its compose header says Vision: {m[1]}")
+    need(m is not None, f"{v['slug']}: no `Vision:` line in the compose header")
+    want = _header_vision(m[1])
+    need(want != "unknown", f"{v['slug']}: `Vision: {m[1][:60]}` is not a form this check reads; start it with yes or no")
+    if want is None:
+        continue
+    _vision_seen[want] += 1
+    need(v["vision"] == want,
+         f"{v['slug']}: vision={v['vision']} but its compose header says Vision: {m[1][:80]}")
+# A parser that read every header as one value would pass the loop above.
+need(_vision_seen[True] >= 100 and _vision_seen[False] >= 50,
+     f"vision header check read too few of each side: {_vision_seen}")
 need(isinstance(v0["port"], int), f"variant.port must be int (got {type(v0['port']).__name__})")
 need(v0["source"] == "curated", f"variant.source default must be 'curated' (got {v0['source']!r})")
 # configured_ctx is an int (or None) — the exact registry max_ctx behind ctx_label.

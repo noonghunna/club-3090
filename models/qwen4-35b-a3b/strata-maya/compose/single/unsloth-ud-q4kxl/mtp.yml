@@ -12,8 +12,8 @@
 #   Drafter:   MTP — the model's own block in the main part, with --drafting auto (maya-qwen4moe measures at its first
 #              start whether drafting pays on this PC and keeps the answer in its calibration file on the data volume)
 #   KV:        Q8_0 (--kv q8, Maya's default on the GPU; KV=f16 keeps 16 bits)
-#   Vision:    no (v1.2.5's GPU backend reads tokens only: pictures need maya-qwen4moe's CPU backend, which logs
-#              "pictures are off, text only" when given the reader on CUDA)
+#   Vision:    no (this compose passes no picture reader. Maya's GPU backend reads pictures from v1.2.6 (--mmproj,
+#              `mw00/project-maya#1586`); v1.2.5, where this slug was validated, read tokens only on CUDA. Not re-tested)
 #   Max ctx:   262144. NOT 131072, Maya's own setup default: at 131072 the same card takes a faster prompt path
 #              (~228 tok/s) that returns NaN logits on the first long prompt (5,592 tokens) and on every request after
 #              it until a restart; at 262144 prompts are read at ~85-90 tok/s and recalled (5.6K, 26K; 2026-12-07)

@@ -21,8 +21,8 @@
 #              windows; #1999)
 #   Max ctx:   262144
 #   Genesis:   none
-#   Status:    🧪 Experimental — not booted here: the reference rig has two cards, so this slug is
-#              community-validated by design
+#   Status:    🧪 Experimental — not booted here yet, community-validated: the reference rig had two cards
+#              when this slug was added and has had four since 2026-12-19, so a boot here is open work
 #   Best for:  QEngine's tuned setup: many concurrent chats on three 3090s (16 slots, full 262K context)
 # ---------------------------------------------------------------------------
 # Requires-min-vram-gb: 16

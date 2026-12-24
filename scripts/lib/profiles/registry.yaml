@@ -65,7 +65,7 @@ entries:
     act8_capable: false
     offload: null
     moe_cache: false
-    vision: false
+    vision: true
     host_ram_gb: null
     kv_offload: null
     chat_template: froggeric
@@ -97,7 +97,7 @@ entries:
     act8_capable: false
     offload: null
     moe_cache: false
-    vision: false
+    vision: true
     host_ram_gb: null
     kv_offload: null
     chat_template: froggeric
@@ -129,7 +129,7 @@ entries:
     act8_capable: false
     offload: null
     moe_cache: false
-    vision: false
+    vision: true
     host_ram_gb: null
     kv_offload: null
     chat_template: froggeric
@@ -161,7 +161,7 @@ entries:
     act8_capable: false
     offload: null
     moe_cache: false
-    vision: false
+    vision: true
     host_ram_gb: null
     kv_offload: null
     chat_template: froggeric
@@ -225,7 +225,7 @@ entries:
     act8_capable: false
     offload: null
     moe_cache: false
-    vision: false
+    vision: true
     host_ram_gb: null
     kv_offload: null
     chat_template: froggeric
@@ -257,7 +257,7 @@ entries:
     act8_capable: false
     offload: null
     moe_cache: false
-    vision: false
+    vision: true
     host_ram_gb: null
     kv_offload: null
     chat_template: froggeric
@@ -289,7 +289,7 @@ entries:
     act8_capable: false
     offload: null
     moe_cache: false
-    vision: false
+    vision: true
     host_ram_gb: null
     kv_offload: null
     chat_template: froggeric
@@ -323,7 +323,7 @@ entries:
     act8_capable: false
     offload: null
     moe_cache: false
-    vision: false
+    vision: true
     host_ram_gb: null
     kv_offload: null
     chat_template: froggeric
@@ -1197,7 +1197,7 @@ entries:
     act8_capable: false
     offload: null
     moe_cache: false
-    vision: false
+    vision: true
     host_ram_gb: null
     kv_offload: null
     chat_template: gemma-canonical
@@ -1230,7 +1230,7 @@ entries:
     act8_capable: false
     offload: null
     moe_cache: false
-    vision: false
+    vision: true
     host_ram_gb: null
     kv_offload: null
     chat_template: gemma-canonical
@@ -1749,7 +1749,7 @@ entries:
     act8_capable: false
     offload: null
     moe_cache: false
-    vision: false
+    vision: true
     host_ram_gb: null
     kv_offload: null
     chat_template: froggeric
@@ -1781,7 +1781,7 @@ entries:
     act8_capable: false
     offload: null
     moe_cache: false
-    vision: false
+    vision: true
     host_ram_gb: null
     kv_offload: null
     chat_template: froggeric
@@ -1815,7 +1815,7 @@ entries:
     act8_capable: false
     offload: null
     moe_cache: false
-    vision: false
+    vision: true
     host_ram_gb: null
     kv_offload: null
     chat_template: froggeric
@@ -1849,7 +1849,7 @@ entries:
     act8_capable: false
     offload: null
     moe_cache: false
-    vision: false
+    vision: true
     host_ram_gb: null
     kv_offload: null
     chat_template: froggeric
@@ -1915,7 +1915,7 @@ entries:
     act8_capable: false
     offload: null
     moe_cache: false
-    vision: false
+    vision: true
     host_ram_gb: null
     kv_offload: null
     chat_template: froggeric
@@ -2131,7 +2131,7 @@ entries:
     act8_capable: false
     offload: null
     moe_cache: false
-    vision: false
+    vision: true
     host_ram_gb: null
     kv_offload: null
     chat_template: native
@@ -2166,7 +2166,7 @@ entries:
     act8_capable: false
     offload: null
     moe_cache: false
-    vision: false
+    vision: true
     host_ram_gb: null
     kv_offload: null
     chat_template: native
@@ -2201,7 +2201,7 @@ entries:
     act8_capable: false
     offload: null
     moe_cache: false
-    vision: false
+    vision: true
     host_ram_gb: null
     kv_offload: null
     chat_template: native
@@ -2236,7 +2236,7 @@ entries:
     act8_capable: false
     offload: engine
     moe_cache: false
-    vision: false
+    vision: true
     host_ram_gb: 12
     kv_offload: null
     chat_template: native
@@ -2316,7 +2316,7 @@ entries:
     default_port: 8239
     kvcalc_key: SKIP
     status: incubating
-    status_note: "Qwen4-35B-A3B on one card on Project Maya's maya-qwen4moe (v1.2.0 on; Qwen4 engine by Peasant Smith / Project Maya - https://github.com/mw00/project-maya): unsloth's UD-Q4_K_XL GGUF read in place (the n-gram table from its second part), 7,302 of 10,240 routed experts in VRAM and the rest in host RAM (the CPU lane computes them), Q8_0 KV, the model's own MTP block with --drafting auto (measured off on a 3090), text only (the GPU backend reads no pictures in v1.2.5), one request at a time, 262,144 tokens. VRAM_RESERVE_GB=5 by default: without a reserve v1.2.5 stops out of memory at start on a 24 GB card (mw00/project-maya#1606). Context 262,144, not Maya's own 131,072: at 131,072 a faster prompt path returns NaN logits on the first long prompt and on every request after it until a restart. Validated 2026-12-07 through switch.sh on the pinned v1.2.5 image (dfdbf3db), one RTX 3090 at 390 W: ready 8 s, verify-full all pass, needles recalled at 5.6K and 26K tokens, effort off / low / high / max probed, host RAM -9 GiB at ready; bench.sh on its own boot (the same build) 49.19 / 50.03 tok/s narrative / code, TTFT 27 ms, but prompts read at only 89 / 83 tok/s at 10K / 90K (a 90K prompt ~19 min). verify-stress not run (its ladder would take hours at that prompt speed)."
+    status_note: "Qwen4-35B-A3B on one card on Project Maya's maya-qwen4moe (v1.2.0 on; Qwen4 engine by Peasant Smith / Project Maya - https://github.com/mw00/project-maya): unsloth's UD-Q4_K_XL GGUF read in place (the n-gram table from its second part), 7,302 of 10,240 routed experts in VRAM and the rest in host RAM (the CPU lane computes them), Q8_0 KV, the model's own MTP block with --drafting auto (measured off on a 3090), text only (this compose passes no picture reader; Maya's GPU backend reads pictures from v1.2.6, not in v1.2.5, where this slug was validated), one request at a time, 262,144 tokens. VRAM_RESERVE_GB=5 by default: without a reserve v1.2.5 stops out of memory at start on a 24 GB card (mw00/project-maya#1606). Context 262,144, not Maya's own 131,072: at 131,072 a faster prompt path returns NaN logits on the first long prompt and on every request after it until a restart. Validated 2026-12-07 through switch.sh on the pinned v1.2.5 image (dfdbf3db), one RTX 3090 at 390 W: ready 8 s, verify-full all pass, needles recalled at 5.6K and 26K tokens, effort off / low / high / max probed, host RAM -9 GiB at ready; bench.sh on its own boot (the same build) 49.19 / 50.03 tok/s narrative / code, TTFT 27 ms, but prompts read at only 89 / 83 tok/s at 10K / 90K (a 90K prompt ~19 min). verify-stress not run (its ladder would take hours at that prompt speed)."
     weights_companions: []
     gateway: false
     serve_aliases: []
@@ -2333,7 +2333,7 @@ entries:
     act8_capable: false
     offload: tensor-override
     moe_cache: true
-    vision: false
+    vision: true
     host_ram_gb: 142
     kv_offload: null
     chat_template: native
@@ -2369,7 +2369,7 @@ entries:
     act8_capable: false
     offload: tensor-override
     moe_cache: true
-    vision: false
+    vision: true
     host_ram_gb: 142
     kv_offload: null
     chat_template: native
@@ -2405,7 +2405,7 @@ entries:
     act8_capable: false
     offload: tensor-override
     moe_cache: true
-    vision: false
+    vision: true
     host_ram_gb: 142
     kv_offload: null
     chat_template: native
@@ -2441,7 +2441,7 @@ entries:
     act8_capable: false
     offload: tensor-override
     moe_cache: true
-    vision: false
+    vision: true
     host_ram_gb: 110
     kv_offload: null
     chat_template: native
@@ -2477,7 +2477,7 @@ entries:
     act8_capable: false
     offload: tensor-override
     moe_cache: true
-    vision: false
+    vision: true
     host_ram_gb: 110
     kv_offload: null
     chat_template: native
@@ -2513,7 +2513,7 @@ entries:
     act8_capable: false
     offload: tensor-override
     moe_cache: true
-    vision: false
+    vision: true
     host_ram_gb: 110
     kv_offload: null
     chat_template: native
@@ -2549,7 +2549,7 @@ entries:
     act8_capable: false
     offload: tensor-override
     moe_cache: true
-    vision: false
+    vision: true
     host_ram_gb: 110
     kv_offload: null
     chat_template: native
@@ -2585,7 +2585,7 @@ entries:
     act8_capable: false
     offload: tensor-override
     moe_cache: true
-    vision: false
+    vision: true
     host_ram_gb: 110
     kv_offload: null
     chat_template: native
@@ -2621,7 +2621,7 @@ entries:
     act8_capable: false
     offload: tensor-override
     moe_cache: true
-    vision: false
+    vision: true
     host_ram_gb: 110
     kv_offload: null
     chat_template: native
@@ -2657,7 +2657,7 @@ entries:
     act8_capable: false
     offload: tensor-override
     moe_cache: true
-    vision: false
+    vision: true
     host_ram_gb: 145
     kv_offload: null
     chat_template: native
@@ -2693,7 +2693,7 @@ entries:
     act8_capable: false
     offload: tensor-override
     moe_cache: true
-    vision: false
+    vision: true
     host_ram_gb: 145
     kv_offload: null
     chat_template: native
@@ -2729,7 +2729,7 @@ entries:
     act8_capable: false
     offload: tensor-override
     moe_cache: true
-    vision: false
+    vision: true
     host_ram_gb: 145
     kv_offload: null
     chat_template: native
@@ -2765,7 +2765,7 @@ entries:
     act8_capable: false
     offload: residency
     moe_cache: false
-    vision: false
+    vision: true
     host_ram_gb: 110
     kv_offload: null
     chat_template: native
@@ -2801,7 +2801,7 @@ entries:
     act8_capable: false
     offload: residency
     moe_cache: false
-    vision: false
+    vision: true
     host_ram_gb: 110
     kv_offload: null
     chat_template: native
@@ -2837,7 +2837,7 @@ entries:
     act8_capable: false
     offload: residency
     moe_cache: false
-    vision: false
+    vision: true
     host_ram_gb: 110
     kv_offload: null
     chat_template: native
@@ -2873,7 +2873,7 @@ entries:
     act8_capable: false
     offload: residency
     moe_cache: false
-    vision: false
+    vision: true
     host_ram_gb: 145
     kv_offload: null
     chat_template: native
@@ -2909,7 +2909,7 @@ entries:
     act8_capable: false
     offload: residency
     moe_cache: false
-    vision: false
+    vision: true
     host_ram_gb: 145
     kv_offload: null
     chat_template: native
@@ -2945,7 +2945,7 @@ entries:
     act8_capable: false
     offload: residency
     moe_cache: false
-    vision: false
+    vision: true
     host_ram_gb: 145
     kv_offload: null
     chat_template: native
@@ -2981,7 +2981,7 @@ entries:
     act8_capable: false
     offload: tensor-override
     moe_cache: true
-    vision: false
+    vision: true
     host_ram_gb: 110
     kv_offload: null
     chat_template: native
@@ -3032,7 +3032,7 @@ entries:
     act8_capable: false
     offload: tensor-override
     moe_cache: true
-    vision: false
+    vision: true
     host_ram_gb: 110
     kv_offload: null
     chat_template: native
@@ -3083,7 +3083,7 @@ entries:
     act8_capable: false
     offload: tensor-override
     moe_cache: true
-    vision: false
+    vision: true
     host_ram_gb: 110
     kv_offload: null
     chat_template: native
@@ -3134,7 +3134,7 @@ entries:
     act8_capable: false
     offload: cpu-moe-split
     moe_cache: false
-    vision: false
+    vision: true
     host_ram_gb: 96
     kv_offload: null
     chat_template: native
@@ -3168,7 +3168,7 @@ entries:
     act8_capable: false
     offload: cpu-moe-split
     moe_cache: false
-    vision: false
+    vision: true
     host_ram_gb: 118
     kv_offload: null
     chat_template: native
@@ -3544,7 +3544,7 @@ entries:
     act8_capable: true
     offload: null
     moe_cache: false
-    vision: false
+    vision: true
     host_ram_gb: null
     kv_offload: null
     chat_template: native
@@ -3645,7 +3645,7 @@ entries:
     act8_capable: false
     offload: null
     moe_cache: false
-    vision: false
+    vision: true
     host_ram_gb: null
     kv_offload: null
     chat_template: native
@@ -3871,7 +3871,7 @@ entries:
     act8_capable: false
     offload: null
     moe_cache: false
-    vision: false
+    vision: true
     host_ram_gb: null
     kv_offload: null
     chat_template: native
@@ -3922,7 +3922,7 @@ entries:
     act8_capable: false
     offload: null
     moe_cache: false
-    vision: false
+    vision: true
     host_ram_gb: null
     kv_offload: null
     chat_template: native
@@ -4021,7 +4021,7 @@ entries:
     act8_capable: false
     offload: null
     moe_cache: false
-    vision: false
+    vision: true
     host_ram_gb: null
     kv_offload: opt-in
     chat_template: qwen38-reasoning-effort
@@ -4053,7 +4053,7 @@ entries:
     act8_capable: false
     offload: null
     moe_cache: false
-    vision: false
+    vision: true
     host_ram_gb: null
     kv_offload: null
     chat_template: qwen38-reasoning-effort
@@ -4085,7 +4085,7 @@ entries:
     act8_capable: false
     offload: null
     moe_cache: false
-    vision: false
+    vision: true
     host_ram_gb: null
     kv_offload: null
     chat_template: qwen38-reasoning-effort
@@ -4117,7 +4117,7 @@ entries:
     act8_capable: false
     offload: null
     moe_cache: false
-    vision: false
+    vision: true
     host_ram_gb: null
     kv_offload: null
     chat_template: qwen38-reasoning-effort
@@ -4149,7 +4149,7 @@ entries:
     act8_capable: false
     offload: null
     moe_cache: false
-    vision: false
+    vision: true
     host_ram_gb: null
     kv_offload: null
     chat_template: qwen38-reasoning-effort
@@ -4181,7 +4181,7 @@ entries:
     act8_capable: false
     offload: null
     moe_cache: false
-    vision: false
+    vision: true
     host_ram_gb: null
     kv_offload: opt-in
     chat_template: qwen38-reasoning-effort
@@ -4213,7 +4213,7 @@ entries:
     act8_capable: false
     offload: null
     moe_cache: false
-    vision: false
+    vision: true
     host_ram_gb: null
     kv_offload: null
     chat_template: qwen38-reasoning-effort
@@ -4245,7 +4245,7 @@ entries:
     act8_capable: false
     offload: null
     moe_cache: false
-    vision: false
+    vision: true
     host_ram_gb: null
     kv_offload: null
     chat_template: qwen38-reasoning-effort
@@ -4277,7 +4277,7 @@ entries:
     act8_capable: false
     offload: null
     moe_cache: false
-    vision: false
+    vision: true
     host_ram_gb: null
     kv_offload: null
     chat_template: qwen38-reasoning-effort
@@ -4309,7 +4309,7 @@ entries:
     act8_capable: false
     offload: null
     moe_cache: false
-    vision: false
+    vision: true
     host_ram_gb: null
     kv_offload: null
     chat_template: qwen38-reasoning-effort
@@ -4341,7 +4341,7 @@ entries:
     act8_capable: false
     offload: null
     moe_cache: false
-    vision: false
+    vision: true
     host_ram_gb: null
     kv_offload: null
     chat_template: qwen38-reasoning-effort
@@ -4373,7 +4373,7 @@ entries:
     act8_capable: false
     offload: null
     moe_cache: false
-    vision: false
+    vision: true
     host_ram_gb: null
     kv_offload: null
     chat_template: qwen38-reasoning-effort
@@ -4405,7 +4405,7 @@ entries:
     act8_capable: false
     offload: null
     moe_cache: false
-    vision: false
+    vision: true
     host_ram_gb: null
     kv_offload: opt-in
     chat_template: qwen38-reasoning-effort
@@ -4453,7 +4453,7 @@ entries:
     act8_capable: false
     offload: null
     moe_cache: false
-    vision: false
+    vision: true
     host_ram_gb: null
     kv_offload: null
     chat_template: qwen38-reasoning-effort
@@ -4501,7 +4501,7 @@ entries:
     act8_capable: false
     offload: null
     moe_cache: false
-    vision: false
+    vision: true
     host_ram_gb: null
     kv_offload: null
     chat_template: qwen38-reasoning-effort
@@ -4549,7 +4549,7 @@ entries:
     act8_capable: false
     offload: null
     moe_cache: false
-    vision: false
+    vision: true
     host_ram_gb: null
     kv_offload: null
     chat_template: qwen38-reasoning-effort
@@ -4597,7 +4597,7 @@ entries:
     act8_capable: false
     offload: null
     moe_cache: false
-    vision: false
+    vision: true
     host_ram_gb: null
     kv_offload: null
     chat_template: qwen38-reasoning-effort
@@ -4645,7 +4645,7 @@ entries:
     act8_capable: false
     offload: null
     moe_cache: false
-    vision: false
+    vision: true
     host_ram_gb: null
     kv_offload: null
     chat_template: qwen38-reasoning-effort
@@ -4693,7 +4693,7 @@ entries:
     act8_capable: false
     offload: null
     moe_cache: false
-    vision: false
+    vision: true
     host_ram_gb: null
     kv_offload: null
     chat_template: qwen38-reasoning-effort
@@ -4749,7 +4749,7 @@ entries:
     act8_capable: false
     offload: null
     moe_cache: false
-    vision: false
+    vision: true
     host_ram_gb: null
     kv_offload: null
     chat_template: qwen38-reasoning-effort
@@ -4797,7 +4797,7 @@ entries:
     act8_capable: false
     offload: null
     moe_cache: false
-    vision: false
+    vision: true
     host_ram_gb: null
     kv_offload: null
     chat_template: qwen38-reasoning-effort
@@ -4845,7 +4845,7 @@ entries:
     act8_capable: true
     offload: null
     moe_cache: false
-    vision: false
+    vision: true
     host_ram_gb: null
     kv_offload: opt-in
     chat_template: qwen38-reasoning-effort
@@ -4975,7 +4975,7 @@ entries:
     act8_capable: false
     offload: null
     moe_cache: false
-    vision: false
+    vision: true
     host_ram_gb: null
     kv_offload: null
     chat_template: native
@@ -5008,7 +5008,7 @@ entries:
     act8_capable: false
     offload: null
     moe_cache: false
-    vision: false
+    vision: true
     host_ram_gb: null
     kv_offload: null
     chat_template: native
@@ -5023,7 +5023,7 @@ entries:
     default_port: 8202
     kvcalc_key: SKIP
     status: experimental
-    status_note: "🧪 NOT BOOTED HERE: the reference rig has two cards, so this slug is community-validated by design; 'never booted here' is a permanent property, not a TODO. The three-card copy of qengine/qwen38-27b-dual: the same weights, image, knobs and entrypoint; only the cards, the port (8202) and the container name differ (checked by diff). Three cards are QEngine's tuned setup (README 'Recipes by card count'); upstream on its own three RTX 3090s (1.3.5, defaults): 274 / 423 tok/s decode, 6,437 / 5,159 prefill @10K / 90K, 1,205 tok/s with 8 agents, KV pool about 1M tokens. 16 slots as on the dual (QEngine's default; 32 until 2026-11-23); QE_NUMA forwarded. TP=3 passes the compat check through qengine.yml's valid_tp_by_family (the model's own valid_tp is vLLM's 1, 2, 4, 8). On three RTX 5080 16 GB at 32 slots, this slug's default until 2026-11-23 (#1999, 1.3.5.7, VISION=0, the shape as a service of its own): 291.73 / 459.16 decode, verify-full, verify-stress and soak PASS, KV pool 414,720 tokens (1.6 windows); hence Requires-min-vram-gb 16. With VISION=1, the default, the same shape's pool was 309,248 tokens (1.18 windows, −25.4%; verify-full vision 4/4). QEngine is MIT-licensed from 1.3.5.8 (the rollback images, 1.3.5.7 and older, are PolyForm Noncommercial 1.0.0)."
+    status_note: "🧪 NOT BOOTED HERE YET: community-validated. The reference rig had two cards when this slug was added and has had four since 2026-12-19, so a boot here is open work. The three-card copy of qengine/qwen38-27b-dual: the same weights, image, knobs and entrypoint; only the cards, the port (8202) and the container name differ (checked by diff). Three cards are QEngine's tuned setup (README 'Recipes by card count'); upstream on its own three RTX 3090s (1.3.5, defaults): 274 / 423 tok/s decode, 6,437 / 5,159 prefill @10K / 90K, 1,205 tok/s with 8 agents, KV pool about 1M tokens. 16 slots as on the dual (QEngine's default; 32 until 2026-11-23); QE_NUMA forwarded. TP=3 passes the compat check through qengine.yml's valid_tp_by_family (the model's own valid_tp is vLLM's 1, 2, 4, 8). On three RTX 5080 16 GB at 32 slots, this slug's default until 2026-11-23 (#1999, 1.3.5.7, VISION=0, the shape as a service of its own): 291.73 / 459.16 decode, verify-full, verify-stress and soak PASS, KV pool 414,720 tokens (1.6 windows); hence Requires-min-vram-gb 16. With VISION=1, the default, the same shape's pool was 309,248 tokens (1.18 windows, −25.4%; verify-full vision 4/4). QEngine is MIT-licensed from 1.3.5.8 (the rollback images, 1.3.5.7 and older, are PolyForm Noncommercial 1.0.0)."
     weights_companions: []
     gateway: false
     serve_aliases: []
@@ -5041,7 +5041,7 @@ entries:
     act8_capable: false
     offload: null
     moe_cache: false
-    vision: false
+    vision: true
     host_ram_gb: null
     kv_offload: null
     chat_template: native
@@ -5056,7 +5056,7 @@ entries:
     default_port: 8204
     kvcalc_key: SKIP
     status: experimental
-    status_note: "🧪 NOT BOOTED HERE: the reference rig has two cards, so this slug is community-validated by design; 'never booted here' is a permanent property, not a TODO. The four-card copy of qengine/qwen38-27b-dual: only the cards, the port (8204) and the container name differ (checked by diff). ⚠️ Upstream's card table lists the 27B on 3 (tuned), 2 and 1 cards, not 4. Four cards ran on one community rig only, 4x RTX 5080 16 GB (sm_120) behind one PCIe switch, in its own containers (#1942, #1953, #1966): on 1.3.5 386.0 / 610.2 decode, 7,740 / 7,203 prefill @10K / 90K, KV pool 1,090,560 tokens, verify-stress ladder to 240,664; on 1.3.5.7 366.4 / 578.0, and 380.1 / 586.2 with verify, the ladder and the soak passing (#2001; the two releases ran under different samplers: bench.sh sends no presence penalty); at 32 slots, this slug's default until 2026-11-23 (#1999, 1.3.5.7, VISION=0, the shape as a service of its own) 362.07 / 599.69, verify-full, verify-stress and soak PASS, KV pool 790,528 tokens (3.0 windows); hence Requires-min-vram-gb 16. Nothing measured on 3090s at four cards. 16 slots as on the dual (32 until 2026-11-23); QE_NUMA forwarded. QEngine is MIT-licensed from 1.3.5.8 (the rollback images, 1.3.5.7 and older, are PolyForm Noncommercial 1.0.0)."
+    status_note: "🧪 NOT BOOTED HERE YET: community-validated. The reference rig had two cards when this slug was added and has had four since 2026-12-19, so a boot here is open work. The four-card copy of qengine/qwen38-27b-dual: only the cards, the port (8204) and the container name differ (checked by diff). ⚠️ Upstream's card table lists the 27B on 3 (tuned), 2 and 1 cards, not 4. Four cards ran on one community rig only, 4x RTX 5080 16 GB (sm_120) behind one PCIe switch, in its own containers (#1942, #1953, #1966): on 1.3.5 386.0 / 610.2 decode, 7,740 / 7,203 prefill @10K / 90K, KV pool 1,090,560 tokens, verify-stress ladder to 240,664; on 1.3.5.7 366.4 / 578.0, and 380.1 / 586.2 with verify, the ladder and the soak passing (#2001; the two releases ran under different samplers: bench.sh sends no presence penalty); at 32 slots, this slug's default until 2026-11-23 (#1999, 1.3.5.7, VISION=0, the shape as a service of its own) 362.07 / 599.69, verify-full, verify-stress and soak PASS, KV pool 790,528 tokens (3.0 windows); hence Requires-min-vram-gb 16. Nothing measured on 3090s at four cards. 16 slots as on the dual (32 until 2026-11-23); QE_NUMA forwarded. QEngine is MIT-licensed from 1.3.5.8 (the rollback images, 1.3.5.7 and older, are PolyForm Noncommercial 1.0.0)."
     weights_companions: []
     gateway: false
     serve_aliases: []
@@ -5074,7 +5074,7 @@ entries:
     act8_capable: false
     offload: engine
     moe_cache: false
-    vision: false
+    vision: true
     host_ram_gb: 94
     kv_offload: null
     chat_template: native
@@ -5107,7 +5107,7 @@ entries:
     act8_capable: false
     offload: engine
     moe_cache: false
-    vision: false
+    vision: true
     host_ram_gb: 75
     kv_offload: null
     chat_template: native
@@ -5122,7 +5122,7 @@ entries:
     default_port: 8203
     kvcalc_key: SKIP
     status: incubating
-    status_note: "🐣 NOT BOOTED HERE: the reference rig has two cards, so this slug is community-validated by design; 'never booted here' is a permanent property, not a TODO. The three-card copy of qengine/qwen38-flash-next-dual: only the cards, the port (8203) and the container name differ (checked by diff); 🐣 like it. Three cards are QEngine's tuned setup; upstream on its own three RTX 3090s (1.3.5): 312.9 / 410.7 decode at its defaults, 6,186 / 7,249 prefill @10K / 90K, 867 tok/s with 8 agents; in club-3090's rebench-full setup 313.6 / 404.8, verify-stress 8/8, soak PASS. FLASH_PAR=auto runs tp on equal cards with P2P; FLASH_PAR=pp suits long uncached prompts (90K prefill 9.9 s against 13.6 s) at about half the one-conversation decode, with lookup drafts off. host_ram_gb 75 is an ESTIMATE: the dual's measured 94 less the ~19 GB of host-resident expert groups a third card holds instead (upstream: about 31 GB on two cards, 12 on three). 16 slots, QEngine's default (the dual runs 8, for its expert cache on two cards). On three RTX 5080 16 GB at 16 slots (#1999, 1.3.5.7, VISION=0, speed and concurrency only): 186.19 / 183.76 decode, KV pool one window (262,656); 36.6 GB of expert groups stay in host RAM there, about 88 GB pinned with the n-gram table, above the 75 GB estimate for 24 GB cards; hence Requires-min-vram-gb 16. The first run of this compose on 3090s (#2011, dgaglioni: three 3090s under ESXi, no peer access, 320 W caps, a tensor-unlock kernel patch; 1.3.5.7, shipped defaults, vision on): 259.20 / 334.86 decode, verify-full 10/10, verify-stress 8/8 to 240,662, soak PASS, concurrency clean at 1 / 2 / 4; not a stock baseline. 8-pack at these defaults (same rig, 1.3.5.7, 2026-11-15): thinking off 125 / 150 pass@1, 135 pass@3, on (effort low) 126 / 134; CLI-31 and CLI-32 pass first try with thinking off and fail every attempt with it on. That --full run needed more host RAM than serving: a 144 GiB VM went into swap and was voided, 192 GiB ran clean. QE_NUMA forwarded. QEngine is MIT-licensed from 1.3.5.8 (the rollback images, 1.3.5.7 and older, are PolyForm Noncommercial 1.0.0)."
+    status_note: "🐣 NOT BOOTED HERE YET: community-validated. The reference rig had two cards when this slug was added and has had four since 2026-12-19, so a boot here is open work. The three-card copy of qengine/qwen38-flash-next-dual: only the cards, the port (8203) and the container name differ (checked by diff); 🐣 like it. Three cards are QEngine's tuned setup; upstream on its own three RTX 3090s (1.3.5): 312.9 / 410.7 decode at its defaults, 6,186 / 7,249 prefill @10K / 90K, 867 tok/s with 8 agents; in club-3090's rebench-full setup 313.6 / 404.8, verify-stress 8/8, soak PASS. FLASH_PAR=auto runs tp on equal cards with P2P; FLASH_PAR=pp suits long uncached prompts (90K prefill 9.9 s against 13.6 s) at about half the one-conversation decode, with lookup drafts off. host_ram_gb 75 is an ESTIMATE: the dual's measured 94 less the ~19 GB of host-resident expert groups a third card holds instead (upstream: about 31 GB on two cards, 12 on three). 16 slots, QEngine's default (the dual runs 8, for its expert cache on two cards). On three RTX 5080 16 GB at 16 slots (#1999, 1.3.5.7, VISION=0, speed and concurrency only): 186.19 / 183.76 decode, KV pool one window (262,656); 36.6 GB of expert groups stay in host RAM there, about 88 GB pinned with the n-gram table, above the 75 GB estimate for 24 GB cards; hence Requires-min-vram-gb 16. The first run of this compose on 3090s (#2011, dgaglioni: three 3090s under ESXi, no peer access, 320 W caps, a tensor-unlock kernel patch; 1.3.5.7, shipped defaults, vision on): 259.20 / 334.86 decode, verify-full 10/10, verify-stress 8/8 to 240,662, soak PASS, concurrency clean at 1 / 2 / 4; not a stock baseline. 8-pack at these defaults (same rig, 1.3.5.7, 2026-11-15): thinking off 125 / 150 pass@1, 135 pass@3, on (effort low) 126 / 134; CLI-31 and CLI-32 pass first try with thinking off and fail every attempt with it on. That --full run needed more host RAM than serving: a 144 GiB VM went into swap and was voided, 192 GiB ran clean. QE_NUMA forwarded. QEngine is MIT-licensed from 1.3.5.8 (the rollback images, 1.3.5.7 and older, are PolyForm Noncommercial 1.0.0)."
     weights_companions: []
     gateway: false
     serve_aliases: []
@@ -5140,7 +5140,7 @@ entries:
     act8_capable: false
     offload: engine
     moe_cache: false
-    vision: false
+    vision: true
     host_ram_gb: 75
     kv_offload: null
     chat_template: native
@@ -5155,7 +5155,7 @@ entries:
     default_port: 8205
     kvcalc_key: SKIP
     status: incubating
-    status_note: "🐣 NOT BOOTED HERE: the reference rig has two cards, so this slug is community-validated by design; 'never booted here' is a permanent property, not a TODO. The four-card copy of qengine/qwen38-flash-next-dual: only the cards, the port (8205) and the container name differ (checked by diff). Upstream has no four-card machine. On exactly 4 equal cards FLASH_PAR=auto runs tp only when peer access between all four passes the start-up data check and tp fits, otherwise a 4-stage pipeline (one stream 145.4 against tp's 310.3 tok/s on #1966's 4x RTX 5080, lookup drafts off, FLASH_KV=ram refused, images experimental); a tp start that fails restarts in pp. 1.3.5.5's fix for long prompts on four cards, checked upstream with four ranks on three cards, held on four real cards on 1.3.5.7: the 262K ladder passes every rung at 3 seats (#1966, #2001) and at 16 slots (#1999). At this slug's 16 slots on 4x RTX 5080 16 GB (#1999, VISION=0, the shape as a service of its own): 343.25 / 398.03 decode, verify-full, verify-stress and soak PASS, a KV pool of exactly one 262K window shared by the 16 slots; hence Requires-min-vram-gb 16. host_ram_gb 75 is the three-card ESTIMATE, an upper bound for four cards. 16 slots, QEngine's default (the dual runs 8). QE_NUMA forwarded. QEngine is MIT-licensed from 1.3.5.8 (the rollback images, 1.3.5.7 and older, are PolyForm Noncommercial 1.0.0)."
+    status_note: "🐣 NOT BOOTED HERE YET: community-validated. The reference rig had two cards when this slug was added and has had four since 2026-12-19, so a boot here is open work. The four-card copy of qengine/qwen38-flash-next-dual: only the cards, the port (8205) and the container name differ (checked by diff). Upstream has no four-card machine. On exactly 4 equal cards FLASH_PAR=auto runs tp only when peer access between all four passes the start-up data check and tp fits, otherwise a 4-stage pipeline (one stream 145.4 against tp's 310.3 tok/s on #1966's 4x RTX 5080, lookup drafts off, FLASH_KV=ram refused, images experimental); a tp start that fails restarts in pp. 1.3.5.5's fix for long prompts on four cards, checked upstream with four ranks on three cards, held on four real cards on 1.3.5.7: the 262K ladder passes every rung at 3 seats (#1966, #2001) and at 16 slots (#1999). At this slug's 16 slots on 4x RTX 5080 16 GB (#1999, VISION=0, the shape as a service of its own): 343.25 / 398.03 decode, verify-full, verify-stress and soak PASS, a KV pool of exactly one 262K window shared by the 16 slots; hence Requires-min-vram-gb 16. host_ram_gb 75 is the three-card ESTIMATE, an upper bound for four cards. 16 slots, QEngine's default (the dual runs 8). QE_NUMA forwarded. QEngine is MIT-licensed from 1.3.5.8 (the rollback images, 1.3.5.7 and older, are PolyForm Noncommercial 1.0.0)."
     weights_companions: []
     gateway: false
     serve_aliases: []
@@ -5481,7 +5481,7 @@ entries:
     act8_capable: true
     offload: null
     moe_cache: false
-    vision: false
+    vision: true
     host_ram_gb: null
     kv_offload: null
     chat_template: qwen38-reasoning-effort
@@ -5529,7 +5529,7 @@ entries:
     act8_capable: true
     offload: null
     moe_cache: false
-    vision: false
+    vision: true
     host_ram_gb: null
     kv_offload: null
     chat_template: qwen38-reasoning-effort
@@ -5577,7 +5577,7 @@ entries:
     act8_capable: true
     offload: null
     moe_cache: false
-    vision: false
+    vision: true
     host_ram_gb: null
     kv_offload: null
     chat_template: qwen38-reasoning-effort
@@ -5625,7 +5625,7 @@ entries:
     act8_capable: true
     offload: null
     moe_cache: false
-    vision: false
+    vision: true
     host_ram_gb: null
     kv_offload: null
     chat_template: qwen38-reasoning-effort
@@ -5673,7 +5673,7 @@ entries:
     act8_capable: true
     offload: null
     moe_cache: false
-    vision: false
+    vision: true
     host_ram_gb: null
     kv_offload: null
     chat_template: qwen38-reasoning-effort
@@ -5721,7 +5721,7 @@ entries:
     act8_capable: true
     offload: null
     moe_cache: false
-    vision: false
+    vision: true
     host_ram_gb: null
     kv_offload: null
     chat_template: qwen38-reasoning-effort
@@ -5776,7 +5776,7 @@ entries:
     act8_capable: true
     offload: null
     moe_cache: false
-    vision: false
+    vision: true
     host_ram_gb: null
     kv_offload: null
     chat_template: qwen38-reasoning-effort
@@ -5824,7 +5824,7 @@ entries:
     act8_capable: true
     offload: null
     moe_cache: false
-    vision: false
+    vision: true
     host_ram_gb: null
     kv_offload: null
     chat_template: qwen38-reasoning-effort
@@ -5872,7 +5872,7 @@ entries:
     act8_capable: false
     offload: null
     moe_cache: false
-    vision: false
+    vision: true
     host_ram_gb: null
     kv_offload: null
     chat_template: qwen38-reasoning-effort
@@ -5920,7 +5920,7 @@ entries:
     act8_capable: false
     offload: null
     moe_cache: false
-    vision: false
+    vision: true
     host_ram_gb: null
     kv_offload: opt-in
     chat_template: qwen38-reasoning-effort
@@ -5968,7 +5968,7 @@ entries:
     act8_capable: false
     offload: null
     moe_cache: false
-    vision: false
+    vision: true
     host_ram_gb: null
     kv_offload: opt-in
     chat_template: qwen38-reasoning-effort
@@ -6000,7 +6000,7 @@ entries:
     act8_capable: false
     offload: null
     moe_cache: false
-    vision: false
+    vision: true
     host_ram_gb: null
     kv_offload: null
     chat_template: qwen38-reasoning-effort
@@ -6032,7 +6032,7 @@ entries:
     act8_capable: false
     offload: null
     moe_cache: false
-    vision: false
+    vision: true
     host_ram_gb: null
     kv_offload: null
     chat_template: qwen38-reasoning-effort
@@ -6064,7 +6064,7 @@ entries:
     act8_capable: false
     offload: null
     moe_cache: false
-    vision: false
+    vision: true
     host_ram_gb: null
     kv_offload: null
     chat_template: qwen38-reasoning-effort
@@ -6096,7 +6096,7 @@ entries:
     act8_capable: false
     offload: null
     moe_cache: false
-    vision: false
+    vision: true
     host_ram_gb: null
     kv_offload: null
     chat_template: qwen38-reasoning-effort
@@ -6128,7 +6128,7 @@ entries:
     act8_capable: false
     offload: null
     moe_cache: false
-    vision: false
+    vision: true
     host_ram_gb: null
     kv_offload: opt-in
     chat_template: qwen38-reasoning-effort
@@ -6160,7 +6160,7 @@ entries:
     act8_capable: false
     offload: null
     moe_cache: false
-    vision: false
+    vision: true
     host_ram_gb: null
     kv_offload: null
     chat_template: qwen38-reasoning-effort
@@ -6192,7 +6192,7 @@ entries:
     act8_capable: false
     offload: null
     moe_cache: false
-    vision: false
+    vision: true
     host_ram_gb: null
     kv_offload: null
     chat_template: qwen38-reasoning-effort
@@ -6224,7 +6224,7 @@ entries:
     act8_capable: false
     offload: null
     moe_cache: false
-    vision: false
+    vision: true
     host_ram_gb: null
     kv_offload: null
     chat_template: qwen38-reasoning-effort
@@ -6256,7 +6256,7 @@ entries:
     act8_capable: false
     offload: null
     moe_cache: false
-    vision: false
+    vision: true
     host_ram_gb: null
     kv_offload: null
     chat_template: qwen38-reasoning-effort
@@ -6288,7 +6288,7 @@ entries:
     act8_capable: false
     offload: null
     moe_cache: false
-    vision: false
+    vision: true
     host_ram_gb: null
     kv_offload: null
     chat_template: qwen38-reasoning-effort
@@ -6320,7 +6320,7 @@ entries:
     act8_capable: false
     offload: null
     moe_cache: false
-    vision: false
+    vision: true
     host_ram_gb: null
     kv_offload: opt-in
     chat_template: qwen38-reasoning-effort
@@ -6368,7 +6368,7 @@ entries:
     act8_capable: false
     offload: null
     moe_cache: false
-    vision: false
+    vision: true
     host_ram_gb: null
     kv_offload: null
     chat_template: qwen38-reasoning-effort
@@ -6416,7 +6416,7 @@ entries:
     act8_capable: false
     offload: null
     moe_cache: false
-    vision: false
+    vision: true
     host_ram_gb: null
     kv_offload: null
     chat_template: qwen38-reasoning-effort
@@ -6464,7 +6464,7 @@ entries:
     act8_capable: false
     offload: null
     moe_cache: false
-    vision: false
+    vision: true
     host_ram_gb: null
     kv_offload: null
     chat_template: qwen38-reasoning-effort
@@ -6512,7 +6512,7 @@ entries:
     act8_capable: false
     offload: null
     moe_cache: false
-    vision: false
+    vision: true
     host_ram_gb: null
     kv_offload: null
     chat_template: qwen38-reasoning-effort
@@ -6560,7 +6560,7 @@ entries:
     act8_capable: false
     offload: null
     moe_cache: false
-    vision: false
+    vision: true
     host_ram_gb: null
     kv_offload: null
     chat_template: qwen38-reasoning-effort
@@ -6608,7 +6608,7 @@ entries:
     act8_capable: false
     offload: null
     moe_cache: false
-    vision: false
+    vision: true
     host_ram_gb: null
     kv_offload: null
     chat_template: qwen38-reasoning-effort
@@ -6664,7 +6664,7 @@ entries:
     act8_capable: false
     offload: null
     moe_cache: false
-    vision: false
+    vision: true
     host_ram_gb: null
     kv_offload: null
     chat_template: qwen38-reasoning-effort
@@ -6712,7 +6712,7 @@ entries:
     act8_capable: false
     offload: null
     moe_cache: false
-    vision: false
+    vision: true
     host_ram_gb: null
     kv_offload: null
     chat_template: qwen38-reasoning-effort
@@ -6760,7 +6760,7 @@ entries:
     act8_capable: true
     offload: null
     moe_cache: false
-    vision: false
+    vision: true
     host_ram_gb: null
     kv_offload: opt-in
     chat_template: qwen38-reasoning-effort
@@ -6808,7 +6808,7 @@ entries:
     act8_capable: true
     offload: null
     moe_cache: false
-    vision: false
+    vision: true
     host_ram_gb: null
     kv_offload: null
     chat_template: qwen38-reasoning-effort
@@ -6856,7 +6856,7 @@ entries:
     act8_capable: true
     offload: null
     moe_cache: false
-    vision: false
+    vision: true
     host_ram_gb: null
     kv_offload: null
     chat_template: qwen38-reasoning-effort
@@ -6904,7 +6904,7 @@ entries:
     act8_capable: true
     offload: null
     moe_cache: false
-    vision: false
+    vision: true
     host_ram_gb: null
     kv_offload: null
     chat_template: qwen38-reasoning-effort
@@ -6952,7 +6952,7 @@ entries:
     act8_capable: true
     offload: null
     moe_cache: false
-    vision: false
+    vision: true
     host_ram_gb: null
     kv_offload: null
     chat_template: qwen38-reasoning-effort
@@ -7000,7 +7000,7 @@ entries:
     act8_capable: true
     offload: null
     moe_cache: false
-    vision: false
+    vision: true
     host_ram_gb: null
     kv_offload: null
     chat_template: qwen38-reasoning-effort
@@ -7048,7 +7048,7 @@ entries:
     act8_capable: true
     offload: null
     moe_cache: false
-    vision: false
+    vision: true
     host_ram_gb: null
     kv_offload: null
     chat_template: qwen38-reasoning-effort
@@ -7103,7 +7103,7 @@ entries:
     act8_capable: true
     offload: null
     moe_cache: false
-    vision: false
+    vision: true
     host_ram_gb: null
     kv_offload: null
     chat_template: qwen38-reasoning-effort
@@ -7151,7 +7151,7 @@ entries:
     act8_capable: true
     offload: null
     moe_cache: false
-    vision: false
+    vision: true
     host_ram_gb: null
     kv_offload: null
     chat_template: qwen38-reasoning-effort
@@ -8043,7 +8043,7 @@ entries:
     act8_capable: false
     offload: engine
     moe_cache: false
-    vision: false
+    vision: true
     host_ram_gb: 117
     kv_offload: null
     chat_template: native
@@ -8079,7 +8079,7 @@ entries:
     act8_capable: false
     offload: engine
     moe_cache: false
-    vision: false
+    vision: true
     host_ram_gb: 142
     kv_offload: null
     chat_template: native
@@ -8115,7 +8115,7 @@ entries:
     act8_capable: false
     offload: engine
     moe_cache: false
-    vision: false
+    vision: true
     host_ram_gb: 166
     kv_offload: null
     chat_template: native
@@ -8151,7 +8151,7 @@ entries:
     act8_capable: false
     offload: engine
     moe_cache: false
-    vision: false
+    vision: true
     host_ram_gb: 92
     kv_offload: null
     chat_template: native
@@ -8187,7 +8187,7 @@ entries:
     act8_capable: false
     offload: engine
     moe_cache: false
-    vision: false
+    vision: true
     host_ram_gb: 126
     kv_offload: null
     chat_template: native
@@ -8223,7 +8223,7 @@ entries:
     act8_capable: false
     offload: engine
     moe_cache: false
-    vision: false
+    vision: true
     host_ram_gb: 149
     kv_offload: null
     chat_template: native
@@ -8259,7 +8259,7 @@ entries:
     act8_capable: false
     offload: engine
     moe_cache: false
-    vision: false
+    vision: true
     host_ram_gb: 45
     kv_offload: null
     chat_template: native
@@ -8295,7 +8295,7 @@ entries:
     act8_capable: false
     offload: engine
     moe_cache: false
-    vision: false
+    vision: true
     host_ram_gb: 86
     kv_offload: null
     chat_template: native
@@ -8331,7 +8331,7 @@ entries:
     act8_capable: false
     offload: engine
     moe_cache: false
-    vision: false
+    vision: true
     host_ram_gb: 110
     kv_offload: null
     chat_template: native
@@ -8602,7 +8602,7 @@ entries:
     act8_capable: false
     offload: engine
     moe_cache: false
-    vision: false
+    vision: true
     host_ram_gb: 52
     kv_offload: null
     chat_template: native
@@ -8637,7 +8637,7 @@ entries:
     act8_capable: false
     offload: engine
     moe_cache: false
-    vision: false
+    vision: true
     host_ram_gb: 64
     kv_offload: null
     chat_template: native
@@ -8672,7 +8672,7 @@ entries:
     act8_capable: false
     offload: engine
     moe_cache: false
-    vision: false
+    vision: true
     host_ram_gb: 76
     kv_offload: null
     chat_template: native
@@ -8707,7 +8707,7 @@ entries:
     act8_capable: false
     offload: engine
     moe_cache: false
-    vision: false
+    vision: true
     host_ram_gb: 100
     kv_offload: null
     chat_template: native
@@ -8742,7 +8742,7 @@ entries:
     act8_capable: false
     offload: engine
     moe_cache: false
-    vision: false
+    vision: true
     host_ram_gb: 52
     kv_offload: null
     chat_template: native
@@ -8777,7 +8777,7 @@ entries:
     act8_capable: false
     offload: engine
     moe_cache: false
-    vision: false
+    vision: true
     host_ram_gb: 64
     kv_offload: null
     chat_template: native
@@ -8812,7 +8812,7 @@ entries:
     act8_capable: false
     offload: engine
     moe_cache: false
-    vision: false
+    vision: true
     host_ram_gb: 76
     kv_offload: null
     chat_template: native
@@ -8847,7 +8847,7 @@ entries:
     act8_capable: false
     offload: engine
     moe_cache: false
-    vision: false
+    vision: true
     host_ram_gb: 100
     kv_offload: null
     chat_template: native
@@ -8882,7 +8882,7 @@ entries:
     act8_capable: false
     offload: engine
     moe_cache: false
-    vision: false
+    vision: true
     host_ram_gb: 52
     kv_offload: null
     chat_template: native
@@ -8917,7 +8917,7 @@ entries:
     act8_capable: false
     offload: engine
     moe_cache: false
-    vision: false
+    vision: true
     host_ram_gb: 64
     kv_offload: null
     chat_template: native
@@ -8952,7 +8952,7 @@ entries:
     act8_capable: false
     offload: engine
     moe_cache: false
-    vision: false
+    vision: true
     host_ram_gb: 76
     kv_offload: null
     chat_template: native
@@ -8987,7 +8987,7 @@ entries:
     act8_capable: false
     offload: engine
     moe_cache: false
-    vision: false
+    vision: true
     host_ram_gb: 100
     kv_offload: null
     chat_template: native
@@ -9022,7 +9022,7 @@ entries:
     act8_capable: false
     offload: engine
     moe_cache: false
-    vision: false
+    vision: true
     host_ram_gb: 52
     kv_offload: null
     chat_template: native
@@ -9057,7 +9057,7 @@ entries:
     act8_capable: false
     offload: engine
     moe_cache: false
-    vision: false
+    vision: true
     host_ram_gb: 64
     kv_offload: null
     chat_template: native
@@ -9092,7 +9092,7 @@ entries:
     act8_capable: false
     offload: engine
     moe_cache: false
-    vision: false
+    vision: true
     host_ram_gb: 76
     kv_offload: null
     chat_template: native
@@ -9127,7 +9127,7 @@ entries:
     act8_capable: false
     offload: engine
     moe_cache: false
-    vision: false
+    vision: true
     host_ram_gb: 100
     kv_offload: null
     chat_template: native
@@ -9214,7 +9214,7 @@ entries:
     act8_capable: false
     offload: engine
     moe_cache: false
-    vision: false
+    vision: true
     host_ram_gb: 32
     kv_offload: null
     chat_template: native
@@ -9229,7 +9229,7 @@ entries:
     default_port: 8240
     kvcalc_key: SKIP
     status: incubating
-    status_note: "NemoChonk-Nano-95B-A7B Compact on two 3090s on Strata's strata-nemochonk shape engine (0.1.87 in the pinned 0.2.36 image; the launcher blocks the update feed): Strata's own .strata Compact pack (strata-engine/NemoChonk-Nano-95B-A7B-Preview-Strata d3b31049: 38.15 GB / 35.53 GiB) with the DMTP5 drafter shard (1.08 GB), Vision shard (1.74 GB) and tokenizer folder mounted read-only at /gguf as the person's own files. The 30.5 GiB of routed experts fit across the two cards: setup plans the CUDA peer path (--peer-device; all experts resident across both cards, no NCCL/NVLink), bf16 KV (Strata's default; q8_0 or q4_0 for one launch) at the previous 131072 default (the compose default is now 262144), DMTP5 Fast Partial-MTP on by default on Ampere 24 GB cards, vision on the CPU, one request at a time. The first start needs no network (the mounted folder holds every file setup reads). Effort is the request's (low, high = unset default, max; none = thinking off; minimal -> low, medium -> high, xhigh / max -> max); model-card sampling defaults temperature 1.0, top_p 1.0, min_p 0.005, penalties refused. Host needs NVIDIA driver >= 580 (CUDA 13) and an AVX2 CPU; x86-64 only. Model license: Mistral 5 Ecosystem Open-Weight License (modified MIT; Model-as-a-Service or > $1B 12-month revenue needs Mistral's separate commercial license). Booted 2026-12-20 through switch.sh on the pinned 0.2.36 image (strata-nemochonk 0.1.87), two cards (RTX 3090 + RTX 3090 Ti), the mounted weights read-only at /gguf: ready in 68 s at the first start with no network, 14,336 expert slots in VRAM, tier A (37.9 GiB across 2 cards together), verify-full all pass (11/11, 2 skipped; vision 4/4; DMTP5 draft acceptance 0.9683). ⚠️ Continuous soak and thinking-OFF quality remain owed; contributor PR #2331 reports bench, verify-stress, fresh-session soak PASS and thinking-ON 8-pack 131/150; host_ram_gb 32 is upstream's published Compact minimum, not a measured fall."
+    status_note: "NemoChonk-Nano-95B-A7B Compact on two 3090s on Strata's strata-nemochonk shape engine (0.1.93 in the pinned 0.2.41 image; the launcher blocks the update feed): Strata's own .strata Compact pack (strata-engine/NemoChonk-Nano-95B-A7B-Preview-Strata d3b31049: 38.15 GB / 35.53 GiB) with the DMTP5 drafter shard (1.08 GB), Vision shard (1.74 GB) and tokenizer folder mounted read-only at /gguf as the person's own files. The 30.5 GiB of routed experts fit across the two cards: setup plans the CUDA peer path (--peer-device; all experts resident across both cards, no NCCL/NVLink), bf16 KV (Strata's default; q8_0 or q4_0 for one launch) at the previous 131072 default (the compose default is now 262144), DMTP5 Fast Partial-MTP on by default on Ampere 24 GB cards, vision on the CPU, one request at a time. The first start needs no network (the mounted folder holds every file setup reads). Effort is the request's (low, high = unset default, max; none = thinking off; minimal -> low, medium -> high, xhigh / max -> max); model-card sampling defaults temperature 1.0, top_p 1.0, min_p 0.005, penalties refused. Host needs NVIDIA driver >= 580 (CUDA 13) and an AVX2 CPU; x86-64 only. Model license: Mistral 5 Ecosystem Open-Weight License (modified MIT; Model-as-a-Service or > $1B 12-month revenue needs Mistral's separate commercial license). Booted 2026-12-20 through switch.sh on 0.2.36, the pin then (strata-nemochonk 0.1.87), two cards (RTX 3090 + RTX 3090 Ti), the mounted weights read-only at /gguf: ready in 68 s at the first start with no network, 14,336 expert slots in VRAM, tier A (37.9 GiB across 2 cards together), verify-full all pass (11/11, 2 skipped; vision 4/4; DMTP5 draft acceptance 0.9683). ⚠️ Continuous soak and thinking-OFF quality remain owed; contributor PR #2331 reports bench, verify-stress, fresh-session soak PASS and thinking-ON 8-pack 131/150; host_ram_gb 32 is upstream's published Compact minimum, not a measured fall."
     weights_companions: []
     gateway: false
     serve_aliases: []
@@ -9246,7 +9246,7 @@ entries:
     act8_capable: false
     offload: null
     moe_cache: false
-    vision: false
+    vision: true
     host_ram_gb: null
     kv_offload: null
     chat_template: native
@@ -9261,7 +9261,7 @@ entries:
     default_port: 8262
     kvcalc_key: SKIP
     status: incubating
-    status_note: "Meta Muse-Glimmer 1.5 30B on one card on Strata's strata-glimmer engine (0.1.90 in the pinned 0.2.38 image; the launcher blocks the update feed): ISTA-DASLab's GSQ-RCO IQ3_S GGUF (ISTA-DASLab/Muse-Glimmer-1.5-30B-GSQ-RCO-GGUF 50d3ef7c: 13.44 GB, Strata's own pick for a 16-24 GB card) with Meta's DFlash-2 drafter (Q4_K, 1.65 GB) and the vision projector (Q8_0, 2.06 GB) beside it, mounted read-only at /gguf as the person's own files. Everything on the card (Strata's 24 GB tier: DFlash-2 on, the projector on the card), q8_0 KV (what Strata's auto picks past 64K on 24 GB; only the 13 full-attention layers grow it), one request at a time. Setup exports the tokenizer from the GGUF, so the first start needs no network. The model has no thinking off: effort low, medium, high or xhigh (the unset default), none / enable_thinking false run as low; model-card sampling temperature 1.0, top_p 0.95, top_k 64; penalties read. Host needs NVIDIA driver >= 580 (CUDA 13) and an AVX2 CPU; x86-64 only. Model license: Apache-2.0 with Meta's Muse Glimmer 1.5 USAGE_POLICY.md. Measured 2026-12-22 (GPU0, 230 W, 0.2.38): 39.97 / 73.14 tok/s narrative / code decode, prefill 893 / 787 tok/s at 10K / 90K, 17,586 MiB on the card, 3.3 GiB of RAM; verify-full all pass. ⚠️ Quality unmeasured; no verify-stress or soak yet."
+    status_note: "Meta Muse-Glimmer 1.5 30B on one card on Strata's strata-glimmer engine (0.1.93 in the pinned 0.2.41 image; the launcher blocks the update feed): ISTA-DASLab's GSQ-RCO IQ3_S GGUF (ISTA-DASLab/Muse-Glimmer-1.5-30B-GSQ-RCO-GGUF 50d3ef7c: 13.44 GB, Strata's own pick for a 16-24 GB card) with Meta's DFlash-2 drafter (Q4_K, 1.65 GB) and the vision projector (Q8_0, 2.06 GB) beside it, mounted read-only at /gguf as the person's own files. Everything on the card (Strata's 24 GB tier: DFlash-2 on, the projector on the card), q8_0 KV (what Strata's auto picks past 64K on 24 GB; only the 13 full-attention layers grow it), one request at a time. Setup exports the tokenizer from the GGUF, so the first start needs no network. The model has no thinking off: effort low, medium, high or xhigh (the unset default), none / enable_thinking false run as low; model-card sampling temperature 1.0, top_p 0.95, top_k 64; penalties read. Host needs NVIDIA driver >= 580 (CUDA 13) and an AVX2 CPU; x86-64 only. Model license: Apache-2.0 with Meta's Muse Glimmer 1.5 USAGE_POLICY.md. Measured 2026-12-22 (GPU0, 230 W, 0.2.38): 39.97 / 73.14 tok/s narrative / code decode, prefill 893 / 787 tok/s at 10K / 90K, 17,586 MiB on the card, 3.3 GiB of RAM; verify-full all pass. ⚠️ Quality unmeasured; no verify-stress or soak yet."
     weights_companions: []
     gateway: false
     serve_aliases: []
@@ -9380,7 +9380,7 @@ entries:
     act8_capable: false
     offload: engine
     moe_cache: false
-    vision: false
+    vision: true
     host_ram_gb: 22
     kv_offload: null
     chat_template: native
@@ -9414,7 +9414,7 @@ entries:
     act8_capable: false
     offload: engine
     moe_cache: false
-    vision: false
+    vision: true
     host_ram_gb: 31
     kv_offload: null
     chat_template: native
@@ -9448,7 +9448,7 @@ entries:
     act8_capable: false
     offload: engine
     moe_cache: false
-    vision: false
+    vision: true
     host_ram_gb: 45
     kv_offload: null
     chat_template: native
@@ -9482,7 +9482,7 @@ entries:
     act8_capable: false
     offload: engine
     moe_cache: false
-    vision: false
+    vision: true
     host_ram_gb: 6
     kv_offload: null
     chat_template: native
@@ -9516,7 +9516,7 @@ entries:
     act8_capable: false
     offload: engine
     moe_cache: false
-    vision: false
+    vision: true
     host_ram_gb: 7
     kv_offload: null
     chat_template: native
@@ -9550,7 +9550,7 @@ entries:
     act8_capable: false
     offload: engine
     moe_cache: false
-    vision: false
+    vision: true
     host_ram_gb: 23
     kv_offload: null
     chat_template: native
@@ -9584,7 +9584,7 @@ entries:
     act8_capable: false
     offload: engine
     moe_cache: false
-    vision: false
+    vision: true
     host_ram_gb: 6
     kv_offload: null
     chat_template: native
@@ -9618,7 +9618,7 @@ entries:
     act8_capable: false
     offload: engine
     moe_cache: false
-    vision: false
+    vision: true
     host_ram_gb: 6
     kv_offload: null
     chat_template: native
@@ -9652,7 +9652,7 @@ entries:
     act8_capable: false
     offload: engine
     moe_cache: false
-    vision: false
+    vision: true
     host_ram_gb: 7
     kv_offload: null
     chat_template: native
@@ -9686,7 +9686,7 @@ entries:
     act8_capable: false
     offload: engine
     moe_cache: false
-    vision: false
+    vision: true
     host_ram_gb: 34
     kv_offload: null
     chat_template: native
@@ -9719,7 +9719,7 @@ entries:
     act8_capable: false
     offload: engine
     moe_cache: false
-    vision: false
+    vision: true
     host_ram_gb: 15
     kv_offload: null
     chat_template: native
