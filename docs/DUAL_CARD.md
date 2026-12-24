@@ -65,6 +65,7 @@ detected at boot, so you don't choose a compose for it.
 | **Inkling-Small (263B MoE, Thinking Machines)** | `llamacpp-club3090/inkling-small-dual-iq4xs-moecache` | 🧪 experimental | 262144 | [dual/unsloth-ud-iq4xs/moecache.yml](../models/inkling-small/llamacpp-club3090/compose/dual/unsloth-ud-iq4xs/moecache.yml) | [#959](https://github.com/noonghunna/club-3090/discussions/959) | host RAM ≥ 121 GB |
 |  | `llamacpp-club3090/inkling-small-dual-iq4xs-residency` | 🧪 experimental | 262144 | [dual/unsloth-ud-iq4xs/residency.yml](../models/inkling-small/llamacpp-club3090/compose/dual/unsloth-ud-iq4xs/residency.yml) | [#959](https://github.com/noonghunna/club-3090/discussions/959) | host RAM ≥ 99 GB |
 | **MiniMax-M3.1-Flash (428B MoE, MiniMax)** | `strata-maya/minimax31-flash-dual-maya-s` | 🐣 incubating | 204800 | [dual/maya-s/dspark.yml](../models/minimax-m3.1-flash/strata-maya/compose/dual/maya-s/dspark.yml) | [#1700](https://github.com/noonghunna/club-3090/discussions/1700) | host RAM ≥ 102 GB |
+| **Muse-Glimmer 1.5 30B (Meta, dense, vision)** | `qengine/muse-glimmer-1.5-30b-dual` | 🐣 incubating | 262144 | [dual/meta-qat-int4/dflash2.yml](../models/muse-glimmer-1.5-30b/qengine/compose/dual/meta-qat-int4/dflash2.yml) | — |  |
 | **Nanbeige4.3-33B** | `sgl/nanbeige43-33b-dual` | 🐣 incubating | 204800 | [dual/autoround-int4/fp8.yml](../models/nanbeige4.3-33b/sglang/compose/dual/autoround-int4/fp8.yml) | — |  |
 |  | `vllm/nanbeige43-33b-dual` | 🐣 incubating | 204800 | [dual/autoround-int4/fp8.yml](../models/nanbeige4.3-33b/vllm/compose/dual/autoround-int4/fp8.yml) | — |  |
 | **NemoChonk-Nano-95B-A7B (Mistral 5 Nano, 95.2B-A7B MoE)** | `qengine/nemochonk-nano-95b-a7b-dual` | 🐣 incubating | 262144 | [dual/mxfp4-fp8/mtp.yml](../models/nemochonk-nano-95b-a7b/qengine/compose/dual/mxfp4-fp8/mtp.yml) | — | host RAM ≥ 34 GB |
@@ -121,7 +122,7 @@ detected at boot, so you don't choose a compose for it.
 |  | `vllm/thinkingcap38-27b-dual-ultramax` | 🧪 experimental | 262144 | [dual/fp8/dflash2.yml](../models/thinkingcap-qwen3.8-27b/vllm/compose/dual/fp8/dflash2.yml) | [#1418](https://github.com/noonghunna/club-3090/discussions/1418) |  |
 | **thinkingcap-qwen4-35b-a3b** | `qengine/thinkingcap-qwen4-35b-a3b-dual` | 🐣 incubating | 262144 | [dual/autoround-int4-i8proj-fp8ple/mtp.yml](../models/thinkingcap-qwen4-35b-a3b/qengine/compose/dual/autoround-int4-i8proj-fp8ple/mtp.yml) | — | host RAM ≥ 30 GB |
 
-88 slugs. ⭐ = the model's default for this topology (`bash scripts/switch.sh <model>/default`). Generated from the registry by `tools/docs/slug_tables.py`; don't edit by hand.
+89 slugs. ⭐ = the model's default for this topology (`bash scripts/switch.sh <model>/default`). Generated from the registry by `tools/docs/slug_tables.py`; don't edit by hand.
 <!-- END GENERATED: slug-table dual -->
 
 ## Launch

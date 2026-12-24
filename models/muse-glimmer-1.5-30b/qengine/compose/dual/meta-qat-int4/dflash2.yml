@@ -1,0 +1,234 @@
+# ===========================================================================
+# Profile (at-a-glance):
+#   Model:     Muse-Glimmer 1.5 30B, Meta's own INT4 checkpoint as published (meta-models/Muse-Glimmer-1.5-30B-INT4
+#              @a40eef96, 16.05 GB: quantization-aware trained, INT4 weights, INT8 activations) with its assistant
+#              (meta-models/Muse-Glimmer-1.5-30B-INT4-assistant @1966a87a, 1.75 GB), read with no conversion
+#   Engine:    QEngine 2.7.0 (bpx03), its Glimmer engine (src/models/glimmer, libqglimmer.so) in the author's own image
+#              ghcr.io/bpx03/qengine (the :vision image; this model reads images and videos in either image)
+#   Topology:  Two cards (24 GB here; upstream: 16 GB or more), every layer shared over both and everything in VRAM;
+#              GPU-to-GPU P2P when the driver grants it (NVLink on the reference rig's pair), else through host RAM:
+#              the same text, slower. The engine leaves out a card that is much slower than the other or too short of
+#              free memory, and when the start on two cards fails for want of memory it tries once more on one card;
+#              the log says which cards it took and why
+#   Drafter:   DFlash2: Meta's assistant model (5 layers, INT4) proposes blocks of up to 15 tokens and the model checks
+#              them in one step; the tokens are the same as without it (GLIMMER_DRAFTER=off: one token a step)
+#   KV:        fractional_q4 in the 13 global layers (4 bits, an fp16 scale and offset per 32 values, the format Meta
+#              trained the model for), bf16 in the 39 sliding-window layers of 2,048 tokens; one pool of pages for all
+#              conversations, on every card
+#   Vision:    yes, images and videos (the encoder is part of the engine and takes card memory only while it
+#              computes; VISION=0 turns both off). AV1 video needs ffmpeg, which the image doesn't have
+#   Max ctx:   262144 (--max-ctx 1M through QE_EXTRA_ARGS: 1,048,576, the model's limit)
+#   Genesis:   none
+#   Status:    🐣 Incubating
+#   Caveats:   NOT BOOTED HERE YET: written 2026-12-24 while the weights downloaded. A new model's first slugs on this
+#              engine. QEngine is MIT-licensed; the weights are Apache-2.0 with Meta's USAGE_POLICY.md. The model
+#              always reasons: ENABLE_THINKING=false (and a request's thinking off) is served as effort low. Efforts
+#              are low, medium, high and xhigh (the default, the template's); minimal is served as low and max as
+#              xhigh, any other name is refused (400). Not supported on this model: the disk cache, K/V in host RAM,
+#              audio (a video's sound is ignored). Upstream on two RTX 3090s with P2P (2.7.0 release build, stock
+#              clocks, effort low via thinking off): club-3090 bench.sh 243 / 411 tok/s narrative / code, prefill
+#              7,067 / 5,919 tok/s at 10K / 90K; club-3090 8-pack at effort xhigh 133 of 150 (the text does not
+#              depend on the number of cards). On two 16 GB cards prompts are read in smaller pieces (the cards
+#              don't hold all the weights twice), which takes longer.
+#   Best for:  Muse-Glimmer 1.5 30B on two cards: faster replies and prompt reading than one card, images and video
+# ---------------------------------------------------------------------------
+# Requires-min-vram-gb: 16
+# Requires-min-gpu-count: 2
+# Tensor-parallel: 2
+#
+# QEngine's Glimmer engine (2.7.0, docs/models/muse-glimmer-1.5.md upstream): 52 layers, 39 of them attending to the
+# last 2,048 tokens and 13 to the whole conversation. Meta trained the model for INT4 weights, INT8 activations and a
+# 4-bit K/V cache in the 13 global layers, and the engine computes in that format, so there is no fast or original
+# mode to choose. One library serves one, two or three cards (single/ and multi3/ beside this directory). Upstream
+# quality on development builds: the same mean log-likelihood as the author's CPU reference of the published weights
+# on 3,072 tokens (2.127 against 2.127), mean next-token KLD 0.036. The server renders the checkpoint's own
+# chat_template.jinja and parses the model's messages (server/formats/glimmer.py).
+#
+#   bash scripts/setup.sh qengine/muse-glimmer-1.5-30b-dual          # 17.8 GB: the model and its assistant
+#   bash scripts/switch.sh --force qengine/muse-glimmer-1.5-30b-dual
+#
+# Knobs (ours, mapped onto QEngine's flags and variables by the entrypoint below):
+#   ENABLE_THINKING   true (default) | false: --think 1 | 0, the default for requests that set none; this model always
+#                     reasons, so QEngine serves --think 0 as effort low
+#   REASONING_EFFORT  xhigh (default, the template's) | high | medium | low: QE_REASONING_EFFORT, the default effort for
+#                     requests that send none; a request's own effort wins
+#   VISION            1 (default) | 0: --vision 1 | 0, image and video input (OpenAI image_url / video_url, Anthropic
+#                     image blocks)
+# The Glimmer engine's own settings, passed through when set (upstream docs/advanced.md → Muse Glimmer 1.5):
+#   GLIMMER_DRAFTER   the assistant's folder (ours: the mount below, /app/models/Muse-Glimmer-1.5-30B-INT4-assistant);
+#                     off = no drafts, one token a step, about 1.6 GB more for conversations, the same text
+#   QE_MAX_SEQS, GLIMMER_SLOTS  conversations at once, 1-32 (16); more wait in the queue. Each keeps room for its
+#                     last 2,048 tokens on the card (about 0.1 GB), so fewer leave more for long histories
+#   QE_KV_ARCHIVE_GB, GLIMMER_HOST_GB  host RAM for copies of idle conversations, GiB / GB (35 % of the RAM; 0 = none);
+#                     given back when the machine runs low
+#   GLIMMER_POOL_GB   card memory for the K/V pool, GB per card (what is free, less 0.6 GB); smaller leaves room for
+#                     other programs, e.g. a desktop on one of the cards
+#   QE_VISION_CARDS   how many cards compute a video's frames (all in use; 1 = the first card only, which takes longer)
+#   QE_P2P            0: the cards exchange everything through host RAM (auto: GPU-to-GPU P2P when the driver grants it);
+#                     the same text either way
+#   GLIMMER_BG_REARM  0: a finished reply is not copied to host RAM while the server is idle (1)
+#   QE_VRAM_ADAPT     0: the pool keeps its size when another program needs card memory (1: it gives way and grows
+#                     again later)
+#   QE_TOOL_GUIDE     0: a forced tool call's grammar holds the whole call (1: only its head; the arguments are written
+#                     at full speed with drafts)
+#   QE_THINKING_BUDGET  default thinking budget for requests that send none (unset = none); a request's own wins
+#   QE_THINK_TAIL     room kept for the answer when max_tokens would end inside the reasoning (auto = max(512, 1/8 of
+#                     max_tokens); a token count; 0 = off)
+#   QE_THINK_LOOP_GUARD, QE_LOOP_GUARD_TURNS  the loop guards, off on this model by default: 1 and 3 turn them on
+#   QE_EMPTY_RETRY    a non-streamed sampled reply with no text and no tool call is sampled again up to this many
+#                     times (2; 0 = off)
+#   QE_HANG_S         no scheduler progress for this many seconds: stacks to the log, open requests fail, the server
+#                     exits 75 and restart: unless-stopped brings it back (180; 0 = off)
+#   QE_EXIT_HOOK_S    seconds open requests get their error before a device fault exits 75 (5)
+#   QE_PRESENCE_PENALTY, QE_FREQUENCY_PENALTY  defaults for requests that send none
+#   QE_METRICS_PORT   its dashboard, /metrics and qetop's /api/stats, on 9393 in the container and not published:
+#                     <port> publishes them on 127.0.0.1:<port> (switch.sh adds the mapping); 0 turns it off
+#   QE_EXTRA_ARGS     more server flags (--max-ctx 1M, --max-image-pixels, ...), after ours
+# Activation steering (upstream docs/advanced.md → Activation steering; off unless set): a control vector is added to,
+# or projected out of, the residual stream at chosen layers, per request ("steering": "<name>" | {"vector", "mode",
+# "scale", "layers"} | false). Vectors load at start:
+#   QE_STEERING=1 | <name>  load the included vectors plus yours and make that one every request's default; 0 / unset: none
+#   QE_VECTORS_DIR          your own vectors (llama.cpp control-vector .gguf + its .json sidecar), mounted at /vectors;
+#                           default <data dir>/qengine-vectors (~/.local/share/club-3090/qengine-vectors), made by the launcher
+#   QE_STEER, QE_STEER_DIR, QE_STEER_DEFAULT, QE_STEER_META, QE_STEER_MODEL_CHECK  QEngine's own, passed through (they win
+#                           over QE_STEERING)
+#   This model: supported from QEngine 2.7.0 (upstream's list), no vector included: your own only.
+# Sampling: the model card's defaults, temperature 1.0, top_p 0.95, top_k 64, for requests that send none.
+# Pictures: JPEG, PNG, GIF, BMP, WebP and TIFF. Videos: MP4, MOV, MKV, WebM, AVI, FLV, Ogg, MPEG and TS (H.264, H.265,
+# VP8, VP9, MPEG-2, MPEG-4); a minute of video is up to 16,000 prompt tokens.
+services:
+  qengine-muse-glimmer-1.5-30b-dual:
+    image: ${QENGINE_IMAGE:-ghcr.io/bpx03/qengine@sha256:dc3fe7ef10e83b59fd848d21691467402a176f4387c90ff81b703fafe4e690ab}
+    # qengine- is the container prefix our tooling discovers the engine by
+    container_name: "${ESTATE_CONTAINER:-qengine-muse-glimmer-1.5-30b-dual}"
+    user: "0:${DOCKER_GID:-1000}"
+    restart: ${CLUB3090_RESTART:-unless-stopped}
+    # upstream's docker run: --ipc=host --ulimit memlock=-1 (the engine pins the archive of idle conversations and its
+    # staging buffers)
+    ipc: host
+    ulimits:
+      memlock: -1
+    stop_grace_period: 60s
+    ports:
+      - "${BIND_HOST:-0.0.0.0}:${ESTATE_PORT:-${PORT:-8268}}:8080"
+    deploy:
+      resources:
+        reservations:
+          devices:
+            - driver: nvidia
+              # the container sees only the chosen cards, numbered 0 and 1 (QE_GPUS below)
+              device_ids: ['${ESTATE_GPUS:-${CUDA_VISIBLE_DEVICES:-0,1}}']
+              capabilities: [gpu]
+    volumes:
+      # meta-models/Muse-Glimmer-1.5-30B-INT4 as published: config.json, the four shards, chat template, tokenizer
+      - ${MODEL_DIR:-../../../../../../models-cache}/muse-glimmer-1.5-30b-int4:/app/models/Muse-Glimmer-1.5-30B-INT4:ro
+      # its assistant (weights variant meta-qat-int4-assistant), where QEngine looks for it: the model's folder + -assistant
+      - ${MODEL_DIR:-../../../../../../models-cache}/muse-glimmer-1.5-30b-int4-assistant:/app/models/Muse-Glimmer-1.5-30B-INT4-assistant:ro
+      # ~/.cache/qengine: tune tables, stats, logs and the one-engine-per-GPU locks
+      - ${CLUB3090_ENGINE_CACHE_DIR:-../../../cache}/qengine:/root/.cache/qengine
+      # your own steering vectors (header: QE_VECTORS_DIR); QEngine's entrypoint loads /vectors when QE_STEERING is set
+      - ${QE_VECTORS_DIR:-${CLUB3090_DATA_DIR:-../../../../../..}/qengine-vectors}:/vectors:ro
+    environment:
+      # the cards as the container numbers them (device_ids above picks which)
+      - QE_GPUS=0,1
+      - QE_PORT=8080
+      - QE_MODEL=/app/models/Muse-Glimmer-1.5-30B-INT4
+      - GLIMMER_DRAFTER
+      - QE_MAX_SEQS
+      - GLIMMER_SLOTS
+      - QE_KV_ARCHIVE_GB
+      - GLIMMER_HOST_GB
+      - GLIMMER_POOL_GB
+      - QE_VISION_CARDS
+      - QE_P2P
+      - GLIMMER_BG_REARM
+      - QE_VRAM_ADAPT
+      - QE_TOOL_GUIDE
+      - QE_THINKING_BUDGET
+      - QE_THINK_TAIL
+      - QE_THINK_LOOP_GUARD
+      - QE_LOOP_GUARD_TURNS
+      - QE_EMPTY_RETRY
+      - QE_HANG_S
+      - QE_EXIT_HOOK_S
+      - QE_PRESENCE_PENALTY
+      - QE_FREQUENCY_PENALTY
+      - QE_METRICS_PORT
+      # activation steering (header): QEngine's entrypoint and server read these
+      - QE_STEERING
+      - QE_STEER
+      - QE_STEER_DIR
+      - QE_STEER_DEFAULT
+      - QE_STEER_META
+      - QE_STEER_MODEL_CHECK
+      - QE_EXTRA_ARGS
+      # our launch knobs, mapped onto QEngine's flags by the entrypoint below
+      - ENABLE_THINKING
+      - REASONING_EFFORT
+      - VISION
+    entrypoint:
+      - bash
+      - -c
+      - |
+        umask 0002
+        set -euo pipefail
+        # An image without the Glimmer engine would load this checkpoint as another model: QEngine 2.7.0 is the first
+        # with it (build_glimmer/libqglimmer.so).
+        if [ ! -f /app/build_glimmer/libqglimmer.so ]; then
+          echo "[glimmer] this image has no Muse Glimmer engine (/app/build_glimmer/libqglimmer.so)." >&2
+          echo "[glimmer] Fix: QEngine 2.7.0 or later (the first with this model); see docs/engines/QENGINE.md." >&2
+          exit 1
+        fi
+        # The assistant writes the drafts. Without it the model still answers, at one token a step, so say so
+        # instead of starting slow.
+        export GLIMMER_DRAFTER="$${GLIMMER_DRAFTER:-/app/models/Muse-Glimmer-1.5-30B-INT4-assistant}"
+        if [ "$$GLIMMER_DRAFTER" != off ] && [ ! -f "$$GLIMMER_DRAFTER/config.json" ]; then
+          echo "[drafter] no assistant model in $$GLIMMER_DRAFTER (config.json missing)." >&2
+          echo "[drafter] Fix: bash scripts/setup.sh <this slug> downloads it (muse-glimmer-1.5-30b-int4-assistant);" >&2
+          echo "[drafter]      GLIMMER_DRAFTER=off runs without drafts (one token a step)." >&2
+          exit 1
+        fi
+        echo "[drafter] GLIMMER_DRAFTER=$$GLIMMER_DRAFTER" >&2
+        _args=()
+        # The model id every Muse-Glimmer 1.5 30B slug serves, so the gateway routes and omp's effort overrides
+        # (scripts/omp-setup.sh) apply; QEngine's own default is muse-glimmer-1.5-30b-qengine.
+        _args+=( --served-name muse-glimmer-1.5-30b )
+        # ENABLE_THINKING (our knob) -> --think 1|0, QEngine's default for requests that set none. This model always
+        # reasons: QEngine serves --think 0 as effort low.
+        _think="$${ENABLE_THINKING:-true}"
+        case "$$_think" in
+          true)  _args+=(--think 1) ;;
+          false) _args+=(--think 0) ;;
+          *) echo "[thinking] ENABLE_THINKING='$$_think' must be true or false" >&2; exit 1 ;;
+        esac
+        echo "[thinking] default enable_thinking=$$_think (false is served as effort low; a request's own setting wins)" >&2
+        # REASONING_EFFORT (our knob) -> QE_REASONING_EFFORT, QEngine's default effort for requests that send none.
+        # The template's efforts are low, medium, high and xhigh; it has no mode without reasoning.
+        _reff="$${REASONING_EFFORT:-xhigh}"
+        case "$$_reff" in low|medium|high|xhigh) : ;; *) echo "[reasoning] REASONING_EFFORT='$$_reff' must be low|medium|high|xhigh" >&2; exit 1 ;; esac
+        export QE_REASONING_EFFORT="$$_reff"
+        echo "[reasoning] default reasoning_effort=$$_reff (QE_REASONING_EFFORT; a request's own effort wins)" >&2
+        # VISION (our knob) -> --vision 1|0: image and video input. The Glimmer engine has its own encoder, so this
+        # needs no PyTorch.
+        _vis="$${VISION:-1}"
+        case "$$_vis" in
+          1) _args+=(--vision 1) ;;
+          0) _args+=(--vision 0) ;;
+          *) echo "[vision] VISION='$$_vis' must be 1 or 0" >&2; exit 1 ;;
+        esac
+        echo "[vision] image and video input $$( [ "$$_vis" = 1 ] && echo on || echo off ) (VISION=$$_vis)" >&2
+        # The engine library makes ~/.cache/qengine/locks 0755 whatever the umask; group-writable, the
+        # lock files it leaves in the shared engine cache stay removable by the user.
+        mkdir -p /root/.cache/qengine/locks && chmod g+w /root/.cache/qengine/locks
+        # Ours first, so a flag in QE_EXTRA_ARGS wins (the server takes the last one).
+        export QE_EXTRA_ARGS="$${_args[*]} $${QE_EXTRA_ARGS:-}"
+        exec /usr/local/bin/qengine-entrypoint
+    healthcheck:
+      # The image has no curl. The container's own hostname, not loopback, so a bad bind
+      # address can't look healthy.
+      test: ["CMD-SHELL", "python3 -c \"import os, urllib.request; urllib.request.urlopen('http://' + os.environ['HOSTNAME'] + ':8080/health', timeout=4)\""]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      # 17.8 GB to read; the encoder's weights follow once the server is idle
+      start_period: 900s

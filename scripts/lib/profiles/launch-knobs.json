@@ -2129,7 +2129,8 @@
        "qwen4-35b-a3b",
        "thinkingcap-qwen4-35b-a3b",
        "nemochonk-nano-95b-a7b",
-       "deepseek-v4.1-flash-1214"
+       "deepseek-v4.1-flash-1214",
+       "muse-glimmer-1.5-30b"
       ]
      },
      "enforced": "boot",
@@ -2147,7 +2148,7 @@
      ],
      "source": {
       "file": "models/qwen3.8-27b/qengine/compose/dual/redhat-int4/mtp.yml",
-      "what": "`case \"$$_think\" in true) _args+=(--think 1) ;; false) _args+=(--think 0) ;; *) exit 1`, passed through QE_EXTRA_ARGS to QEngine's server/app.py, whose --think is the enable_thinking default for requests that set none (a request's chat_template_kwargs or Anthropic thinking.type wins); the Flash-Next compose carries the same lines; so do the Qwen4-35B-A3B composes (QEngine 1.7.0 on); the NemoChonk-Nano-95B-A7B composes carry the same lines (QEngine 2.6.0 on), where --think 0 is served as effort low: the model has no mode without reasoning"
+      "what": "`case \"$$_think\" in true) _args+=(--think 1) ;; false) _args+=(--think 0) ;; *) exit 1`, passed through QE_EXTRA_ARGS to QEngine's server/app.py, whose --think is the enable_thinking default for requests that set none (a request's chat_template_kwargs or Anthropic thinking.type wins); the Flash-Next compose carries the same lines; so do the Qwen4-35B-A3B composes (QEngine 1.7.0 on); the NemoChonk-Nano-95B-A7B composes carry the same lines (QEngine 2.6.0 on), where --think 0 is served as effort low: the model has no mode without reasoning; so do the Muse-Glimmer 1.5 30B composes (QEngine 2.7.0 on), where --think 0 is served as effort low too: the model always reasons"
      },
      "checks": [
       {
@@ -2272,6 +2273,57 @@
       {
        "kind": "shell",
        "compose": "models/deepseek-v4.1-flash-1214/qengine/compose/multi4/qengine-ud-iq2xxs/dspark.yml",
+       "from": "^\\s*_think=\"\\$\\$\\{ENABLE_THINKING",
+       "to": "^\\s*echo \"\\[thinking\\] default enable_thinking=",
+       "accept": [
+        "true",
+        "false"
+       ],
+       "reject": [
+        "on",
+        "True",
+        "1",
+        "yes",
+        "off"
+       ]
+      },
+      {
+       "kind": "shell",
+       "compose": "models/muse-glimmer-1.5-30b/qengine/compose/single/meta-qat-int4/dflash2.yml",
+       "from": "^\\s*_think=\"\\$\\$\\{ENABLE_THINKING",
+       "to": "^\\s*echo \"\\[thinking\\] default enable_thinking=",
+       "accept": [
+        "true",
+        "false"
+       ],
+       "reject": [
+        "on",
+        "True",
+        "1",
+        "yes",
+        "off"
+       ]
+      },
+      {
+       "kind": "shell",
+       "compose": "models/muse-glimmer-1.5-30b/qengine/compose/dual/meta-qat-int4/dflash2.yml",
+       "from": "^\\s*_think=\"\\$\\$\\{ENABLE_THINKING",
+       "to": "^\\s*echo \"\\[thinking\\] default enable_thinking=",
+       "accept": [
+        "true",
+        "false"
+       ],
+       "reject": [
+        "on",
+        "True",
+        "1",
+        "yes",
+        "off"
+       ]
+      },
+      {
+       "kind": "shell",
+       "compose": "models/muse-glimmer-1.5-30b/qengine/compose/multi3/meta-qat-int4/dflash2.yml",
        "from": "^\\s*_think=\"\\$\\$\\{ENABLE_THINKING",
        "to": "^\\s*echo \"\\[thinking\\] default enable_thinking=",
        "accept": [
@@ -3618,6 +3670,94 @@
         "none",
         "off",
         "HIGH",
+        "x"
+       ]
+      }
+     ]
+    },
+    {
+     "match": {
+      "engine": [
+       "qengine"
+      ],
+      "model": [
+       "muse-glimmer-1.5-30b"
+      ]
+     },
+     "enforced": "boot",
+     "values": [
+      "low",
+      "medium",
+      "high",
+      "xhigh"
+     ],
+     "default": "xhigh",
+     "every_consumer_contains": [
+      "case \"$$_reff\" in low|medium|high|xhigh) : ;;",
+      "export QE_REASONING_EFFORT=\"$$_reff\""
+     ],
+     "source": {
+      "file": "models/muse-glimmer-1.5-30b/qengine/compose/single/meta-qat-int4/dflash2.yml",
+      "what": "`case \"$$_reff\" in low|medium|high|xhigh) : ;; *) exit 1`, the template's efforts (the model always reasons: ENABLE_THINKING=false is served as low; QEngine also serves minimal as low and max as xhigh, server/formats/glimmer.py, but the knob takes the template's four); the entrypoint exports the value as QE_REASONING_EFFORT, QEngine's default effort for requests that send none (the compose refuses an image without the Glimmer engine, so a server that reads it is certain); unset = xhigh, the template's default; the dual and multi3 composes carry the same lines"
+     },
+     "checks": [
+      {
+       "kind": "shell",
+       "compose": "models/muse-glimmer-1.5-30b/qengine/compose/single/meta-qat-int4/dflash2.yml",
+       "from": "^\\s*_reff=\"\\$\\$\\{REASONING_EFFORT",
+       "to": "^\\s*case \"\\$\\$_reff\" in",
+       "accept": [
+        "low",
+        "medium",
+        "high",
+        "xhigh"
+       ],
+       "reject": [
+        "max",
+        "minimal",
+        "none",
+        "off",
+        "XHIGH",
+        "x"
+       ]
+      },
+      {
+       "kind": "shell",
+       "compose": "models/muse-glimmer-1.5-30b/qengine/compose/dual/meta-qat-int4/dflash2.yml",
+       "from": "^\\s*_reff=\"\\$\\$\\{REASONING_EFFORT",
+       "to": "^\\s*case \"\\$\\$_reff\" in",
+       "accept": [
+        "low",
+        "medium",
+        "high",
+        "xhigh"
+       ],
+       "reject": [
+        "max",
+        "minimal",
+        "none",
+        "off",
+        "XHIGH",
+        "x"
+       ]
+      },
+      {
+       "kind": "shell",
+       "compose": "models/muse-glimmer-1.5-30b/qengine/compose/multi3/meta-qat-int4/dflash2.yml",
+       "from": "^\\s*_reff=\"\\$\\$\\{REASONING_EFFORT",
+       "to": "^\\s*case \"\\$\\$_reff\" in",
+       "accept": [
+        "low",
+        "medium",
+        "high",
+        "xhigh"
+       ],
+       "reject": [
+        "max",
+        "minimal",
+        "none",
+        "off",
+        "XHIGH",
         "x"
        ]
       }

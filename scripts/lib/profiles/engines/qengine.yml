@@ -43,6 +43,8 @@ supported_model_families:
                           # own engine (libqmistral5.so), three cards tensor parallel, or two with its two-card build
   - deepseek41-moe        # DeepSeek-V4.1-Flash (the 1214 checkpoint from 2.5.0) on its own engine (build_dsv4/libqdsv4.so):
                           # the author's GGUF set, three cards (four opt-in, DSV4_NC=4) plus ~170 GB of host RAM
+  - muse-glimmer-swa-dense  # Muse-Glimmer 1.5 30B from 2.7.0: Meta's own INT4 checkpoint as published on its own engine
+                          # (build_glimmer/libqglimmer.so, sm_86 / 89 / 120 code), one library for one to three cards
 # The card counts QEngine runs, in place of the models' valid_tp (vLLM's list: 1, 2, 4, 8). QEngine has its own tensor
 # parallel and is tuned for three cards. README "Recipes by card count" (1.3.5.7): the 27B on 3 (tuned), 2, and 1 as an
 # experiment; Flash-Next on 3 (tuned) and 2, 4 or more in tensor parallel or pipeline mode (FLASH_PAR), never on 1.
@@ -58,6 +60,9 @@ valid_tp_by_family:
   # upstream docs/models/deepseek-v4.1-flash.md (2.6.1): the first three visible cards, or four with DSV4_NC=4 (opt-in
   # since 2.5, "not run on a machine with four cards yet" upstream); two are refused at start
   deepseek41-moe: [3, 4]
+  # upstream docs/models/muse-glimmer-1.5.md (2.7.0): one 24 GB card, or two or three of 16 GB or more; "the engine takes
+  # all the cards that help, at most three" (more than three is not supported)
+  muse-glimmer-swa-dense: [1, 2, 3]
 supported_weight_formats:
   - compressed-tensors    # RedHatAI/Qwen3.8-27B-INT4 (pack-quantized W4A16, group 128, symmetric). It reads only
                           # weight_packed / weight_scale, so other INT4 formats (AutoRound's auto_gptq packing) don't load
@@ -74,11 +79,17 @@ supported_weight_formats:
   - qengine-dspark        # the same set's DSpark drafter (dspark/dspark.bin + dspark.json), read from <model dir>/../dspark
   - modelopt              # thinkingmachines/Inkling-2-Mini as shipped (NVFP4 / MXFP8 experts), read by libqinkling.so,
                           # with the author's INT8 dense weights and trained drafter beside it (bpx03/Inkling-2-Mini-QEngine)
+  - meta-fractional-q4    # meta-models/Muse-Glimmer-1.5-30B-INT4 and its -assistant as published (packed_quant_config.json:
+                          # uint4 codes in weight_packed, an fp16 weight_scale and a fractional weight_offset per group),
+                          # read by libqglimmer.so (2.7.0 on) with no conversion
 supported_kv_formats:
   - fp8_e4m3              # the Qwen engines' default K / V: FP8 e4m3 in a shared pool per GPU (bf16 without KV scales and an opt-in 4-bit cache also exist; our composes use neither)
   - bf16                  # the Inkling engine's K / V (AppState's bf16 K / V, src/inkling/ink.cu at 380e3c7a); also the
                           # DSV4 engine's compressed K/V pool (src/models/dsv4/load_cards.cuh:184 at v2.6.1: (bf16*), 2 bytes
                           # a value)
+  - fractional_q4         # Muse-Glimmer 1.5's K / V in the 13 global layers: 4 bits, an fp16 scale and offset per 32 values
+                          # (Meta's qat_quantization_spec.json kv_cache; the model was trained for it), bf16 in the 39
+                          # sliding-window layers of 2,048 tokens; the Glimmer engine's own format (2.7.0 on)
 supported_drafters:
   - mtp                   # the checkpoint's MTP head, or the author's head fine-tuned on the engine's own answers
                           # (model_mtp_ft.safetensors, a release asset); it also drafts by lookup from the token history.
@@ -87,6 +98,9 @@ supported_drafters:
                           # isn't a drafter profile of ours
   - dspark                # Inkling-2-Mini's DSpark drafter (the checkpoint's mtp.safetensors, or the author's trained
                           # mtp_qe.safetensors), exact for greedy and sampled replies; built in, no drafter profile of ours
+  - dflash2               # Muse-Glimmer 1.5's assistant (Meta's DFlash2 block drafter, meta-models/Muse-Glimmer-1.5-30B-
+                          # INT4-assistant, 2.7.0 on): blocks of up to 15 drafts, the same tokens as without it; the engine
+                          # loads it from <model dir>-assistant (GLIMMER_DRAFTER), so it isn't a drafter profile of ours
 # #1951 — what this engine changes about effort (see the model profiles for
 # what the MODEL accepts; the compose keeps the DEFAULT).
 effort:
@@ -213,6 +227,23 @@ effort:
         The composes pass QE_REASONING_EFFORT (default high, the model
         card's). Not wire-probed yet: the server's own tables, read in the
         image, not a measured ladder.
+    muse-glimmer-1.5-30b:
+      default_when_unset: xhigh
+      # `none` is thinking off, which this model doesn't have: QEngine renders it as effort low, so it still reasons.
+      supports_none: false
+      maps: {minimal: low, max: xhigh}
+      evidence: >-
+        QEngine's Glimmer path (2.7.0 on; server/formats/glimmer.py in the
+        pinned 2.7.0-vision image): EFFORTS = {none: low, minimal: low, low,
+        medium, high, xhigh, max: xhigh} and EffortRules("muse glimmer 1.5",
+        levels low / medium / high / xhigh, unset xhigh, client {minimal: low,
+        max: xhigh}, refuses=True), so every other name is refused. The server
+        renders the checkpoint's own chat_template.jinja (model_profile.py
+        "glimmer": own_template=True), whose default is xhigh. Upstream's model
+        page says the same ("minimal is served as low and max as xhigh. The
+        model has no mode without reasoning"). The composes pass
+        QE_REASONING_EFFORT (default xhigh, the template's). Not wire-probed
+        yet: the server's own tables, read in the image, not a measured ladder.
   evidence: >-
     Engine-wide: the fold of an UNRECOGNISED name to medium and the `none` →
     thinking-off handling (1.3.5.5 on) are the server's own code, so they hold

@@ -179,6 +179,10 @@ PER_ID = {
     # 2026-12-22): the template's levels low / medium / high / xhigh, default xhigh, with the fold sources Strata's
     # Muse dialect takes that litellm names (minimal -> low, max -> xhigh; engines/strata.yml). No off.
     "glimmer-gsq-rco-iq3_s": (["low", "medium", "high", "xhigh", "max", "minimal"], "xhigh", "glimmer"),
+    # The same model on QEngine's Glimmer engine (qengine/muse-glimmer-1.5-30b-{single,dual,multi3}, 🐣, 2026-12-24),
+    # served under the model id: the template's levels, the fold sources QEngine's server takes that litellm names
+    # (minimal -> low, max -> xhigh; the engine pair's `maps`), and the composes' REASONING_EFFORT xhigh. No off.
+    "muse-glimmer-1.5-30b": (["low", "medium", "high", "xhigh", "max", "minimal"], "xhigh", "glimmer"),
 }
 # The client families, not the routes: which sit behind LiteLLM's Responses -> chat
 # bridge (omp adds `summary: "auto"` to the reasoning object and the bridge forwards the
@@ -223,6 +227,7 @@ PER_ID_ENGINES = {
     "qwen4-35b-a3b-ud-q4_k_xl": {"strata"},
     "nemochonk-compact": {"strata"},
     "glimmer-gsq-rco-iq3_s": {"strata"},
+    "muse-glimmer-1.5-30b": {"qengine"},
     "nemochonk-nano-95b-a7b": {"qengine", "strata-maya"},
 }
 
