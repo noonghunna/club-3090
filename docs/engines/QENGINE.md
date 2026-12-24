@@ -135,7 +135,7 @@ Measured on the reference rig (2026-11-07, QEngine 1.3.5.3, `KV_OFFLOAD_DISK_GB=
 
 The shutdown saves took 2.3–13.1 s (2.37 GB for the first conversation). After the run the folder held 5.6 GiB in three conversations. The folder is made group-writable at start, and the test files were deleted without root.
 
-**Qwen4-35B-A3B, the four qengine composes:** the same setting, the same block as Flash-Next's (qwen4_moe shares the engine family's disk tier; booted here on QEngine 2.6.1), in `qengine-qwen4-35b-a3b/` under `KV_OFFLOAD_DIR`. The start guards, the folder made group-writable at boot and the 120 s `stop_grace_period` are the Flash-Next ones. Measured on the reference rig (2026-12-23, QEngine 2.6.1, `KV_OFFLOAD_DISK_GB=60` on `/data/kv-offload`), an 85,150-token conversation, temperature 0, streamed:
+**Qwen4-35B-A3B, the four qengine composes:** the same setting, the same block as Flash-Next's (qwen4_moe shares the engine family's disk tier; booted here on QEngine 2.6.1), in `qengine-qwen4-35b-a3b/` under `KV_OFFLOAD_DIR`. The start guards, the folder made group-writable at boot and the 120 s `stop_grace_period` are the Flash-Next ones. Measured on a contributor rig (#2355: two RTX 3090s, 2026-12-23, QEngine 2.6.1, `KV_OFFLOAD_DISK_GB=60` on `/data/kv-offload`), an 85,150-token conversation, temperature 0, streamed:
 
 | Request | Disk cache | Reused | Total |
 |---|---|---|---|
@@ -144,6 +144,16 @@ The shutdown saves took 2.3–13.1 s (2.37 GB for the first conversation). After
 | after `docker stop -t 130` + `docker start`: the same conversation | on | 85,149 from archive | 1.99 s (generation 99.1 tok/s) |
 
 The shutdown saved 1.35 GB for the 85,157-token conversation in 2.1 s, plus the 0.25 GB system-prompt checkpoint in 0.4 s. At the next start the cache reported 2 conversations, 1.60 GB of a 60 GB budget, 0 refused and 0 damaged; the files were deleted without root.
+
+**ThinkingCap-Qwen4-35B-A3B, both slugs:** the same setting and Flash-Next's block (Qwen4 runs that engine family's disk tier), in a folder of its own, `qengine-thinkingcap-qwen4-35b-a3b/` under `KV_OFFLOAD_DIR`, with the 120 s `stop_grace_period`. A file is keyed to the weights files (path, size and date), so ThinkingCap never loads a Qwen4 file, although the two share their config and tokenizer. Measured on the reference rig (2026-12-24, QEngine 2.6.2, `qengine/thinkingcap-qwen4-35b-a3b-single`, `KV_OFFLOAD_DISK_GB=20`, 230 W), a 129,582-token conversation, temperature 0, streamed, the same answer every time:
+
+| Request | Disk cache | Reused | Time to first token |
+|---|---|---|---|
+| first conversation (cold) | on | 0 | 20.09 s |
+| the same conversation again, still in VRAM | on | 129,581 | 0.07 s |
+| after `docker stop -t 130` + `docker start`: the same conversation | on | 129,581 (1.65 GB read in 1.20 s) | 1.61 s |
+
+The shutdown saved the conversation (1.89 GB) in 11.8 s. The next start listed 1 conversation, 1.89 GB of the 20 GB budget, 0 refused and 0 damaged. A CPU-heavy image build ran on the host during the test, so the cold time may read high. verify-full passed on the disk-cache boot (vision 4/4). The dual compose carries the same block; it was not booted with it.
 
 ## Slugs
 

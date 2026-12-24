@@ -129,7 +129,7 @@
 #                     written in the background when it leaves VRAM, after --persist-idle (120 s) and at
 #                     shutdown, so it survives a restart; a returning one is copied back instead of recomputed.
 #                     Each file carries a fingerprint (model, cards, layout): a mismatch starts empty, a damaged
-#                     file is removed and prefilled. Size it to the volume: QEngine keeps no free-space margin.
+#                     file is removed and prefilled. Size it to the volume.
 #                     Measured: docs/engines/QENGINE.md.
 #   KV_OFFLOAD_DISK_GB  cap on the disk cache, GiB in total (unset = QEngine's own 200); oldest files go first.
 #                     Needs KV_OFFLOAD_DISK=1. The Flash-Next tier keeps 1 GB of the disk free.
