@@ -135,7 +135,7 @@ Measured on the reference rig (2026-11-07, QEngine 1.3.5.3, `KV_OFFLOAD_DISK_GB=
 
 The shutdown saves took 2.3–13.1 s (2.37 GB for the first conversation). After the run the folder held 5.6 GiB in three conversations. The folder is made group-writable at start, and the test files were deleted without root.
 
-**Qwen4-35B-A3B, the four qengine composes:** the same setting, the same block as Flash-Next's (qwen4_moe shares the engine family's disk tier; booted here on QEngine 2.6.1), in `qengine-qwen4-35b-a3b/` under `KV_OFFLOAD_DIR`. The start guards, the folder made group-writable at boot and the 120 s `stop_grace_period` are the Flash-Next ones. Measured on the reference rig (2026-12-23, QEngine 2.6.1, `KV_OFFLOAD_DISK_GB=60` on `/data/kv-offload`), an 85,150-token conversation, temperature 0, streamed:
+**Qwen4-35B-A3B, the four qengine composes:** the same setting, the same block as Flash-Next's (qwen4_moe shares the engine family's disk tier; booted here on QEngine 2.6.1), in `qengine-qwen4-35b-a3b/` under `KV_OFFLOAD_DIR`. The start guards, the folder made group-writable at boot and the 120 s `stop_grace_period` are the Flash-Next ones. Measured on a contributor rig (#2355: two RTX 3090s, 2026-12-23, QEngine 2.6.1, `KV_OFFLOAD_DISK_GB=60` on `/data/kv-offload`), an 85,150-token conversation, temperature 0, streamed:
 
 | Request | Disk cache | Reused | Total |
 |---|---|---|---|
