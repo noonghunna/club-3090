@@ -1,7 +1,7 @@
 # ===========================================================================
 # Profile (at-a-glance):
 #   Model:     Carnice-V2-27B (Hermes agentic fine-tune of Qwen3.6-27B,
-#              INT4 + BF16 MTP overlay, HF: wasifb/Carnice_V2_27B_INT4_BF16MTP)
+#              INT4 + BF16 MTP overlay; its HF repo wasifb/Carnice_V2_27B_INT4_BF16MTP was taken down 2026-12)
 #   Topology:  Dual 3090 PCIe (TP=2, no NVLink)
 #   Drafter:   MTP n=3 (BF16 MTP overlay grafted onto Carnice's stripped INT4)
 #   KV:        fp8_e5m2
@@ -41,8 +41,8 @@
 #   dual/dflash.yml      185K   1         82 / 125         FP16     ✅
 #   dual/dflash-noviz.yml 200K   1         78 / 127         FP16     ❌      2× PCIe
 #
-# Available on HuggingFace: wasifb/Carnice_V2_27B_INT4_BF16MTP
-# https://huggingface.co/wasifb/Carnice_V2_27B_INT4_BF16MTP
+# Was on Hugging Face as wasifb/Carnice_V2_27B_INT4_BF16MTP until its owner took it down (2026-12);
+# there is no other download, so this archived compose needs a local copy.
 #
 # Run:
 #   cd <repo>/models/qwen3.6-27b/vllm/compose
