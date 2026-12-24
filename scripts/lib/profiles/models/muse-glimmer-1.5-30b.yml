@@ -7,7 +7,8 @@
 # a ViT-G/14 picture reader through the projector. Served by:
 #   - Strata's own strata-glimmer engine (ghcr.io/niko1221/strata, the `strata` engine profile, 0.2.38+) from
 #     ISTA-DASLab's GSQ-RCO GGUF with Meta's DFlash-2 drafter and the vision projector beside it
-#     (strata/muse-glimmer-1.5-30b-iq3s-single).
+#     (strata/muse-glimmer-1.5-30b-iq3s-single), or Meta's official INT4-Q4_K GGUF with its INT4 DFlash-2
+#     drafter and INT4 projector on two cards (strata/muse-glimmer-1.5-30b-meta-int4-dual).
 schema_version: 1
 id: muse-glimmer-1.5-30b
 display_name: Muse-Glimmer 1.5 30B (Meta, dense, vision)
@@ -15,7 +16,8 @@ description: >-
   Meta Muse-Glimmer 1.5 30B — a dense 30B vision-language reasoning model (52 layers: 13 full-attention
   and 39 sliding-window layers of 2,048 tokens, GQA 32/2; 1M trained context; reasoning effort low /
   medium / high / xhigh, default xhigh, no thinking off; tool calls; image input), served from
-  ISTA-DASLab's GSQ-RCO IQ3_S GGUF with Meta's DFlash-2 drafter by Strata's strata-glimmer engine on one 3090.
+  ISTA-DASLab's GSQ-RCO IQ3_S GGUF with Meta's DFlash-2 drafter by Strata's strata-glimmer engine on one 3090,
+  or Meta's official INT4-Q4_K GGUF with its INT4 DFlash-2 drafter and projector on two 3090s.
 family: muse-glimmer-swa-dense
 # Arch: MuseGlimmerForConditionalGeneration (model_type muse_glimmer; text_config model_type muse_glimmer_text).
 facts_source:
@@ -34,7 +36,7 @@ max_ctx_supported: 1048576       # text_config.max_position_embeddings (trained,
 vision_capable: true             # the ViT-G/14 projector (mmproj-Muse-Glimmer-1.5-30B-Q8_0.gguf) beside the model
 kv_calc_supported: false         # strata-glimmer sizes its own KV (auto: fp16 to 64K, q8_0 past it on a 24 GB card);
                                  # tools/kv-calc.py is not wired to this engine
-valid_tp: [1]                    # strata-glimmer: one card here (Strata's own plan for a 24 GB card puts it all on it)
+valid_tp: [1, 2]                 # strata-glimmer: one card (the 24 GB tier, everything on it), or two in a layer split (--gpus 2)
 compatible_drafters: []          # Meta's DFlash-2 drafter (dflash-*.gguf) ships in the weights folder and Strata's setup
                                  # finds it beside the model; it is not a club drafter
 requires_genesis: false
@@ -53,7 +55,10 @@ effort:
     template has no enable_thinking. Strata 0.2.38's serve/muse_dialect.py EFFORT runs
     none / off / minimal / disabled / false as low and max / maximum as xhigh (no off:
     "the closest request is low"), and strata_control/glimmer_family.py
-    DEFAULT_REASONING = "xhigh". Read in the pinned 0.2.38 image; not yet a measured ladder.
+    DEFAULT_REASONING = "xhigh". Read in the pinned 0.2.38 image; wire-probed 2026-12-23 on
+    strata/muse-glimmer-1.5-30b-meta-int4-dual (0.2.41, strata-glimmer 0.1.93): none / minimal / low
+    give the same 259-char reasoning, medium 2,017, high 3,017, xhigh 3,115, max 2,781 (700-token
+    cap); the same seven levels through the gateway matched (see engines/strata.yml by_model).
 
 weights:
   # ISTA-DASLab's GSQ-RCO GGUFs of Muse-Glimmer 1.5 30B, at the revision Strata 0.2.38 pins
@@ -78,3 +83,25 @@ weights:
     engine: strata
     kind: main
     manual_note: "🐣 ISTA-DASLab's GSQ-RCO IQ3_S GGUF of Meta Muse-Glimmer 1.5 30B (13.44 GB), Strata's own pick for a 16-24 GB card, with Meta's DFlash-2 drafter (Q4_K, 1.65 GB) and the ViT-G/14 vision projector (Q8_0, 2.06 GB) beside it. Strata's strata-glimmer engine (0.1.90 in the pinned 0.2.38 image) reads them; setup exports the tokenizer and chat template from the GGUF. The repo also holds IQ2_XS, IQ2_S, IQ3_XXS and a BF16 projector; `files:` scopes the fetch to this set. License: Apache-2.0, with Meta's Muse Glimmer 1.5 USAGE_POLICY.md."
+
+  # Meta's official QAD INT4-Q4_K GGUF (meta-models/Muse-Glimmer-1.5-30B-GGUF @916bf4e6, the revision Strata 0.2.41
+  # pins as glimmer_family.COMPANION_REVISION), with its INT4 DFlash-2 drafter and INT4 vision projector. Meta's
+  # GGUF preserves the trained INT4 (g256) grid exactly in Q4_K; sizes are the image's META_FILES byte counts:
+  # 15.686273440 + 1.883980192 + 1.664293760 = 19.234547392 GB (README excluded from the decimal sum).
+  meta-int4:
+    path: muse-glimmer-1.5-30b-meta-int4-gguf
+    local_subdir: muse-glimmer-1.5-30b-meta-int4-gguf
+    size_gb: 19.23
+    format: gguf
+    status: incubating
+    hf_repo: meta-models/Muse-Glimmer-1.5-30B-GGUF
+    revision: 916bf4e6737f6e99751310a7d4c569f21da516aa
+    files:
+      - Muse-Glimmer-1.5-30B-INT4-Q4_K.gguf
+      - dflash-Muse-Glimmer-1.5-30B-INT4-Q4_K.gguf
+      - mmproj-Muse-Glimmer-1.5-30B-INT4.gguf
+      - README.md
+    verify_glob: "Muse-Glimmer-1.5-30B-INT4-Q4_K.gguf"
+    engine: strata
+    kind: main
+    manual_note: "Meta's official QAD INT4-Q4_K GGUF of Muse-Glimmer 1.5 30B (15.69 GB) with its INT4 DFlash-2 drafter (1.88 GB) and INT4 ViT-G/14 vision projector (1.66 GB); 19.23 GB in all. Strata's strata-glimmer engine (0.1.93 in the pinned 0.2.41 image) reads them; setup exports the tokenizer and chat template from the GGUF. License: Apache-2.0, with Meta's Muse Glimmer 1.5 USAGE_POLICY.md."

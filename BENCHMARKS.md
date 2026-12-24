@@ -645,6 +645,12 @@ Meta's Muse-Glimmer 1.5 30B on Strata's `strata-glimmer` engine (GGUFs, DFlash-2
 | --- | --- | --- | ---: | ---: | ---: | ---: | --- | --- |
 | `strata/compose/single/ista-iq3s/dflash2.yml` (`strata/muse-glimmer-1.5-30b-iq3s-single`) — Strata **0.2.41** (`strata-glimmer` 0.1.93), ISTA-DASLab GSQ-RCO IQ3_S GGUF + DFlash-2 Q4_K drafter | @eddietheengineer (GPU0, RTX 3090 260 W power limit, drew ~220 W) | q8_0 | 262144 | **66.28 / 108.26** decode (CV 2.3% / 0.4%; wall 66.03 / 107.07) | 1,304 @10K · 1,122 @90K | 20,528 MiB | 2026-12-23 | 🐣 Incubating. Pin-bump boot (0.2.40: 36.97 / 72.70, prefill 886-894 / 797, 17,586 MiB). Ready in 16 s; TTFT 57 / 58 ms; decode at depth 61.3 @10K, 42.3 @90K (prompted); drafts accepted 12.2% (engine decode 77.32, engine prefill 1,157.61); server RSS 3.4 GiB. `verify-full`: 8 pass / 0 fail / 3 skipped (first attempt hit step 6 at its 256-token cap, passed on rerun); vision 4/4 by hand at effort low. ⚠️ Quality, verify-stress and soak not run on this slug. |
 
+### Dual-card (2× RTX 3090) — Strata
+
+| Compose | Rig | KV | Max ctx | Narr / Code TPS | PP tok/s | Peak VRAM | Date | Notes |
+| --- | --- | --- | ---: | ---: | ---: | ---: | --- | --- |
+| `strata/compose/dual/meta-int4/dflash2.yml` (`strata/muse-glimmer-1.5-30b-meta-int4-dual`) — Strata **0.2.41** (`strata-glimmer` 0.1.93), Meta official **INT4-Q4_K** GGUF + INT4 DFlash-2 drafter | @eddietheengineer (2× 3090: RTX 3090 260 W limit + RTX 3090 Ti 240 W limit, PCIe; GPU1 link trained to x4 under load) | q8_0 | 262144 | **105.49 / 201.76** decode (CV 0.3% / 0.0%; wall 104.94 / 199.08) | 1,216 @10K · 992 @90K | 22,512 MiB total (10,876 + 11,636) | 2026-12-23 | 🐣 Incubating. First boot through `switch.sh` ready in 44 s, no network (setup exports the tokenizer from the GGUF). Layers split over 2 ranks: 10.12 + 10.86 GiB device buffers, `gpu_emb=1`, DFlash-2 on, 13/13 global KV layers in q8_0; 1.9 GiB host RSS. TTFT 50 / 50 ms; decode at depth 102.5 @10K, 67.0 @90K (prompted); drafts accepted 16.4% (engine decode 129.49, engine prefill 1,037.98). `verify-full`: 8 pass / 0 fail / 3 skipped (Genesis, budget step, vision — its 400-token cap spent reasoning at xhigh; by hand at effort low the INT4 projector read the test image 4/4). verify-stress: 5/5 boundary checks, 3/3 recall ladder, ceiling ladder 6/6 to 235,720 tokens (89% of 262,144), 9,022 MB VRAM free flat. soak-continuous PASS (0/25 silent-empty, 0 MiB growth); quality `--medium --enable-thinking` 72/75 (96%, valid). ⚠️ Full 8-pack both modes owed. |
+
 ---
 
 ## Qwen3.6-40B-Deckard

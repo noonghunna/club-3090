@@ -28,8 +28,9 @@ supported_model_families:
                           # Unsloth's GGUFs on the Strata engine at the q4_lite geometry (layer split over the cards)
   - nemochonk-moe         # NemoChonk-Nano-95B-A7B (0.2.35+): Strata's .strata Compact/Ultra packs on its strata-nemochonk shape engine,
                           # one card or two together with --peer-device (CUDA, all experts resident across the two cards)
-  - muse-glimmer-swa-dense  # Meta Muse-Glimmer 1.5 30B (0.2.38+): GGUFs (ISTA-DASLab GSQ-RCO) on its strata-glimmer engine,
-                          # one card, with Meta's DFlash-2 drafter and the vision projector beside the model
+  - muse-glimmer-swa-dense  # Meta Muse-Glimmer 1.5 30B (0.2.38+): GGUFs (ISTA-DASLab GSQ-RCO, Meta INT4-Q4_K) on its
+                          # strata-glimmer engine, one card or two (layer split), with Meta's DFlash-2 drafter and
+                          # the vision projector beside the model
 supported_weight_formats:
   - gguf                  # ISTA-DASLab GSQ-RCO i-quants (+ Unsloth UD-Q4_K_XL, experimental)
   - strata                # Strata's own .strata builds (Inkling-2-Mini SQ-20)
@@ -158,8 +159,16 @@ effort:
         (frontend.py _OFF_KWARGS for the muse family). A request that names
         none gets the run config's reasoning_effort, which setup writes only
         when given --effort (our launcher writes REASONING_EFFORT when set),
-        else the template's xhigh. Not yet wire-probed: these are the pinned
-        server's and the template's tables.
+        else the template's xhigh. Wire-probed 2026-12-23 on
+        strata/muse-glimmer-1.5-30b-meta-int4-dual (0.2.41's image,
+        strata-glimmer 0.1.93), an IPv4-validator prompt at temperature 0,
+        max_tokens 700, reasoning chars (completion tokens): none 259 (170)
+        = minimal = low; medium 2,017 (605); high 3,017 (700, length); xhigh
+        3,115 (700, length); max 2,781 (700, length) — max folds to xhigh,
+        none / minimal to low, no off. The same seven levels through the
+        gateway (:4000) gave the same content and counts with none / minimal
+        / low 297 (177) (the gateway adds a 38-char prefix), medium and above
+        identical.
   evidence: >-
     Engine-wide (off_switch / supports_none): measured 2026-11-15 on
     qwen3.8-flash-next-iq3s-dual (:8018) — reasoning_effort none -> 0 chars of

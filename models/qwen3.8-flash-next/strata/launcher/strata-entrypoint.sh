@@ -48,13 +48,13 @@
 # the pinned image ships. It needs no network at all: every file setup reads is in the mounted folder.
 # For nemochonk, SPEC_N, ROPE_SCALING, ROPE_SCALE, PREFILL_CHUNK, PRESENCE_PENALTY and REPEAT_PENALTY are not
 # forwarded; direct `strata_config.py validate nemochonk` refuses them before setup.
-# glimmer is Meta Muse-Glimmer 1.5 30B (models/muse-glimmer-1.5-30b/strata/, Strata 0.2.38+): ISTA-DASLab's GSQ-RCO
-# GGUF (GSQ-RCO-IQ3_S, Strata's own pick for a 16-24 GB card) on its strata-glimmer engine, read as the person's own
-# files from /gguf, with Meta's DFlash-2 drafter (dflash-*.gguf) and the vision projector (mmproj-*.gguf) beside it,
-# where setup finds both. Setup exports the tokenizer and chat template from the GGUF into the data volume, so it
-# needs no network; Vision is on and the update feed is blocked, so the engine is the one the pinned image ships.
-# For glimmer, SPEC_N, ROPE_SCALING, ROPE_SCALE and PREFILL_CHUNK are not forwarded; direct `strata_config.py
-# validate glimmer` refuses them before setup.
+# glimmer is Meta Muse-Glimmer 1.5 30B (models/muse-glimmer-1.5-30b/strata/, Strata 0.2.38+): a GGUF on its
+# strata-glimmer engine (GSQ-RCO-IQ3_S, Strata's own pick for a 16-24 GB card, or Meta's INT4-Q4_K for the two-card
+# slug), read as the person's own files from /gguf, with Meta's DFlash-2 drafter (dflash-*.gguf) and the vision
+# projector (mmproj-*.gguf) beside it, where setup finds both. Setup exports the tokenizer and chat template from the
+# GGUF into the data volume, so it needs no network; Vision is on and the update feed is blocked, so the engine is
+# the one the pinned image ships. For glimmer, SPEC_N, ROPE_SCALING, ROPE_SCALE and PREFILL_CHUNK are not forwarded;
+# direct `strata_config.py validate glimmer` refuses them before setup.
 #
 # The first start for a model in a topology (its own folder on the data volume) runs setup before there
 # is a run config to write the settings into, so it serves on a port nothing outside reaches
@@ -83,9 +83,9 @@ case "$FAMILY/$SET" in
     tag="qwen4-35b-a3b-$(printf '%s' "$SET" | tr '[:upper:]' '[:lower:]')" ;;   # setup's run_tag (qwen4_family.TAG + build), lower case
   nemochonk/Compact|nemochonk/Ultra)
     tag="nemochonk-$(printf '%s' "$SET" | tr '[:upper:]' '[:lower:]')" ;;   # setup's run_tag (nemochonk_family.TAG + build), lower case
-  glimmer/GSQ-RCO-IQ3_S)
+  glimmer/GSQ-RCO-IQ3_S|glimmer/INT4-Q4_K)
     tag="glimmer-$(printf '%s' "$SET" | tr '[:upper:]' '[:lower:]')" ;;   # setup's run_tag (glimmer_family.TAG "glimmer-" + build), lower case
-  *) echo "[strata-recipe] the family and set must be qwen or swift with IQ3_S, unsloth with UD-IQ4_XS-v31 or UD-IQ3_XXS, inkling-2-mini with SQ-20, qwen4-35b-a3b with Balanced or UD-Q4_K_XL, nemochonk with Compact or Ultra, or glimmer with GSQ-RCO-IQ3_S, not '$FAMILY $SET'" >&2; exit 1 ;;
+  *) echo "[strata-recipe] the family and set must be qwen or swift with IQ3_S, unsloth with UD-IQ4_XS-v31 or UD-IQ3_XXS, inkling-2-mini with SQ-20, qwen4-35b-a3b with Balanced or UD-Q4_K_XL, nemochonk with Compact or Ultra, or glimmer with GSQ-RCO-IQ3_S or INT4-Q4_K, not '$FAMILY $SET'" >&2; exit 1 ;;
 esac
 PY=/opt/strata/terminal/python/bin/python3   # the image's python (it has no other)
 knobs=/opt/club3090/strata_config.py

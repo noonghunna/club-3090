@@ -780,7 +780,7 @@ baselines:
     power_cap_w: [390]
     submitted_by: "noonghunna"
     tier: local
-    # Owed before a promotion gate: soak-continuous and quality-test.sh.
+    # Soak-continuous PASS (2026-12-23); quality --medium thinking ON 72/75 (valid). Owed: full 8-pack both modes.
 
   qengine/qwen4-35b-a3b-dual:
     # 2026-12-06 — bench.sh on a fresh boot through switch.sh (QEngine 1.7.3, two 3090s with an NVLink bridge, D3
@@ -984,6 +984,28 @@ baselines:
     power_cap_w: [230]
     submitted_by: "noonghunna"
     tier: local
+
+  strata/muse-glimmer-1.5-30b-meta-int4-dual:
+    # 2026-12-23 — the compose's defaults on the slug's first boot through switch.sh on the pinned 0.2.41 image
+    # (strata-glimmer 0.1.93, GPU0 RTX 3090 + GPU1 RTX 3090 Ti, 260 / 240 W limits, q8_0 KV, 262144, DFlash-2,
+    # vision, INT4-Q4_K GGUF), the dual data volume. bench.sh first, then verify-full.sh on the same boot (8 pass,
+    # 0 fail, 3 skipped: Genesis, the thinking-budget counters, and vision, whose 400-token cap the model spends
+    # reasoning at xhigh; by hand at effort low the INT4 projector reads the test image as red circle / blue square /
+    # green triangle / 47, 4/4). bench sends effort none, which this model runs as low (no thinking off). Decode-class
+    # means; wall 104.94 / 199.08 (CV 0.3 / 0.0%); engine decode 129.49; 16.4% of drafted tokens accepted over the
+    # run (Strata's /metrics). 22,512 MiB on the two cards (10,876 + 11,636); server RSS 1.9 GiB. No NIAH ladder:
+    # ctx_validated deliberately ABSENT (bench's 93K prompt measures prefill, not recall).
+    narr_tps: 105.49
+    code_tps: 201.76
+    ttft_ms: 50
+    prefill_tps: { 10k: 1216, 90k: 992 }
+    date: 2026-12-23
+    engine_pin: "ghcr.io/niko1221/strata@sha256:c68fb8aff36cdc62dd0691d28fbf1c1b915db94ee6d9d6b860740c8484df8a65"
+    rig: "2x3090-pcie"
+    power_cap_w: [260, 240]
+    submitted_by: "eddietheengineer"
+    tier: local
+    # Owed before a promotion gate: soak-continuous and quality-test.sh.
 
   strata-maya/nemochonk-nano-95b-a7b-single-maya-s:
     # 2026-12-21 — the compose's default (drafting auto: club-3090's choice for Maya-S on one card) on its own cold
