@@ -24,9 +24,14 @@ from scripts.lib.profiles.compose_registry import COMPOSE_REGISTRY
 print(next(iter(COMPOSE_REGISTRY)))" 2>/dev/null)"
 [[ -n "$CORE_SLUG" ]] || { echo "  FAIL could not read a core slug from the registry"; exit 1; }
 
-# Fingerprint the curated catalog + the local layer before we poke it.
-before="$(find scripts/lib/profiles scripts/lib/profiles-local -type f 2>/dev/null \
-          | sort | xargs -r md5sum | md5sum)"
+# Fingerprint the curated catalog + the local layer before we poke it. Not Python's own cache:
+# on a fresh checkout the first import in a test running beside this one (test-deprecate-slug,
+# in CI on #2383) writes its .pyc there between the two fingerprints.
+fingerprint() {
+  find scripts/lib/profiles scripts/lib/profiles-local -type f -not -path '*/__pycache__/*' 2>/dev/null \
+    | sort | xargs -r md5sum | md5sum
+}
+before="$(fingerprint)"
 
 for mode in "--dry-run" "-y"; do
   out="$(python3 scripts/lib/profiles/demote.py --slug "$CORE_SLUG" $mode 2>&1)"; code=$?
@@ -42,8 +47,7 @@ for mode in "--dry-run" "-y"; do
   esac
 done
 
-after="$(find scripts/lib/profiles scripts/lib/profiles-local -type f 2>/dev/null \
-         | sort | xargs -r md5sum | md5sum)"
+after="$(fingerprint)"
 if [[ "$before" == "$after" ]]; then
   echo "  ok   catalog byte-identical after both attempts"
 else
