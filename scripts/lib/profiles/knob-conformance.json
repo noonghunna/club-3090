@@ -381,7 +381,7 @@
    "why": "QEngine's Glimmer engine plans its own blocks of assistant drafts (up to 15 tokens; --mtp-k only caps the drafts of a step with token masks), so there is no draft depth to map SPEC_N onto; GLIMMER_DRAFTER=off, QEngine's own name, turns the drafter off",
    "source": {
     "file": "docs/engines/QENGINE.md",
-    "contains": "the Glimmer assistant has no depth setting"
+    "contains": "The Glimmer assistant has no depth setting"
    }
   }
  ],

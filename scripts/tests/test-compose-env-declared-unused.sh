@@ -55,6 +55,9 @@ ENGINE_PREFIXES = (
     # QEngine's DSV4 engine (DeepSeek-V4.1-Flash, libqdsv4.so, 2.5.0 on) reads DSV4_* (upstream docs/advanced.md →
     # DeepSeek-V4.1-Flash)
     "DSV4_",
+    # QEngine's Glimmer engine (Muse-Glimmer 1.5, libqglimmer.so, 2.7.0 on) and its server read GLIMMER_* (upstream
+    # docs/advanced.md → Muse Glimmer 1.5)
+    "GLIMMER_",
 )
 ENGINE_EXACT = {"PATH", "HOME", "HOSTNAME", "LD_LIBRARY_PATH", "PWD", "IFS",
                 # Project Maya's maya-ds4 (DeepSeek-V4.1-Flash-1017) reads these straight from its environment
