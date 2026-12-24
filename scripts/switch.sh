@@ -952,7 +952,8 @@ out = {
     "max_num_seqs": entry.get("max_num_seqs"),
     "mem_util": entry.get("mem_util"),
     "vision": bool(entry.get("category") == "vision")
-    or "vision" in (entry.get("workload") or ""),
+    or "vision" in (entry.get("workload") or "")
+    or bool(entry.get("vision")),
     "requires_nvlink": entry.get("requires_nvlink", False),
     "required_sm": entry.get("required_sm"),
     "default_port": entry.get("default_port"),

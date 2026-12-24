@@ -963,8 +963,9 @@ for vr in _tui_registry.parse_variant_rows(tab):
                 (REG.get(d["slug"], {}) or {}).get("weights_companions") or []
             ),
             # Drafter / vision facets (display + companion derivation): drafter is
-            # the registry's per-slug spec-dec drafter id; vision is derived from
-            # the vision-coding workload (there is no separate vision field).
+            # the registry's per-slug spec-dec drafter id; vision is the
+            # vision-coding workload, or the entry's own `vision` field for a slug
+            # that serves images under another workload.
             "drafter": (REG.get(d["slug"], {}) or {}).get("drafter"),
             # spec_method: speculation that needs NO drafter GGUF (the ngram-*
             # runtime spec-types). Those slugs keep `drafter: null` by design, so
@@ -979,6 +980,7 @@ for vr in _tui_registry.parse_variant_rows(tab):
             "moe_cache": bool((REG.get(d["slug"], {}) or {}).get("moe_cache")),
             "vision": (
                 (REG.get(d["slug"], {}) or {}).get("workload") == "vision-coding"
+                or bool((REG.get(d["slug"], {}) or {}).get("vision"))
             ),
             "status_note": d["status_note"],
             # Provenance, from the entry's `origin` field (#1202) rather than a
