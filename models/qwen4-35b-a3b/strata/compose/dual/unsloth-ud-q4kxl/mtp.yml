@@ -56,7 +56,7 @@
 # (club-3090-strata-local-key) unless STRATA_API_KEY is set; our scripts send it themselves.
 services:
   strata:
-    image: ${STRATA_IMAGE:-ghcr.io/niko1221/strata@sha256:c68fb8aff36cdc62dd0691d28fbf1c1b915db94ee6d9d6b860740c8484df8a65}
+    image: ${STRATA_IMAGE:-ghcr.io/niko1221/strata@sha256:ad485eafd550feadc43fd40cce9c0b4027eb0f23975afc6f2f01246ed38efe52}
     container_name: ${ESTATE_CONTAINER:-strata-qwen4-35b-a3b-ud-q4kxl-dual}
     restart: ${CLUB3090_RESTART:-unless-stopped}
     # root, with the launcher's group: what Strata writes to the data volume stays
