@@ -539,6 +539,11 @@ run_check "streaming" check_streaming
 #    (no delta.tool_calls; <tool_call> XML leaks into delta.content;
 #    finish_reason=stop). Uses tool_choice=auto (the clean path on v0.22.0);
 #    tool_choice=required + MTP is a known-open drop — vLLM#39598, see UPSTREAM.md.
+#    The cap is 512 tokens because the reasoning comes first: Muse-Glimmer 1.5
+#    on Strata 0.2.41 answers this request in about 120 or about 287 tokens,
+#    and 256 cut the long reply off before the call (1 pass in 10 at 256, 10 in
+#    10 at 512). The timeout grows with the cap, so the curl limit doesn't fire
+#    first. A model that makes the call early stops there and takes no longer.
 # --------------------------------------------------------------------
 check_streaming_tools() {
   echo "[6/11] Streaming tool-calls (thinking-on) ..."
@@ -546,14 +551,14 @@ check_streaming_tools() {
     skip "SKIP_TOOLS=1 (expected for default config — see README Known issue)"
     return 0
   fi
-  local stream_out
-  stream_out="$(curl -sf -m 60 --no-buffer "${URL}/v1/chat/completions" \
+  local stream_out tools_cap=512
+  stream_out="$(curl -sf -m 120 --no-buffer "${URL}/v1/chat/completions" \
     -H "Content-Type: application/json" \
     -d "{
       \"model\": \"${MODEL}\",
       \"messages\": [{\"role\": \"user\", \"content\": \"What is the weather in San Francisco? Use the get_weather tool.\"}],
       \"tools\": [{\"type\":\"function\",\"function\":{\"name\":\"get_weather\",\"description\":\"Get weather for a city.\",\"parameters\":{\"type\":\"object\",\"properties\":{\"city\":{\"type\":\"string\"}},\"required\":[\"city\"]}}}],
-      \"tool_choice\": \"auto\", \"max_tokens\": 256, \"temperature\": 0.3,
+      \"tool_choice\": \"auto\", \"max_tokens\": ${tools_cap}, \"temperature\": 0.3,
       \"stream\": true,
       ${THINK_ON_STD}\"chat_template_kwargs\": ${THINK_ON_KW}
     }" 2>/dev/null)" || { fail "streaming tool-call request failed" "Check docker logs"; return 1; }
@@ -587,6 +592,9 @@ else:
   elif [[ "$verdict" == "INLINED" ]]; then
     fail "tool-call DROPPED over streaming — <tool_call> leaked into delta.content" \
          "club-3090#145 / vLLM#39056 streaming class. (tool_choice=required+MTP is a separate known drop — #39598.)"
+  elif [[ "$verdict" == "NONE:finish=length" ]]; then
+    fail "no streamed tool-call: the reply used all ${tools_cap} tokens before making the call" \
+         "The model reasoned past the cap; a reply cut off here says nothing about the parser. Raw head: $(echo "$stream_out" | head -c 200)"
   else
     fail "no streamed tool-call ($verdict)" "Raw head: $(echo "$stream_out" | head -c 200)"
   fi
