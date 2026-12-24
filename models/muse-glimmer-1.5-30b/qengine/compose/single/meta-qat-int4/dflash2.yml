@@ -18,14 +18,18 @@
 #              RTX 3090 held 1.94 million tokens for all conversations together)
 #   Genesis:   none
 #   Status:    🐣 Incubating
-#   Caveats:   NOT BOOTED HERE YET: written 2026-12-24 while the weights downloaded. A new model's first slugs on this
-#              engine. QEngine is MIT-licensed; the weights are Apache-2.0 with Meta's USAGE_POLICY.md. The model
-#              always reasons: ENABLE_THINKING=false (and a request's thinking off) is served as effort low. Efforts
-#              are low, medium, high and xhigh (the default, the template's); minimal is served as low and max as
-#              xhigh, any other name is refused (400). Not supported on this model: the disk cache, K/V in host RAM,
-#              audio (a video's sound is ignored). Upstream on one RTX 3090 (2.7.0 release build, stock clocks, effort
-#              low via thinking off): club-3090 bench.sh 160 / 288 tok/s narrative / code, prefill 3,683 / 3,054
-#              tok/s at 10K / 90K; club-3090 8-pack at effort xhigh 133 of 150.
+#   Caveats:   Booted here 2026-12-24 on QEngine 2.7.0 (GPU0, 230 W): bench.sh 109 / 192 tok/s narrative / code, prefill
+#              2,240 / 1,869 tok/s at 10K / 90K, first token 59 ms; verify-full 10 pass, 0 fail, 2 n/a (drafts accepted
+#              15.15 tokens a step, vision 4/4); a pool of 1.92 million tokens, 23.7 GB on the card, ready in under a
+#              minute. Incubating: a new model's first slugs on this engine; verify-stress, soak and quality-test.sh not
+#              run here. QEngine is MIT-licensed; the weights are Apache-2.0 with Meta's USAGE_POLICY.md. The model
+#              always reasons: ENABLE_THINKING=false (and a request's thinking off) is served as effort low. Efforts are
+#              low, medium, high and xhigh (the default, the template's); minimal is served as low and max as xhigh, any
+#              other name is refused (400). Not supported on this model: the disk cache, K/V in host RAM, audio (a
+#              video's sound is ignored). Upstream on one RTX 3090 (2.7.0 release build, stock clocks, effort low via
+#              thinking off): club-3090 bench.sh 160 / 288 tok/s narrative / code, prefill 3,683 / 3,054 tok/s at 10K /
+#              90K; club-3090 8-pack at effort xhigh 133 of 150. Below upstream here most likely because of the 230 W
+#              cap: the card was at its power limit in 20 of 46 samples of one long reply.
 #   Best for:  Muse-Glimmer 1.5 30B on one 24 GB card: text, images and video, up to 16 conversations
 # ---------------------------------------------------------------------------
 # Requires-min-vram-gb: 24

@@ -20,16 +20,19 @@
 #   Max ctx:   262144 (--max-ctx 1M through QE_EXTRA_ARGS: 1,048,576, the model's limit)
 #   Genesis:   none
 #   Status:    🐣 Incubating
-#   Caveats:   NOT BOOTED HERE YET: written 2026-12-24 while the weights downloaded. A new model's first slugs on this
-#              engine. QEngine is MIT-licensed; the weights are Apache-2.0 with Meta's USAGE_POLICY.md. The model
-#              always reasons: ENABLE_THINKING=false (and a request's thinking off) is served as effort low. Efforts
-#              are low, medium, high and xhigh (the default, the template's); minimal is served as low and max as
-#              xhigh, any other name is refused (400). Not supported on this model: the disk cache, K/V in host RAM,
-#              audio (a video's sound is ignored). Upstream on two RTX 3090s with P2P (2.7.0 release build, stock
-#              clocks, effort low via thinking off): club-3090 bench.sh 243 / 411 tok/s narrative / code, prefill
-#              7,067 / 5,919 tok/s at 10K / 90K; club-3090 8-pack at effort xhigh 133 of 150 (the text does not
-#              depend on the number of cards). On two 16 GB cards prompts are read in smaller pieces (the cards
-#              don't hold all the weights twice), which takes longer.
+#   Caveats:   Booted here 2026-12-24 on QEngine 2.7.0 (GPU0 + GPU1, the NVLinked pair, 230 W): bench.sh 207 / 366 tok/s
+#              narrative / code, prefill 4,312 / 3,523 tok/s at 10K / 90K, first token 35 ms; verify-full 10 pass, 0
+#              fail, 2 n/a (drafts accepted 14.61 tokens a step, vision 4/4); a pool of 4.24 million tokens, 23.8 GB a
+#              card, cards exchanging over P2P. Incubating: a new model's first slugs on this engine; verify-stress,
+#              soak and quality-test.sh not run here. QEngine is MIT-licensed; the weights are Apache-2.0 with Meta's
+#              USAGE_POLICY.md. The model always reasons: ENABLE_THINKING=false (and a request's thinking off) is served
+#              as effort low. Efforts are low, medium, high and xhigh (the default, the template's); minimal is served
+#              as low and max as xhigh, any other name is refused (400). Not supported on this model: the disk cache,
+#              K/V in host RAM, audio (a video's sound is ignored). Upstream on two RTX 3090s with P2P (2.7.0 release
+#              build, stock clocks, effort low via thinking off): club-3090 bench.sh 243 / 411 tok/s narrative / code,
+#              prefill 7,067 / 5,919 tok/s at 10K / 90K; club-3090 8-pack at effort xhigh 133 of 150 (the text does not
+#              depend on the number of cards). On two 16 GB cards prompts are read in smaller pieces (the cards don't
+#              hold all the weights twice), which takes longer.
 #   Best for:  Muse-Glimmer 1.5 30B on two cards: faster replies and prompt reading than one card, images and video
 # ---------------------------------------------------------------------------
 # Requires-min-vram-gb: 16

@@ -1253,6 +1253,69 @@ baselines:
     tier: local
     # Owed before a promotion gate: verify-stress, soak-continuous, quality-test.sh.
 
+  qengine/muse-glimmer-1.5-30b-single:
+    # 2026-12-24 — the compose's defaults on its own boot through switch.sh on the pinned QEngine 2.7.0 image (GPU0, 230 W,
+    # fractional_q4 K/V in the global layers, DFlash2 drafts from Meta's assistant, vision on, 262144; ready in under a
+    # minute). bench.sh first, then verify-full.sh on the same boot (#2382's verify-full, which widens the step 6 / 11
+    # budgets for always-reasoning models): 10 pass, 0 fail, 2 n/a (Genesis, no default thinking budget); drafts
+    # accepted 15.15 tokens a step, vision 4/4. bench sends thinking off, which the engine serves as effort low (the
+    # model always reasons). Decode-class means; wall 108.75 / 187.80 (CV 2.7 / 2.3%). Decode at 10K / 90K depth
+    # 137.7 / 113.7. A pool of 1,924,608 tokens (weights 13.68 GB, drafter 1.46 GB); 23,726 MiB peak; MemAvailable fell
+    # 7.8 GiB over the bench and verify-full. Upstream on one 3090 at stock clocks (2.7.0 release build): 160 / 288;
+    # one long reply here had the card at its 230 W limit in 20 of 46 samples.
+    narr_tps: 109.45
+    code_tps: 191.84
+    ttft_ms: 59
+    prefill_tps: { 10k: 2240, 90k: 1869 }
+    date: 2026-12-24
+    engine_pin: "ghcr.io/bpx03/qengine@sha256:dc3fe7ef10e83b59fd848d21691467402a176f4387c90ff81b703fafe4e690ab"
+    rig: "1x3090-pcie"
+    power_cap_w: [230]
+    submitted_by: "noonghunna"
+    tier: local
+    # Owed before a promotion gate: verify-stress, soak-continuous, quality-test.sh.
+
+  qengine/muse-glimmer-1.5-30b-dual:
+    # 2026-12-24 — the compose's defaults on its own boot through switch.sh on the pinned QEngine 2.7.0 image (GPU0 +
+    # GPU1, the NVLinked pair, 230 W, every layer shared, cards exchanging over P2P; ready in under a minute). bench.sh
+    # first, then #2382's verify-full.sh on the same boot: 10 pass, 0 fail, 2 n/a; drafts accepted 14.61 tokens a step,
+    # vision 4/4. bench sends thinking off, served as effort low. Decode-class means; wall 205.20 / 358.54 (CV 3.4 /
+    # 4.4%). Decode at 10K / 90K depth 279.0 (CV 19.8%, one boot) / 314.7. A pool of 4,238,336 tokens; 23,838 / 23,818
+    # MiB; MemAvailable fell 7.6 GiB. Upstream on two 3090s with P2P at stock clocks: 243 / 411.
+    narr_tps: 206.67
+    code_tps: 365.55
+    ttft_ms: 35
+    prefill_tps: { 10k: 4312, 90k: 3523 }
+    date: 2026-12-24
+    engine_pin: "ghcr.io/bpx03/qengine@sha256:dc3fe7ef10e83b59fd848d21691467402a176f4387c90ff81b703fafe4e690ab"
+    rig: "2x3090-nvlink"
+    power_cap_w: [230, 230]
+    submitted_by: "noonghunna"
+    tier: local
+    # Owed before a promotion gate: verify-stress, soak-continuous, quality-test.sh.
+
+  qengine/muse-glimmer-1.5-30b-multi3:
+    # 2026-12-24 — the compose's defaults on its own boot through switch.sh on the pinned QEngine 2.7.0 image (GPUs 0-2,
+    # 230 W; cards 0 and 1 share NVLink, card 2 is on PCIe; GLIMMER_FRONT on: card 1 holds the window rings and copies
+    # of the oldest keys; ready in under a minute). bench.sh first, then #2382's verify-full.sh on the same boot: 10
+    # pass, 0 fail, 2 n/a; drafts accepted 14.61 tokens a step, vision 4/4. Decode-class means; wall 143.60 / 232.15
+    # (CV 3.6 / 6.9%). Decode at 10K / 90K depth 197.2 / 190.4. The engine's probe: stores to the other cards about
+    # 2 GB/s, "the links between the cards are slow"; card 2 moved about twice the PCIe traffic of cards 0 and 1 while
+    # decoding. 30-35% slower replies than the dual slug on the same rig, prompts read 38 / 51% faster. A pool of
+    # 4,367,360 tokens; 23,818 / 16,522 / 23,804 MiB; MemAvailable fell 7.4 GiB. Upstream on three 3090s with P2P at
+    # stock clocks: 339 / 590. QE_P2P=0 (the host-RAM path) not tried here.
+    narr_tps: 144.55
+    code_tps: 236.86
+    ttft_ms: 46
+    prefill_tps: { 10k: 5947, 90k: 5317 }
+    date: 2026-12-24
+    engine_pin: "ghcr.io/bpx03/qengine@sha256:dc3fe7ef10e83b59fd848d21691467402a176f4387c90ff81b703fafe4e690ab"
+    rig: "3x3090-pcie"
+    power_cap_w: [230, 230, 230]
+    submitted_by: "noonghunna"
+    tier: local
+    # Owed before a promotion gate: verify-stress, soak-continuous, quality-test.sh.
+
   strata-maya/deepseek41-flash-1214-single-maya-xs:
     # 2026-12-22 — the compose's defaults on its SECOND start through switch.sh on the pinned v1.2.35 image (GPU0, 230 W,
     # fp16 latent KV, DSpark drafting, vision on, 262144; ready 56 s). bench.sh first, then verify-full.sh on the same

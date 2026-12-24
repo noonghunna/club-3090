@@ -211,9 +211,9 @@ assert bad and "valid_tp_by_family.qwen4exp" in bad[0], bad
 assert not c2("inkling-2-mini", "qengine", 1, [p.hardware["rtx-3090"]]), c2("inkling-2-mini", "qengine", 1, [p.hardware["rtx-3090"]])
 bad = c2("inkling-2-mini", "qengine", 3, hw3)
 assert bad and "valid_tp_by_family.inkling2-loop-moe" in bad[0], bad
-# Muse-Glimmer 1.5 30B on QEngine: one, two and three cards pass (the model's own valid_tp is Strata's [1]), four
-# (more than the Glimmer engine uses) are refused
-assert p.models["muse-glimmer-1.5-30b"].valid_tp == (1,) or list(p.models["muse-glimmer-1.5-30b"].valid_tp) == [1], p.models["muse-glimmer-1.5-30b"].valid_tp
+# Muse-Glimmer 1.5 30B on QEngine: one, two and three cards pass (the model's own valid_tp is Strata's, which has no
+# 3), four (more than the Glimmer engine uses) are refused
+assert 3 not in p.models["muse-glimmer-1.5-30b"].valid_tp, "muse-glimmer-1.5-30b's own valid_tp gained 3; this test no longer proves the engine list"
 for n in (1, 2, 3):
     assert not c2("muse-glimmer-1.5-30b", "qengine", n, [p.hardware["rtx-3090"]] * n), c2("muse-glimmer-1.5-30b", "qengine", n, [p.hardware["rtx-3090"]] * n)
 bad = c2("muse-glimmer-1.5-30b", "qengine", 4, [p.hardware["rtx-3090"]] * 4)

@@ -21,16 +21,24 @@
 #   Max ctx:   262144 (--max-ctx 1M through QE_EXTRA_ARGS: 1,048,576, the model's limit)
 #   Genesis:   none
 #   Status:    🐣 Incubating
-#   Caveats:   NOT BOOTED HERE YET: written 2026-12-24 while the weights downloaded. A new model's first slugs on this
-#              engine. QEngine is MIT-licensed; the weights are Apache-2.0 with Meta's USAGE_POLICY.md. The model
-#              always reasons: ENABLE_THINKING=false (and a request's thinking off) is served as effort low. Efforts
-#              are low, medium, high and xhigh (the default, the template's); minimal is served as low and max as
-#              xhigh, any other name is refused (400). Not supported on this model: the disk cache, K/V in host RAM,
-#              audio (a video's sound is ignored). Upstream on three RTX 3090s with P2P (2.7.0 release build, stock
-#              clocks, effort low via thinking off): club-3090 bench.sh 339 / 590 tok/s narrative / code, prefill
-#              10,232 / 8,631 tok/s at 10K / 90K; club-3090 8-pack at effort xhigh 133 of 150 (the text does not
-#              depend on the number of cards).
-#   Best for:  Muse-Glimmer 1.5 30B on three cards: its fastest replies and prompt reading, images and video
+#   Caveats:   Booted here 2026-12-24 on QEngine 2.7.0 (GPUs 0-2, 230 W; cards 0 and 1 share NVLink, card 2 is on PCIe):
+#              bench.sh 145 / 237 tok/s narrative / code, prefill 5,947 / 5,317 tok/s at 10K / 90K, first token 46 ms;
+#              verify-full 10 pass, 0 fail, 2 n/a (drafts accepted 14.61 tokens a step, vision 4/4); a pool of 4.37
+#              million tokens, 23.8 / 16.5 / 23.8 GB on the cards. ON THAT RIG THREE CARDS REPLY 30-35 % SLOWER THAN
+#              TWO (dual: 207 / 366): the engine's start-up probe measured its stores to the other cards at about 2 GB/s
+#              and logged that the links between the cards are slow. Prompts are still read faster than on two cards
+#              (+38 % / +51 % at 10K / 90K). Where only two of the cards share NVLink, the dual slug replies faster.
+#              Incubating: a new model's first slugs on this engine; verify-stress, soak and quality-test.sh not run
+#              here. QEngine is MIT-licensed; the weights are Apache-2.0 with Meta's USAGE_POLICY.md. The model always
+#              reasons: ENABLE_THINKING=false (and a request's thinking off) is served as effort low. Efforts are low,
+#              medium, high and xhigh (the default, the template's); minimal is served as low and max as xhigh, any
+#              other name is refused (400). Not supported on this model: the disk cache, K/V in host RAM, audio (a
+#              video's sound is ignored). Upstream on three RTX 3090s with P2P (2.7.0 release build, stock clocks,
+#              effort low via thinking off): club-3090 bench.sh 339 / 590 tok/s narrative / code, prefill 10,232 / 8,631
+#              tok/s at 10K / 90K; club-3090 8-pack at effort xhigh 133 of 150 (the text does not depend on the number
+#              of cards).
+#   Best for:  Muse-Glimmer 1.5 30B on three cards: the fastest prompt reading, and the fastest replies where every
+#              pair of cards has a fast link (two NVLinked cards plus one on PCIe: the dual slug replies faster)
 # ---------------------------------------------------------------------------
 # Requires-min-vram-gb: 16
 # Requires-min-gpu-count: 3
