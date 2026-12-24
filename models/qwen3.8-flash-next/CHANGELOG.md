@@ -263,3 +263,7 @@ The shared server carries two tool-call fixes for the Qwen models:
 - a command that only appears quoted, for example in a file about tool calls, is never handed to the client as a call.
 
 Upstream ran Flash-Next on the new server code: long prompt, second turn, tool call and four at once, 4 of 4. The composes change only their image pin. Not booted on this bump: the one-slug rule boots `qengine/qwen4-35b-a3b-single-autoround`.
+
+## 2026-12-23 — Strata 0.2.41 for the `strata/qwen3.8-flash-next-*` slugs
+
+The `strata` pin moves from 0.2.40 to 0.2.41 (`ghcr.io/niko1221/strata@sha256:c68fb8af…`, upstream `b931c306`, engine 0.1.93). The main Strata engine refreshes (0.1.91 -> 0.1.93), and every `strata` compose moves its fallback image line; the release notes name no Flash-Next-specific change. Not booted on this bump: the one-slug rule's pick is `strata/muse-glimmer-1.5-30b-iq3s-single`, which the bump bench-verified (`bench.sh` 66.28 / 108.26 decode, `verify-full` 8 pass / 0 fail / 3 skipped). Notes: `docs/engines/changelogs/STRATA.md` -> 0.2.41.
