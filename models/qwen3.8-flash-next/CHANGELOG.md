@@ -267,3 +267,9 @@ Upstream ran Flash-Next on the new server code: long prompt, second turn, tool c
 ## 2026-12-23 — Strata 0.2.41 for the `strata/qwen3.8-flash-next-*` slugs
 
 The `strata` pin moves from 0.2.40 to 0.2.41 (`ghcr.io/niko1221/strata@sha256:c68fb8af…`, upstream `b931c306`, engine 0.1.93). The main Strata engine refreshes (0.1.91 -> 0.1.93), and every `strata` compose moves its fallback image line; the release notes name no Flash-Next-specific change. Not booted on this bump: the one-slug rule's pick is `strata/muse-glimmer-1.5-30b-iq3s-single`, which the bump bench-verified (`bench.sh` 66.28 / 108.26 decode, `verify-full` 8 pass / 0 fail / 3 skipped). Notes: `docs/engines/changelogs/STRATA.md` -> 0.2.41.
+
+## 2026-12-24 — QEngine 2.7.0 for the `qengine/qwen38-flash-next-*` slugs
+
+The `qengine` pin moves from 2.6.2 to 2.7.0 (`2.7.0-vision`, `sha256:dc3fe7ef…`, tag v2.7.0 `844c0708`). The release adds Muse Glimmer 1.5 and Mistral 5 Nano on one card. Upstream says "The engines of the older models did not change, except for DeepSeek's opt-in switch and Flash-Next's two log lines", so Flash-Next runs on the same engine code as on 2.6.2. Flash-Next's log now says when `FLASH_MTP_K` shortens a request's drafts (two log lines, contributed upstream).
+
+The shared server changes for every model with image input: it reads pictures only as JPEG, PNG, GIF, BMP, WebP or TIFF. In long conversations it prepares a new message without going through the whole history again. Upstream started, chatted with and ran a tool call on each older model on 2.7.0: right on all seven. The composes change only their image pin. Not booted on this bump: the one-slug rule boots `qengine/thinkingcap-qwen4-35b-a3b-single`.

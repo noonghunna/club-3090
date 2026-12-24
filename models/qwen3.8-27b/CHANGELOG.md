@@ -459,3 +459,9 @@ The shared server carries two tool-call fixes for the Qwen models:
 - a command that only appears quoted, for example in a file about tool calls, is never handed to the client as a call.
 
 Upstream ran the 27B on the new server code: long prompt, second turn, tool call and four at once, 4 of 4. The composes change only their image pin. Not booted on this bump: the one-slug rule boots `qengine/qwen4-35b-a3b-single-autoround`.
+
+## 2026-12-24 — QEngine 2.7.0 for the `qengine/qwen38-27b-*` slugs
+
+The `qengine` pin moves from 2.6.2 to 2.7.0 (`2.7.0-vision`, `sha256:dc3fe7ef…`, tag v2.7.0 `844c0708`). The release adds Muse Glimmer 1.5 and Mistral 5 Nano on one card. Upstream says "The engines of the older models did not change, except for DeepSeek's opt-in switch and Flash-Next's two log lines", so the 27B runs on the same engine code as on 2.6.2.
+
+The shared server changes for every model with image input: it reads pictures only as JPEG, PNG, GIF, BMP, WebP or TIFF. In long conversations it prepares a new message without going through the whole history again. Upstream started, chatted with and ran a tool call on each older model on 2.7.0: right on all seven. The composes change only their image pin. Not booted on this bump: the one-slug rule boots `qengine/thinkingcap-qwen4-35b-a3b-single`.

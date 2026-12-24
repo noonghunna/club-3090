@@ -110,7 +110,7 @@
 # images, logprobs, presence / frequency penalties.
 services:
   qengine-deepseek41-flash-1214-multi4:
-    image: ${QENGINE_IMAGE:-ghcr.io/bpx03/qengine@sha256:bb737a03fc1efa9c1df5498545939a8aa5a525a0a8ac6d9cb7d8c0b101cc99fa}
+    image: ${QENGINE_IMAGE:-ghcr.io/bpx03/qengine@sha256:dc3fe7ef10e83b59fd848d21691467402a176f4387c90ff81b703fafe4e690ab}
     # qengine- is the container prefix our tooling discovers the engine by
     container_name: "${ESTATE_CONTAINER:-qengine-deepseek41-flash-1214-multi4}"
     user: "0:${DOCKER_GID:-1000}"

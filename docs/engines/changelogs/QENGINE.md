@@ -334,3 +334,25 @@ Sections named here as "above" or "below" (Thinking and effort, Disk cache, Sett
     - three cards: 401.19 / 471.90 tok/s narrative / code (2.6.0: 390.24 / 433.27), prefill 12,923 / 12,553 at 10K / 90K (10,303 / 8,893), decode after a 90K-token prompt 358 tok/s (183);
     - two cards: 244.06 / 287.99 (228.39 / 289.37), prefill 8,054 / 7,978 (6,514 / 5,913);
     - three cards with `QE_DECODE_COMM=p2p` forced: 375.72 / 419.19, so QEngine's own choice of host memory for decode is the faster one on this rig (GPU2 has no NVLink).
+
+**2.7.0** (pinned 2026-12-24) is upstream's release of 2026-12-24 that adds Muse Glimmer 1.5 and Mistral 5 Nano on one card. Its revision label is git tag `v2.7.0` (`844c0708`), verified against the pulled image's `org.opencontainers.image.revision`, with `VERSION` 2.7.0 and the server's start line `build 844c070`. Upstream: "The engines of the older models did not change, except for DeepSeek's opt-in switch and Flash-Next's two log lines."
+- **Muse Glimmer 1.5 (new):** Meta's dense 30B model from Meta's own INT4 checkpoint, with no conversion, on an engine of its own (`libqglimmer.so`, one library for one to three cards); text, images and videos (no PyTorch needed), tool calls, always reasoning (thinking off is served as effort low), up to 1,048,576 tokens. Meta's assistant model drafts blocks of up to 15 tokens. Upstream on RTX 3090s: club-3090 `bench.sh` 160 / 288 tok/s narrative / code on one card, 243 / 411 on two, 339 / 590 on three; the 8-pack at effort xhigh 133 of 150. Slugs: `qengine/muse-glimmer-1.5-30b-{single,dual,multi3}` (their own PR).
+- **Mistral 5 Nano on one card** (Linux only): some experts on the card, the rest in host RAM (about 46 GiB if every expert is kept there), some computed by the CPU. Upstream on one RTX 3090: 142 tok/s for one conversation, 238 for four at once; club-3090 `bench.sh` 151 / 151. No slug here yet.
+- **Mistral 5 Nano on two to four cards:**
+  - prompts read faster in the fast mode (10,604 tokens: 11,981 tok/s on two cards instead of 9,431, 23,014 on three instead of 21,890);
+  - two cards write faster (the experts last used from host RAM stay on the cards: 338 tok/s instead of 296);
+  - a long prompt pauses the other replies for less time on three cards (about 0.35 s a piece);
+  - the start measures GPU P2P against the way through host memory and uses the faster one for prompts (upstream #188: on four RTX 3090s host memory was more than twice as fast);
+  - images closer to the original and faster on three cards.
+- **Mistral 5 Nano fixes:** from 2.6.0 to 2.6.2 the model could stop answering when long replies filled the pool and one of them used a JSON schema or a forced tool call (the server ended after three minutes); a reply waiting more than 10 s for room could end with "no progress". Both fixed.
+- **New settings:**
+  - `QE_READ_AHEAD` (on): while idle, the server reads the system prompts and tools of the last three conversations again, kept on disk as token ids (Mistral 5 Nano; upstream: set `QE_READ_AHEAD=0` for its benchmarks);
+  - `QE_SIDE_EFFORT` (on): Claude Code's small side requests reason at effort low;
+  - `DSV4_KV_PACKED=1` (opt-in, contributed upstream): DeepSeek-V4.1-Flash's context in 3.6x less memory, the same values.
+  None of the three is forwarded by our composes yet.
+- **Shared server, all models:** pictures only as JPEG, PNG, GIF, BMP, WebP or TIFF; a new message in a long conversation is prepared without going through the whole history; a refused file no longer costs the conversation its cache place, and an expired picture link no longer blocks the next messages. On cards with 64 GB or more the server now uses at most 32 GiB a card for conversations (2.6.2 could read the wrong memory past that, upstream #195); 24 GB cards were never affected.
+- **Interfaces:** the composes pass no new names. The vendored AutoRound converter still applies: `check-patches-on-image.py` passes on the 2.7.0 image.
+- **Booted** (2026-12-24, 230 W, `qengine/thinkingcap-qwen4-35b-a3b-single`, the one-slug rule's pick: the latest one-card slug with its weights here; an engine 2.7.0 doesn't change): ready in 40 s (the converted folder was current).
+  - `bench.sh` on that fresh boot: 267.45 / 450.87 tok/s narrative / code (decode means; wall 264.36 / 440.44; CV 3.6 / 4.6 %). Prefill 7,218 / 6,603 tok/s at 10K / 90K, decode at depth 218.9 / 224.7, TTFT 42 ms, peak 23,938 MiB. On 2.6.2 the same slug and card measured 271.90 / 427.39, prefill 7,180 / 6,525: within run-to-run spread.
+  - Then `verify-full`: all pass (11 pass, Genesis n/a), with vision 4/4 and MTP acceptance length 7.67.
+  - The NemoChonk slugs, the model the release changes most, were not booted on 2.7.0.
