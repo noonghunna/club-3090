@@ -7,9 +7,11 @@
 # floor of its change plus scripts/ci/rig-verified-guards.txt, and skips the Python 3.10 leg. Everything else
 # keeps the full selection. This runs guards-offline's real step script, extracted from ci.yml, with the test
 # runner stubbed, and checks the selection it would hand to run-tests.sh in each case:
-#   1. labelled pull request  -> --changed origin/<base> --tier0 --with <every name in the guard list>
-#   2. unlabelled pull request -> --changed origin/<base> --offline        (negative control: unchanged)
+#   1. labelled pull request  -> --changed origin/<base> --tier0 --with <every name in the guard list> --no-tools
+#   2. unlabelled pull request -> --changed origin/<base> --offline --no-tools (negative control: unchanged)
 #   3. push to master          -> --offline                                (unchanged)
+# (--no-tools: the tools/ suites a change selects run in tools-tests, the only job with their venv; the
+# Python 3.10 leg's pull-request selection carries it too, and tools-tests' own selection must not.)
 # and that every job is gated so another label's event runs nothing, that the 3.10 leg skips only with the
 # label, that the guard list names real tests, and that run-tests.sh --with adds them (and refuses a bad name).
 set -uo pipefail
@@ -53,11 +55,11 @@ sel() {  # <event> <rig_verified>
 }
 want_guards="$(IFS=,; echo "${guards[*]}")"
 got="$(sel pull_request true)"
-[[ "$got" == "--changed origin/master --tier0 --with $want_guards -j 4" ]] \
+[[ "$got" == "--changed origin/master --tier0 --with $want_guards --no-tools -j 4" ]] \
   && ok "labelled pull request: the tree-wide floor + the guard list" || bad "labelled pull request selects: $got"
 got="$(sel pull_request false)"
-[[ "$got" == "--changed origin/master --offline -j 4" ]] \
-  && ok "unlabelled pull request: unchanged (--changed origin/master --offline)" || bad "unlabelled pull request selects: $got"
+[[ "$got" == "--changed origin/master --offline --no-tools -j 4" ]] \
+  && ok "unlabelled pull request: --changed origin/master --offline --no-tools" || bad "unlabelled pull request selects: $got"
 got="$(sel push false)"
 [[ "$got" == "--offline -j 4" ]] && ok "push to master: unchanged (--offline)" || bad "push selects: $got"
 got="$(sel push true)"
@@ -83,6 +85,11 @@ steps = d["jobs"]["community-env-matrix"]["steps"]
 c = [s for s in steps if s.get("name", "").startswith("C: offline suite")]
 if len(c) != 1 or "!contains(github.event.pull_request.labels.*.name, 'rig-verified')" not in c[0].get("if", ""):
     errs.append("the Python 3.10 suite step is not skipped by the label")
+elif 'sel=(--changed "origin/$BASE_REF" --offline --no-tools)' not in c[0].get("run", ""):
+    errs.append("the Python 3.10 leg's pull-request selection lacks --no-tools (a tools/ edit would select a suite it can't run)")
+need = [s for s in d["jobs"]["tools-tests"]["steps"] if s.get("id") == "need"]
+if len(need) != 1 or "--changed" not in need[0].get("run", "") or "--no-tools" in need[0].get("run", ""):
+    errs.append("tools-tests' own selection must run --changed without --no-tools, or it never sees a tools/ suite")
 for e in errs:
     print("    " + e)
 sys.exit(1 if errs else 0)
