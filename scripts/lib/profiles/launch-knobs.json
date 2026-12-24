@@ -320,6 +320,56 @@
          "KV_OFFLOAD_DISK": "2"
         }
        ]
+      },
+      {
+       "kind": "shell",
+       "compose": "models/thinkingcap-qwen4-35b-a3b/qengine/compose/dual/autoround-int4-i8proj-fp8ple/mtp.yml",
+       "from": "^\\s*_disk_args=\\(\\)\\s*$",
+       "to": "^\\s*_args\\+=\\( \"\\$\\$\\{_disk_args\\[@\\]\\}\" \\)\\s*$",
+       "accept": [
+        {
+         "KV_OFFLOAD_DISK": "0"
+        },
+        {
+         "KV_OFFLOAD_DISK": "1"
+        }
+       ],
+       "reject": [
+        {
+         "KV_OFFLOAD_DISK": "yes"
+        },
+        {
+         "KV_OFFLOAD_DISK": "true"
+        },
+        {
+         "KV_OFFLOAD_DISK": "2"
+        }
+       ]
+      },
+      {
+       "kind": "shell",
+       "compose": "models/thinkingcap-qwen4-35b-a3b/qengine/compose/single/autoround-int4-i8proj-fp8ple/mtp.yml",
+       "from": "^\\s*_disk_args=\\(\\)\\s*$",
+       "to": "^\\s*_args\\+=\\( \"\\$\\$\\{_disk_args\\[@\\]\\}\" \\)\\s*$",
+       "accept": [
+        {
+         "KV_OFFLOAD_DISK": "0"
+        },
+        {
+         "KV_OFFLOAD_DISK": "1"
+        }
+       ],
+       "reject": [
+        {
+         "KV_OFFLOAD_DISK": "yes"
+        },
+        {
+         "KV_OFFLOAD_DISK": "true"
+        },
+        {
+         "KV_OFFLOAD_DISK": "2"
+        }
+       ]
       }
      ]
     }
@@ -494,6 +544,58 @@
       {
        "kind": "shell",
        "compose": "models/qwen3.8-flash-next/qengine/compose/dual/qengine-int4/mtp.yml",
+       "from": "^\\s*_disk_args=\\(\\)\\s*$",
+       "to": "^\\s*_args\\+=\\( \"\\$\\$\\{_disk_args\\[@\\]\\}\" \\)\\s*$",
+       "env": {
+        "KV_OFFLOAD_DISK": "1"
+       },
+       "accept": [
+        "3",
+        "100"
+       ],
+       "reject": [
+        "0",
+        "2.5",
+        "3G",
+        "-1",
+        {
+         "KV_OFFLOAD_DISK_GB": "3",
+         "KV_OFFLOAD_DISK": "0"
+        }
+       ],
+       "stricter": [
+        "00"
+       ]
+      },
+      {
+       "kind": "shell",
+       "compose": "models/thinkingcap-qwen4-35b-a3b/qengine/compose/dual/autoround-int4-i8proj-fp8ple/mtp.yml",
+       "from": "^\\s*_disk_args=\\(\\)\\s*$",
+       "to": "^\\s*_args\\+=\\( \"\\$\\$\\{_disk_args\\[@\\]\\}\" \\)\\s*$",
+       "env": {
+        "KV_OFFLOAD_DISK": "1"
+       },
+       "accept": [
+        "3",
+        "100"
+       ],
+       "reject": [
+        "0",
+        "2.5",
+        "3G",
+        "-1",
+        {
+         "KV_OFFLOAD_DISK_GB": "3",
+         "KV_OFFLOAD_DISK": "0"
+        }
+       ],
+       "stricter": [
+        "00"
+       ]
+      },
+      {
+       "kind": "shell",
+       "compose": "models/thinkingcap-qwen4-35b-a3b/qengine/compose/single/autoround-int4-i8proj-fp8ple/mtp.yml",
        "from": "^\\s*_disk_args=\\(\\)\\s*$",
        "to": "^\\s*_args\\+=\\( \"\\$\\$\\{_disk_args\\[@\\]\\}\" \\)\\s*$",
        "env": {
