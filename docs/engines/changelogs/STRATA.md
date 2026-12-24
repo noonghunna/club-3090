@@ -47,7 +47,7 @@ platform. Compared with 0.2.40's image:
   (`engine_config_reads verify strata --record`).
 - `strata-glimmer --help` now offers `--draft-k 4|7|8|15`; the launcher does not pass a draft-k flag.
 
-**Boot**, on the reference rig (GPU0, RTX 3090 260 W power limit, existing data volume), `bench.sh` then `verify-full` on the same boot:
+**Boot**, on a contributor rig (RTX 3090, 260 W power limit, existing data volume), `bench.sh` then `verify-full` on the same boot:
 - **The slug:** `strata/muse-glimmer-1.5-30b-iq3s-single` (the one-slug rule's pick, and an engine this release changes).
 - **Start:** ready in 16 s.
 - **`bench.sh`:** 66.28 / 108.26 tok/s narrative / code (decode, CV 2.3 / 0.4%; wall 66.03 / 107.07), TTFT 57 / 58 ms,
@@ -55,11 +55,31 @@ platform. Compared with 0.2.40's image:
   12.2% (engine decode 77.32, engine prefill 1,157.61), 20,528 MiB on the card, server RSS 3.4 GiB.
 - **`verify-full`**: 8 ✓ / 0 ✗ / 3 skipped (Genesis, the QEngine-only thinking counters, and vision: the probe's reply
   came back empty while the model reasons). The first attempt failed step 6 (streaming tool-call, thinking-on:
-  `NONE:finish=length` at its 256-token cap) and passed when re-run on the same boot — stochastic at temperature 0.3
-  with no off switch, noted so a reader doesn't assume it was clean on the first try.
-- **Against 0.2.40** on the same slug and card: 36.97 / 72.70 decode, prefill 886–894 / 797, 17,586 MiB on the card.
-  Decode and prefill improved substantially on the same prompts; VRAM rose ~2.9 GiB (20,528 vs 17,586 MiB) and still
-  fits the card with headroom.
+  `NONE:finish=length` at its 256-token cap) and passed when re-run on the same boot. That is the step's cap, not the
+  parser: Glimmer, which always reasons, answers step 6's request with one of two replies, about 120 or about 287
+  tokens, and the long one doesn't fit in 256. On the reference rig ten tries of the request passed 1 of 10 at 256
+  tokens on 0.2.41 (9 of 10 on 0.2.40) and 10 of 10 at 512, each with the call parsed and `finish_reason=tool_calls`.
+  #2376 raises the step's cap to 512.
+- **Against 0.2.40:** the 0.2.40 figures (36.97 / 72.70 decode, prefill 886–894 / 797, 17,586 MiB on the card) come
+  from the reference rig at 230 W, so against this boot they cross rigs and power limits. The reference-rig boots below
+  are the like-for-like comparison.
+
+**Reference-rig boots** (GPU0, RTX 3090, 230 W: the card and limit of the 0.2.40 figures), `bench.sh` on each:
+
+| | 0.2.40 (two boots) | 0.2.41, fresh data volume | 0.2.41, regular data volume |
+|---|---|---|---|
+| Decode narrative / code (tok/s) | 36.97 / 72.70, 36.98 / 72.83 | 51.41 / 87.17 | 51.35 / 86.75 |
+| Prefill at 10K / 90K (tok/s) | 886–902 / 797 | 1,075 / 952 | 1,086 / 966 |
+| Decode at 10K / 90K depth (prompted) | 38.8–41.2 / 36.2–39.4 | 55.8 / 48.2 | 59.7 / 46.0 |
+| On the card | 17,586 MiB | 20,528 MiB | 20,528 MiB |
+| Ready | 44 s | 44 s | 20 s |
+| DFlash-2 drafts accepted | 12.0–12.1% | 12.3% | 12.3% |
+
+- **Like for like:** +39% narrative, +20% code and +20% prefill. The +2.9 GiB on the card is the engine's: both
+  0.2.41 boots, and the contributor boot, read 20,528 MiB.
+- **`verify-full`** on the fresh-volume boot: 7 ✓ / 1 ✗ / 3 skipped, the failure step 6 at its 256-token cap as above.
+  On a third boot, from `master` after this pin merged, with #2376's 512-token cap: 8 ✓ / 0 ✗ / 3 skipped on three runs,
+  while the 256-token step failed on the same boot.
 
 ## 0.2.40 (pinned 2026-12-23; rollback 0.2.38; 0.2.39 not pinned on its own)
 
