@@ -90,7 +90,7 @@ Its own environment variables (the image's entrypoint passes `QE_EXTRA_ARGS` to 
 
 ### Disk cache: `KV_OFFLOAD_DISK=1`
 
-Both slugs can keep their conversations on disk across restarts, with QEngine's own `--disk-cache`: the 27B since #1941, Flash-Next from 1.3.5.3 (below). It's off by default. The 27B first:
+The QEngine slugs can keep their conversations on disk across restarts, with QEngine's own `--disk-cache`: the 27B since #1941, Flash-Next from 1.3.5.3, and qwen4-35b-a3b's four composes (below). It's off by default. The 27B first:
 
 - **Turning it on:** `KV_OFFLOAD_DISK=1`, the same setting as the vLLM and SGLang disk tiers.
   - **Where:** the files go in `qengine-qwen3.8-27b/` under `KV_OFFLOAD_DIR` (else `<data dir>/kv-offload`, `~/.local/share/club-3090/kv-offload`).
@@ -134,6 +134,16 @@ Measured on the reference rig (2026-11-07, QEngine 1.3.5.3, `KV_OFFLOAD_DISK_GB=
 | after `docker restart`: same system prompt, new question | off (control) | 0 | 28.0 s |
 
 The shutdown saves took 2.3–13.1 s (2.37 GB for the first conversation). After the run the folder held 5.6 GiB in three conversations. The folder is made group-writable at start, and the test files were deleted without root.
+
+**Qwen4-35B-A3B, the four qengine composes:** the same setting, the same block as Flash-Next's (qwen4_moe shares the engine family's disk tier; booted here on QEngine 2.6.1), in `qengine-qwen4-35b-a3b/` under `KV_OFFLOAD_DIR`. The start guards, the folder made group-writable at boot and the 120 s `stop_grace_period` are the Flash-Next ones. Measured on the reference rig (2026-12-23, QEngine 2.6.1, `KV_OFFLOAD_DISK_GB=60` on `/data/kv-offload`), an 85,150-token conversation, temperature 0, streamed:
+
+| Request | Disk cache | Reused | Total |
+|---|---|---|---|
+| first conversation (cold) | off (control) | 0 | 9.68 s (prefill 9,277 tok/s) |
+| first conversation (cold) | on | 0 | 8.35 s (prefill 12,115 tok/s) |
+| after `docker stop -t 130` + `docker start`: the same conversation | on | 85,149 from archive | 1.99 s (generation 99.1 tok/s) |
+
+The shutdown saved 1.35 GB for the 85,157-token conversation in 2.1 s, plus the 0.25 GB system-prompt checkpoint in 0.4 s. At the next start the cache reported 2 conversations, 1.60 GB of a 60 GB budget, 0 refused and 0 damaged; the files were deleted without root.
 
 ## Slugs
 
