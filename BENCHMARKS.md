@@ -635,6 +635,18 @@ No four-card slug ships for this model. These rows are @eliasthomaidis's own `do
 
 ---
 
+## Muse-Glimmer 1.5 30B (Meta, dense, vision)
+
+Meta's Muse-Glimmer 1.5 30B on Strata's `strata-glimmer` engine (GGUFs, DFlash-2 drafter, vision projector).
+
+### Single-card (1× RTX 3090) — Strata
+
+| Compose | Rig | KV | Max ctx | Narr / Code TPS | PP tok/s | Peak VRAM | Date | Notes |
+| --- | --- | --- | ---: | ---: | ---: | ---: | --- | --- |
+| `strata/compose/single/ista-iq3s/dflash2.yml` (`strata/muse-glimmer-1.5-30b-iq3s-single`) — Strata **0.2.41** (`strata-glimmer` 0.1.93), ISTA-DASLab GSQ-RCO IQ3_S GGUF + DFlash-2 Q4_K drafter | @eddietheengineer (GPU0, RTX 3090 260 W power limit, drew ~220 W) | q8_0 | 262144 | **66.28 / 108.26** decode (CV 2.3% / 0.4%; wall 66.03 / 107.07) | 1,304 @10K · 1,122 @90K | 20,528 MiB | 2026-12-23 | 🐣 Incubating. Pin-bump boot (0.2.40: 36.97 / 72.70, prefill 886-894 / 797, 17,586 MiB). Ready in 16 s; TTFT 57 / 58 ms; decode at depth 61.3 @10K, 42.3 @90K (prompted); drafts accepted 12.2% (engine decode 77.32, engine prefill 1,157.61); server RSS 3.4 GiB. `verify-full`: 8 pass / 0 fail / 3 skipped (first attempt hit step 6 at its 256-token cap, passed on rerun); vision 4/4 by hand at effort low. ⚠️ Quality, verify-stress and soak not run on this slug. |
+
+---
+
 ## Qwen3.6-40B-Deckard
 
 Dense 40B uncensored community merge of Qwen3.6 (DavidAU Opus-Deckard). Q6_K GGUF with a BF16 MTP head injected by PiehSoft (`PiehSoft/Qwen3.6-40B-Deckard-MTP-Q6_K`). Arch is `qwen35-dense` (standard GQA, 97 layers) per the GGUF header — not a Qwen3-Next hybrid. Dual 3090 only (31 GB > 24 GB). llama.cpp mainline, immutable pin `server-cuda-b9570`.
