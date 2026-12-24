@@ -25,26 +25,25 @@
 #   Caveats:   Booted 2026-12-22 on this compose (230 W): ready in 76 s (the pack already built), layer split over
 #              GPUs 0 and 1; 3,432 of the 15,744 routed experts in VRAM (1,731 + 1,701), the CPU lane's 12,312
 #              (130.5 GB) copied into RAM and pinned; 47,760 MiB peak over both cards. bench.sh 51.05 / 66.54 tok/s
-#              narrative / code, TTFT ~41 ms, prefill 1,092 tok/s at 10K; its 90K step stalled (the caveat below).
-#              verify-full 9 pass, 0 fail, 2 skipped (Genesis; the QEngine-only thinking counters), vision 4/4, run
-#              once the engine was back up after the stall. A new model's first slugs. One request at a time.
-#              Maya's manifest puts the VRAM + RAM that hold Maya-M at 177 GB, its drafter included; the 161.3 GB
-#              of n-gram tables stay on the disk (read a few rows a token: keep them on an SSD). The FIRST start
-#              SHA-256-checks every file and builds Maya's pack on the data volume (an index, no weights copied);
-#              later starts skip both. Thinking: on by default (effort high, Maya's own for DeepSeek); a request
-#              may also send DeepSeek's own effort level, 1..100; its enable_thinking false or reasoning_effort
-#              none answers in chat mode. Default sampling: 1.0 / 1.0 (DeepSeek's own, as Maya's setup writes it).
-#              Host needs NVIDIA driver >= 580 (CUDA 13) and an AVX2 CPU; x86-64 only. Long prompts can stall on a
-#              layer split: Maya v1.2.35's chunked prompt pass can deadlock between the cards
-#              (mw00/project-maya#1948, open; docs/UPSTREAM.md), and the engine's watchdog then stops it after 600
-#              s, the request fails and the next request starts it again. Seen here, bench.sh sending a warm-up and
-#              a measured prompt of 91K-98K tokens on each boot: on two RTX 3090s every one stalled, four with
-#              Maya-S over two boots (2026-12-21 and 2026-12-22; two at 0 tokens, two after 15,155 and 16,283) and
-#              both with Maya-M (2026-12-22; at 0 and after 16,283), while every prompt of up to 10K tokens on
-#              those boots went through; on four 3090s Maya-M's warm-up stalled at 0 tokens and its measured prompt
-#              went through after the restart. Maya-XS on two cards, and Maya-XS and Maya-S on four, read both of
-#              their boot's 90K prompts. The issue lists no setting that avoids it; for long prompts use the
-#              single-card slug, which runs no layer split.
+#              narrative / code, TTFT ~41 ms, prefill 1,092 tok/s at 10K; its 90K step stalled on Maya v1.2.35, the
+#              image then pinned (the layer-split note below). verify-full 9 pass, 0 fail, 2 skipped (Genesis; the
+#              QEngine-only thinking counters), vision 4/4, run once the engine was back up after the stall. Re-run
+#              2026-12-24 on v1.2.38 (bench.sh only): 53.76 / 65.90 tok/s, prefill 1,083 / 1,376 tok/s at 10K /
+#              90K, both 90K prompts read. A new model's first slugs. One request at a time. Maya's manifest puts
+#              the VRAM + RAM that hold Maya-M at 177 GB, its drafter included; the 161.3 GB of n-gram tables stay
+#              on the disk (read a few rows a token: keep them on an SSD). The FIRST start SHA-256-checks every
+#              file and builds Maya's pack on the data volume (an index, no weights copied); later starts skip
+#              both. Thinking: on by default (effort high, Maya's own for DeepSeek); a request may also send
+#              DeepSeek's own effort level, 1..100; its enable_thinking false or reasoning_effort none answers in
+#              chat mode. Default sampling: 1.0 / 1.0 (DeepSeek's own, as Maya's setup writes it). Host needs
+#              NVIDIA driver >= 580 (CUDA 13) and an AVX2 CPU; x86-64 only. Long prompts on a layer split: on Maya
+#              v1.2.35 the chunked prompt pass could deadlock between the cards until the engine's 600 s watchdog
+#              stopped it (mw00/project-maya#1948; docs/UPSTREAM.md). bench.sh sends a warm-up and a measured
+#              prompt of 91K-98K tokens on each boot; on v1.2.35 all six with Maya-S and Maya-M on two RTX 3090s
+#              stalled, and Maya-M's warm-up on four. On the pinned v1.2.38 (2026-12-24, one boot each) all of them
+#              went through: Maya-S and Maya-M on two cards, and Maya-M on four. An image older than v1.2.37 (the
+#              rollback v1.2.36 included) lacks the warm-up upstream credits with the fix; there, send long prompts
+#              to the single-card slug.
 # CPU-Offload-Host-RAM-GB: 149
 #   ⤷ MEASURED 2026-12-22: MemAvailable fell 137.0 GiB (147.1 GB) from 233.3 GiB idle to its low across
 #     bench.sh and verify-full; the CPU lane's pinned experts are 130.5 GB of it. The derived figure was

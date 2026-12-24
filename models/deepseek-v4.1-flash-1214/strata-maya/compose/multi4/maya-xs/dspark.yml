@@ -32,16 +32,13 @@
 #              may also send DeepSeek's own effort level, 1..100; its enable_thinking false or reasoning_effort
 #              none answers in chat mode. Default sampling: 0.6 / 0.95 / top_k 20 / min_p 0 (Maya's Balanced
 #              preset, which Maya's setup gives this quant). Host needs NVIDIA driver >= 580 (CUDA 13) and an AVX2
-#              CPU; x86-64 only. Long prompts can stall on a layer split: Maya v1.2.35's chunked prompt pass can
-#              deadlock between the cards (mw00/project-maya#1948, open; docs/UPSTREAM.md), and the engine's
-#              watchdog then stops it after 600 s, the request fails and the next request starts it again. Seen
-#              here, bench.sh sending a warm-up and a measured prompt of 91K-98K tokens on each boot: on two RTX
-#              3090s every one stalled, four with Maya-S over two boots (2026-12-21 and 2026-12-22; two at 0
-#              tokens, two after 15,155 and 16,283) and both with Maya-M (2026-12-22; at 0 and after 16,283), while
-#              every prompt of up to 10K tokens on those boots went through; on four 3090s Maya-M's warm-up stalled
-#              at 0 tokens and its measured prompt went through after the restart. Maya-XS on two cards, and
-#              Maya-XS and Maya-S on four, read both of their boot's 90K prompts. The issue lists no setting that
-#              avoids it; for long prompts use the single-card slug, which runs no layer split.
+#              CPU; x86-64 only. Long prompts on a layer split: on Maya v1.2.35 the chunked prompt pass could
+#              deadlock between the cards until the engine's 600 s watchdog stopped it (mw00/project-maya#1948;
+#              docs/UPSTREAM.md). bench.sh sends a warm-up and a measured prompt of 91K-98K tokens on each boot; on
+#              v1.2.35 all six with Maya-S and Maya-M on two RTX 3090s stalled, and Maya-M's warm-up on four. On
+#              the pinned v1.2.38 (2026-12-24, one boot each) all of them went through: Maya-S and Maya-M on two
+#              cards, and Maya-M on four. An image older than v1.2.37 (the rollback v1.2.36 included) lacks the
+#              warm-up upstream credits with the fix; there, send long prompts to the single-card slug.
 # CPU-Offload-Host-RAM-GB: 45
 #   ⤷ MEASURED 2026-12-21: MemAvailable fell 40.8 GiB (43.8 GB) from 231.2 GiB idle to its low across
 #     bench.sh and verify-full; the CPU lane's pinned experts are 31.8 GB of it. The derived figure was
