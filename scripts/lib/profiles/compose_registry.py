@@ -113,6 +113,12 @@ def _entry(
     # free-minus-reserve, and on the reference rig a reserve 512 MiB too small cost
     # ~11% throughput while REPORTING a bigger pool and a higher hit rate.
     moe_cache=False,
+    # True when the slug's compose serves image input by default although its
+    # workload is not vision-coding. Per slug, not per model: the same model can be
+    # text-only on another engine (`vision_capable` in the model profile only says
+    # the checkpoint has a tower). The emitted `vision` facet, and through it the
+    # LiteLLM route's supports_vision, is this OR the vision-coding workload.
+    vision=False,
     # Minimum HOST RAM in GB for a weight-offload slug — the worst case (all experts
     # on CPU). This is a HARD GATE, not a recommendation: below it the box thrashes or
     # OOMs, and preflight_cpu_offload_ram() REFUSES. Surfaced as the c3 catalog
@@ -234,6 +240,7 @@ def _entry(
         "act8_capable": act8_capable,
         "offload": offload,
         "moe_cache": bool(moe_cache),
+        "vision": bool(vision),
         "host_ram_gb": host_ram_gb,
         "kv_offload": kv_offload,
         "chat_template": chat_template,

@@ -1920,6 +1920,7 @@ entries:
     act8_capable: false
     offload: null
     moe_cache: false
+    vision: true
     host_ram_gb: null
     kv_offload: null
     chat_template: native
@@ -5063,6 +5064,7 @@ entries:
     act8_capable: false
     offload: engine
     moe_cache: false
+    vision: true
     host_ram_gb: 30
     kv_offload: null
     chat_template: native
@@ -5096,6 +5098,7 @@ entries:
     act8_capable: false
     offload: engine
     moe_cache: false
+    vision: true
     host_ram_gb: 30
     kv_offload: null
     chat_template: native
@@ -5129,6 +5132,7 @@ entries:
     act8_capable: false
     offload: engine
     moe_cache: false
+    vision: true
     host_ram_gb: 30
     kv_offload: null
     chat_template: native
@@ -5163,6 +5167,7 @@ entries:
     act8_capable: false
     offload: engine
     moe_cache: false
+    vision: true
     host_ram_gb: 30
     kv_offload: null
     chat_template: native
@@ -5197,6 +5202,7 @@ entries:
     act8_capable: false
     offload: engine
     moe_cache: false
+    vision: true
     host_ram_gb: 30
     kv_offload: null
     chat_template: native
@@ -5231,6 +5237,7 @@ entries:
     act8_capable: false
     offload: engine
     moe_cache: false
+    vision: true
     host_ram_gb: 30
     kv_offload: null
     chat_template: native
@@ -5265,6 +5272,7 @@ entries:
     act8_capable: false
     offload: engine
     moe_cache: false
+    vision: true
     host_ram_gb: 34
     kv_offload: null
     chat_template: native
@@ -5296,6 +5304,7 @@ entries:
     act8_capable: false
     offload: engine
     moe_cache: false
+    vision: true
     host_ram_gb: 50
     kv_offload: null
     chat_template: native

@@ -351,6 +351,7 @@ Relative paths from a compose to its sibling patches/caches: `../../../patches/.
     status_note=None,                  # REQUIRED string when caveats/preview/upstream-gated/deprecated
     # ── newer kwargs ──
     served_name=None,                  # override; else parsed from the compose (--served-model-name)
+    vision=False,                      # True when the compose serves images under a non-vision-coding workload
     gateway=False,                     # opt-in: LiteLLM gateway route generated for this slug (#1078)
     serve_aliases=(),                  # extra stable served-names on the same route (#1073)
     sampler_profiles=None,             # {"instruct": {…}, "thinking": {…}} — enables sampler coupling + c3 toggle

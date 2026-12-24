@@ -45,6 +45,7 @@ printf '%s' "$json" > "$json_file"
 REGISTRY_JSON_FILE="$json_file" python3 - <<'PY'
 import json
 import os
+import re
 import sys
 from pathlib import Path
 
@@ -115,6 +116,17 @@ need(isinstance(v0["weights_companions"], list),
      f"variant.weights_companions must be list (got {type(v0['weights_companions']).__name__})")
 need(isinstance(v0["vision"], bool),
      f"variant.vision must be bool (got {type(v0['vision']).__name__})")
+# The Qwen4 slugs serve images under non-vision workloads, and two of them are
+# text-only: the facet follows each compose's own `Vision:` header (#2332), or the
+# LiteLLM route tells clients the wrong thing.
+_vision_rx = re.compile(r"^#\s+Vision:\s*(yes|no)\b", re.M)
+qwen4 = [v for v in d["variants"] if v["model"].endswith("qwen4-35b-a3b") and v["source"] == "curated"]
+need({v["vision"] for v in qwen4} == {True, False}, "expected both vision and text-only Qwen4 slugs")
+for v in qwen4:
+    m = _vision_rx.search(Path(v["compose_path"]).read_text(encoding="utf-8"))
+    need(m is not None, f"{v['slug']}: no yes/no `Vision:` line in the compose header")
+    need(v["vision"] == (m[1] == "yes"),
+         f"{v['slug']}: vision={v['vision']} but its compose header says Vision: {m[1]}")
 need(isinstance(v0["port"], int), f"variant.port must be int (got {type(v0['port']).__name__})")
 need(v0["source"] == "curated", f"variant.source default must be 'curated' (got {v0['source']!r})")
 # configured_ctx is an int (or None) — the exact registry max_ctx behind ctx_label.
@@ -134,8 +146,6 @@ need(not bad_knobs, f"variant.knobs must be a sorted list of names (bad: {bad_kn
 # parse here so a parser drift on either side fails loudly.
 need(all("served_name" in v for v in d["variants"]),
      "some variant is missing the served_name key")
-
-import re
 
 sys.path.insert(0, os.getcwd())
 from scripts.lib.profiles.compose_registry import get_registry
