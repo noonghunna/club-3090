@@ -1303,7 +1303,8 @@ baselines:
     # 2 GB/s, "the links between the cards are slow"; card 2 moved about twice the PCIe traffic of cards 0 and 1 while
     # decoding. 30-35% slower replies than the dual slug on the same rig, prompts read 38 / 51% faster. A pool of
     # 4,367,360 tokens; 23,818 / 16,522 / 23,804 MiB; MemAvailable fell 7.4 GiB. Upstream on three 3090s with P2P at
-    # stock clocks: 339 / 590. QE_P2P=0 (the host-RAM path) not tried here.
+    # stock clocks: 339 / 590. QE_P2P=0 (the host-RAM path) on its own boot the same day: 179.92 / 307.05 (CV 3.6 /
+    # 10.5%), prefill 6,212 / 5,327, first token 42 ms, verify-full 10 / 0 / 2: faster, still below dual (QEngine #197).
     narr_tps: 144.55
     code_tps: 236.86
     ttft_ms: 46
