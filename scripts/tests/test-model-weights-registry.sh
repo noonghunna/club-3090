@@ -64,7 +64,11 @@ assert_entry gemma-4-31b:dflash z-lab/gemma-4-31b-it-dflash gemma-4-31b-it-dflas
 assert_entry gemma-4-26b-a4b:autoround-int4-mixed Intel/gemma-4-26B-A4B-it-int4-mixed-AutoRound gemma-4-26b-a4b-autoround-int4-mixed
 assert_entry gemma-4-26b-a4b:awq cyankiwi/gemma-4-26B-A4B-it-AWQ-4bit gemma-4-26b-a4b-awq-4bit
 assert_entry gemma-4-26b-a4b:assistant google/gemma-4-26B-A4B-it-assistant gemma-4-26b-a4b-it-assistant
-assert_entry qwen3.6-27b:carnice-bf16mtp wasifb/Carnice_V2_27B_INT4_BF16MTP carnice-v2-27b-int4-recipe-d-bf16mtp
+# Carnice's packed repo was taken down by its owner (2026-12): no repo, a manual note, the same local folder.
+load_entry qwen3.6-27b:carnice-bf16mtp
+[[ -z "$WEIGHT_REPO" ]]
+[[ "$WEIGHT_SUBDIR" == "carnice-v2-27b-int4-recipe-d-bf16mtp" ]]
+[[ -n "$WEIGHT_MANUAL_NOTE" ]]
 
 load_entry qwen3.6-27b:qwopus-bf16mtp
 [[ -z "$WEIGHT_REPO" ]]
