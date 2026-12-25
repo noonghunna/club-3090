@@ -73,6 +73,7 @@ detected at boot, so you don't choose a compose for it.
 |  | `strata-maya/nemochonk-nano-95b-a7b-dual-maya-m` | 🐣 incubating | 262144 | [dual/maya-m/mtp.yml](../models/nemochonk-nano-95b-a7b/strata-maya/compose/dual/maya-m/mtp.yml) | [#1700](https://github.com/noonghunna/club-3090/discussions/1700) | host RAM ≥ 7 GB |
 |  | `strata-maya/nemochonk-nano-95b-a7b-dual-maya-s` | 🐣 incubating | 262144 | [dual/maya-s/mtp.yml](../models/nemochonk-nano-95b-a7b/strata-maya/compose/dual/maya-s/mtp.yml) | [#1700](https://github.com/noonghunna/club-3090/discussions/1700) | host RAM ≥ 6 GB |
 |  | `strata/nemochonk-nano-95b-a7b-compact-dual` | 🐣 incubating | 262144 | [dual/strata-compact/mtp.yml](../models/nemochonk-nano-95b-a7b/strata/compose/dual/strata-compact/mtp.yml) | [#1700](https://github.com/noonghunna/club-3090/discussions/1700) | host RAM ≥ 32 GB |
+|  | `strata/nemochonk-nano-95b-a7b-iq3s-dual` | 🐣 incubating | 262144 | [dual/ista-iq3s/mtp.yml](../models/nemochonk-nano-95b-a7b/strata/compose/dual/ista-iq3s/mtp.yml) | [#1700](https://github.com/noonghunna/club-3090/discussions/1700) | host RAM ≥ 8 GB |
 | **Nemotron-3 Puzzle 75B-A9B (hybrid Mamba2+attn MoE)** | `vllm/nemotron-75b-dual-w4a16` | 🧪 experimental | 262144 | [dual/w4a16/turbo.yml](../models/nemotron-3-puzzle-75b/vllm/compose/dual/w4a16/turbo.yml) | [#706](https://github.com/noonghunna/club-3090/discussions/706) |  |
 | **Qwen 3.6 27B** | `vllm/dual` ⭐ | ⚠️ caveats | 262144 | [dual/autoround-int4/fp8-mtp.yml](../models/qwen3.6-27b/vllm/compose/dual/autoround-int4/fp8-mtp.yml) | [#733](https://github.com/noonghunna/club-3090/discussions/733) |  |
 |  | `vllm/qwen-27b-dual-fast` | ⚠️ caveats | 262144 | [dual/autoround-int4/fp8-mtp.yml](../models/qwen3.6-27b/vllm/compose/dual/autoround-int4/fp8-mtp.yml) | [#733](https://github.com/noonghunna/club-3090/discussions/733) |  |
@@ -122,7 +123,7 @@ detected at boot, so you don't choose a compose for it.
 |  | `vllm/thinkingcap38-27b-dual-ultramax` | 🧪 experimental | 262144 | [dual/fp8/dflash2.yml](../models/thinkingcap-qwen3.8-27b/vllm/compose/dual/fp8/dflash2.yml) | [#1418](https://github.com/noonghunna/club-3090/discussions/1418) |  |
 | **thinkingcap-qwen4-35b-a3b** | `qengine/thinkingcap-qwen4-35b-a3b-dual` | 🐣 incubating | 262144 | [dual/autoround-int4-i8proj-fp8ple/mtp.yml](../models/thinkingcap-qwen4-35b-a3b/qengine/compose/dual/autoround-int4-i8proj-fp8ple/mtp.yml) | — | host RAM ≥ 30 GB |
 
-89 slugs. ⭐ = the model's default for this topology (`bash scripts/switch.sh <model>/default`). Generated from the registry by `tools/docs/slug_tables.py`; don't edit by hand.
+90 slugs. ⭐ = the model's default for this topology (`bash scripts/switch.sh <model>/default`). Generated from the registry by `tools/docs/slug_tables.py`; don't edit by hand.
 <!-- END GENERATED: slug-table dual -->
 
 ## Launch

@@ -41,8 +41,10 @@
 # Vision is on and the update feed is blocked for both; the GGUF set keeps Hugging Face reachable for the draft
 # layer setup builds once (see below).
 # nemochonk is NemoChonk-Nano-95B-A7B (models/nemochonk-nano-95b-a7b/strata/, Strata 0.2.35+): Strata's own .strata
-# pack (Compact or Ultra) on its strata-nemochonk shape engine, read as the person's own files from /gguf (the whole
-# folder mounted there: the pack, its DMTP5 drafter shard, its Vision shard and tokenizer/ beside them). On two
+# pack (Compact or Ultra) or, from 0.2.42, ISTA-DASLab's GSQ-RCO GGUF (GSQ-RCO-IQ3_S) on its strata-nemochonk shape
+# engine, read as the person's own files from /gguf (the whole folder mounted there: the model, Strata's DMTP5 drafter
+# shard, its Vision shard and tokenizer/ beside it; the GGUF uses the same three). On one card the experts that don't
+# fit in video memory stay in RAM; on two
 # cards setup plans the CUDA peer path (--peer-device: all experts in video memory across the two); Vision is on
 # (the picture reader runs on the CPU on cards under 40 GB) and the update feed is blocked, so the engine is the one
 # the pinned image ships. It needs no network at all: every file setup reads is in the mounted folder.
@@ -81,11 +83,11 @@ case "$FAMILY/$SET" in
   inkling-2-mini/SQ-20) tag="inkling-2-mini-sq-20" ;;   # setup's tag for Inkling's .strata builds (inkling_family.TAG)
   qwen4-35b-a3b/Balanced|qwen4-35b-a3b/UD-Q4_K_XL)
     tag="qwen4-35b-a3b-$(printf '%s' "$SET" | tr '[:upper:]' '[:lower:]')" ;;   # setup's run_tag (qwen4_family.TAG + build), lower case
-  nemochonk/Compact|nemochonk/Ultra)
+  nemochonk/Compact|nemochonk/Ultra|nemochonk/GSQ-RCO-IQ3_S)
     tag="nemochonk-$(printf '%s' "$SET" | tr '[:upper:]' '[:lower:]')" ;;   # setup's run_tag (nemochonk_family.TAG + build), lower case
   glimmer/GSQ-RCO-IQ3_S)
     tag="glimmer-$(printf '%s' "$SET" | tr '[:upper:]' '[:lower:]')" ;;   # setup's run_tag (glimmer_family.TAG "glimmer-" + build), lower case
-  *) echo "[strata-recipe] the family and set must be qwen or swift with IQ3_S, unsloth with UD-IQ4_XS-v31 or UD-IQ3_XXS, inkling-2-mini with SQ-20, qwen4-35b-a3b with Balanced or UD-Q4_K_XL, nemochonk with Compact or Ultra, or glimmer with GSQ-RCO-IQ3_S, not '$FAMILY $SET'" >&2; exit 1 ;;
+  *) echo "[strata-recipe] the family and set must be qwen or swift with IQ3_S, unsloth with UD-IQ4_XS-v31 or UD-IQ3_XXS, inkling-2-mini with SQ-20, qwen4-35b-a3b with Balanced or UD-Q4_K_XL, nemochonk with Compact, Ultra or GSQ-RCO-IQ3_S, or glimmer with GSQ-RCO-IQ3_S, not '$FAMILY $SET'" >&2; exit 1 ;;
 esac
 PY=/opt/strata/terminal/python/bin/python3   # the image's python (it has no other)
 knobs=/opt/club3090/strata_config.py

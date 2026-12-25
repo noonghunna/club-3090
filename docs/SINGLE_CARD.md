@@ -48,6 +48,7 @@ before you put an agent on it.
 | **NemoChonk-Nano-95B-A7B (Mistral 5 Nano, 95.2B-A7B MoE)** | `strata-maya/nemochonk-nano-95b-a7b-single-maya-l` | 🐣 incubating | 262144 | [single/maya-l/mtp.yml](../models/nemochonk-nano-95b-a7b/strata-maya/compose/single/maya-l/mtp.yml) | [#1700](https://github.com/noonghunna/club-3090/discussions/1700) | host RAM ≥ 45 GB |
 |  | `strata-maya/nemochonk-nano-95b-a7b-single-maya-m` | 🐣 incubating | 262144 | [single/maya-m/mtp.yml](../models/nemochonk-nano-95b-a7b/strata-maya/compose/single/maya-m/mtp.yml) | [#1700](https://github.com/noonghunna/club-3090/discussions/1700) | host RAM ≥ 31 GB |
 |  | `strata-maya/nemochonk-nano-95b-a7b-single-maya-s` | 🐣 incubating | 262144 | [single/maya-s/mtp.yml](../models/nemochonk-nano-95b-a7b/strata-maya/compose/single/maya-s/mtp.yml) | [#1700](https://github.com/noonghunna/club-3090/discussions/1700) | host RAM ≥ 22 GB |
+|  | `strata/nemochonk-nano-95b-a7b-iq3s-single` | 🐣 incubating | 262144 | [single/ista-iq3s/mtp.yml](../models/nemochonk-nano-95b-a7b/strata/compose/single/ista-iq3s/mtp.yml) | [#1700](https://github.com/noonghunna/club-3090/discussions/1700) | host RAM ≥ 43 GB |
 | **Qwen 3.6 27B** | `vllm/minimal` ⭐ | ✅ production | 32768 | [single/autoround-int4/minimal.yml](../models/qwen3.6-27b/vllm/compose/single/autoround-int4/minimal.yml) | [#733](https://github.com/noonghunna/club-3090/discussions/733) |  |
 |  | `vllm/qwen-27b-single-nvfp4` | ⚠️ caveats | 65536 | [single/nvfp4/mtp.yml](../models/qwen3.6-27b/vllm/compose/single/nvfp4/mtp.yml) | [#608](https://github.com/noonghunna/club-3090/discussions/608) | needs sm 9.0+ (not a 3090) |
 | **Qwen 3.6 35B-A3B (MoE)** | `vllm/qwen-35b-a3b-single-nvfp4` | ⚠️ caveats | 131072 | [single/nvfp4/fp8.yml](../models/qwen3.6-35b-a3b/vllm/compose/single/nvfp4/fp8.yml) | [#608](https://github.com/noonghunna/club-3090/discussions/608) | needs sm 9.0+ (not a 3090) |
@@ -69,7 +70,7 @@ before you put an agent on it.
 |  | `vllm/qwen4-35b-a3b-single-fast` | 🐣 incubating | 200192 | [single/autoround-int4-fp8ple/humming-w8-mtp.yml](../models/qwen4-35b-a3b/vllm-qwen4/compose/single/autoround-int4-fp8ple/humming-w8-mtp.yml) | — | host RAM ≥ 8 GB |
 | **thinkingcap-qwen4-35b-a3b** | `qengine/thinkingcap-qwen4-35b-a3b-single` | 🐣 incubating | 262144 | [single/autoround-int4-i8proj-fp8ple/mtp.yml](../models/thinkingcap-qwen4-35b-a3b/qengine/compose/single/autoround-int4-i8proj-fp8ple/mtp.yml) | — | host RAM ≥ 30 GB |
 
-46 slugs. ⭐ = the model's default for this topology (`bash scripts/switch.sh <model>/default`). Generated from the registry by `tools/docs/slug_tables.py`; don't edit by hand.
+47 slugs. ⭐ = the model's default for this topology (`bash scripts/switch.sh <model>/default`). Generated from the registry by `tools/docs/slug_tables.py`; don't edit by hand.
 <!-- END GENERATED: slug-table single -->
 
 ## Launch

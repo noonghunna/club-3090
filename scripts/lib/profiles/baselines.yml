@@ -965,6 +965,45 @@ baselines:
     # Contributor PR #2331 reports bench, verify-stress, fresh-session soak and thinking-ON quality at context 131072;
     # the compose default is now 262144; continuous soak and thinking-OFF quality remain owed before promotion.
 
+  strata/nemochonk-nano-95b-a7b-iq3s-single:
+    # 2026-12-25 — the compose's defaults (NCX_SPEC_SAMPLED=1) on a boot of its own through switch.sh on the pinned
+    # 0.2.42 image (strata-nemochonk 0.1.94, GPU0, 230 W, bf16 KV, 262144, DMTP5, vision on the CPU). bench.sh first,
+    # then verify-full.sh on the same boot (9 pass, 0 fail, 2 n/a: Genesis, the thinking-budget counters; draft
+    # acceptance 0.93, vision 4/4). bench sends effort none (thinking off). Decode-class means; wall 99.66 / 122.06
+    # (CV 2.3 / 0.7%); 67% of drafts kept. 7,603 of 14,336 routed experts on the card, all of them pinned in RAM;
+    # 24,006 MiB; MemAvailable fell 39.0 GiB. With NCX_SPEC_SAMPLED=0, the slug's first boot the same day, same card:
+    # 84.10 / 82.95, prefill 1,753 / 1,697.
+    narr_tps: 100.92
+    code_tps: 122.68
+    ttft_ms: 103
+    prefill_tps: { 10k: 1769, 90k: 1703 }
+    date: 2026-12-25
+    engine_pin: "ghcr.io/niko1221/strata@sha256:ad485eafd550feadc43fd40cce9c0b4027eb0f23975afc6f2f01246ed38efe52"
+    rig: "1x3090-pcie"
+    power_cap_w: [230]
+    submitted_by: "noonghunna"
+    tier: local
+    # Owed before a promotion gate: verify-stress, soak-continuous, quality-test.sh.
+
+  strata/nemochonk-nano-95b-a7b-iq3s-dual:
+    # 2026-12-25 — the compose's defaults (NCX_SPEC_SAMPLED=1, NCX_IQ_DEDUP=0) on a boot of its own through switch.sh
+    # on the pinned 0.2.42 image (strata-nemochonk 0.1.94, GPU0 + GPU1, the NVLinked pair, 230 W, bf16 KV, 262144,
+    # DMTP5, vision on the CPU). bench.sh first, then verify-full.sh on the same boot (9 pass, 0 fail, 2 n/a: Genesis,
+    # the thinking-budget counters; draft acceptance 0.92, vision 4/4). bench sends effort none (thinking off).
+    # Decode-class means; wall 127.29 / 162.51 (CV 2.5 / 3.1%); 58% of drafts kept. Every routed expert on the cards
+    # (PEER EP-2, P2P direct); 18,278 / 23,646 MiB; MemAvailable fell 7.0 GiB.
+    narr_tps: 128.42
+    code_tps: 163.26
+    ttft_ms: 60
+    prefill_tps: { 10k: 3041, 90k: 2836 }
+    date: 2026-12-25
+    engine_pin: "ghcr.io/niko1221/strata@sha256:ad485eafd550feadc43fd40cce9c0b4027eb0f23975afc6f2f01246ed38efe52"
+    rig: "2x3090-nvlink"
+    power_cap_w: [230, 230]
+    submitted_by: "noonghunna"
+    tier: local
+    # Owed before a promotion gate: verify-stress, soak-continuous, quality-test.sh.
+
   strata/muse-glimmer-1.5-30b-iq3s-single:
     # 2026-12-22 — the compose's defaults on the slug's first boot through switch.sh on the pinned 0.2.38 image
     # (strata-glimmer 0.1.90, GPU0, 230 W, q8_0 KV, 262144, DFlash-2, vision), the shared data volume. bench.sh first,

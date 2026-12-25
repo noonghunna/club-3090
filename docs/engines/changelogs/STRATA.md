@@ -7,7 +7,7 @@ state: the pin and its rollback, the settings, the caveats. Pins before 0.2.24 a
 ## 0.2.42 (pinned 2026-12-24; rollback 0.2.41)
 
 `ghcr.io/niko1221/strata:0.2.42-cuda13` at `sha256:ad485eaf…` (upstream `64056e7d`). Most of the release is for Intel
-Arc, AMD, Macs and NemoChonk GGUF builds we have no slug for. Compared by SHA-256 of each component's binaries against
+Arc, AMD, Macs and NemoChonk's GSQ-RCO GGUF builds, which got their slugs after the pin (below). Compared by SHA-256 of each component's binaries against
 0.2.41's image:
 - **Changed, 0.1.93 → 0.1.94:** the main `strata` engine, `strata-glimmer`, `strata-nemochonk`, `strata-q4-lite` and
   `strata-dsv41`.
@@ -31,8 +31,10 @@ Arc, AMD, Macs and NemoChonk GGUF builds we have no slug for. Compared by SHA-25
 - **Every slug:** streamed replies use HTTP/1.1 chunked framing ([#10350](https://github.com/Niko1221/Strata/pull/10350)); an answer stays in `content` when the
   template already closed the thinking ([#11216](https://github.com/Niko1221/Strata/pull/11216)); a tool argument that holds XML `<parameter>` elements stays whole
   ([#11220](https://github.com/Niko1221/Strata/pull/11220)).
-- **Not for our slugs:** the five NemoChonk GSQ-RCO GGUFs with their expert placement and two-card fix (our slug runs the
-  `.strata` Compact pack), DeepSeek's opt-in `--decode-graphs` and `--gpu-mode peer`, and the opt-in
+- **New in this release, not catalogued by the pin:** ISTA-DASLab's five GSQ-RCO GGUFs of NemoChonk-Nano-95B-A7B, with their
+  expert placement and a two-card fix. IQ3_S got two slugs in a PR of its own,
+  `strata/nemochonk-nano-95b-a7b-iq3s-single` and `-dual` ([STRATA.md](../STRATA.md), "NemoChonk-Nano-95B-A7B").
+- **Not for our slugs:** DeepSeek's opt-in `--decode-graphs` and `--gpu-mode peer`, and the opt-in
   `STRATA_EXPERT_I8_KQUANTS`, the only new engine switch (off by default; it can change answers).
 - **Still open upstream:** [#8112](https://github.com/Niko1221/Strata/issues/8112), Qwen4's tool-markup retry (`docs/UPSTREAM.md`).
 
