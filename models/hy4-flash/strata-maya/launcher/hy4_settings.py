@@ -21,8 +21,8 @@ so a setting removed is gone at the next boot. Maya's serve/server.py (the strat
   REPEAT_PENALTY         sampling.repetition_penalty > 0 (1 = off)
   SERVED_NAME            model_name            the name /v1/models reports; unset = hy4-flash. One name, no spaces
   LOOP_GUARD             loop_guard            true | false: the server's loop guard; unset = Maya's own (on)
-  KV                     args: --kv            auto (the engine's default: F16 latent rows, 8-bit rows where F16 does
-                                               not fit) | f16 | q8. The cache sits in VRAM: the engine's KV
+  KV                     args: --kv            q8 (8-bit latent rows, the engine's default from Maya v1.2.41) | f16 |
+                                               auto (F16 rows, 8-bit where F16 does not fit). The cache sits in VRAM: the engine's KV
                                                streaming (v1.1.69 on) is off and this launcher doesn't set it
   DRAFTING               args: --mtp           on | off: Tencent's MTP block (Hy4-Flash-mtp-BF16, its own file) drafts.
                                                Unset = on: about 4 GB of VRAM beside the model, and Maya's setup turns
