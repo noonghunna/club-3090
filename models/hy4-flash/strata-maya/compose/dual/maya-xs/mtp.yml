@@ -27,6 +27,10 @@
 #              2026-11-20) GPU0 0-17 / GPU1 18-41 with 57% (11,931 of 20,992), and verify-stress passed: the ceiling ladder
 #              recalled to 240,107 tokens; bench.sh there (thinking off): 42.83 / 58.69 tok/s narrative / code, prefill 765 tok/s at 10K.
 #              No soak or quality run yet.
+#              Prompts are read 1,008 tokens at a time (the launcher's --chunk): with the engine's own chunk, Maya
+#              v1.2.41 fails a prompt whose last chunk is 1,024-1,536 or 2,048-3,584 tokens on one or two 3090s
+#              ("a kernel failed"). Seen on Hy4.1-Flash, which has the same attention heads; neither the failure nor
+#              this workaround was booted on Hy4-Flash (its weights weren't on the rig).
 #              One request at a time (maya-hy4 has no --parallel yet). Quality per Maya's model card, against the
 #              full-precision model on held-out conversations (same top token / KL): 88.5% / 0.16; not measured here.
 #              ⚠️ The Tencent Hy License (LICENSE in the weights' repo, LICENSE.hy4-flash in Maya's). The n-gram

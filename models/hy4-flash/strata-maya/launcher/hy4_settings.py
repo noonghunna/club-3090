@@ -30,6 +30,9 @@ so a setting removed is gone at the next boot. Maya's serve/server.py (the strat
   VISION                 args: --vision off    on | off: the vision tower (the mmproj file in the pack). Unset = on,
                                                the engine's default when the pack has the tower. From v1.1.69 a picture
                                                borrows the prompt buffers, so off frees no VRAM
+  (no setting)           args: --chunk         always 1008 (PROMPT_CHUNK, below): the prompt tokens a forward takes. With
+                                               the engine's own pick, up to 4096, Maya v1.2.41 fails about half of
+                                               the prompt sizes past 1,023 tokens on 3090s
   THREADS                args: --cpu-threads   the CPU lane's threads (the experts VRAM doesn't hold are computed
                                                there, from RAM); whole number >= 1. Unset: half the CPUs this
                                                container may use, at least 1 (threads(), below)
@@ -60,6 +63,12 @@ DEFAULT_NAME = "hy4-flash"
 EFFORTS = ("none", "low", "medium", "high", "xhigh", "max")   # the club's level names: none, else Hy4's high
 KV_FORMATS = ("auto", "f16", "q8")
 ON_OFF = ("on", "off")
+# On RTX 30 cards Maya v1.2.41's prompt attention launches a kernel (f16_to_f32_2d, src/hy4/hy4_model.cu) over
+# tokens x heads rows, and CUDA takes 65,535 at most. Hy4's sliding-window layers have 64 heads and the others 32, so
+# a card that holds all of them fails a prompt whose last chunk is 1,024-1,536 or 2,048-3,584 tokens ("a kernel failed
+# (above)"). With at most 1,008 tokens a chunk (x 64 = 64,512) the launch always fits. Drop it once a pinned Maya
+# splits that launch: re-test prompts of about 1,200 and 2,500 tokens on one card without --chunk.
+PROMPT_CHUNK = 1008
 MIN_CONTEXT = 4096                   # the floor the other Maya recipes check for the same engine flag
 
 
@@ -172,6 +181,7 @@ def settings():
         _choice("VISION", vision, ON_OFF)
     if vision == "off":
         args += ["--vision", "off"]
+    args += ["--chunk", str(PROMPT_CHUNK)]
     n = _env("THREADS")
     if n is not None:
         args += ["--cpu-threads", str(_int("THREADS", n, 1))]

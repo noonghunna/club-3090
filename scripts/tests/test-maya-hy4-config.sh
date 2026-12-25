@@ -4,6 +4,7 @@
 # into maya-hy4.json at every boot (hy4_prepare.py config() through hy4_settings.py), and prepares the pack the way the
 # slugs need. Runs the launcher's own functions against scratch folders (no /opt/maya, no weights):
 #   1. no settings: effort high, sampling 0.9 / 1.0, name hy4-flash, maya-hy4, --mtp and a --cpu-threads from threads();
+#      --chunk PROMPT_CHUNK, small enough for the 64-head layers under CUDA's 65,535 grid limit (Maya v1.2.41);
 #      no --kv, no --vision, no --profile (v1.1.68 ships no Hy4 expert profile), no env; the installer record Maya's
 #      model_label reads (family hy4, hy4_quant maya-l);
 #   2. each setting lands on Maya's key: REASONING_EFFORT none is thinking off, any other level runs at high (Hy4-Flash's
@@ -56,6 +57,9 @@ write >/dev/null || bad "config() failed with no settings"
   && ok "installer record: family hy4, hy4_quant maya-l" || bad "installer: $(get 'c["installer"]')"
 [[ "$(arg --max-context) $(has --mtp) $(has --kv) $(has --vision) $(has --profile) $(get '"env" in c')" == "32768 True False False False False" ]] \
   && ok "--max-context 32768, --mtp; no --kv / --vision / --profile, no env" || bad "args: $(get 'a') env: $(get 'c.get("env")')"
+c="$(arg --chunk)"
+[[ "$c" =~ ^[0-9]+$ ]] && (( c >= 256 && c * 64 <= 65535 )) && ok "--chunk $c: $((c * 64)) rows on the 64-head layers, under CUDA's 65,535" \
+  || bad "--chunk $c: Maya v1.2.41 fails prompts on 3090s unless chunk x 64 heads stays under 65,535"
 want="$(env $(clean) python3 -c "import sys; sys.path.insert(0, '$L'); import hy4_settings; print(hy4_settings.threads())")"
 [[ "$(arg --cpu-threads)" == "$want" ]] && ok "--cpu-threads $want (threads())" || bad "--cpu-threads $(arg --cpu-threads), want $want"
 

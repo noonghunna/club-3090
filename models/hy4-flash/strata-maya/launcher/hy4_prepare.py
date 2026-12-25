@@ -165,9 +165,9 @@ def config(tag: str, d: Path, p: Path, a) -> Path:
         # Maya's setup for its sizes' standard layout: the pack, the context and an expert profile where the release
         # ships one (v1.1.68 has none: maya.py passes it only when data/expert-profile-hy4.bin exists); no
         # --gpus (the server shows the engine only the config's "gpu" cards and it takes all it sees), no --tp (auto:
-        # tensor parallel over the largest group of equal GPUs, the layers split where no group fits), no --chunk /
-        # --reserve-gb (the engine picks them at every start). Drafting (--mtp), the CPU lane, KV rows and pictures
-        # come from hy4_settings.py
+        # tensor parallel over the largest group of equal GPUs, the layers split where no group fits), no
+        # --reserve-gb (the engine picks it at every start). Drafting (--mtp), the prompt chunk (--chunk), the CPU
+        # lane, KV rows and pictures come from hy4_settings.py
         "args": ["--pack", str(p), "--max-context", str(a.context)] +
                 (["--profile", str(PROFILE)] if PROFILE.is_file() else []),
         "cwd": str(MAYA),
@@ -187,7 +187,7 @@ def config(tag: str, d: Path, p: Path, a) -> Path:
     if env:
         cfg["env"] = env                              # HY4_EG_POPULATE, handed to the engine by the server
     cfg.update(keys)                                  # reasoning_effort (high unless set), thinking_budget, model_name
-    cfg["args"] += args                               # --mtp, --kv, --vision off, --cpu-threads
+    cfg["args"] += args                               # --mtp, --kv, --vision off, --chunk, --cpu-threads
     for n in notes:
         say(n)
     out = d / "maya-hy4.json"

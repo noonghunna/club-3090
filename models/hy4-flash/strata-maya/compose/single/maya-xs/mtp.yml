@@ -25,6 +25,10 @@
 #              passed, 0 failed, vision 4/4, at 32K: 16% of the routed experts in VRAM); at the 262144 default (Maya
 #              v1.1.69, 2026-11-20) the card keeps 9% (1,804 of 20,992). No bench, stress, soak or quality
 #              run yet.
+#              Prompts are read 1,008 tokens at a time (the launcher's --chunk): with the engine's own chunk, Maya
+#              v1.2.41 fails a prompt whose last chunk is 1,024-1,536 or 2,048-3,584 tokens on one or two 3090s
+#              ("a kernel failed"). Seen on Hy4.1-Flash, which has the same attention heads; neither the failure nor
+#              this workaround was booted on Hy4-Flash (its weights weren't on the rig).
 #              One request at a time (maya-hy4 has no --parallel yet). Quality per Maya's model card, against the
 #              full-precision model on held-out conversations (same top token / KL): 88.5% / 0.16; not measured here.
 #              ⚠️ The Tencent Hy License (LICENSE in the weights' repo, LICENSE.hy4-flash in Maya's). The n-gram
