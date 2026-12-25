@@ -295,9 +295,12 @@
     "DRAFTING": "off",
     "VISION": "off",
     "THREADS": "7",
-    "HY4_EG_POPULATE": "1"
+    "HY4_EG_POPULATE": "1",
+    "HY4_TP_LANE": "1"
    },
-   "setup_only": {},
+   "setup_only": {
+    "HY4_TP_DOWN": "three cards and more, which this two-card render does not reach: set, it goes to the engine as it is; unset, the launcher writes env.HY4_TP_DOWN=0 (card_layout(), tested in test-maya-hy4-config)"
+   },
    "server": "/opt/maya/serve/server.py",
    "engine_help": [
     "/bin/sh",
@@ -326,11 +329,12 @@
     "args:--max-context": "maya-hy4's own flag (its parser in src/hy4/hy4_main.cpp compares it; the engine has no --help): the cache's capacity (VRAM only in this engine)",
     "args:--kv": "maya-hy4's own flag: the latent cache's rows, auto | f16 | q8",
     "args:--mtp": "maya-hy4's own flag: draft with the pack's MTP block",
+    "args:--tp": "maya-hy4's own flag: tensor parallel over N cards, 0 = the layers split, unset = the engine tries in turn (src/hy4/hy4_main.cpp)",
     "args:--vision": "maya-hy4's own flag: --vision off leaves the pack's vision tower out",
     "args:--cpu-threads": "maya-hy4's own flag: the CPU lane's threads (the experts VRAM doesn't hold)",
     "model_name": "main(): the served name (/v1/models, /props, every answer's model field)",
     "loop_guard": "loop_guard_setting(), from main(): svc.loop_guard (serve/loop_guard.py)",
-    "env": "child_env(): the config's env is exported into the engine's environment (maya_names.export_env); maya-hy4 reads HY4_EG_POPULATE at load"
+    "env": "child_env(): the config's env is exported into the engine's environment (maya_names.export_env); maya-hy4 reads HY4_EG_POPULATE and HY4_TP_DOWN at load"
    }
   },
   "strata-maya:mm3": {

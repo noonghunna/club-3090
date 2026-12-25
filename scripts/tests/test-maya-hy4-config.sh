@@ -5,6 +5,8 @@
 # slugs need. Runs the launcher's own functions against scratch folders (no /opt/maya, no weights):
 #   1. no settings: effort high, sampling 0.9 / 1.0, name hy4-flash, maya-hy4, --mtp and a --cpu-threads from threads();
 #      --chunk PROMPT_CHUNK, small enough for the 64-head layers under CUDA's 65,535 grid limit (Maya v1.2.41);
+#      never the engine's own layout order on several cards (wrong answers in v1.2.41): --tp 0 on two, or 2 with
+#      HY4_TP_LANE on, and HY4_TP_DOWN=0 on more unless it is set;
 #      no --kv, no --vision, no --profile (v1.1.68 ships no Hy4 expert profile), no env; the installer record Maya's
 #      model_label reads (family hy4, hy4_quant maya-l);
 #   2. each setting lands on Maya's key: REASONING_EFFORT none is thinking off, any other level runs at high (Hy4-Flash's
@@ -30,17 +32,17 @@ ok()  { echo "  ✓ $*"; }
 bad() { echo "  ✗ $*"; rc=1; }
 work="$(mktemp -d)"
 trap 'rm -rf "$work"' EXIT
-SETTINGS="REASONING_EFFORT ENABLE_THINKING THINKING_BUDGET MAX_TOKENS KV SPEC_N TEMP TOP_P TOP_K MIN_P PRESENCE_PENALTY REPEAT_PENALTY SERVED_NAME THREADS LOOP_GUARD DRAFTING VISION HY4_EG_POPULATE CONTEXT"
+SETTINGS="REASONING_EFFORT ENABLE_THINKING THINKING_BUDGET MAX_TOKENS KV SPEC_N TEMP TOP_P TOP_K MIN_P PRESENCE_PENALTY REPEAT_PENALTY SERVED_NAME THREADS LOOP_GUARD DRAFTING VISION HY4_EG_POPULATE HY4_TP_LANE HY4_TP_DOWN CONTEXT"
 clean() { for v in $SETTINGS; do printf -- '-u %s ' "$v"; done; }
 # config() for hy4-maya-l into $work/hy4-maya-l/maya-hy4.json, with the given settings
 write() {
-  env $(clean) "$@" python3 - "$L" "$work" <<'PY'
+  env $(clean) "$@" python3 - "$L" "$work" "${CARDS:-0,1}" <<'PY'
 import sys, types
 from pathlib import Path
 sys.path.insert(0, sys.argv[1])
 import hy4_prepare
 d = Path(sys.argv[2]) / "hy4-maya-l"; d.mkdir(exist_ok=True)
-hy4_prepare.config("hy4-maya-l", d, d / "pack", types.SimpleNamespace(gpus="0,1", context=32768))
+hy4_prepare.config("hy4-maya-l", d, d / "pack", types.SimpleNamespace(gpus=sys.argv[3], context=32768))
 PY
 }
 get() { python3 -c "import json,sys; c=json.load(open('$work/hy4-maya-l/maya-hy4.json')); a=c['args']; print(eval(sys.argv[1]))" "$1"; }
@@ -60,6 +62,20 @@ write >/dev/null || bad "config() failed with no settings"
 c="$(arg --chunk)"
 [[ "$c" =~ ^[0-9]+$ ]] && (( c >= 256 && c * 64 <= 65535 )) && ok "--chunk $c: $((c * 64)) rows on the 64-head layers, under CUDA's 65,535" \
   || bad "--chunk $c: Maya v1.2.41 fails prompts on 3090s unless chunk x 64 heads stays under 65,535"
+[[ "$(arg --tp)" == 0 ]] && ok "two cards: --tp 0, the layer split without the abandoned tensor-parallel try" \
+  || bad "--tp $(arg --tp) on two cards: with the engine's own order Maya v1.2.41 can answer long prompts wrong"
+down() { get 'c.get("env", {}).get("HY4_TP_DOWN")'; }
+for want in 0:None 0,1:None 0,1,2:0 0,1,2,3:0; do
+  CARDS=${want%:*} write >/dev/null
+  [[ "$(down)" == "${want#*:}" && ( "${want%:*}" == 0,1 || "$(has --tp)" == False ) ]] && ok "cards ${want%:*}: HY4_TP_DOWN ${want#*:}" \
+    || bad "cards ${want%:*}: HY4_TP_DOWN $(down), --tp $(arg --tp): with one-card-fewer tries Maya v1.2.41 answers long prompts wrong"
+done
+CARDS=0,1,2 write HY4_TP_DOWN=1 >/dev/null; [[ "$(down)" == None ]] && ok "three cards, HY4_TP_DOWN set: the launcher leaves it alone" || bad "HY4_TP_DOWN=1: $(down)"
+for lane in 1:2 0:0; do
+  write HY4_TP_LANE="${lane%:*}" >/dev/null
+  [[ "$(arg --tp)" == "${lane#*:}" ]] && ok "two cards, HY4_TP_LANE=${lane%:*}: --tp ${lane#*:}" || bad "HY4_TP_LANE=${lane%:*}: --tp $(arg --tp)"
+done
+write >/dev/null
 want="$(env $(clean) python3 -c "import sys; sys.path.insert(0, '$L'); import hy4_settings; print(hy4_settings.threads())")"
 [[ "$(arg --cpu-threads)" == "$want" ]] && ok "--cpu-threads $want (threads())" || bad "--cpu-threads $(arg --cpu-threads), want $want"
 

@@ -33,6 +33,10 @@ so a setting removed is gone at the next boot. Maya's serve/server.py (the strat
   (no setting)           args: --chunk         always 1008 (PROMPT_CHUNK, below): the prompt tokens a forward takes. With
                                                the engine's own pick, up to 4096, Maya v1.2.41 fails about half of
                                                the prompt sizes past 1,023 tokens on 3090s
+  HY4_TP_LANE,           args: --tp,           on several cards (card_layout(), below), because the engine's own order
+  HY4_TP_DOWN            env.HY4_TP_DOWN       can answer wrong there. Two cards: --tp 0, the layer split, or 2, tensor
+                                               parallel, where HY4_TP_LANE is on. More cards: HY4_TP_DOWN=0 unless
+                                               it is set; the engine reads HY4_TP_LANE itself there
   THREADS                args: --cpu-threads   the CPU lane's threads (the experts VRAM doesn't hold are computed
                                                there, from RAM); whole number >= 1. Unset: half the CPUs this
                                                container may use, at least 1 (threads(), below)
@@ -55,6 +59,7 @@ server reads it): test-maya-hy4-config fails until it has some.
 Python stdlib only, no Maya import: the launch-knob guard runs `validate` on the host.
 """
 import os
+import re
 import sys
 
 DEFAULT_EFFORT = "high"
@@ -124,6 +129,26 @@ def context():
     """CONTEXT from the environment, checked; None when unset (the entrypoint's own default applies)."""
     v = _env("CONTEXT")
     return None if v is None else _int("CONTEXT", v, MIN_CONTEXT)
+
+
+def card_layout(n):
+    """(engine args, config env) that keep Maya v1.2.41 from trying a layout it then gives up, for n cards. Left to choose
+    (--tp auto) it tries tensor parallel over all of them, then over one card fewer at a time, then tensor parallel with
+    the CPU lane or the layer split, and buffer sizes of an abandoned try stay behind (sFFE and helper_only,
+    src/hy4/hy4_model.cu; mw00/project-maya issue 2219): prompts past about 3,500 tokens are answered as if unread, with
+    no error, or stop the engine. Measured 2026-12-25 on 3090s with Hy4.1-Flash Maya-M at --chunk 1008, not on Hy4-Flash:
+      two cards: 0 of 6 long prompts right, 6 of 6 with --tp 0, the same layer split without the try. HY4_TP_LANE on asks
+        for tensor parallel there, so it gets --tp 2 (also 6 of 6, but see below);
+      three cards: two wrong answers and then a crash, 4 of 4 right with HY4_TP_DOWN=0, no try with fewer cards.
+    Not fixed here: tensor parallel over four cards, or two, reads long prompts less exactly (the experts' buffer is too small for
+    whole experts; docs/engines/STRATA_MAYA.md). Hidden numbers are still found, so only token probabilities show it.
+    Drop it once a pinned Maya resets those sizes: re-test the ANSWERS to long prompts on two and three cards."""
+    if n < 2:
+        return [], {}
+    if n > 2:
+        return [], {} if _env("HY4_TP_DOWN") is not None else {"HY4_TP_DOWN": "0"}
+    lane = re.match(r"\s*[+-]?\d+", _env("HY4_TP_LANE") or "")      # (the engine reads it with atoi: any other text is 0)
+    return ["--tp", "2" if lane and int(lane.group()) != 0 else "0"], {}
 
 
 def settings():
