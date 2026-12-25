@@ -202,13 +202,13 @@ command grep -qF 'N=1/2/4/8** (set by `CONCURRENCY_RUNGS`)' <<<"$r" || fail "REP
 echo "  ✓ REPORT.md: N=1-only flagged (TL;DR + section); detected / override stated, not flagged"
 
 # --- one detector: no private copies come back -----------------------------------
-for s in scripts/rebench-full.sh scripts/concurrency-probe.sh; do
+for s in scripts/rebench-full.sh scripts/concurrency-probe.sh scripts/report.sh; do
   command grep -qE 'source .*scripts/lib/served-slots\.sh' "$ROOT_DIR/$s" || fail "$s must source scripts/lib/served-slots.sh"
   if command grep -nE "grep -oE '[^']*(max-num-seqs|max-running-requests)|get\\(\"(total_slots|max_running_requests)\"" "$ROOT_DIR/$s"; then
     fail "$s parses a slot count itself — use served_slots (scripts/lib/served-slots.sh) so the detectors can't drift again (#1577)"
   fi
 done
-echo "  ✓ rebench-full.sh + concurrency-probe.sh use the one detector (no private copies)"
+echo "  ✓ rebench-full.sh + concurrency-probe.sh + report.sh use the one detector (no private copies)"
 
 # slot_setting_for_compose: the setting a compose reads for its slot count (#1931: concurrency-probe's
 # SWEEP set MAX_NUM_SEQS for every engine, which SGLang, llama.cpp and QEngine never read).
