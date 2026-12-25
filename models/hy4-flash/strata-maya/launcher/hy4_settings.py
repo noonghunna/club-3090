@@ -140,8 +140,8 @@ def card_layout(n):
       two cards: 0 of 6 long prompts right, 6 of 6 with --tp 0, the same layer split without the try. HY4_TP_LANE on asks
         for tensor parallel there, so it gets --tp 2 (also 6 of 6, but see below);
       three cards: two wrong answers and then a crash, 4 of 4 right with HY4_TP_DOWN=0, no try with fewer cards.
-    Not fixed here: tensor parallel over four cards, or two, reads long prompts less exactly (the experts' buffer is too small for
-    whole experts; docs/engines/STRATA_MAYA.md). Hidden numbers are still found, so only token probabilities show it.
+    Not fixed here: tensor parallel over four cards, or over two or three with the CPU lane, reads long prompts less exactly
+    (the experts' buffer is too small for whole experts; docs/engines/STRATA_MAYA.md). Hidden numbers are still found, so only token probabilities show it.
     Drop it once a pinned Maya resets those sizes: re-test the ANSWERS to long prompts on two and three cards."""
     if n < 2:
         return [], {}

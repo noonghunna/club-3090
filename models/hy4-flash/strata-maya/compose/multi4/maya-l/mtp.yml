@@ -35,9 +35,9 @@
 #              answered wrong with no error or crash it. Seen and fixed this way on Hy4.1-Flash Maya-M on three 3090s
 #              (4 of 4 answers right against 0 of 4), not booted on Hy4-Flash.
 #              ⚠️ Long prompts are read less exactly on four cards with Maya v1.2.41, with no error: a buffer for the
-#              experts' rows is too small there. On Hy4.1-Flash the next token matched one card's 72% of the time
-#              after an 8K prompt, against about 91% on two and three cards; not booted on Hy4-Flash. Until a Maya
-#              release fixes it, the multi3 and dual slugs are the safer choice (docs/engines/STRATA_MAYA.md).
+#              experts' rows is too small there. On Hy4.1-Flash the next token matched one card's 69-72% of the time
+#              after an 8K prompt, against about 91% on two cards; not booted on Hy4-Flash. Until a Maya release
+#              fixes it, the dual slugs are the safer choice (docs/engines/STRATA_MAYA.md).
 #              One request at a time (maya-hy4 has no --parallel yet). Quality per Maya's model card, against the
 #              full-precision model on held-out conversations (same top token / KL): 96.6% / 0.012; not measured here.
 #              ⚠️ The Tencent Hy License (LICENSE in the weights' repo, LICENSE.hy4-flash in Maya's). The n-gram

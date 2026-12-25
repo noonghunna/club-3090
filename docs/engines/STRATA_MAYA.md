@@ -269,8 +269,19 @@ Maya runs Tencent's [Hy4-Flash](https://huggingface.co/tencent/Hy4-flash) on a f
     | 2 | 0 of 6 right, no error | 6 of 6 (`--tp 0`) |
     | 3 | 2 wrong, then `an illegal memory access was encountered` for the other 2 | 4 of 4 (`HY4_TP_DOWN=0`) |
     | 4 | 3 of 3 right: that size fits at the first try | not run at this chunk; another fault stays (next bullet) |
-  - **⚠️ Four cards read long prompts less exactly, and the settings don't fix that.** Each expert stays whole on one card there, but v1.2.41 gives a card's buffer room for an even share of a chunk's expert rows only; what a card gets beyond that overwrites the next buffer, with no error. Hidden-number prompts still pass. The token probabilities don't: on Hy4.1-Flash Maya-XS after an 8,192-token prompt (`--chunk 1008`), four cards picked the same top token as one card at 72% of 512 positions (KL 0.50), against 91% (KL 0.06) for two cards split by layers, 90% (KL 0.06) for three in tensor parallel and 90% (KL 0.07) for four with the buffer enlarged in the source. One card against itself at another chunk size: 93% (KL 0.06). Read from the source it applies to Hy4-Flash too; not booted there. v1.2.40 doesn't size the buffer that way.
-  - **`HY4_TP_LANE=1` on two cards has it as well:** 84% (KL 0.23). Leave it off on this Maya.
+  - **⚠️ Tensor parallel with whole experts reads long prompts less exactly, and the settings don't fix that.** That is every four-card slug, a three-card slug whose experts don't all fit in VRAM (the plan with the CPU lane), and two cards with `HY4_TP_LANE=1`. Each expert stays whole on one card there, but v1.2.41 gives a card's buffer room for an even share of a chunk's expert rows only; what a card gets beyond that overwrites the next buffer, with no error. Prompts that hide a number are still answered right. The token probabilities show it: Hy4.1-Flash on 3090s, 512 positions after an 8,192-token prompt at `--chunk 1008`, against one card:
+
+    | Layout | Same top token | KL |
+    |---|---|---|
+    | one card at another chunk size | 93% | 0.06 |
+    | two cards, layers split | 91% | 0.06 |
+    | three cards, every expert in VRAM (Maya-XS) | 90% | 0.06 |
+    | three cards with the CPU lane (Maya-M) | **82%** | 0.17 |
+    | four cards, Maya-XS / Maya-M | **72% / 69%** | 0.50 / 0.55 |
+    | two cards, `HY4_TP_LANE=1` | **84%** | 0.23 |
+    | four cards with the buffer enlarged in a local build | 90% | 0.07 |
+
+    Feeding the text as token windows, without the prompt path, agrees with one card (92%) and not with four (72%). **How much answers suffer isn't measured:** on this text the deviating runs even had the lower loss. Read from the source the fault applies to Hy4-Flash too; not booted there. v1.2.40 doesn't size the buffer that way. Until a release fixes it, the two-card slugs with `HY4_TP_LANE` unset are the safe choice.
   - **Not covered:** a group of three or four that still ends in the layer split could hit the same fault. `HY4_TP_LANE=0` asks for that; with it Hy4.1-Flash Maya-M didn't start on three cards.
   - Figures recorded before Maya v1.2.41 aren't affected: v1.2.40 answered such prompts right (upstream's report).
 - **⚠️ Prompts are read 1,008 tokens at a time** (`--chunk 1008`, always passed by the launcher from Maya v1.2.41). With the engine's own chunk, up to 4,096 tokens, a prompt whose last chunk is 1,024–1,536 or 2,048–3,584 tokens fails on one or two 3090s: the request ends in the error `a kernel failed (above)`, short prompts of about 1,400 or 2,200 tokens included.
