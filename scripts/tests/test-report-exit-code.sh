@@ -58,6 +58,7 @@ all_pass() {
   report_stage_stub soak-test.sh     0 "[soak]   verdict              PASS"
   report_stage_stub bench.sh         0 "decode_TPS mean=200.00"
   report_stage_stub bench-agentic.sh 0 "turn 12 ok"
+  report_stage_stub concurrency-probe.sh 0 "concurrency 1 @ ~256 tok: PASS — sustained clean"
 }
 
 report_stub_start

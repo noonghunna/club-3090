@@ -13,8 +13,9 @@
 #   bash scripts/report.sh --soak            # adds SOAK_MODE=continuous summary (~25 min) — catches Cliff 2b
 #   bash scripts/report.sh --bench           # adds bench.sh output (~3 min)
 #   bash scripts/report.sh --agentic         # adds bench-agentic.sh curve-shape output (~8 min estimate)
+#   bash scripts/report.sh --concurrency     # adds concurrency-probe.sh at N=1/2/4, capped at the served slots (~5 min estimate)
 #   bash scripts/report.sh --kv-agentic      # adds the agentic KV offload probe (#1419: real agent workload for the KV offload tier; needs a slug booted with KV_OFFLOAD_GB, ~15 min estimate on 2x 3090 dual-fast, RAM mode)
-#   bash scripts/report.sh --full            # ALL five: verify + stress + soak + bench + agentic (~43 min estimate, the canonical "everything" pass for cross-rig contributions)
+#   bash scripts/report.sh --full            # ALL six: verify + stress + soak + bench + agentic + concurrency (~48 min estimate, the canonical "everything" pass for cross-rig contributions)
 #   bash scripts/report.sh --studio          # adds AI Studio container log tails (ComfyUI + director + …) — for image/video/audio generation bugs (~2 sec)
 #   bash scripts/report.sh --engine-args     # adds the engine's FULL startup dump to the resolved-config section (~8 KB on SGLang)
 #   bash scripts/report.sh --no-redact       # disable path/host/user redaction (the engine-env ALLOWLIST still applies)
@@ -65,6 +66,7 @@ DO_STRESS=0
 DO_SOAK=0
 DO_BENCH=0
 DO_AGENTIC=0
+DO_CONCURRENCY=0
 # Opt-in like --studio: needs the slug booted with KV_OFFLOAD_GB, and it is deliberately
 # NOT folded into --full (a ~15 min agent workload with its own boot requirement).
 DO_KV_AGENTIC=0
@@ -95,10 +97,11 @@ while [[ $# -gt 0 ]]; do
     --soak) DO_SOAK=1; shift ;;
     --bench) DO_BENCH=1; shift ;;
     --agentic) DO_AGENTIC=1; shift ;;
+    --concurrency) DO_CONCURRENCY=1; shift ;;
     --kv-agentic) DO_KV_AGENTIC=1; shift ;;
     --studio) DO_STUDIO=1; shift ;;
     --engine-args) DO_ENGINE_ARGS=1; shift ;;
-    --full) DO_FULL=1; DO_VERIFY=1; DO_STRESS=1; DO_SOAK=1; DO_BENCH=1; DO_AGENTIC=1; shift ;;
+    --full) DO_FULL=1; DO_VERIFY=1; DO_STRESS=1; DO_SOAK=1; DO_BENCH=1; DO_AGENTIC=1; DO_CONCURRENCY=1; shift ;;
     --no-redact) REDACT=0; shift ;;
     --container) CONTAINER="${2:-}"; shift 2 ;;
     --full-calibration) FULL_CALIBRATION=1; shift ;;
@@ -129,6 +132,9 @@ source "$REPO_ROOT/scripts/lib/strata-log.sh"
 # qengine_*: QEngine's runtime lines and boot block, the reader health.sh shares (#2103)
 # shellcheck source=lib/qengine-log.sh
 source "$REPO_ROOT/scripts/lib/qengine-log.sh"
+# served_slots / concurrency_ladder: the rungs rebench-full.sh runs too (#2335)
+# shellcheck source=lib/served-slots.sh
+source "$REPO_ROOT/scripts/lib/served-slots.sh"
 # shellcheck source=lib/results-dir.sh
 source "$REPO_ROOT/scripts/lib/results-dir.sh"
 # shellcheck source=lib/p2p-state.sh
@@ -1802,6 +1808,7 @@ stage_label() {
     soak)    echo "soak-test.sh" ;;
     bench)   echo "bench.sh" ;;
     agentic) echo "bench-agentic.sh" ;;
+    concurrency) echo "concurrency-probe.sh" ;;
     kv_agentic) echo "kv-offload-agentic-probe.py" ;;
     *)       echo "$1" ;;
   esac
@@ -1856,7 +1863,7 @@ stage_guard() {
   return 0
 }
 
-if [[ $DO_VERIFY -eq 1 || $DO_STRESS -eq 1 || $DO_SOAK -eq 1 || $DO_BENCH -eq 1 || $DO_AGENTIC -eq 1 ]]; then
+if [[ $DO_VERIFY -eq 1 || $DO_STRESS -eq 1 || $DO_SOAK -eq 1 || $DO_BENCH -eq 1 || $DO_AGENTIC -eq 1 || $DO_CONCURRENCY -eq 1 ]]; then
   STAGE_ENDPOINT="$(resolve_stage_endpoint)"
   if [[ -n "$STAGE_ENDPOINT" ]] && have curl; then
     ENGINE_PROBE=1
@@ -1978,6 +1985,24 @@ if [[ $DO_AGENTIC -eq 1 ]]; then
   fi
 fi
 
+# Concurrency (--concurrency, #2335): the same rungs as rebench-full.sh's concurrency step, so a row
+# filed from this report has its N=1/2/4 numbers.
+if [[ $DO_CONCURRENCY -eq 1 ]]; then
+  section "concurrency-probe.sh output"
+  if [[ ! -f scripts/concurrency-probe.sh ]]; then
+    echo "_scripts/concurrency-probe.sh not found_"
+  elif stage_guard concurrency; then
+    # The container behind the endpoint under test: its flags are where vLLM's slot count is.
+    conc_container="$CONTAINER"
+    [[ -z "$STAGE_ENDPOINT" ]] || conc_container="$(club_container_for_url "$STAGE_ENDPOINT")"
+    concurrency_ladder scripts/concurrency-probe.sh "$STAGE_ENDPOINT" "$conc_container" "${STAGE_RAW_DIR}/concurrency-slots" 2>&1 \
+      | tee "${STAGE_RAW_DIR}/concurrency" | redact | details "concurrency-probe output (N=1 control + N=2/4 rungs, capped at the served slots; ~5 min estimate)"
+    stage_record concurrency "${PIPESTATUS[0]}" "${STAGE_RAW_DIR}/concurrency"
+    conc_note="$(concurrency_slots_note "${STAGE_RAW_DIR}/concurrency-slots")"
+    [[ -z "$conc_note" ]] || printf '\n> ⚠️ %s\n' "$conc_note"
+  fi
+fi
+
 # KV-offload agentic probe (--kv-agentic, #1419) — the "real agent workload with the tier on":
 # several long agentic conversations switched between, evicted, then proven to come back warm
 # from the tier. The slug must be booted with KV_OFFLOAD_GB for this to mean anything; without
@@ -2084,7 +2109,7 @@ cat <<'EOF'
 
 ---
 
-_Generated by `bash scripts/report.sh`. Flags: `--verify` (verify-full), `--stress` (verify-stress, incl. the Cliff 2 needles), `--soak` (SOAK_MODE=continuous, catches Cliff 2b), `--bench` (canonical TPS), `--agentic` (multi-turn TTFT/decode curve-shape, ~8 min estimate), `--kv-agentic` (real agent workload for the KV offload tier — needs a slug booted with KV_OFFLOAD_GB, ~15 min estimate on 2x 3090 dual-fast, RAM mode), `--studio` (AI Studio / ComfyUI container log tails — for generation bugs), `--full` (all five, ~43 min estimate). Use `--no-redact` to disable redaction (internal sharing only). Exit code: 0 all-clear · 2 advisory-only · 1 hard failure._
+_Generated by `bash scripts/report.sh`. Flags: `--verify` (verify-full), `--stress` (verify-stress, incl. the Cliff 2 needles), `--soak` (SOAK_MODE=continuous, catches Cliff 2b), `--bench` (canonical TPS), `--agentic` (multi-turn TTFT/decode curve-shape, ~8 min estimate), `--concurrency` (N=1/2/4 streams, capped at the served slots, ~5 min estimate), `--kv-agentic` (real agent workload for the KV offload tier — needs a slug booted with KV_OFFLOAD_GB, ~15 min estimate on 2x 3090 dual-fast, RAM mode), `--studio` (AI Studio / ComfyUI container log tails — for generation bugs), `--full` (all six, ~48 min estimate). Use `--no-redact` to disable redaction (internal sharing only). Exit code: 0 all-clear · 2 advisory-only · 1 hard failure._
 EOF
 
 # ---------------------------------------------------------------------------

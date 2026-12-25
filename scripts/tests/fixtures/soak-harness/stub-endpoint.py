@@ -54,6 +54,9 @@ Env:
                   tokens per second. That is the engine-counter path of #1268.
                   Unset (the default) makes /metrics 404, which is the
                   client-timed fallback path.
+  STUB_TOTAL_SLOTS  When set to an integer, /props answers with it as
+                  total_slots, the llama.cpp way of stating the slot count.
+                  Unset (the default) makes /props 404.
 """
 
 import json
@@ -160,6 +163,14 @@ class Handler(BaseHTTPRequestHandler):
             payload = metrics_page().encode("utf-8")
             self.send_response(200)
             self.send_header("Content-Type", "text/plain; version=0.0.4")
+            self.send_header("Content-Length", str(len(payload)))
+            self.end_headers()
+            self.wfile.write(payload)
+            return
+        if self.path.rstrip("/").endswith("/props") and os.environ.get("STUB_TOTAL_SLOTS"):
+            payload = json.dumps({"total_slots": int(os.environ["STUB_TOTAL_SLOTS"])}).encode("utf-8")
+            self.send_response(200)
+            self.send_header("Content-Type", "application/json")
             self.send_header("Content-Length", str(len(payload)))
             self.end_headers()
             self.wfile.write(payload)

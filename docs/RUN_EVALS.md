@@ -35,11 +35,12 @@ say which one (for example the Qwen3.8 DFlash2 tiers).
 With the slug running and the rig otherwise idle:
 
 ```bash
-bash scripts/report.sh --full > my-rig.md     # ~43 min
+bash scripts/report.sh --full > my-rig.md     # ~48 min
 ```
 
 It records your hardware (GPUs, power limit, PCIe link, driver) and the stack version, then runs
-verify-full, the verify-stress ceiling ladder, soak-continuous, bench and the agentic curve.
+verify-full, the verify-stress ceiling ladder, soak-continuous, bench, the agentic curve and
+the N=1/2/4 concurrency rungs.
 Paste the file into the issue.
 
 ⚠️ **For throughput numbers, bench on a fresh boot as well.** `--full` runs bench after the stress
