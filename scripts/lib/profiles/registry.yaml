@@ -9233,6 +9233,72 @@ entries:
     weights_companions: []
     gateway: false
     serve_aliases: []
+  strata/nemochonk-nano-95b-a7b-iq3s-single:
+    origin: core
+    model: nemochonk-nano-95b-a7b
+    weights_variant: ista-iq3s
+    workload: long-ctx-single
+    engine: strata
+    drafter: null
+    spec_method: mtp
+    kv_format: bf16
+    act_format: 16bit
+    act8_capable: false
+    offload: engine
+    moe_cache: false
+    vision: true
+    host_ram_gb: 43
+    kv_offload: null
+    chat_template: native
+    tp: 1
+    max_ctx: 262144
+    max_num_seqs: 1
+    mem_util: null
+    compose_path: models/nemochonk-nano-95b-a7b/strata/compose/single/ista-iq3s/mtp.yml
+    requires_nvlink: false
+    requires_homogeneous_arch: false
+    required_engine_features: []
+    default_port: 8270
+    kvcalc_key: SKIP
+    status: incubating
+    status_note: "🐣 Booted 2026-12-25 through switch.sh on the pinned 0.2.42 image (strata-nemochonk 0.1.94), one RTX 3090 (GPU0) at 230 W: ready in 20 s, 7,603 of 14,336 routed experts on the card, 24,006 MiB; bench.sh (effort none) decode 100.92 / 122.68 tok/s narrative / code (CV 2.3 / 0.7%), TTFT 103 ms, prefill 1,769 / 1,703 tok/s at 10K / 90K, 67% of drafts kept; verify-full on the same boot 9 pass, 0 fail, 2 n/a (Genesis, the thinking-budget counters), draft acceptance 0.93, vision 4/4. Not run: verify-stress, soak, quality. ISTA-DASLab's GSQ-RCO IQ3_S GGUF of NemoChonk-Nano-95B-A7B (e9144389: 39.97 GB) with Strata's own DMTP5 drafter, Vision shard and tokenizer beside it, mounted read-only at /gguf; bf16 KV, vision on the CPU, one request at a time, the first start needs no network. NCX_SPEC_SAMPLED=1 lets the drafter work at any temperature (Strata's default is temperature 0 only). The engine pins all 33.2 GiB of routed experts in host RAM, the ones on the card too: 41.9 GB measured."
+    weights_companions:
+      - strata-companions
+    gateway: false
+    serve_aliases: []
+  strata/nemochonk-nano-95b-a7b-iq3s-dual:
+    origin: core
+    model: nemochonk-nano-95b-a7b
+    weights_variant: ista-iq3s
+    workload: long-ctx-single
+    engine: strata
+    drafter: null
+    spec_method: mtp
+    kv_format: bf16
+    act_format: 16bit
+    act8_capable: false
+    offload: engine
+    moe_cache: false
+    vision: true
+    host_ram_gb: 8
+    kv_offload: null
+    chat_template: native
+    tp: 2
+    max_ctx: 262144
+    max_num_seqs: 1
+    mem_util: null
+    compose_path: models/nemochonk-nano-95b-a7b/strata/compose/dual/ista-iq3s/mtp.yml
+    requires_nvlink: false
+    requires_homogeneous_arch: false
+    required_engine_features: []
+    default_port: 8271
+    kvcalc_key: SKIP
+    status: incubating
+    status_note: "🐣 Booted 2026-12-25 through switch.sh on the pinned 0.2.42 image (strata-nemochonk 0.1.94), two RTX 3090s (GPU0 + GPU1, NVLinked) at 230 W: ready in 20 s, every routed expert on the cards, 18,278 / 23,646 MiB; bench.sh (effort none) decode 128.42 / 163.26 tok/s narrative / code (CV 2.5 / 3.1%), TTFT 60 ms, prefill 3,041 / 2,836 tok/s at 10K / 90K, 58% of drafts kept; verify-full on the same boot 9 pass, 0 fail, 2 n/a (Genesis, the thinking-budget counters), draft acceptance 0.92, vision 4/4. Not run: verify-stress, soak, quality. ISTA-DASLab's GSQ-RCO IQ3_S GGUF of NemoChonk-Nano-95B-A7B (e9144389: 39.97 GB) with Strata's own DMTP5 drafter, Vision shard and tokenizer beside it, mounted read-only at /gguf; bf16 KV, vision on the CPU, one request at a time, the first start needs no network. NCX_SPEC_SAMPLED=1 lets the drafter work at any temperature (Strata's default is temperature 0 only). NCX_IQ_DEDUP=0 works around a freeze in 0.2.42 with a GGUF on two cards (docs/UPSTREAM.md, Strata #11547)."
+    weights_companions:
+      - strata-companions
+    gateway: false
+    serve_aliases: []
   strata/muse-glimmer-1.5-30b-iq3s-single:
     origin: core
     model: muse-glimmer-1.5-30b

@@ -3,10 +3,11 @@
 # revision d3b31049: the pack's own tokenizer/config.json, read 2026-12-20) and params.json.
 # Architecture: 44 Megatron blocks / 72 logical sublayers — 32 GDP recurrent mixers, 8 NoPE sparse
 # MQA/DSA layers, 28 latent-768 shortcut-MoE layers (512 routed experts, top-10 + 1 shared) and 4 dense
-# FFN layers; Tekken v15 tokenizer, 262,144 ids. Served by two engines:
+# FFN layers; Tekken v15 tokenizer, 262,144 ids. Served by three engines:
 #   - Strata's own strata-nemochonk (ghcr.io/niko1221/strata, the `strata` engine profile) from its .strata packs:
 #     Compact (35.53 GiB) and Ultra (47.22 GiB), with the DMTP5 drafter shard and Vision shard. The Compact pack on
-#     two 3090s is catalogued (strata/nemochonk-nano-95b-a7b-compact-dual).
+#     two 3090s is catalogued (strata/nemochonk-nano-95b-a7b-compact-dual). From 0.2.42 the same engine also reads
+#     ISTA-DASLab's GSQ-RCO GGUFs; IQ3_S is catalogued on one and two cards (strata/nemochonk-nano-95b-a7b-iq3s-{single,dual}).
 #   - Project Maya's maya-nemochonk (the `strata-maya` engine profile, club-3090's image, v1.2.35 on) from Maya's
 #     own GGUFs: Maya-S / Maya-M / Maya-L with the MTP block inside and the BF16 vision projector beside them
 #     (strata-maya/nemochonk-nano-95b-a7b-{single,dual,multi4}-maya-{s,m,l}).
@@ -21,7 +22,8 @@ description: >-
   (512 routed experts top-10 + 1 shared in 28 latent-768 shortcut-MoE layers, 32 GDP
   recurrent mixers, 8 NoPE sparse-MQA/DSA layers and 4 dense FFN layers; 1M native
   context; reasoning effort low / high / max (minimal -> low); tool calls; image input), served from
-  Strata's own .strata Compact pack by Strata's strata-nemochonk engine on two 3090s, and from Project
+  Strata's own .strata Compact pack by Strata's strata-nemochonk engine on two 3090s, from ISTA-DASLab's
+  GSQ-RCO IQ3_S GGUF by the same engine on one or two, and from Project
   Maya's own GGUFs (Maya-S; Maya-M and Maya-L to follow) by Maya's maya-nemochonk on one, two or four,
   and from Mistral's own checkpoint as published by QEngine's Mistral 5 engine on three or two.
 family: nemochonk-moe
@@ -114,6 +116,55 @@ weights:
     engine: strata
     kind: main
     manual_note: "🐣 Strata's own .strata Compact build of Mistral 5 Nano NemoChonk-Nano-95B-A7B (35.53 GiB, 38.15 GB; derived from mistralai/NemoChonk-Nano-95B-A7B-Preview, not an official Mistral release) with the DMTP5 drafter shard (1.08 GB) and Vision shard (1.74 GB) and its tokenizer folder. Only Strata's strata-nemochonk engine (shape component strata-nemochonk in the pinned image; 0.1.87 in 0.2.36) reads .strata packs. The repo also holds Ultra (47.22 GiB) and SHA256SUMS files; `files:` scopes the fetch to the Compact set. License: Mistral 5 Ecosystem Open-Weight License (modified MIT; a Model-as-a-Service business or > $1B 12-month revenue needs Mistral's separate commercial license)."
+
+  # ISTA-DASLab's GSQ-RCO GGUFs of NemoChonk-Nano-95B-A7B (Strata 0.2.42 on), and the three things Strata's setup looks
+  # for beside the model: its own DMTP5 drafter shard, Vision shard and tokenizer folder, from Strata's repo
+  # (`strata-companions`). Both download into ONE folder, which the composes mount at /gguf; it is not strata-compact's
+  # folder, so either set can be removed without the other.
+  # Revision: Strata 0.2.42 pins 113bcf61 (data/nemochonk-sources.json), which the repo's owners rewrote away on 2026-12-24
+  # (the Hub's API answers 404 for it, so `hf download` can't use it). e9144389 is the repo's current one, and its IQ3_S
+  # has the same LFS sha256 Strata pins (nemochonk_family.GSQRCO_FILES: 39f1a2f2…, 39,965,122,144 bytes).
+  # Sizes: DECIMAL GB, the repos' byte counts.
+  ista-iq3s:
+    path: nemochonk-nano-95b-a7b-gsq-rco-gguf
+    local_subdir: nemochonk-nano-95b-a7b-gsq-rco-gguf
+    size_gb: 39.97
+    format: gguf
+    status: incubating
+    hf_repo: ISTA-DASLab/NemoChonk-Nano-95B-A7B-Preview-GSQ-RCO-GGUF
+    revision: e91443894077fb5c48c426c242fe05e277bf9137
+    files:
+      - NemoChonk-Nano-95B-A7B-Preview-GSQ-RCO-IQ3_S.gguf
+      - LICENSE.md
+      - README.md
+    verify_glob: "NemoChonk-Nano-95B-A7B-Preview-GSQ-RCO-IQ3_S.gguf"
+    engine: strata
+    kind: main
+    manual_note: "🐣 ISTA-DASLab's GSQ-RCO IQ3_S GGUF of Mistral 5 Nano NemoChonk-Nano-95B-A7B (39.97 GB / 37.22 GiB in one file), the largest of the five GSQ-RCO builds Strata 0.2.42 offers (IQ3_XXS, IQ2_S, IQ2_XS and IQ2_XXS are in the same repo; `files:` scopes the fetch to this one). Strata's strata-nemochonk engine (0.1.94 in the pinned 0.2.42 image) reads it with Strata's own DMTP5 drafter, Vision shard and tokenizer beside it (`strata-companions`); the repo's own mtp-*.gguf and mmproj-*.gguf are not used. License: Mistral 5 Ecosystem Open-Weight License (modified MIT; a Model-as-a-Service business or > $1B 12-month revenue needs Mistral's separate commercial license)."
+  strata-companions:
+    path: nemochonk-nano-95b-a7b-gsq-rco-gguf
+    # the GGUF's folder: setup reads these three beside the model (nemochonk_family.DMTP5_FILE / VISION_FILE / TOKENIZER_DIR)
+    local_subdir: nemochonk-nano-95b-a7b-gsq-rco-gguf
+    size_gb: 2.87
+    format: strata
+    status: incubating
+    hf_repo: strata-engine/NemoChonk-Nano-95B-A7B-Preview-Strata
+    revision: d3b310494081437ae27c6617e733d733ce43a098
+    kind: companion
+    files:
+      - NemoChonk-Nano-95B-A7B-DMTP5.strata
+      - NemoChonk-Nano-95B-A7B-Vision.strata
+      - tokenizer/chat_template.jinja
+      - tokenizer/config.json
+      - tokenizer/generation_config.json
+      - tokenizer/params.json
+      - tokenizer/preprocessor_config.json
+      - tokenizer/SHA256SUMS.txt
+      - tokenizer/tekken.json
+      - tokenizer/tokenizer.json
+      - tokenizer/tokenizer_config.json
+    verify_glob: "NemoChonk-Nano-95B-A7B-*.strata"
+    manual_note: "Strata's own companion files for NemoChonk-Nano-95B-A7B, which its engine uses with the GSQ-RCO GGUFs too: the DMTP5 drafter shard (1.08 GB), the Vision shard (1.74 GB) and the tokenizer folder. The same files strata-compact fetches, at the same revision."
 
   # Project Maya's own GGUFs (peasantsmith/NemoChonk-Nano-95B-A7B-Preview-Maya-GGUF), read in place by maya-nemochonk. local_subdir is
   # the BUCKET: Maya's repo keeps each quant in a folder of its own (Maya-S/, Maya-M/, Maya-L/) with the shared vision/

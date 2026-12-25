@@ -169,6 +169,9 @@ PER_ID = {
     # 🐣, 2026-12-20): model card levels low / high / max, default high, with the fold sources Strata's
     # NemoChonk dialect takes that litellm names (minimal -> low, medium -> high, xhigh -> max; engines/strata.yml).
     "nemochonk-compact": (["low", "high", "max", "medium", "minimal", "xhigh"], "high", "nemochonk"),
+    # The same engine and dialect on ISTA-DASLab's GSQ-RCO GGUF (strata/nemochonk-nano-95b-a7b-iq3s-{single,dual}, 🐣,
+    # 2026-12-25): Strata names the route after the build.
+    "nemochonk-gsq-rco-iq3_s": (["low", "high", "max", "medium", "minimal", "xhigh"], "high", "nemochonk"),
     # NemoChonk-Nano-95B-A7B on Project Maya's maya-nemochonk (strata-maya/nemochonk-nano-95b-a7b-*-maya-{s,m,l}, 🐣,
     # served under the model id): the same ladder and default; Maya's frontend.py takes every name (minimal -> low,
     # medium -> high, xhigh -> max; engines/strata-maya.yml), and has no off for this model. QEngine's Mistral 5
@@ -226,6 +229,7 @@ PER_ID_ENGINES = {
     "qwen4-35b-a3b-balanced": {"strata"},
     "qwen4-35b-a3b-ud-q4_k_xl": {"strata"},
     "nemochonk-compact": {"strata"},
+    "nemochonk-gsq-rco-iq3_s": {"strata"},
     "glimmer-gsq-rco-iq3_s": {"strata"},
     "muse-glimmer-1.5-30b": {"qengine"},
     "nemochonk-nano-95b-a7b": {"qengine", "strata-maya"},
