@@ -193,3 +193,21 @@ Sections named here (the Hy4-Flash section's tensor-parallel bullet, the setting
     - the slug: `strata-maya/deepseek41-flash-1214-single-maya-m` on GPU0 at 230 W (the one-slug rule's pick), image `a262c27a…` (recipe `bd83c853`). The release changes no DeepSeek code, so this boot checks the image, not the release's changes;
     - ready in 76 s; `bench.sh`: 36.35 / 44.25 tok/s decode (narrative / code; CV 2.4 / 3.5%), TTFT 44 / 43 ms, prompts read at 1,060 / 1,273 tok/s at 10K / 90K, 23,910 MiB on the card; `verify-full` on the same boot: 9 ✓ / 0 ✗ / 2 n/a (Genesis and the QEngine-only thinking counters), draft acceptance 0.99, vision 4/4; MemAvailable 78.9 GiB after, swap 1.6 GiB;
     - v1.2.38 benched 36.90 / 44.82 and 1,014 / 1,240 on the same card and cap (2026-12-24): within this slug's spread, no change to report. The release's NemoChonk and Hy4-Flash changes were not booted.
+- **v1.2.40 (pinned 2026-12-25), what reaches these slugs:**
+  - **Hy4-Flash (`maya-hy4`, the sixteen Hy4-Flash slugs):** most of the release is here. Read from the source, not booted on Hy4-Flash. On by default on an NVIDIA rig:
+    - a 64 MiB cache of n-gram table rows in RAM (`HY4_ENGRAM_LRU_MB`, `0` turns it off), so a repeated row isn't read from the disk again;
+    - under tensor parallel: card-to-card transfers for the reduce-scatter and all-gather (`HY4_TP_P2P`), 8-bit routing (`HY4_TP_ROUTE_Q8`), CUDA graphs (`HY4_TP_GRAPH`) and expert shares for unequal cards (`HY4_TP_EX_HETERO`);
+    - tensor-core kernels for the BF16 matrices (`HY4_BF16_MMA`) and sampling on the GPU (`HY4_GPU_SAMPLE`).
+    - The composes forward none of these names, so they stay at the engine's defaults. `HY4_ENGRAM_ODIRECT` (read the table past the page cache) is opt-in and not forwarded. The KV default is unchanged (`KV=auto`).
+    - The release's tensor-parallel decode fix repairs a fault that `#2189` brought in with this same release, so our v1.2.39 pin never had it.
+  - **Hy4.1-Flash:** the same engine runs Tencent's December update of the model, from `peasantsmith/Hy4.1-Flash-Maya-GGUF`. No slug of ours serves it at this pin. The `hy4-flash-*` names keep working.
+  - **The matrix kernels that `maya-ds4`, `maya-mm3` and `maya-hy4` share (`src/ds4/ds4_iq.cu`):** unchanged in v1.2.39, changed in this release, and on by default:
+    - Q8_0 products with rows of up to 512 values take new short-row kernels when several columns run in one pass, as a drafting step does. DeepSeek Maya-S and Maya-M have Q8_0 dense weights, so they can reach it;
+    - Q4_K products of 4 to 8 columns take an INT8 tensor-core path when they are large enough (`MAYA_IQ_Q4K_MMA=0` turns it off; not forwarded);
+    - a Q4_0 path was added, which no quant of ours uses.
+  - **Mistral 5 Nano, Qwen4, GLM-5.3-Flash and Inkling-2-Mini:** no change to their engine files.
+  - **Not used:** the AMD (HIP) and Intel Arc (SYCL) kernels and their defaults (`HY4_STREAM_PIPE`, `HY4_HYBRID_PF`), the MSVC and SYCL build fixes, the setup picker's new Hy4.1 entries.
+  - **Boot**, on the reference rig:
+    - the slug: `strata-maya/deepseek41-flash-1214-single-maya-m` on GPU0 at 230 W (the one-slug rule's pick), image `8f296a7c…` (recipe `f36764b3`). Its engine carries the changed matrix kernels above, so the boot covers whatever of them this slug reaches; the Hy4-Flash changes were not booted;
+    - ready in 88 s; `bench.sh`: 35.18 / 43.15 tok/s decode (narrative / code; CV 2.9 / 2.6%), TTFT 46 / 44 ms, prompts read at 1,054 / 1,250 tok/s at 10K / 90K, 23,914 MiB on the card; `verify-full` on the same boot: 9 ✓ / 0 ✗ / 2 n/a (Genesis and the QEngine-only thinking counters), draft acceptance 1.00, vision 4/4; MemAvailable 78.6 GiB after, swap 1.6 GiB;
+    - v1.2.39 benched 36.35 / 44.25 and 1,060 / 1,273 on the same card and cap (2026-12-24). The first boot was ~3% lower while a download was writing to the same disk, so the slug was benched again on its own boot with the download paused (`bench.sh` only): 39.10 / 44.60 decode (CV 2.1 / 1.6%), prompts 1,063 / 1,282, ready in 80 s. The two boots sit either side of v1.2.39's: no change to report.
