@@ -11,13 +11,13 @@
 #   Topology:  Four 3090s, maya-hy4's --tp auto (v1.1.70 on, read from its source; not booted here): tensor
 #              parallel over the 4 cards where every routed expert fits in VRAM, else over three or two; where none
 #              holds them, tensor parallel over the 4 with the CPU lane (each card keeps the experts its VRAM
-#              takes, the CPU computes the rest from RAM, the cache in 8-bit rows under KV=auto); each routed
+#              takes, the CPU computes the rest from RAM, the cache in 8-bit rows unless KV=f16); each routed
 #              expert stays whole on one card; the layer split only where neither fits
 #   Drafter:   MTP (Tencent's MTP block from its own file, rounded to Q8_0 in VRAM: about 4 GB) — ON (Maya's setup
 #              turns it on on cards from about 16 GB); DRAFTING=off turns it off
-#   KV:        maya-hy4's latent cache (KV=auto: F16 rows, 8-bit rows where F16 doesn't fit), all of it in VRAM: the
-#              engine's KV streaming (v1.1.69 on) is off and the launcher doesn't set it, so a longer context leaves
-#              fewer experts there
+#   KV:        maya-hy4's latent cache in 8-bit rows (the engine's default from Maya v1.2.41; KV=f16 keeps F16 rows,
+#              KV=auto takes F16 where it fits), all of it in VRAM: the engine's KV streaming (v1.1.69 on) is off and the
+#              launcher doesn't set it, so a longer context leaves fewer experts there
 #   Vision:    yes (the vision tower runs in the engine a picture at a time, in the prompt buffers from v1.1.69: no
 #              VRAM is kept for pictures, so VISION=off adds no experts)
 #   Max ctx:   262144 (Maya has run its quants end to end up to 32K; on the reference rig verify-stress recalled to
@@ -51,7 +51,7 @@
 # then up -d.
 services:
   strata-maya:
-    image: ${STRATA_MAYA_IMAGE:-ghcr.io/noonghunna/strata-maya-club3090@sha256:8f296a7cfdfc504acf5f0fad84ce40ab14515e1a5e592938e185d9ffa8e75563}
+    image: ${STRATA_MAYA_IMAGE:-ghcr.io/noonghunna/strata-maya-club3090@sha256:2190124f49c99539754050f7cbbaeff1db50f760ca1254377f2a6714e7c1c771}
     container_name: ${ESTATE_CONTAINER:-strata-maya-hy4-flash-multi4-maya-m}
     restart: ${CLUB3090_RESTART:-unless-stopped}
     # root, with the launcher's group: what Maya writes to the data volume stays removable by the user
@@ -70,7 +70,7 @@ services:
       MAYA_GPUS: "${MAYA_GPUS:-0,1,2,3}"
       # Maya's server defaults, written into maya-hy4.json at every boot by hy4_prepare.py
       # (launcher/hy4_settings.py maps each); unset = thinking high, sampling 0.9 / 1.0, the name hy4-flash,
-      # drafting on, pictures on, KV rows auto, a CPU lane of half the CPUs (nproc / 2), the loop guard on (Maya's own),
+      # drafting on, pictures on, KV rows 8-bit, a CPU lane of half the CPUs (nproc / 2), the loop guard on (Maya's own),
       # the n-gram table read from the disk (HY4_EG_POPULATE unset)
       REASONING_EFFORT:
       ENABLE_THINKING:
