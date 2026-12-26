@@ -1189,7 +1189,8 @@
       ],
       "model": [
        "hy4.1-flash"
-      ]
+      ],
+      "compose_contains": "hy41-entrypoint.sh"
      },
      "enforced": "boot",
      "min": 4096,
@@ -1367,6 +1368,48 @@
        "args": [
         "validate",
         "glimmer"
+       ],
+       "accept": [
+        "4096",
+        "65536",
+        "131072",
+        "262144",
+        "1048576"
+       ],
+       "reject": [
+        "0",
+        "4095",
+        "-1",
+        "x",
+        "64K"
+       ]
+      }
+     ]
+    },
+    {
+     "match": {
+      "engine": [
+       "strata"
+      ],
+      "model": [
+       "hy4.1-flash"
+      ],
+      "compose_contains": "strata-entrypoint.sh"
+     },
+     "enforced": "boot",
+     "min": 4096,
+     "source": {
+      "file": "models/qwen3.8-flash-next/strata/launcher/strata_config.py",
+      "what": "settings(): CONTEXT must be a whole number >= 4096 or the boot exits 2 (the same check for every family); for Hy4.1-Flash, Strata's launcher passes it to strata-hy4, whose run config it writes anew at every start"
+     },
+     "checks": [
+      {
+       "kind": "program",
+       "compose": "models/hy4.1-flash/strata/compose/single/angelslim-iq2ch/dfly2.yml",
+       "program": "models/qwen3.8-flash-next/strata/launcher/strata_config.py",
+       "args": [
+        "validate",
+        "hy4-flash"
        ],
        "accept": [
         "4096",

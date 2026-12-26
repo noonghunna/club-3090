@@ -356,6 +356,26 @@
   },
   {
    "knobs": [
+    "ENABLE_THINKING",
+    "REASONING_EFFORT",
+    "SPEC_N"
+   ],
+   "match": {
+    "engine": [
+     "strata"
+    ],
+    "model": [
+     "hy4.1-flash"
+    ]
+   },
+   "why": "Strata writes Hy4.1-Flash's run config anew at every start, so a default effort or draft window written into it would be lost, and strata_config.py refuses these settings for this family; a request turns thinking off itself (reasoning_effort none, or enable_thinking false), and the model has one thinking level",
+   "source": {
+    "file": "docs/engines/STRATA.md",
+    "contains": "Strata writes this model's run config anew at every start"
+   }
+  },
+  {
+   "knobs": [
     "SPEC_N"
    ],
    "match": {

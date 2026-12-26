@@ -1,7 +1,7 @@
 schema_version: 1
 id: hy4.1-flash
 display_name: Hy4.1-Flash (220B MoE, Tencent)
-description: Hy4.1-Flash — Tencent's December update of Hy4-Flash, a 220B MoE (42 layers; 512 routed experts, 16 a token, + 1 shared) with MLA attention, a sliding window on most layers and 12 indexed sparse-attention layers, four Engram n-gram layers and a DFly2.1 drafter, 1M native context; served by Project Maya's maya-hy4 engine from Maya's own GGUF quants.
+description: Hy4.1-Flash — Tencent's December update of Hy4-Flash, a 220B MoE (42 layers; 512 routed experts, 16 a token, + 1 shared) with MLA attention, a sliding window on most layers and 12 indexed sparse-attention layers, four Engram n-gram layers and a DFly2.1 drafter, 1M native context; served by Project Maya's maya-hy4 engine from Maya's own GGUF quants and, on one card, by Strata's strata-hy4 engine from Tencent's IQ2_CH GGUF.
 family: hy4-moe
 # Arch: HYV4FlashForConditionalGeneration (model_type hy_v4_flash), the same trunk as Hy4-Flash; the draft layers are new
 # (DFly2.1, model.dfly_layers.*) and there is no MTP block. Values from tencent/Hy4.1-flash's config.json (@e0835510,
@@ -33,12 +33,12 @@ valid_tp: [1, 2, 4]              # the registry's tp counts GPUs: maya-hy4 runs 
                                  # equal cards (--tp auto) and splits the layers where none fits
 compatible_drafters: [hy41-dfly21]
 # kv-calc has no model for MLA + sliding windows + the indexer + Engram: every slug sets kvcalc_key="SKIP", as the
-# other Maya slugs.
+# other Maya and Strata slugs.
 kv_calc_supported: false
 requires_genesis: false
 
 # #1951 — the wire ladder. Hy4.1-Flash thinks at ONE level or not at all, so the ladder is that one rung; thinking off is
-# the engine's off switch (strata-maya.yml).
+# the engine's off switch (strata-maya.yml, strata.yml).
 effort:
   levels: [high]
   template_kwarg: true    # Maya reads chat_template_kwargs.reasoning_effort for Hy4 as well
@@ -152,3 +152,37 @@ weights:
       - model-00132-of-00132.safetensors
     verify_glob: "model-00132-of-00132.safetensors"
     manual_note: "Tencent's DFly2.1 drafter for Hy4.1-Flash (1.7 GB, BF16), the last shard of tencent/Hy4.1-flash."
+  # Strata (0.2.44 on) reads Tencent's own GGUFs, not Maya's, and wants its own drafter file beside them. Both sets go
+  # into ONE folder, which the compose mounts at /gguf. Strata 0.2.44 pins the same two revisions. Sizes: DECIMAL GB
+  angelslim-iq2ch:
+    path: hy4.1-flash-gguf
+    local_subdir: hy4.1-flash-gguf
+    size_gb: 126.10
+    format: gguf
+    status: incubating
+    hf_repo: AngelSlim/Hy4.1-flash-GGUF
+    revision: 68a67da720ac2fe79f950a713855cbf538ee4915
+    shards: 2
+    files:
+      - Hy4.1-flash-IQ2_CH-00001-of-00002.gguf
+      - Hy4.1-flash-IQ2_CH-00002-of-00002.gguf
+    verify_glob: "Hy4.1-flash-IQ2_CH-*-of-00002.gguf"
+    engine: strata
+    kind: main
+    manual_note: "🐣 Tencent's own IQ2_CH GGUF of Hy4.1-Flash (AngelSlim is Tencent's quantization team): the model shard 62.7 GB, 41.4 GiB of it 2-bit routed experts, and the n-gram table 63.4 GB, which stays on the disk (keep it on an SSD). Strata's strata-hy4 engine reads it with Strata's drafter file beside it (`hy41-strata-dfly21`). The repo also has IQ2_AH, Q3_K and Q4_K_M; `files:` keeps the fetch to this one."
+  hy41-strata-dfly21:
+    path: hy4.1-flash-gguf
+    # the GGUF's folder: Strata looks for the drafter beside the model, under this name (strata_control/hy4_flash.py). The
+    # repo's other file, the vision tower (mmproj-Hy4.1-flash-bf16.gguf), isn't fetched: 0.2.44's server refuses every
+    # picture for this engine (docs/UPSTREAM.md)
+    local_subdir: hy4.1-flash-gguf
+    size_gb: 0.91
+    format: gguf
+    status: incubating
+    hf_repo: strata-engine/Hy4.1-Flash-Strata
+    revision: 6b6d5cd2c49537889a02722ad0efda13324aa856
+    kind: draft
+    files:
+      - Hy4.1-flash-DFly2.1-Q8_0.gguf
+    verify_glob: "Hy4.1-flash-DFly2.1-Q8_0.gguf"
+    manual_note: "Tencent's DFly2.1 drafter for Hy4.1-Flash as Strata's Q8_0 GGUF (0.91 GB), for strata/hy41-flash-iq2ch-single."

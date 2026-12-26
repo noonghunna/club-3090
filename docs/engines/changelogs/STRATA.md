@@ -30,8 +30,9 @@ here unless "Boot" says so):
 - A full context memory now ends the one request with an error instead of the engine, and an expert pool that could hang
   with a GGUF and the drafter is fixed ([#11440](https://github.com/Niko1221/Strata/pull/11440)).
 - Strata now pins the IQ3_S GGUF at revision `e9144389`, the one our weights entry already uses: same file, same SHA-256.
-- **New, not catalogued:** 0.2.43's Hy4.1-Flash GGUF engine (AngelSlim's builds, `strata-hy4`). Hy4.1-Flash is served by
-  Project Maya here.
+- **New, not catalogued by the pin:** 0.2.43's Hy4.1-Flash GGUF engine (AngelSlim's builds, `strata-hy4`). IQ2_CH got a
+  one-card slug in a PR of its own, `strata/hy41-flash-iq2ch-single`, with workarounds for five faults of 0.2.44
+  ([STRATA.md](../STRATA.md), "Hy4.1-Flash"). Project Maya's one-card slugs of the model are two to three times as fast.
 - **Still open upstream:** [#11547](https://github.com/Niko1221/Strata/issues/11547) and [#8112](https://github.com/Niko1221/Strata/issues/8112), Qwen4's tool-markup retry (`docs/UPSTREAM.md`).
 
 **Checked:**

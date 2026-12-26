@@ -527,6 +527,7 @@ while IFS='|' read -r slug reg_gb; do
     *deepseek41-flash-1214-multi4-maya-s) f="models/deepseek-v4.1-flash-1214/strata-maya/compose/multi4/maya-s/dspark.yml" ;;
     *deepseek41-flash-1214-multi4-maya-m) f="models/deepseek-v4.1-flash-1214/strata-maya/compose/multi4/maya-m/dspark.yml" ;;
     *minimax31-flash-dual-maya-s) f="models/minimax-m3.1-flash/strata-maya/compose/dual/maya-s/dspark.yml" ;;
+    strata/hy41-flash-iq2ch-single) f="models/hy4.1-flash/strata/compose/single/angelslim-iq2ch/dfly2.yml" ;;
     *hy41-flash-single-maya-xs) f="models/hy4.1-flash/strata-maya/compose/single/maya-xs/dfly2.yml" ;;
     *hy41-flash-single-maya-s) f="models/hy4.1-flash/strata-maya/compose/single/maya-s/dfly2.yml" ;;
     *hy41-flash-single-maya-m) f="models/hy4.1-flash/strata-maya/compose/single/maya-m/dfly2.yml" ;;

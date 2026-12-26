@@ -143,6 +143,9 @@ PER_ID = {
     # folds to high on Maya, the only engine serving the id, so the fold sources are listed.
     "hy4-flash": (["high", "low", "max", "medium", "xhigh"], "high", "hy4"),
     "hy4.1-flash": (["high", "low", "max", "medium", "xhigh"], "high", "hy4"),   # the same server and fold
+    # Hy4.1-Flash on Strata (strata/hy41-flash-iq2ch-single, 🐣, 2026-12-26): Strata names the route after the build,
+    # and its dialect folds minimal onto high too.
+    "hy4-flash-iq2_ch": (["high", "low", "max", "medium", "minimal", "xhigh"], "high", "hy4"),
     # inkling-2-mini: the probed ladder plus max, which every route (vllm-inkling and strata-maya, the same template) folds onto xhigh;
     # the default is the composes' REASONING_EFFORT high, the template's own.
     "inkling-2-mini": (["minimal", "low", "medium", "high", "xhigh", "max"], "high", "inkling"),
@@ -224,6 +227,7 @@ PER_ID_ENGINES = {
     "glm-5.3-flash": {"llamacpp-club3090-v1.6", "strata-maya"},
     "hy4-flash": {"strata-maya"},
     "hy4.1-flash": {"strata-maya"},
+    "hy4-flash-iq2_ch": {"strata"},
     "inkling-2-mini": {"qengine", "strata-maya", "vllm-inkling"},
     "inkling-2-mini-sq-20": {"strata"},
     "qwen4-35b-a3b": {"llama-cpp-local", "qengine", "strata-maya", "vllm-qwen4"},
@@ -261,7 +265,7 @@ root, printed = sys.argv[1], sys.argv[2]
 FLAGS = {"--served-model-name", "--served-name", "--alias", "--model-name"}
 STRATA = {"qwen": "qwen3.8-flash-next", "swift": "swift-1.5",
           "unsloth": "qwen3.8-flash-next-unsloth", "inkling-2-mini": "inkling-2-mini",
-          "qwen4-35b-a3b": "qwen4-35b-a3b", "nemochonk": "nemochonk", "glimmer": "glimmer"}
+          "qwen4-35b-a3b": "qwen4-35b-a3b", "nemochonk": "nemochonk", "glimmer": "glimmer", "hy4-flash": "hy4-flash"}
 NAME = re.compile(r"[A-Za-z0-9][\w.\-]*")
 def resolved(tok):
     m = re.fullmatch(r"\$\{\w+:-([^}]+)\}", tok)      # ${SERVED_NAME:-x} -> its default
