@@ -476,3 +476,9 @@ Upstream ran the 27B on the new server code: long prompt, second turn, tool call
 The `qengine` pin moves from 2.6.2 to 2.7.0 (`2.7.0-vision`, `sha256:dc3fe7ef…`, tag v2.7.0 `844c0708`). The release adds Muse Glimmer 1.5 and Mistral 5 Nano on one card. Upstream says "The engines of the older models did not change, except for DeepSeek's opt-in switch and Flash-Next's two log lines", so the 27B runs on the same engine code as on 2.6.2.
 
 The shared server changes for every model with image input: it reads pictures only as JPEG, PNG, GIF, BMP, WebP or TIFF. In long conversations it prepares a new message without going through the whole history again. Upstream started, chatted with and ran a tool call on each older model on 2.7.0: right on all seven. The composes change only their image pin. Not booted on this bump: the one-slug rule boots `qengine/thinkingcap-qwen4-35b-a3b-single`.
+
+## 2026-12-26 — QEngine 2.7.1 for the `qengine/qwen38-27b-*` slugs
+
+The `qengine` pin moves from 2.7.0 to 2.7.1 (`2.7.1-vision`, `sha256:8998bcbc…`, tag v2.7.1 `6c62e6df`). The release fixes Muse Glimmer 1.5 and DeepSeek-V4.1-Flash and speeds up Flash-Next and Qwen4. Upstream says of the 27B, GLM-5.3-Flash and gpt-oss-120B: "their engines did not change, apart from how the file of a steering vector is found": a vector named in `QE_STEER` that also lies in `QE_STEER_DIR` was loaded twice and then not used, which is fixed.
+
+The composes change only their image pin. Not booted on this bump: the one-slug rule boots `qengine/muse-glimmer-1.5-30b-single`.
