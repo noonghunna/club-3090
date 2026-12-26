@@ -368,7 +368,7 @@ Sections named here as "above" or "below" (Thinking and effort, Disk cache, Sett
 - **Flash-Next and Qwen4:**
   - drafts are also copied from the last replies when a new conversation asks for something similar (`FLASH_CORPUS`, on; kept in memory only). Upstream, the same code asked for again: Qwen4 on two cards 811 tok/s instead of 716, Flash-Next on three 763 instead of 484; other texts the same speed. Greedy texts can differ from 2.7.0 where two tokens are almost equally likely; `FLASH_CORPUS=0` gives 2.7.0's;
   - Qwen4 with `FLASH_KV=ram` reads prompts above about 150,000 tokens much faster (208,869 tokens: first token after 16.6 s instead of 60.0 on two cards);
-  - no more out-of-memory stop at the start on cards that share only part of their memory (upstream #9, #97).
+  - fewer out-of-memory stops at the start on cards that share only part of their memory (upstream #9, #97). Upstream has no such card and imitated one: Flash-Next on three cards starts there now, Qwen4 on two cards with its default pool still did not.
 - **Mistral 5 Nano:** faster on one card with a desktop processor; a steering vector in `project` mode without GPU P2P costs 5 to 6 % instead of about a third.
 - **Inkling-2-Mini:** `logprobs`, for the reply's text; such a reply runs without drafts.
 - **Steering:** a vector named in `QE_STEER` that also lies in `QE_STEER_DIR` was loaded twice and then not used; fixed.
