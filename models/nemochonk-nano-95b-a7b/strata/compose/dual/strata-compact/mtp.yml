@@ -52,7 +52,7 @@
 # `strata_config.py validate nemochonk` refuses them before setup.
 services:
   strata:
-    image: ${STRATA_IMAGE:-ghcr.io/niko1221/strata@sha256:ad485eafd550feadc43fd40cce9c0b4027eb0f23975afc6f2f01246ed38efe52}
+    image: ${STRATA_IMAGE:-ghcr.io/niko1221/strata@sha256:c6a2b2c6eb7f17d853a7995134919591e33f4783f224986b9dd2ad866462cc47}
     container_name: ${ESTATE_CONTAINER:-strata-nemochonk-nano-95b-a7b-compact-dual}
     restart: ${CLUB3090_RESTART:-unless-stopped}
     # root, with the launcher's group: what Strata writes to the data volume stays

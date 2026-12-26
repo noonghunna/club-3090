@@ -121,9 +121,8 @@ weights:
   # for beside the model: its own DMTP5 drafter shard, Vision shard and tokenizer folder, from Strata's repo
   # (`strata-companions`). Both download into ONE folder, which the composes mount at /gguf; it is not strata-compact's
   # folder, so either set can be removed without the other.
-  # Revision: Strata 0.2.42 pins 113bcf61 (data/nemochonk-sources.json), which the repo's owners rewrote away on 2026-12-24
-  # (the Hub's API answers 404 for it, so `hf download` can't use it). e9144389 is the repo's current one, and its IQ3_S
-  # has the same LFS sha256 Strata pins (nemochonk_family.GSQRCO_FILES: 39f1a2f2…, 39,965,122,144 bytes).
+  # Revision: e9144389 is the one Strata pins from 0.2.44 (data/nemochonk-sources.json; IQ3_S: nemochonk_family.GSQRCO_FILES,
+  # 39f1a2f2…, 39,965,122,144 bytes). 0.2.42 pinned 113bcf61, which the repo's owners rewrote away on 2026-12-24.
   # Sizes: DECIMAL GB, the repos' byte counts.
   ista-iq3s:
     path: nemochonk-nano-95b-a7b-gsq-rco-gguf
@@ -140,7 +139,7 @@ weights:
     verify_glob: "NemoChonk-Nano-95B-A7B-Preview-GSQ-RCO-IQ3_S.gguf"
     engine: strata
     kind: main
-    manual_note: "🐣 ISTA-DASLab's GSQ-RCO IQ3_S GGUF of Mistral 5 Nano NemoChonk-Nano-95B-A7B (39.97 GB / 37.22 GiB in one file), the largest of the five GSQ-RCO builds Strata 0.2.42 offers (IQ3_XXS, IQ2_S, IQ2_XS and IQ2_XXS are in the same repo; `files:` scopes the fetch to this one). Strata's strata-nemochonk engine (0.1.94 in the pinned 0.2.42 image) reads it with Strata's own DMTP5 drafter, Vision shard and tokenizer beside it (`strata-companions`); the repo's own mtp-*.gguf and mmproj-*.gguf are not used. License: Mistral 5 Ecosystem Open-Weight License (modified MIT; a Model-as-a-Service business or > $1B 12-month revenue needs Mistral's separate commercial license)."
+    manual_note: "🐣 ISTA-DASLab's GSQ-RCO IQ3_S GGUF of Mistral 5 Nano NemoChonk-Nano-95B-A7B (39.97 GB / 37.22 GiB in one file), the largest of the five GSQ-RCO builds Strata offers (IQ3_XXS, IQ2_S, IQ2_XS and IQ2_XXS are in the same repo; `files:` scopes the fetch to this one). Strata's strata-nemochonk engine (0.1.96 in the pinned 0.2.44 image) reads it with Strata's own DMTP5 drafter, Vision shard and tokenizer beside it (`strata-companions`); the repo's own mtp-*.gguf and mmproj-*.gguf are not used. License: Mistral 5 Ecosystem Open-Weight License (modified MIT; a Model-as-a-Service business or > $1B 12-month revenue needs Mistral's separate commercial license)."
   strata-companions:
     path: nemochonk-nano-95b-a7b-gsq-rco-gguf
     # the GGUF's folder: setup reads these three beside the model (nemochonk_family.DMTP5_FILE / VISION_FILE / TOKENIZER_DIR)

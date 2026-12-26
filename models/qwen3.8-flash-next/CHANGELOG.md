@@ -277,3 +277,7 @@ The shared server changes for every model with image input: it reads pictures on
 ## 2026-12-24 — Strata 0.2.42 for the `strata/qwen3.8-flash-next-*` slugs
 
 The `strata` pin moves from 0.2.41 to 0.2.42 (`ghcr.io/niko1221/strata@sha256:ad485eaf…`, upstream `64056e7d`, engine 0.1.94). For Flash-Next the main engine now restores every expert slot it lent to a prompt, keeps saved conversations across restarts better, and tries a draft window that a cold start priced too high again after 16 rounds instead of 300. The composes change only their fallback image line. Not booted on this bump: the one-slug rule boots `strata/muse-glimmer-1.5-30b-iq3s-single` (`bench.sh` 51.22 / 86.74 decode, the same speed as on 0.2.41; `verify-full` 9 pass / 0 fail / 2 skipped). Notes: `docs/engines/changelogs/STRATA.md` -> 0.2.42.
+
+## 2026-12-26 — Strata 0.2.44 for the `strata/qwen3.8-flash-next-*` slugs
+
+The `strata` pin moves from 0.2.42 to 0.2.44 (`ghcr.io/niko1221/strata@sha256:c6a2b2c6…`, upstream `464a7bde`). Nothing changes for Flash-Next: its engine binary is byte-identical to 0.2.42's (0.1.94), and the release is about NemoChonk and Hy4.1-Flash. The composes change only their fallback image line. Not booted on this bump: the one-slug rule boots `strata/nemochonk-nano-95b-a7b-iq3s-single`. Notes: `docs/engines/changelogs/STRATA.md` -> 0.2.44.

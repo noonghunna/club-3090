@@ -139,8 +139,8 @@ ENGINE_EXACT = {"PATH", "HOME", "HOSTNAME", "LD_LIBRARY_PATH", "PWD", "IFS",
                 # ... and these, read at the v1.1.70 tag (b6632a0b) by maya-hy4 (src/hy4/hy4_model.cu, getenv):
                 # tensor parallel with the CPU lane (#1068), one card fewer (#1078), unsplit experts (#1062)
                 "HY4_TP_LANE", "HY4_TP_DOWN", "HY4_TP_EXPERTS",
-                # Strata's NemoChonk engine (strata-nemochonk 0.1.94) reads these (engine/src/nemochonk/ncx/
-                # ncx_serve.inc and ncx_iq_experts.cuh, getenv, at v0.2.42): drafting on sampled requests, and the
+                # Strata's NemoChonk engine (strata-nemochonk 0.1.96) reads these (engine/src/nemochonk/ncx/
+                # ncx_arch.hpp and ncx_iq_experts.cuh, getenv, at v0.2.44): drafting on sampled requests, and the
                 # expert dedup that freezes a GGUF on two cards
                 "NCX_SPEC_SAMPLED", "NCX_IQ_DEDUP"}
 
