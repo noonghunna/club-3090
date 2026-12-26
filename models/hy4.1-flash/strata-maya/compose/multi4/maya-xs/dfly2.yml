@@ -1,0 +1,120 @@
+# ===========================================================================
+# Profile (at-a-glance):
+#   Model:     Hy4.1-Flash (Tencent; 220B MoE: 42 layers, 512 routed experts, 16 a token, MLA attention with a sliding
+#              window and 12 indexed layers, an n-gram (Engram) table) — Project Maya's own GGUF quant,
+#              Hy4.1-Flash-Maya-XS: routed experts IQ2_XXS (2 bits) in every layer; attention and head Q6_K, shared
+#              expert Q8_0; model shard 44.8 GB (peasantsmith/Hy4.1-Flash-Maya-GGUF @c57078f2, the sha256s Maya's own
+#              tools/hy4/download_41.json pins), plus the files shared by every size: the n-gram table (63.4 GB) with
+#              its row scales (1.3 GB) and the vision tower (0.8 GB)
+#   Engine:    Project Maya's maya-hy4 (Hy4's engine in Project Maya, a Strata fork; v1.2.40 on) —
+#              ghcr.io/noonghunna/strata-maya-club3090, built by club-3090 at the release commit
+#              (models/glm-5.3-flash/strata-maya/image/)
+#   Topology:  Four 3090s: tensor parallel over all four, every expert in VRAM (each whole on one card)
+#   Drafter:   DFly2.1, Tencent's own (the last shard of tencent/Hy4.1-flash @e0835510, 1.7 GB; up to 7 drafts a step)
+#              — ON; DRAFTING=off turns it off. Maya's repo has no drafter for this model and the model has no MTP
+#              block, so the launcher rewraps Tencent's tensors, values unchanged, as the GGUF Maya's pack takes
+#   KV:        maya-hy4's latent cache in 8-bit rows (the engine's default from Maya v1.2.41; KV=f16 keeps F16 rows,
+#              KV=auto takes F16 where it fits), in VRAM, so a longer context leaves fewer experts there
+#   Vision:    yes (the vision tower runs in the engine a picture at a time, in the prompt buffers: VISION=off adds no
+#              experts)
+#   Max ctx:   262144 (the model reaches 1M, and CONTEXT sets another)
+#   Genesis:   N/A — Genesis is Qwen3-Next-specific
+#   Status:    🐣 Incubating
+#   Caveats:   Measured 2026-12-25 on this compose (4x 3090 at 230 W, Maya v1.2.41): ready in 20 s; bench.sh 113.8 /
+#              167.9 tok/s narrative / code (103.9 / 104.5 with DRAFTING=off), prompts at 2,201 / 1,722 tok/s at 10K /
+#              90K; 68% of the drafts kept; 20,992 of 20,992 routed experts in VRAM (100%) (tensor parallel, no CPU
+#              lane). verify-full all passed. The launcher sets --chunk 1008 with HY4_ATTN_SUB=504, and HY4_TP_DOWN=0:
+#              without them Maya v1.2.41 reads long prompts less exactly on four cards, with no error, and Maya-M
+#              crashed as a prompt passed 24,576 tokens (docs/engines/STRATA_MAYA.md). One request at a time. Quality
+#              per Maya's model card, against the full-precision model on held-out text (same top token / KL): 88.2% /
+#              0.18; not measured here. ⚠️ The Tencent Hy License (LICENSE in the weights' repo). The n-gram table is
+#              read from the disk page by page while the model answers: keep it on an SSD; HY4_EG_POPULATE=1 maps it
+#              into the page cache instead. The FIRST start SHA-256-checks every file, converts the drafter and builds
+#              Maya's pack on the data volume (an index, no weights copied); a later start skips all three. Thinking:
+#              high by default (the model thinks at high or not at all; any other level runs at high); none (or
+#              enable_thinking false) turns it off. Host needs NVIDIA driver >= 580 (CUDA 13) and an AVX2 CPU; x86-64
+#              only.
+# CPU-Offload-Host-RAM-GB: 52
+#   ⤷ Maya's own figure for this size, for RAM and VRAM together: an upper bound here, since the four cards
+#     held every expert and the engine ran no CPU lane. MemAvailable fell 2.2 GiB across bench.sh and
+#     verify-full on the 240 GiB reference rig. With less free VRAM a CPU lane reads the rest from RAM.
+#   Best for:  Hy4.1-Flash on four 3090s with about 56-64 GB of RAM + VRAM (Maya's figure for this size)
+# ---------------------------------------------------------------------------
+# Project Maya (github.com/mw00/project-maya) runs Hy4.1-Flash on the same maya-hy4 engine as Hy4-Flash: see
+# docs/engines/STRATA_MAYA.md.
+# Siblings: ../../single/maya-xs/dfly2.yml (single), ../../dual/maya-xs/dfly2.yml (dual);
+#   other sizes: ../maya-s/dfly2.yml (Maya-S), ../maya-m/dfly2.yml (Maya-M), ../maya-l/dfly2.yml (Maya-L).
+#   bash scripts/switch.sh --force strata-maya/hy41-flash-multi4-maya-xs
+# The launcher (../../../launcher/) checks the files' SHA-256 once, converts the drafter, builds Maya's pack on the
+# data volume, writes the config and starts Maya's server. By hand: SETUP_ONLY=1 docker compose -f dfly2.yml run --rm
+# strata-maya, then up -d.
+services:
+  strata-maya:
+    image: ${STRATA_MAYA_IMAGE:-ghcr.io/noonghunna/strata-maya-club3090@sha256:2190124f49c99539754050f7cbbaeff1db50f760ca1254377f2a6714e7c1c771}
+    container_name: ${ESTATE_CONTAINER:-strata-maya-hy41-flash-multi4-maya-xs}
+    restart: ${CLUB3090_RESTART:-unless-stopped}
+    # root, with the launcher's group: what Maya writes to the data volume stays removable by the user
+    # (the entrypoint sets umask 0002)
+    user: "0:${DOCKER_GID:-1000}"
+    entrypoint: ["/bin/sh", "/opt/club3090/hy41-entrypoint.sh", "hy41-maya-xs"]
+    ulimits:
+      memlock: -1            # Maya pins (locks) host memory for the GPUs
+    ports:
+      - "${BIND_HOST:-0.0.0.0}:${ESTATE_PORT:-${PORT:-8280}}:8080"
+    environment:
+      CONTEXT: "${CONTEXT:-262144}"
+      SETUP_ONLY: "${SETUP_ONLY:-0}"
+      REPACK: "${REPACK:-0}"
+      VERIFY: "${VERIFY:-1}"
+      MAYA_GPUS: "${MAYA_GPUS:-0,1,2,3}"
+      # Maya's server defaults, written into maya-hy4.json at every boot by hy41_prepare.py
+      # (launcher/hy41_settings.py maps each); unset = thinking high, sampling 0.9 / 1.0, the name hy4.1-flash,
+      # drafting on, pictures on, KV rows 8-bit, a CPU lane of half the CPUs (nproc / 2), the loop guard on (Maya's own),
+      # the n-gram table read from the disk (HY4_EG_POPULATE unset)
+      REASONING_EFFORT:
+      ENABLE_THINKING:
+      THINKING_BUDGET:
+      TEMP:
+      TOP_P:
+      TOP_K:
+      MIN_P:
+      PRESENCE_PENALTY:
+      REPEAT_PENALTY:
+      SERVED_NAME:
+      LOOP_GUARD:
+      KV:
+      DRAFTING:
+      VISION:
+      THREADS:
+      HY4_EG_POPULATE:
+      # tensor parallel on the cards (maya-hy4's own switches; unset = the engine's choice, the plan in the
+      # Topology line). HY4_TP_LANE=1 / 0: try / never try tensor parallel with the CPU lane
+      HY4_TP_LANE:
+      # its CUDA graphs (0 | 1); unset = 0 while drafting, which needs them off (launcher/hy41_settings.py), else
+      # the engine's default. HY4_TP_P2P=0 turns its direct card-to-card sums off (unset = the engine's choice)
+      HY4_TP_GRAPH:
+      HY4_TP_P2P:
+      # Maya's model load/unload endpoints and its model API (/api/tags, /api/ps, /api/chat, ...). These composes set
+      # no API key, so anyone who reaches the port can unload the model; /api/pull, /api/delete and a model
+      # switch are refused from outside the container. MAYA_MODEL_MANAGEMENT=0 turns all of them off
+      MAYA_MODEL_MANAGEMENT:
+      # the entrypoint passes --host 0.0.0.0 and --port 8080 itself
+    volumes:
+      # each file under the name Maya's setup gives it in the model's folder (the pack builder takes them by name); the
+      # n-gram table, its scales, the vision tower and the drafter are one copy for every size
+      - "${MODEL_DIR:-../../../../../../models-cache}/hy4.1-flash-maya-gguf/Maya-XS/Hy4.1-Flash-Maya-XS-IQ2_XXS-00001-of-00002.gguf:/gguf/Hy4.1-Flash-Maya-XS-IQ2_XXS-00001-of-00002.gguf:ro"
+      - "${MODEL_DIR:-../../../../../../models-cache}/hy4.1-flash-maya-gguf/Engram/Hy4.1-Flash-engram-00002-of-00002.gguf_file:/gguf/Hy4.1-Flash-engram-00002-of-00002.gguf:ro"
+      - "${MODEL_DIR:-../../../../../../models-cache}/hy4.1-flash-maya-gguf/Engram/Hy4.1-Flash-engram-scales.bf16:/gguf/Hy4.1-Flash-engram-scales.bf16:ro"
+      - "${MODEL_DIR:-../../../../../../models-cache}/hy4.1-flash-maya-gguf/vision/mmproj-Hy4.1-Flash.gguf:/gguf/mmproj-Hy4.1-Flash.gguf:ro"
+      - "${MODEL_DIR:-../../../../../../models-cache}/hy4.1-flash-dfly21-src/model-00132-of-00132.safetensors:/gguf/Hy4.1-flash-DFly2.1.safetensors:ro"
+      # one folder per quant (Maya's pack, the config, the engine's log) and the converted drafter; the launchers put it
+      # under ~/.local/share/club-3090, beside the other Maya models' folders
+      - "${STRATA_MAYA_DATA_DIR:-${CLUB3090_DATA_DIR:-../../..}/strata-maya-data}:/data"
+      - "../../../launcher:/opt/club3090:ro"
+    deploy:
+      resources:
+        reservations:
+          devices:
+            - driver: nvidia
+              device_ids: ['${ESTATE_GPUS:-${CUDA_VISIBLE_DEVICES:-0,1,2,3}}']
+              capabilities: [gpu]

@@ -1046,18 +1046,21 @@ check_mtp_acceptance() {
       if ! python3 "${ROOT_DIR}/scripts/lib/strata_metrics.py" snapshot "${URL}" "${sm_c[@]}" > "${sm_dir}/before.json" 2> "${sm_dir}/err"; then
         fail "could not read ${URL}/metrics before the request" "$(cat "${sm_dir}/err")"; rm -rf "${sm_dir}"; return 1
       fi
+      local sm_dfly2
+      sm_dfly2="$(python3 -c 'import json,sys; print(int(float(json.load(open(sys.argv[1]))["engine"].get("dfly2") or 0) > 0))' "${sm_dir}/before.json" 2>/dev/null)"
       # Project Maya reports whether a draft block is loaded (engine.mtp): GLM's none on one GPU, where its MTP
-      # block can't run, Hy4-Flash's none with DRAFTING=off, so there is nothing to check. Strata's document has no
-      # such field: no skip there.
-      if [[ "$(python3 -c 'import json,sys; print(json.load(open(sys.argv[1]))["engine"].get("mtp", ""))' "${sm_dir}/before.json" 2>/dev/null)" == 0 ]]; then
+      # block can't run, Hy4-Flash's none with DRAFTING=off, so there is nothing to check. Hy4.1-Flash has no MTP block
+      # and drafts with a DFly2 drafter: engine.mtp 0 beside engine.dfly2 1. Strata's document has no such field: no
+      # skip there.
+      if [[ "$(python3 -c 'import json,sys; print(json.load(open(sys.argv[1]))["engine"].get("mtp", ""))' "${sm_dir}/before.json" 2>/dev/null)" == 0 && "$sm_dfly2" != 1 ]]; then
         skip "the engine loaded no draft block (engine.mtp 0: Project Maya drafts only on two or more GPUs)"
         rm -rf "${sm_dir}"; return 0
       fi
       # Maya reports its DSpark drafter as engine.dspark: MiniMax's maya-mm3 writes 0 when DSPARK=off (Maya's own
       # default for it), DeepSeek's maya-ds4 false when the pack holds no drafter (the UD-IQ3_S slug). Either is off;
       # a missing field is not (Strata's document has none). Hy4-Flash's maya-hy4 writes dspark 0 beside its MTP
-      # block (engine.mtp 1), which drafts: off only when no MTP block runs either
-      if [[ "$(python3 -c 'import json,sys; e=json.load(open(sys.argv[1]))["engine"]; v=e.get("dspark"); print("off" if v is not None and v == 0 and not e.get("mtp") else "")' "${sm_dir}/before.json" 2>/dev/null)" == off ]]; then
+      # block (engine.mtp 1) or DFly2 drafter (engine.dfly2 1), which draft: off only when neither runs
+      if [[ "$(python3 -c 'import json,sys; e=json.load(open(sys.argv[1]))["engine"]; v=e.get("dspark"); print("off" if v is not None and v == 0 and not e.get("mtp") else "")' "${sm_dir}/before.json" 2>/dev/null)" == off && "$sm_dfly2" != 1 ]]; then
         skip "the engine runs no drafter (engine.dspark off: DSPARK=off on MiniMax, no drafter in the pack on DeepSeek)"
         rm -rf "${sm_dir}"; return 0
       fi

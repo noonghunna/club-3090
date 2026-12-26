@@ -1541,6 +1541,208 @@ baselines:
     submitted_by: "noonghunna"
     tier: local
     # Owed before a promotion gate: verify-stress, soak-continuous, quality-test.sh.
+  strata-maya/hy41-flash-single-maya-xs:
+    # 2026-12-25 — the compose's defaults on its own boot through switch.sh on the pinned v1.2.41 image (one card, 230
+    # W, KV in 8-bit rows, DFly2.1 drafting, vision on, 262144; ready 136 s). bench.sh first, then verify-full.sh on
+    # the same boot (9 pass, 0 fail, 2 n/a: Genesis, the thinking-budget counters; vision 4/4). bench sends effort
+    # none, which turns thinking off. A CPU lane; 6,232 of 20,992 routed experts in VRAM; 23,850 MiB held after
+    # verify-full. 63% of the drafts kept; DRAFTING=off read 52.76 / 53.04 on its own boot. MemAvailable fell 2.8 GiB.
+    narr_tps: 64.11
+    code_tps: 87.17
+    ttft_ms: 33
+    prefill_tps: { 10k: 946, 90k: 972 }
+    date: 2026-12-25
+    engine_pin: "ghcr.io/noonghunna/strata-maya-club3090@sha256:2190124f49c99539754050f7cbbaeff1db50f760ca1254377f2a6714e7c1c771"
+    rig: "1x3090-pcie"
+    power_cap_w: [230]
+    submitted_by: "noonghunna"
+    tier: local
+  strata-maya/hy41-flash-single-maya-s:
+    # 2026-12-25 — the compose's defaults on its own boot through switch.sh on the pinned v1.2.41 image (one card, 230
+    # W, KV in 8-bit rows, DFly2.1 drafting, vision on, 262144; ready 172 s, then 16 s). bench.sh first, then
+    # verify-full.sh on the same boot (9 pass, 0 fail, 2 n/a: Genesis, the thinking-budget counters; vision 4/4).
+    # bench sends effort none, which turns thinking off. A CPU lane; 5,084 of 20,992 routed experts in VRAM; 23,846
+    # MiB held after verify-full. 60% of the drafts kept; DRAFTING=off read 50.88 / 50.70 on its own boot.
+    # MemAvailable fell 2.9 GiB.
+    narr_tps: 60.45
+    code_tps: 78.01
+    ttft_ms: 30
+    prefill_tps: { 10k: 854, 90k: 897 }
+    date: 2026-12-25
+    engine_pin: "ghcr.io/noonghunna/strata-maya-club3090@sha256:2190124f49c99539754050f7cbbaeff1db50f760ca1254377f2a6714e7c1c771"
+    rig: "1x3090-pcie"
+    power_cap_w: [230]
+    submitted_by: "noonghunna"
+    tier: local
+  strata-maya/hy41-flash-single-maya-m:
+    # 2026-12-25 — the compose's defaults on its own boot through switch.sh on the pinned v1.2.41 image (one card, 230
+    # W, KV in 8-bit rows, DFly2.1 drafting, vision on, 262144; ready 204 s). bench.sh first, then verify-full.sh on
+    # the same boot (9 pass, 0 fail, 2 n/a: Genesis, the thinking-budget counters; vision 4/4). bench sends effort
+    # none, which turns thinking off. A CPU lane; 3,403 of 20,992 routed experts in VRAM; 23,836 MiB held after
+    # verify-full. 62% of the drafts kept; DRAFTING=off read 43.83 / 44.44 on its own boot. MemAvailable fell 3.3 GiB.
+    narr_tps: 52.01
+    code_tps: 68.74
+    ttft_ms: 38
+    prefill_tps: { 10k: 744, 90k: 823 }
+    date: 2026-12-25
+    engine_pin: "ghcr.io/noonghunna/strata-maya-club3090@sha256:2190124f49c99539754050f7cbbaeff1db50f760ca1254377f2a6714e7c1c771"
+    rig: "1x3090-pcie"
+    power_cap_w: [230]
+    submitted_by: "noonghunna"
+    tier: local
+  strata-maya/hy41-flash-single-maya-l:
+    # 2026-12-25 — the compose's defaults on its own boot through switch.sh on the pinned v1.2.41 image (one card, 230
+    # W, KV in 8-bit rows, DFly2.1 drafting, vision on, 262144; ready 168 s, then 16 s). bench.sh first, then
+    # verify-full.sh on the same boot (9 pass, 0 fail, 2 n/a: Genesis, the thinking-budget counters; vision 4/4).
+    # bench sends effort none, which turns thinking off. A CPU lane; 2,501 of 20,992 routed experts in VRAM; 23,884
+    # MiB held after verify-full. 62% of the drafts kept; DRAFTING=off read 40.35 / 41.22 on its own boot.
+    # MemAvailable fell 3.5 GiB.
+    narr_tps: 49.75
+    code_tps: 63.75
+    ttft_ms: 35
+    prefill_tps: { 10k: 632, 90k: 688 }
+    date: 2026-12-25
+    engine_pin: "ghcr.io/noonghunna/strata-maya-club3090@sha256:2190124f49c99539754050f7cbbaeff1db50f760ca1254377f2a6714e7c1c771"
+    rig: "1x3090-pcie"
+    power_cap_w: [230]
+    submitted_by: "noonghunna"
+    tier: local
+  strata-maya/hy41-flash-dual-maya-xs:
+    # 2026-12-25 — the compose's defaults on its own boot through switch.sh on the pinned v1.2.41 image (two cards,
+    # 230 W, KV in 8-bit rows, DFly2.1 drafting, vision on, 262144; ready 68 s, then 20 s). bench.sh first, then
+    # verify-full.sh on the same boot (9 pass, 0 fail, 2 n/a: Genesis, the thinking-budget counters; vision 4/4).
+    # bench sends effort none, which turns thinking off. Layer split, a CPU lane; 18,040 of 20,992 routed experts in
+    # VRAM; 47,196 MiB held after verify-full. 63% of the drafts kept; DRAFTING=off read 61.12 / 62.66 on its own
+    # boot. MemAvailable fell 2.4 GiB.
+    narr_tps: 75.64
+    code_tps: 105.69
+    ttft_ms: 28
+    prefill_tps: { 10k: 1102, 90k: 1078 }
+    date: 2026-12-25
+    engine_pin: "ghcr.io/noonghunna/strata-maya-club3090@sha256:2190124f49c99539754050f7cbbaeff1db50f760ca1254377f2a6714e7c1c771"
+    rig: "2x3090-nvlink"
+    power_cap_w: [230, 230]
+    submitted_by: "noonghunna"
+    tier: local
+  strata-maya/hy41-flash-dual-maya-s:
+    # 2026-12-25 — the compose's defaults on its own boot through switch.sh on the pinned v1.2.41 image (two cards,
+    # 230 W, KV in 8-bit rows, DFly2.1 drafting, vision on, 262144; ready 16 s). bench.sh first, then verify-full.sh
+    # on the same boot (9 pass, 0 fail, 2 n/a: Genesis, the thinking-budget counters; vision 4/4). bench sends effort
+    # none, which turns thinking off. Layer split, a CPU lane; 14,596 of 20,992 routed experts in VRAM; 46,860 MiB
+    # held after verify-full. 60% of the drafts kept; DRAFTING=off read 59.09 / 60.39 on its own boot. MemAvailable
+    # fell 2.3 GiB.
+    narr_tps: 72.37
+    code_tps: 98.53
+    ttft_ms: 38
+    prefill_tps: { 10k: 1032, 90k: 1030 }
+    date: 2026-12-25
+    engine_pin: "ghcr.io/noonghunna/strata-maya-club3090@sha256:2190124f49c99539754050f7cbbaeff1db50f760ca1254377f2a6714e7c1c771"
+    rig: "2x3090-nvlink"
+    power_cap_w: [230, 230]
+    submitted_by: "noonghunna"
+    tier: local
+  strata-maya/hy41-flash-dual-maya-m:
+    # 2026-12-25 — the compose's defaults on its own boot through switch.sh on the pinned v1.2.41 image (two cards,
+    # 230 W, KV in 8-bit rows, DFly2.1 drafting, vision on, 262144; ready 20 s). bench.sh first, then verify-full.sh
+    # on the same boot (9 pass, 0 fail, 2 n/a: Genesis, the thinking-budget counters; vision 4/4). bench sends effort
+    # none, which turns thinking off. Layer split, a CPU lane; 10,660 of 20,992 routed experts in VRAM; 46,880 MiB
+    # held after verify-full. 63% of the drafts kept; DRAFTING=off read 53.67 / 55.58 on its own boot. MemAvailable
+    # fell 2.4 GiB.
+    narr_tps: 71.71
+    code_tps: 112.05
+    ttft_ms: 50
+    prefill_tps: { 10k: 919, 90k: 949 }
+    date: 2026-12-25
+    engine_pin: "ghcr.io/noonghunna/strata-maya-club3090@sha256:2190124f49c99539754050f7cbbaeff1db50f760ca1254377f2a6714e7c1c771"
+    rig: "2x3090-nvlink"
+    power_cap_w: [230, 230]
+    submitted_by: "noonghunna"
+    tier: local
+  strata-maya/hy41-flash-dual-maya-l:
+    # 2026-12-25 — the compose's defaults on its own boot through switch.sh on the pinned v1.2.41 image (two cards,
+    # 230 W, KV in 8-bit rows, DFly2.1 drafting, vision on, 262144; ready 152 s). bench.sh first, then verify-full.sh
+    # on the same boot (9 pass, 0 fail, 2 n/a: Genesis, the thinking-budget counters; vision 4/4). bench sends effort
+    # none, which turns thinking off. Layer split, a CPU lane; 7,708 of 20,992 routed experts in VRAM; 46,862 MiB held
+    # after verify-full. 66% of the drafts kept; DRAFTING=off read 50.59 / 50.82 on its own boot. MemAvailable fell
+    # 3.5 GiB.
+    narr_tps: 66.20
+    code_tps: 94.84
+    ttft_ms: 50
+    prefill_tps: { 10k: 753, 90k: 797 }
+    date: 2026-12-25
+    engine_pin: "ghcr.io/noonghunna/strata-maya-club3090@sha256:2190124f49c99539754050f7cbbaeff1db50f760ca1254377f2a6714e7c1c771"
+    rig: "2x3090-nvlink"
+    power_cap_w: [230, 230]
+    submitted_by: "noonghunna"
+    tier: local
+  strata-maya/hy41-flash-multi4-maya-xs:
+    # 2026-12-25 — the compose's defaults on its own boot through switch.sh on the pinned v1.2.41 image (four cards,
+    # 230 W, KV in 8-bit rows, DFly2.1 drafting, vision on, 262144; ready 20 s). bench.sh first, then verify-full.sh
+    # on the same boot (9 pass, 0 fail, 2 n/a: Genesis, the thinking-budget counters; vision 4/4). bench sends effort
+    # none, which turns thinking off. Tensor parallel, no CPU lane; 20,992 of 20,992 routed experts in VRAM; 66,226
+    # MiB held after verify-full. 68% of the drafts kept; DRAFTING=off read 103.93 / 104.54 on its own boot.
+    # MemAvailable fell 2.2 GiB.
+    narr_tps: 113.83
+    code_tps: 167.89
+    ttft_ms: 14
+    prefill_tps: { 10k: 2201, 90k: 1722 }
+    date: 2026-12-25
+    engine_pin: "ghcr.io/noonghunna/strata-maya-club3090@sha256:2190124f49c99539754050f7cbbaeff1db50f760ca1254377f2a6714e7c1c771"
+    rig: "4x3090-pcie"
+    power_cap_w: [230, 230, 230, 230]
+    submitted_by: "noonghunna"
+    tier: local
+  strata-maya/hy41-flash-multi4-maya-s:
+    # 2026-12-25 — the compose's defaults on its own boot through switch.sh on the pinned v1.2.41 image (four cards,
+    # 230 W, KV in 8-bit rows, DFly2.1 drafting, vision on, 262144; ready 20 s). bench.sh first, then verify-full.sh
+    # on the same boot (9 pass, 0 fail, 2 n/a: Genesis, the thinking-budget counters; vision 4/4). bench sends effort
+    # none, which turns thinking off. Tensor parallel, no CPU lane; 20,992 of 20,992 routed experts in VRAM; 74,040
+    # MiB held after verify-full. 66% of the drafts kept; DRAFTING=off read 103.05 / 102.57 on its own boot.
+    # MemAvailable fell 2.1 GiB.
+    narr_tps: 108.66
+    code_tps: 165.98
+    ttft_ms: 15
+    prefill_tps: { 10k: 2147, 90k: 1687 }
+    date: 2026-12-25
+    engine_pin: "ghcr.io/noonghunna/strata-maya-club3090@sha256:2190124f49c99539754050f7cbbaeff1db50f760ca1254377f2a6714e7c1c771"
+    rig: "4x3090-pcie"
+    power_cap_w: [230, 230, 230, 230]
+    submitted_by: "noonghunna"
+    tier: local
+  strata-maya/hy41-flash-multi4-maya-m:
+    # 2026-12-25 — the compose's defaults on its own boot through switch.sh on the pinned v1.2.41 image (four cards,
+    # 230 W, KV in 8-bit rows, DFly2.1 drafting, vision on, 262144; ready 28 s). bench.sh first, then verify-full.sh
+    # on the same boot (9 pass, 0 fail, 2 n/a: Genesis, the thinking-budget counters; vision 4/4). bench sends effort
+    # none, which turns thinking off. Tensor parallel, no CPU lane; 20,992 of 20,992 routed experts in VRAM; 87,152
+    # MiB held after verify-full. 68% of the drafts kept; DRAFTING=off read 99.95 / 101.77 on its own boot.
+    # MemAvailable fell 3.0 GiB.
+    narr_tps: 113.87
+    code_tps: 194.83
+    ttft_ms: 15
+    prefill_tps: { 10k: 2197, 90k: 1680 }
+    date: 2026-12-25
+    engine_pin: "ghcr.io/noonghunna/strata-maya-club3090@sha256:2190124f49c99539754050f7cbbaeff1db50f760ca1254377f2a6714e7c1c771"
+    rig: "4x3090-pcie"
+    power_cap_w: [230, 230, 230, 230]
+    submitted_by: "noonghunna"
+    tier: local
+  strata-maya/hy41-flash-multi4-maya-l:
+    # 2026-12-26 — the compose's defaults on its own boot through switch.sh on the pinned v1.2.41 image (four cards,
+    # 230 W, KV in 8-bit rows, DFly2.1 drafting, vision on, 262144; ready 108 s). bench.sh first, then verify-full.sh
+    # on the same boot (9 pass, 0 fail, 2 n/a: Genesis, the thinking-budget counters; vision 4/4). bench sends effort
+    # none, which turns thinking off. Layer split, a CPU lane; 10,004 of 20,992 routed experts in VRAM; 61,410 MiB
+    # held after verify-full. 60% of the drafts kept; DRAFTING=off read 51.49 / 52.98 on its own boot. MemAvailable
+    # fell 3.6 GiB.
+    narr_tps: 67.04
+    code_tps: 92.02
+    ttft_ms: 56
+    prefill_tps: { 10k: 805, 90k: 847 }
+    date: 2026-12-26
+    engine_pin: "ghcr.io/noonghunna/strata-maya-club3090@sha256:2190124f49c99539754050f7cbbaeff1db50f760ca1254377f2a6714e7c1c771"
+    rig: "4x3090-pcie"
+    power_cap_w: [230, 230, 230, 230]
+    submitted_by: "noonghunna"
+    tier: local
 
   vllm/qwen4-35b-a3b-single-fast:
     # 2026-12-07 — bench.sh then verify-full.sh on a fresh boot through switch.sh with Qwen's updated MTP (the weights at

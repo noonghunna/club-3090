@@ -61,6 +61,10 @@ detected at boot, so you don't choose a compose for it.
 |  | `strata-maya/hy4-flash-dual-maya-m` | 🐣 incubating | 262144 | [dual/maya-m/mtp.yml](../models/hy4-flash/strata-maya/compose/dual/maya-m/mtp.yml) | [#1700](https://github.com/noonghunna/club-3090/discussions/1700) | host RAM ≥ 76 GB |
 |  | `strata-maya/hy4-flash-dual-maya-s` | 🐣 incubating | 262144 | [dual/maya-s/mtp.yml](../models/hy4-flash/strata-maya/compose/dual/maya-s/mtp.yml) | [#1700](https://github.com/noonghunna/club-3090/discussions/1700) | host RAM ≥ 64 GB |
 |  | `strata-maya/hy4-flash-dual-maya-xs` | 🐣 incubating | 262144 | [dual/maya-xs/mtp.yml](../models/hy4-flash/strata-maya/compose/dual/maya-xs/mtp.yml) | [#1700](https://github.com/noonghunna/club-3090/discussions/1700) | host RAM ≥ 52 GB |
+| **Hy4.1-Flash (220B MoE, Tencent)** | `strata-maya/hy41-flash-dual-maya-l` | 🐣 incubating | 262144 | [dual/maya-l/dfly2.yml](../models/hy4.1-flash/strata-maya/compose/dual/maya-l/dfly2.yml) | [#1700](https://github.com/noonghunna/club-3090/discussions/1700) | host RAM ≥ 100 GB |
+|  | `strata-maya/hy41-flash-dual-maya-m` | 🐣 incubating | 262144 | [dual/maya-m/dfly2.yml](../models/hy4.1-flash/strata-maya/compose/dual/maya-m/dfly2.yml) | [#1700](https://github.com/noonghunna/club-3090/discussions/1700) | host RAM ≥ 76 GB |
+|  | `strata-maya/hy41-flash-dual-maya-s` | 🐣 incubating | 262144 | [dual/maya-s/dfly2.yml](../models/hy4.1-flash/strata-maya/compose/dual/maya-s/dfly2.yml) | [#1700](https://github.com/noonghunna/club-3090/discussions/1700) | host RAM ≥ 64 GB |
+|  | `strata-maya/hy41-flash-dual-maya-xs` | 🐣 incubating | 262144 | [dual/maya-xs/dfly2.yml](../models/hy4.1-flash/strata-maya/compose/dual/maya-xs/dfly2.yml) | [#1700](https://github.com/noonghunna/club-3090/discussions/1700) | host RAM ≥ 52 GB |
 | **Inkling-2-Mini (26B MoE, looped, Thinking Machines)** | `vllm/inkling-2-mini-dual-fast` | 🐣 incubating | 262144 | [dual/nvfp4-mxfp8/dspark.yml](../models/inkling-2-mini/vllm-inkling/compose/dual/nvfp4-mxfp8/dspark.yml) | — |  |
 | **Inkling-Small (263B MoE, Thinking Machines)** | `llamacpp-club3090/inkling-small-dual-iq4xs-moecache` | 🧪 experimental | 262144 | [dual/unsloth-ud-iq4xs/moecache.yml](../models/inkling-small/llamacpp-club3090/compose/dual/unsloth-ud-iq4xs/moecache.yml) | [#959](https://github.com/noonghunna/club-3090/discussions/959) | host RAM ≥ 121 GB |
 |  | `llamacpp-club3090/inkling-small-dual-iq4xs-residency` | 🧪 experimental | 262144 | [dual/unsloth-ud-iq4xs/residency.yml](../models/inkling-small/llamacpp-club3090/compose/dual/unsloth-ud-iq4xs/residency.yml) | [#959](https://github.com/noonghunna/club-3090/discussions/959) | host RAM ≥ 99 GB |
@@ -123,7 +127,7 @@ detected at boot, so you don't choose a compose for it.
 |  | `vllm/thinkingcap38-27b-dual-ultramax` | 🧪 experimental | 262144 | [dual/fp8/dflash2.yml](../models/thinkingcap-qwen3.8-27b/vllm/compose/dual/fp8/dflash2.yml) | [#1418](https://github.com/noonghunna/club-3090/discussions/1418) |  |
 | **thinkingcap-qwen4-35b-a3b** | `qengine/thinkingcap-qwen4-35b-a3b-dual` | 🐣 incubating | 262144 | [dual/autoround-int4-i8proj-fp8ple/mtp.yml](../models/thinkingcap-qwen4-35b-a3b/qengine/compose/dual/autoround-int4-i8proj-fp8ple/mtp.yml) | — | host RAM ≥ 30 GB |
 
-90 slugs. ⭐ = the model's default for this topology (`bash scripts/switch.sh <model>/default`). Generated from the registry by `tools/docs/slug_tables.py`; don't edit by hand.
+94 slugs. ⭐ = the model's default for this topology (`bash scripts/switch.sh <model>/default`). Generated from the registry by `tools/docs/slug_tables.py`; don't edit by hand.
 <!-- END GENERATED: slug-table dual -->
 
 ## Launch
