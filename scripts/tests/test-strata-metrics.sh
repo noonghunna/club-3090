@@ -325,5 +325,11 @@ out="$(sdocker python3 "$SM" snapshot "$base/ds4" --log-file "$work/hy4.log")"
 python3 -c 'import json,sys; t=json.loads(sys.argv[1])["totals"]; sys.exit(0 if (t["drafts_accepted"], t["drafts_offered"]) == (348, 455) else 1)' "$out" 2>/dev/null \
   && ok "maya-hy4 snapshot: every draft line summed (Hy4-Flash's and the MiniMax line alike)" || bad "hy4 snapshot: got $out"
 
+# ... and Hy4.1-Flash's drafter on the same engine: "maya hy4 serve: DFly2 kept N of M drafts" (v1.2.40)
+printf '%s\n' "maya hy4 serve: DFly2 kept 50 of 60 drafts" "maya hy4 serve: DFly2 kept 5 of 7 drafts" > "$work/hy41.log"
+out="$(python3 "$SM" recent "$base/ds4" 2 --log-file "$work/hy41.log")"
+command grep -qx 'drafts_offered=67' <<<"$out" && command grep -qx 'drafts_accepted=55' <<<"$out" \
+  && ok "maya-hy4 with a DFly2 drafter: its lines count too" || bad "hy41 recent log: $(tr '\n' ' ' <<<"$out")"
+
 if [[ $rc -eq 0 ]]; then echo "PASS: test-strata-metrics"; else echo "FAIL: test-strata-metrics"; fi
 exit $rc

@@ -1,0 +1,25 @@
+schema_version: 1
+id: hy41-dfly21
+display_name: Hy4.1-Flash DFly2.1 drafter (Tencent's own)
+spec_method: dfly2
+model_compat:
+  - hy4.1-flash
+engine_compat:
+  engine_type: strata
+n_default: 7
+n_max: 7
+download:
+  hf_repo: tencent/Hy4.1-flash
+  size_gb: 1.70
+vram_footprint_gb: variable
+status: incubating
+# The five draft layers Tencent ships in its checkpoint's last shard (model-00132-of-00132.safetensors: 91
+# model.dfly_layers.* tensors, 0.85B parameters, BF16). Each layer reads one of the trunk's indexed layers' cache (25, 29,
+# 33, 37, 41); a pass drafts up to 7 tokens (Tencent's config: block size 8, 7 logit-correction slots). Maya's packer
+# takes a drafter as a GGUF of its own kind and Maya's repo has none for this model, so the launcher's hy41_drafter.py
+# writes that GGUF around Tencent's tensors, values unchanged; maya-hy4 rounds the matrices to Q8_0 as it loads them.
+# maya-hy4 drafts with it under --dfly2, which the launcher passes (its --drafting auto takes a DFly2 drafter on one card
+# only). A draft below the engine's confidence floor ends the pass, so a step often drafts fewer than 7.
+requires_engine_min: null
+speculative_config_template: null   # N/A — Maya's engine, not vLLM
+local_model_path: null

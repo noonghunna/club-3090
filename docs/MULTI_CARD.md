@@ -76,6 +76,10 @@ or not yet at all. If you have the hardware, your run is the validation:
 |  | `strata-maya/hy4-flash-multi4-maya-m` | 🐣 incubating | 262144 | [multi4/maya-m/mtp.yml](../models/hy4-flash/strata-maya/compose/multi4/maya-m/mtp.yml) | [#1700](https://github.com/noonghunna/club-3090/discussions/1700) | host RAM ≥ 76 GB |
 |  | `strata-maya/hy4-flash-multi4-maya-s` | 🐣 incubating | 262144 | [multi4/maya-s/mtp.yml](../models/hy4-flash/strata-maya/compose/multi4/maya-s/mtp.yml) | [#1700](https://github.com/noonghunna/club-3090/discussions/1700) | host RAM ≥ 64 GB |
 |  | `strata-maya/hy4-flash-multi4-maya-xs` | 🐣 incubating | 262144 | [multi4/maya-xs/mtp.yml](../models/hy4-flash/strata-maya/compose/multi4/maya-xs/mtp.yml) | [#1700](https://github.com/noonghunna/club-3090/discussions/1700) | host RAM ≥ 52 GB |
+| **Hy4.1-Flash (220B MoE, Tencent)** | `strata-maya/hy41-flash-multi4-maya-l` | 🐣 incubating | 262144 | [multi4/maya-l/dfly2.yml](../models/hy4.1-flash/strata-maya/compose/multi4/maya-l/dfly2.yml) | [#1700](https://github.com/noonghunna/club-3090/discussions/1700) | host RAM ≥ 100 GB |
+|  | `strata-maya/hy41-flash-multi4-maya-m` | 🐣 incubating | 262144 | [multi4/maya-m/dfly2.yml](../models/hy4.1-flash/strata-maya/compose/multi4/maya-m/dfly2.yml) | [#1700](https://github.com/noonghunna/club-3090/discussions/1700) | host RAM ≥ 76 GB |
+|  | `strata-maya/hy41-flash-multi4-maya-s` | 🐣 incubating | 262144 | [multi4/maya-s/dfly2.yml](../models/hy4.1-flash/strata-maya/compose/multi4/maya-s/dfly2.yml) | [#1700](https://github.com/noonghunna/club-3090/discussions/1700) | host RAM ≥ 64 GB |
+|  | `strata-maya/hy41-flash-multi4-maya-xs` | 🐣 incubating | 262144 | [multi4/maya-xs/dfly2.yml](../models/hy4.1-flash/strata-maya/compose/multi4/maya-xs/dfly2.yml) | [#1700](https://github.com/noonghunna/club-3090/discussions/1700) | host RAM ≥ 52 GB |
 | **Inkling-Small (263B MoE, Thinking Machines)** | `llamacpp-club3090/inkling-small-multi4-iq4xs-moecache` | 🧪 experimental | 262144 | [multi4/unsloth-ud-iq4xs/moecache.yml](../models/inkling-small/llamacpp-club3090/compose/multi4/unsloth-ud-iq4xs/moecache.yml) | [#959](https://github.com/noonghunna/club-3090/discussions/959) | host RAM ≥ 121 GB |
 | **MiniMax-M3.1-Flash (428B MoE, MiniMax)** | `strata-maya/minimax31-flash-multi4-maya-s` | 🐣 incubating | 204800 | [multi4/maya-s/dspark.yml](../models/minimax-m3.1-flash/strata-maya/compose/multi4/maya-s/dspark.yml) | [#1700](https://github.com/noonghunna/club-3090/discussions/1700) | host RAM ≥ 102 GB |
 | **NemoChonk-Nano-95B-A7B (Mistral 5 Nano, 95.2B-A7B MoE)** | `strata-maya/nemochonk-nano-95b-a7b-multi4-maya-l` | 🐣 incubating | 262144 | [multi4/maya-l/mtp.yml](../models/nemochonk-nano-95b-a7b/strata-maya/compose/multi4/maya-l/mtp.yml) | [#1700](https://github.com/noonghunna/club-3090/discussions/1700) | host RAM ≥ 7 GB |
@@ -109,7 +113,7 @@ or not yet at all. If you have the hardware, your run is the validation:
 |  | `vllm/thinkingcap38-27b-multi4-ultrafast` | 🧪 experimental | 262144 | [multi4/autoround-int4/dflash2.yml](../models/thinkingcap-qwen3.8-27b/vllm/compose/multi4/autoround-int4/dflash2.yml) | [#1418](https://github.com/noonghunna/club-3090/discussions/1418) |  |
 |  | `vllm/thinkingcap38-27b-multi4-ultramax` | 🧪 experimental | 262144 | [multi4/fp8/dflash2.yml](../models/thinkingcap-qwen3.8-27b/vllm/compose/multi4/fp8/dflash2.yml) | [#1418](https://github.com/noonghunna/club-3090/discussions/1418) |  |
 
-55 slugs. Generated from the registry by `tools/docs/slug_tables.py`; don't edit by hand.
+59 slugs. Generated from the registry by `tools/docs/slug_tables.py`; don't edit by hand.
 <!-- END GENERATED: slug-table multi4 -->
 
 ### 8 cards
