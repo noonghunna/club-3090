@@ -1996,6 +1996,7 @@ class TestCatalogWired:
             "anbeeld-qwen-dflash": "DFlash",
             "gemma-dflash": "DFlash",
             "zlab-qwen-dflash": "DFlash",
+            "hy41-dfly21": "DFly2",
         }.items():
             assert _spec_label(self._label_entry("fp8", drafter=drafter)) == want, drafter
         # No drafter → the column shows an em-dash; the pure token is empty so the
@@ -2023,6 +2024,7 @@ class TestCatalogWired:
             "ngram-mod": "ngram",
             "dflash": "DFlash",
             "dflash2": "DFlash2",
+            "dfly2": "DFly2",
             "dspark": "DSpark",
         }.items():
             assert _spec_token("", spec_method) == want, spec_method

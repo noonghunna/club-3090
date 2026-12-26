@@ -545,6 +545,8 @@ def _spec_token(drafter: str, spec_method: str = "") -> str:
             return "DFlash2"
         if "dflash" in sm:
             return "DFlash"
+        if "dfly2" in sm:
+            return "DFly2"
         if "dspark" in sm:
             return "DSpark"
         return sm.split("-")[0] if sm else ""
@@ -552,6 +554,8 @@ def _spec_token(drafter: str, spec_method: str = "") -> str:
         return "DFlash2"          # generic dflash check — "dflash2" contains "dflash")
     if "dflash" in dr:
         return "DFlash"
+    if "dfly2" in dr:          # DFly2 / DFly2.1, Tencent's external drafter for Hy4.1-Flash
+        return "DFly2"
     if "dspark" in dr:
         # Like DFlash, DSpark is ALWAYS an external drafter — the DeepSeek-V4-Flash
         # GGUF carries no embedded nextn head (unsloth's conversion drops it), so there
