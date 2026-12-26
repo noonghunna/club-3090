@@ -1353,6 +1353,26 @@ baselines:
     tier: local
     # Owed before a promotion gate: verify-stress, soak-continuous, quality-test.sh.
 
+  llamacpp/muse-glimmer-1.5-30b-dual-q8:
+    # 2026-12-26 — the compose's defaults on its own boot through switch.sh on the pinned llama.cpp v1.2.0 image (GPU0 +
+    # GPU1, 230 W, layer split 1:1, -ub 64, DFlash-2 up to 7 tokens a step; ready in 8 s from page cache). bench.sh
+    # first, then verify-full.sh on the same boot: 7 pass, 0 fail, 4 n/a (Genesis, the budget step, the 2K-token
+    # coherence step at the default effort xhigh, vision); 8 / 0 / 3 on a second boot with ENABLE_THINKING=false.
+    # bench sends thinking off, served as effort low. Decode-class means; wall 50.77 / 85.81 (CV 5.0 / 1.0%).
+    # Decode at 10K / 90K depth 121.5 / 83.7 (prompted, one run at 90K). 16,384 / 17,030 MiB. Without the drafter:
+    # 27.6 / 27.7 (a trial server with the same flags, other card pair).
+    narr_tps: 51.25
+    code_tps: 88.24
+    ttft_ms: 182
+    prefill_tps: { 10k: 1213, 90k: 1108 }
+    date: 2026-12-26
+    engine_pin: "ghcr.io/ggml-org/llama.cpp@sha256:e9f4537d3414ae273e082ca8c75fef8f317d741d4e81a86dc43316c1b2110e33"
+    rig: "2x3090-nvlink"
+    power_cap_w: [230, 230]
+    submitted_by: "noonghunna"
+    tier: local
+    # Owed before a promotion gate: verify-stress, soak-continuous, quality-test.sh.
+
   qengine/muse-glimmer-1.5-30b-multi3:
     # 2026-12-24 — the compose's defaults on its own boot through switch.sh on the pinned QEngine 2.7.0 image (GPUs 0-2,
     # 230 W; cards 0 and 1 share NVLink, card 2 is on PCIe; GLIMMER_FRONT on: card 1 holds the window rings and copies

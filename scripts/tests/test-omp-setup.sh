@@ -189,6 +189,7 @@ PER_ID = {
     # The same model on QEngine's Glimmer engine (qengine/muse-glimmer-1.5-30b-{single,dual,multi3}, 🐣, 2026-12-24),
     # served under the model id: the template's levels, the fold sources QEngine's server takes that litellm names
     # (minimal -> low, max -> xhigh; the engine pair's `maps`), and the composes' REASONING_EFFORT xhigh. No off.
+    # llama.cpp (llamacpp/muse-glimmer-1.5-30b-dual-q8, 🐣, 2026-12-26) serves the same id with the same folds.
     "muse-glimmer-1.5-30b": (["low", "medium", "high", "xhigh", "max", "minimal"], "xhigh", "glimmer"),
 }
 # The client families, not the routes: which sit behind LiteLLM's Responses -> chat
@@ -237,7 +238,7 @@ PER_ID_ENGINES = {
     "nemochonk-compact": {"strata"},
     "nemochonk-gsq-rco-iq3_s": {"strata"},
     "glimmer-gsq-rco-iq3_s": {"strata"},
-    "muse-glimmer-1.5-30b": {"qengine"},
+    "muse-glimmer-1.5-30b": {"llama-cpp-local", "qengine"},
     "nemochonk-nano-95b-a7b": {"qengine", "strata-maya"},
 }
 

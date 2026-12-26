@@ -671,7 +671,8 @@ No four-card slug ships for this model. These rows are @eliasthomaidis's own `do
 
 ## Muse-Glimmer 1.5 30B (Meta, dense, vision)
 
-Meta's Muse-Glimmer 1.5 30B on Strata's `strata-glimmer` engine (GGUFs, DFlash-2 drafter, vision projector).
+Meta's Muse-Glimmer 1.5 30B on Strata's `strata-glimmer` engine (GGUFs, DFlash-2 drafter, vision projector), and on
+mainline llama.cpp (Unsloth's Q8_0 GGUF, DFlash-2 drafter, text only).
 
 ### Single-card (1× RTX 3090) — Strata
 
@@ -681,6 +682,12 @@ Meta's Muse-Glimmer 1.5 30B on Strata's `strata-glimmer` engine (GGUFs, DFlash-2
 | `strata/compose/single/ista-iq3s/dflash2.yml` (`strata/muse-glimmer-1.5-30b-iq3s-single`) — Strata **0.2.41** (`strata-glimmer` 0.1.93), ISTA-DASLab GSQ-RCO IQ3_S GGUF + DFlash-2 Q4_K drafter | reference rig (GPU0, RTX 3090, 230 W power limit) | q8_0 | 262144 | **51.41 / 87.17** decode (CV 0.6% / 0.1%) | 1,075 @10K · 952 @90K | 20,528 MiB | 2026-12-24 | 🐣 Incubating. Pin-bump boot on a fresh data volume, the card and limit of 0.2.40's 36.97 / 72.70 (prefill 886-894 / 797, 17,586 MiB): narrative +39%, code +20%, prefill +20%. Ready in 44 s; TTFT 71 / 70 ms; decode at depth 55.8 @10K, 48.2 @90K (prompted); server RSS 3.3 GiB. `verify-full`: 7 pass / 1 fail / 3 skipped, the failure step 6 at its 256-token cap (10 tries of its request: 1/10 pass at 256, 10/10 at 512). |
 | `strata/compose/single/ista-iq3s/dflash2.yml` (`strata/muse-glimmer-1.5-30b-iq3s-single`) — Strata **0.2.41** (`strata-glimmer` 0.1.93), ISTA-DASLab GSQ-RCO IQ3_S GGUF + DFlash-2 Q4_K drafter | reference rig (GPU0, RTX 3090, 230 W power limit) | q8_0 | 262144 | **51.35 / 86.75** decode (CV 0.4% / 0.1%) | 1,086 @10K · 966 @90K | 20,528 MiB | 2026-12-24 | 🐣 Incubating. Second boot, on the regular data volume: reproduces the row above within 0.8%. Ready in 20 s; TTFT 70 / 70 ms; decode at depth 59.7 @10K, 46.0 @90K (prompted); drafts accepted 12.3%. `verify-full` not run on this boot; on a third boot, with #2376's 512-token step-6 cap: 8 pass / 0 fail / 3 skipped on three runs. |
 | `strata/compose/single/ista-iq3s/dflash2.yml` (`strata/muse-glimmer-1.5-30b-iq3s-single`) — Strata **0.2.42** (`strata-glimmer` 0.1.94), ISTA-DASLab GSQ-RCO IQ3_S GGUF + DFlash-2 Q4_K drafter | reference rig (GPU0, RTX 3090, 230 W power limit) | q8_0 | 262144 | **51.22 / 86.74** decode (CV 0.5% / 0.2%; wall 51.04 / 85.83) | 1,052 @10K · 972 @90K | 20,548 MiB | 2026-12-24 | 🐣 Incubating. Pin-bump boot on a fresh data volume, same card and limit as 0.2.41's 51.41 / 87.17: the same speed. Ready in 36 s; TTFT 69 / 70 ms; decode at depth 49.6 @10K (CV 9.7%), 53.5 @90K (prompted, one run); drafts accepted 12.3% (engine decode 60.36, engine prefill 989.29); server RSS 3.3 GiB. `verify-full`: 9 pass / 0 fail / 2 skipped, vision 4/4. ⚠️ Quality, verify-stress and soak not run on this slug. |
+
+### Dual-card (2× RTX 3090) — llama.cpp
+
+| Compose | Rig | KV | Max ctx | Narr / Code TPS | PP tok/s | Peak VRAM | Date | Notes |
+| --- | --- | --- | ---: | ---: | ---: | ---: | --- | --- |
+| `llama-cpp/compose/dual/unsloth-q8/dflash2.yml` (`llamacpp/muse-glimmer-1.5-30b-dual-q8`) — llama.cpp **v1.2.0**, Unsloth Q8_0 GGUF + DFlash-2 Q8_0 drafter (up to 7 tokens a step), layer split 1:1, `-ub 64` | reference rig (GPU0 + GPU1, RTX 3090, 230 W power limit) | q8_0 | 262144 | **51.25 / 88.24** decode (CV 5.0% / 1.2%; wall 50.77 / 85.81) | 1,213 @10K · 1,108 @90K | 16,384 / 17,030 MiB | 2026-12-26 | 🐣 Incubating. Ready in 8 s (files in page cache); TTFT 182 / 176 ms; decode at depth 121.5 @10K (CV 5.5%), 83.7 @90K (prompted, one run). `verify-full`: 7 pass / 0 fail / 4 skipped (8 / 0 / 3 with `ENABLE_THINKING=false`); bench sends thinking off, served as effort low; text only on this release. Trial servers with the same flags: no drafter 27.6 / 27.7; depth 15 instead of 7, two card pairs: 45.1 and 42.4 narrative against 49.0 and 51.8, code equal, decode at 10K depth 162 and 158 against 122 and 125. ⚠️ Long-prompt recall depends on `-ub` (ggml-org/llama.cpp#35562): lines of a list found out of 60 at 131K / 250K tokens: 49 / 7 at 512, 57 / 38 at 128, 57 / 52 at 64, 58 / 59 at 32; prompt speed at 131K 1,243, 1,341, 1,066 and 723 tok/s. Quality, verify-stress and soak not run. |
 
 ---
 

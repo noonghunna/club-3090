@@ -10,6 +10,9 @@
 #     (strata/muse-glimmer-1.5-30b-iq3s-single).
 #   - QEngine's Glimmer engine (ghcr.io/bpx03/qengine, the `qengine` engine profile, 2.7.0+) from Meta's own INT4
 #     checkpoint with its assistant drafter, on one, two or three cards (qengine/muse-glimmer-1.5-30b-{single,dual,multi3}).
+#   - Mainline llama.cpp (the `llama-cpp-local` engine profile, release v1.1.1 on; text only until a release carries
+#     ggml-org/llama.cpp#35153) from Unsloth's Q8_0 GGUF with Meta's DFlash-2 drafter, on two cards
+#     (llamacpp/muse-glimmer-1.5-30b-dual-q8).
 schema_version: 1
 id: muse-glimmer-1.5-30b
 display_name: Muse-Glimmer 1.5 30B (Meta, dense, vision)
@@ -18,7 +21,8 @@ description: >-
   and 39 sliding-window layers of 2,048 tokens, GQA 32/2; 1M trained context; reasoning effort low /
   medium / high / xhigh, default xhigh, no thinking off; tool calls; image input), served from
   ISTA-DASLab's GSQ-RCO IQ3_S GGUF with Meta's DFlash-2 drafter by Strata's strata-glimmer engine on one 3090,
-  and from Meta's own INT4 checkpoint with its assistant drafter by QEngine on one, two or three cards.
+  from Meta's own INT4 checkpoint with its assistant drafter by QEngine on one, two or three cards,
+  and from Unsloth's Q8_0 GGUF with the DFlash-2 drafter by llama.cpp on two cards (text only).
 family: muse-glimmer-swa-dense
 # Arch: MuseGlimmerForConditionalGeneration (model_type muse_glimmer; text_config model_type muse_glimmer_text).
 facts_source:
@@ -66,6 +70,12 @@ effort:
     EFFORTS none / minimal -> low, max -> xhigh, EffortRules(levels low / medium / high /
     xhigh, unset xhigh, refuses=True): any other name is refused. Read in the pinned
     2.7.0-vision image's source; not yet wire-probed.
+    llama.cpp v1.2.0 (b13368), WIRE-PROBED 2026-12-26 through /apply-template and
+    /v1/chat/completions with the GGUF's own template: the four levels render four
+    different prompts, no effort is xhigh, minimal and max get a 400, an unknown name a
+    500, and thinking off is ignored (it runs at xhigh). The llama.cpp slug serves the
+    template with one block that folds those names as Strata and QEngine do
+    (llama-cpp/patches/glimmer15-gguf-reasoning-effort-template/PROVENANCE.md).
 
 weights:
   # ISTA-DASLab's GSQ-RCO GGUFs of Muse-Glimmer 1.5 30B, at the revision Strata 0.2.38 pins
@@ -90,6 +100,25 @@ weights:
     engine: strata
     kind: main
     manual_note: "🐣 ISTA-DASLab's GSQ-RCO IQ3_S GGUF of Meta Muse-Glimmer 1.5 30B (13.44 GB), Strata's own pick for a 16-24 GB card, with Meta's DFlash-2 drafter (Q4_K, 1.65 GB) and the ViT-G/14 vision projector (Q8_0, 2.06 GB) beside it. Strata's strata-glimmer engine (0.1.90 in the pinned 0.2.38 image) reads them; setup exports the tokenizer and chat template from the GGUF. The repo also holds IQ2_XS, IQ2_S, IQ3_XXS and a BF16 projector; `files:` scopes the fetch to this set. License: Apache-2.0, with Meta's Muse Glimmer 1.5 USAGE_POLICY.md."
+  # Unsloth's Q8_0 GGUF of Muse-Glimmer 1.5 30B with the DFlash-2 drafter at the same quant, at the repo's HEAD of
+  # 2026-12-21. The repo is a multi-quant bucket (the drafter sits in its dflash/ folder), so `files:` scopes the fetch;
+  # its picture projector (mmproj-Muse-Glimmer-1.5-30B-Q8_0.gguf, 2.06 GB) is left out until the pinned llama.cpp reads
+  # it. Sizes: DECIMAL GB, the repo's byte counts: 29.612982336 + 2.959526912.
+  unsloth-q8:
+    path: muse-glimmer-1.5-30b-gguf/unsloth-q8
+    local_subdir: muse-glimmer-1.5-30b-gguf/unsloth-q8
+    size_gb: 32.57
+    format: gguf
+    status: incubating
+    hf_repo: unsloth/Muse-Glimmer-1.5-30B-GGUF
+    revision: 3fd47b689ebdc2e160b537717cae869a85e1811a
+    files:
+      - Muse-Glimmer-1.5-30B-Q8_0.gguf
+      - dflash/dflash-Muse-Glimmer-1.5-30B-Q8_0.gguf
+    verify_glob: "Muse-Glimmer-1.5-30B-Q8_0.gguf"
+    engine: llama-cpp
+    kind: main
+    manual_note: "🐣 Unsloth's Q8_0 GGUF of Meta Muse-Glimmer 1.5 30B (29.61 GB: every weight matrix Q8_0, the norms F32) with Meta's DFlash-2 drafter, also Q8_0 (2.96 GB). Two 24 GB cards: it doesn't fit one. License: Apache-2.0, with Meta's Muse Glimmer 1.5 USAGE_POLICY.md."
   # Meta's own INT4 checkpoint of Muse-Glimmer 1.5 30B and its assistant (the DFlash2 drafter), at the revisions
   # QEngine 2.7.0 was tested with (upstream docs/models/muse-glimmer-1.5.md: "I tested these revisions"). Both
   # quantization-aware trained, read by QEngine's Glimmer engine (libqglimmer.so) with no conversion. Sizes: DECIMAL

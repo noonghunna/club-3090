@@ -1484,7 +1484,7 @@
    "status": "first-batch",
    "description": "Server-default thinking mode for requests that don't set their own.",
    "type": "bool",
-   "unset": "the compose default: true on the Qwen3.8 family and Nemotron, false on vllm/thinkingcap-dual-w4a8; Strata: thinking on (the template's default); QEngine: true (--think 1); Project Maya: thinking on (effort max on GLM-5.3-Flash, high on DeepSeek-V4.1-Flash; auto on MiniMax-M3.1-Flash, where the model decides); llama.cpp: the compose's own default row (thinking on Qwen3.8-27B, MiMo and Qwen3.6-35B-A3B; instruct on Qwen3.8-Flash-Next and Gemma-4-12B)",
+   "unset": "the compose default: true on the Qwen3.8 family and Nemotron, false on vllm/thinkingcap-dual-w4a8; Strata: thinking on (the template's default); QEngine: true (--think 1); Project Maya: thinking on (effort max on GLM-5.3-Flash, high on DeepSeek-V4.1-Flash; auto on MiniMax-M3.1-Flash, where the model decides); llama.cpp: the compose's own default row (thinking on Qwen3.8-27B, MiMo, Qwen3.6-35B-A3B and Muse-Glimmer 1.5; instruct on Qwen3.8-Flash-Next and Gemma-4-12B)",
    "engines": [
     "llamacpp",
     "qengine",
@@ -2511,6 +2511,48 @@
     {
      "match": {
       "engine": [
+       "llamacpp"
+      ],
+      "model": [
+       "muse-glimmer-1.5-30b"
+      ]
+     },
+     "enforced": "boot",
+     "values": [
+      "true",
+      "false"
+     ],
+     "spelling": {
+      "on": "true",
+      "off": "false"
+     },
+     "default": "true",
+     "source": {
+      "file": "models/muse-glimmer-1.5-30b/llama-cpp/compose/dual/unsloth-q8/dflash2.yml",
+      "what": "the entrypoint picks the default effort from it: false -> low (Muse-Glimmer 1.5 has no thinking off), true (the default) -> xhigh, the template's default; anything else stops the boot. REASONING_EFFORT wins when set. A request's own effort, or enable_thinking false (served as low), wins over both"
+     },
+     "checks": [
+      {
+       "kind": "shell",
+       "compose": "models/muse-glimmer-1.5-30b/llama-cpp/compose/dual/unsloth-q8/dflash2.yml",
+       "from": "^\\s*case \"\\$\\$\\{ENABLE_THINKING",
+       "to": "^\\s*esac",
+       "accept": [
+        "true",
+        "false"
+       ],
+       "reject": [
+        "off",
+        "no",
+        "1",
+        "True"
+       ]
+      }
+     ]
+    },
+    {
+     "match": {
+      "engine": [
        "vllm"
       ],
       "model": [
@@ -2747,7 +2789,7 @@
    "status": "first-batch",
    "description": "Server-default reasoning effort for requests that don't send their own.",
    "type": "enum",
-   "unset": "the compose default: low (Qwen3.8 vLLM/SGLang/QEngine, Inkling-Small), medium (Qwen3.8 llama.cpp), max (GLM-5.3-Flash); Strata: the model template's own default (high for Flash-Next, NemoChonk, Inkling-2-Mini and Qwen4; Maya varies); Project Maya: max for GLM-5.3-Flash (the launcher's default, as the other GLM-5.3-Flash slugs), high for DeepSeek-V4.1-Flash (Maya's own), auto for MiniMax-M3.1-Flash (Maya's own: its adaptive thinking)",
+   "unset": "the compose default: low (Qwen3.8 vLLM/SGLang/QEngine, Inkling-Small), medium (Qwen3.8 llama.cpp), xhigh (Muse-Glimmer 1.5 on QEngine and llama.cpp), max (GLM-5.3-Flash); Strata: the model template's own default (high for Flash-Next, NemoChonk, Inkling-2-Mini and Qwen4; Maya varies); Project Maya: max for GLM-5.3-Flash (the launcher's default, as the other GLM-5.3-Flash slugs), high for DeepSeek-V4.1-Flash (Maya's own), auto for MiniMax-M3.1-Flash (Maya's own: its adaptive thinking)",
    "engines": [
     "llamacpp",
     "qengine",
@@ -3114,6 +3156,49 @@
         "off",
         "0.5",
         "extreme"
+       ]
+      }
+     ]
+    },
+    {
+     "match": {
+      "engine": [
+       "llamacpp"
+      ],
+      "model": [
+       "muse-glimmer-1.5-30b"
+      ]
+     },
+     "enforced": "boot",
+     "values": [
+      "low",
+      "medium",
+      "high",
+      "xhigh"
+     ],
+     "source": {
+      "file": "models/muse-glimmer-1.5-30b/llama-cpp/compose/dual/unsloth-q8/dflash2.yml",
+      "what": "`case \"$$_e\" in low|medium|high|xhigh) ;; *) exit 1`, the template's four levels, exported as the reasoning_effort in LLAMA_ARG_CHAT_TEMPLATE_KWARGS, llama-server's default for requests that send none; unset = xhigh (the template's default), or low with ENABLE_THINKING=false. A request may also send none / minimal (served as low) and max (as xhigh)"
+     },
+     "checks": [
+      {
+       "kind": "shell",
+       "compose": "models/muse-glimmer-1.5-30b/llama-cpp/compose/dual/unsloth-q8/dflash2.yml",
+       "from": "^\\s*case \"\\$\\$\\{ENABLE_THINKING",
+       "to": "^\\s*export LLAMA_ARG_CHAT_TEMPLATE_KWARGS",
+       "accept": [
+        "low",
+        "medium",
+        "high",
+        "xhigh"
+       ],
+       "reject": [
+        "max",
+        "minimal",
+        "none",
+        "off",
+        "XHIGH",
+        "x"
        ]
       }
      ]
