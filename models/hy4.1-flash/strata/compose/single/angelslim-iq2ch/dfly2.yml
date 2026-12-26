@@ -61,12 +61,26 @@ services:
       DRAFTING: "${DRAFTING:-auto}"
       STRATA_START_GPUS: "${STRATA_START_GPUS:-0}"
       API_KEY: "${STRATA_API_KEY:-club-3090-strata-local-key}"
+      # Not settings here: forwarded so that one set in the shell stops the boot instead of doing nothing (strata_config.py)
+      TEMP:
+      TOP_P:
+      TOP_K:
+      MIN_P:
+      PRESENCE_PENALTY:
+      REPEAT_PENALTY:
+      SERVED_NAME:
     # The data volume is the Flash-Next Strata slugs' (the launchers set CLUB3090_DATA_DIR; a bare `docker compose`
     # falls back to their folder in the repo): one Strata install, its own preset for this model.
     volumes:
       - "${MODEL_DIR:-../../../../../../models-cache}/hy4.1-flash-gguf:/gguf:ro"
-      # the drafter once more, under a name without "dfly2.1" (see the launcher)
-      - "${MODEL_DIR:-../../../../../../models-cache}/hy4.1-flash-gguf/Hy4.1-flash-DFly2.1-Q8_0.gguf:/companions/hy41-drafter-q8_0.gguf:ro"
+      # the drafter once more, under a name without "dfly2.1" (see the launcher). Long form, so that a missing file is an
+      # error: the short form has Docker make a root-owned folder with its name in the weights folder
+      - type: bind
+        source: "${MODEL_DIR:-../../../../../../models-cache}/hy4.1-flash-gguf/Hy4.1-flash-DFly2.1-Q8_0.gguf"
+        target: /companions/hy41-drafter-q8_0.gguf
+        read_only: true
+        bind:
+          create_host_path: false
       - "${STRATA_DATA_DIR:-${CLUB3090_DATA_DIR:-../../../../../qwen3.8-flash-next/strata}/strata-data-v2}/single:/data"
       - "${STRATA_DATA_DIR:-${CLUB3090_DATA_DIR:-../../../../../qwen3.8-flash-next/strata}/strata-data-v2}/Strata-data:/data/Strata-data"
       - "../../../../../qwen3.8-flash-next/strata/launcher/strata-entrypoint.sh:/opt/club3090/strata-entrypoint.sh:ro"

@@ -192,11 +192,8 @@ if [ "$FAMILY" = hy4-flash ]; then
     [ -f "/gguf/$f" ] || { echo "[strata-recipe] missing $f in the mounted model folder: bash scripts/setup.sh strata/hy41-flash-iq2ch-single fetches it" >&2; exit 1; }
     ln -s "/gguf/$f" "$view/$f"
   done
-  if [ -f /companions/hy41-drafter-q8_0.gguf ]; then
-    ln -s /companions/hy41-drafter-q8_0.gguf "$view/Hy4.1-flash-DFly2.1-Q8_0.gguf"
-  else
-    echo "[strata-recipe] no drafter file: starting without drafting" >&2
-  fi
+  [ -f /companions/hy41-drafter-q8_0.gguf ] || { echo "[strata-recipe] the drafter file isn't mounted: bash scripts/setup.sh strata/hy41-flash-iq2ch-single fetches it" >&2; exit 1; }
+  ln -s /companions/hy41-drafter-q8_0.gguf "$view/Hy4.1-flash-DFly2.1-Q8_0.gguf"
   workers=$(( $(nproc) / 2 ))
   [ "$workers" -le 12 ] || workers=12
   [ "$workers" -ge 4 ] || workers=4
