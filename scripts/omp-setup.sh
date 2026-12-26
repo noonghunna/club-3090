@@ -186,6 +186,8 @@ MODEL_FAMILIES = [
     # is the conservative side of an unprobed claim; no thinking_token_budget (the model has no Qwen budget hook).
     # QEngine's Glimmer engine (qengine/muse-glimmer-1.5-30b-{single,dual,multi3}, 🐣, 2026-12-24) serves the model id
     # itself, renders the same template and folds the same names (server/formats/glimmer.py; engines/qengine.yml).
+    # llama.cpp (llamacpp/muse-glimmer-1.5-30b-dual-q8, 🐣, 2026-12-26) serves the same id; its template carries the folds
+    # (engines/llama-cpp-local.yml by_model).
     {"models": ["muse-glimmer-1.5-30b"],
      "maxTokens": 32768,
      "compat": {"supportsReasoningEffort": True, "qwenTemplateReasoningEffort": True,

@@ -1,0 +1,170 @@
+# ===========================================================================
+# Profile (at-a-glance):
+#   Model:     Muse-Glimmer 1.5 30B (Meta), Unsloth's Q8_0 GGUF (unsloth/Muse-Glimmer-1.5-30B-GGUF @3fd47b68,
+#              29.61 GB) with Meta's DFlash-2 drafter, also Q8_0 (2.96 GB)
+#   Engine:    llama.cpp mainline — the shared `llama-cpp-local` pin (build = engines/llama-cpp-local.yml install.spec)
+#   Topology:  Two 24 GB cards, layer split (-sm layer -ts 1,1), everything in VRAM; no NVLink or P2P needed
+#   Drafter:   DFlash-2 (Meta's 5-layer draft model, --spec-type draft-dflash2), up to 7 tokens a step.
+#              SPEC_N=<1-15> sets the depth; SPEC_N=0 or SPEC=off turns it off and frees its memory
+#   KV:        q8_0 K + q8_0 V; only the 13 global layers grow with the conversation (1.85 GB at 262,144 tokens)
+#   Vision:    no. The pinned llama.cpp release refuses this model's picture file (`unknown projector type:
+#              muse-glimmer-1.5`); ggml-org/llama.cpp#35153 adds it after v1.2.0 (docs/UPSTREAM.md)
+#   Template:  the GGUF's own (Meta's), vendored with one block that folds the effort names
+#              (patches/glimmer15-gguf-reasoning-effort-template)
+#   Thinking:  the model always reasons. ENABLE_THINKING=false, and a request's thinking off, run at effort low
+#   Max ctx:   262144 (the model's limit is 1,048,576)
+#   Genesis:   N/A — llama.cpp engine
+#   Status:    🐣 Incubating
+#   Caveats:   Text only. Long prompts lose some detail: at 250K tokens 52 of 60 lines of a list were found, at 131K 57
+#              (see "Why -ub 64"; UBATCH_SIZE=32 finds 59 and reads prompts 32% slower). A request with tools and
+#              `tool_choice: "none"` gets HTTP 500 (ggml-org/llama.cpp#35191): leave the tools out. One boot's numbers;
+#              verify-stress, soak and quality-test.sh are owed before a promotion
+#   Engine-profile: llama-cpp-local
+#   Best for:  Muse-Glimmer 1.5 30B at 8 bits on two cards. For speed, or for pictures, use
+#              qengine/muse-glimmer-1.5-30b-dual (Meta's INT4)
+# ---------------------------------------------------------------------------
+# Requires-min-vram-gb: 24
+# Requires-min-gpu-count: 2
+#
+# The model: 52 dense layers, every fourth one attending to the whole conversation (13) and the rest to the last 2,048
+# tokens (39); 32 query and 2 K/V heads of 128. So K/V grows by 13 x 2 x 128 x 2 = 6,656 values a token, 7,072 bytes
+# at q8_0. The 39 sliding-window layers keep a fixed window.
+#
+# Layer split: each card computes its own layers in turn, so one conversation is not faster than on one card; the
+# second card is there because 32.6 GB of model and drafter don't fit one. An even split puts
+# 16,362 / 16,972 MiB on the cards at start (the drafter is split over both), so over 7,000 MiB stay free on each.
+#
+#   bash scripts/setup.sh llamacpp/muse-glimmer-1.5-30b-dual-q8          # 32.6 GB: the model and its drafter
+#   bash scripts/switch.sh --force llamacpp/muse-glimmer-1.5-30b-dual-q8
+#
+# Why -ub 64: llama.cpp's CUDA flash attention adds up its result in half precision, so in a long prompt many small
+# contributions are rounded away and the model silently stops finding details (ggml-org/llama.cpp#35562; the fix, #35767,
+# was closed unmerged). Smaller micro-batches lose less. Lines found out of 60 in a list of near-identical lines, this
+# compose's model, drafter and layer split on two RTX 3090s, v1.2.0, 2026-12-26:
+#   -ub     131K tokens   250K tokens   prompt tok/s at 131K (same two cards, one server at a time)
+#   512     49            7             1,243
+#   128     57            38            1,341
+#   64      57            52            1,066      <- the default
+#   32      58            59            723
+# UBATCH_SIZE=32 is the setting for prompts well past 131K whose details matter. All the misses at 64 are in the last
+# half of the list. The upstream report found every fact at -ub 512 when they
+# sat in ordinary text, so a single-needle test (verify-full, verify-stress) can pass and not show this.
+#
+# Knobs (all optional):
+#   ENABLE_THINKING   true (default) | false: the default effort becomes low (this model has no thinking off)
+#   REASONING_EFFORT  low | medium | high | xhigh (default, the template's): for requests that send none; a request's
+#                     own effort wins. Requests may also send none / minimal (served as low) and max (as xhigh)
+#   SPEC_N / SPEC     draft depth (7), 0 or SPEC=off = no drafter. 15 wrote prose slower (45 / 42 tok/s against 49 / 52 on
+#                     two card pairs), code the same, and replies after a 10K prompt faster (162 / 158 against 122 / 125)
+#   CTX_SIZE          -c (262144)
+#   BATCH_SIZE / UBATCH_SIZE   -b / -ub (2048 / 64). A larger UBATCH_SIZE reads prompts faster and loses recall in long
+#                     ones: see "Why -ub 64"
+#   KV_TYPE           --cache-type-k/v (q8_0)
+#   NP                parallel slots -np (1); more slots divide the context
+#   SPLIT_MODE / TENSOR_SPLIT  -sm / -ts (layer / 1,1). Not `tensor`: with DFlash-2 it stops the server
+#                     (ggml-org/llama.cpp#28777)
+#   TEMP / TOP_P / TOP_K / MIN_P   sampler defaults, Meta's: 1.0 / 0.95 / 64 / 0.0
+#   GGUF_FILE / DRAFT_FILE   paths under /models
+#   SERVED_NAME       --alias (muse-glimmer-1.5-30b)
+#   PORT              host port (8285)
+#   CUDA_VISIBLE_DEVICES   which two cards (0,1)
+
+services:
+  llama-cpp-muse-glimmer-15:
+    # The launchers inject the engine profile's install.spec; this default mirrors it for a direct `docker compose` run.
+    image: ${LLAMACPP_IMAGE:-ghcr.io/ggml-org/llama.cpp@sha256:e9f4537d3414ae273e082ca8c75fef8f317d741d4e81a86dc43316c1b2110e33}
+    container_name: "${ESTATE_CONTAINER:-llama-cpp-muse-glimmer-1.5-30b-dual}"
+    restart: ${CLUB3090_RESTART:-unless-stopped}
+    init: true
+    ports:
+      - "${BIND_HOST:-0.0.0.0}:${ESTATE_PORT:-${PORT:-8285}}:8080"
+    volumes:
+      - "${MODEL_DIR:-../../../../../../models-cache}:/models:ro"
+      # The GGUF's own template plus one block: thinking off, none and minimal run as low, max as xhigh.
+      - ../../../patches/glimmer15-gguf-reasoning-effort-template/chat_template.jinja:/etc/glimmer15-gguf-chat-template.jinja:ro
+    environment:
+      # Docker forwards only what is listed here; the entrypoint reads these inside the container.
+      - SPEC_N
+      - SPEC=${SPEC:-}
+      - ENABLE_THINKING
+      - REASONING_EFFORT
+      - CUDA_VISIBLE_DEVICES=${ESTATE_GPUS:-${CUDA_VISIBLE_DEVICES:-0,1}}
+    entrypoint:
+      - /bin/bash
+      - -c
+      - |
+        # The default effort, for requests that send none.
+        case "$${ENABLE_THINKING:-true}" in
+          true)  _e="$${REASONING_EFFORT:-xhigh}" ;;
+          false) _e="$${REASONING_EFFORT:-low}" ;;
+          *) echo "[thinking] ENABLE_THINKING='$${ENABLE_THINKING}' must be true or false." >&2; exit 1 ;;
+        esac
+        case "$$_e" in
+          low|medium|high|xhigh) ;;
+          *) echo "[thinking] REASONING_EFFORT='$$_e' must be low, medium, high or xhigh." >&2; exit 1 ;;
+        esac
+        export LLAMA_ARG_CHAT_TEMPLATE_KWARGS="{\"reasoning_effort\":\"$$_e\"}"
+        echo "[thinking] default effort: $$_e (this model always reasons)" >&2
+        # Drafter toggle: SPEC_N=<n> sets the depth; SPEC_N=0 or SPEC=off removes the drafter flags, because at depth 0
+        # llama-server still loads the draft model.
+        _spec_n="$${SPEC_N:-7}"
+        case "$${SPEC:-}" in off|OFF|Off|false|no|0) _spec_n=0 ;; esac
+        case "$$_spec_n" in ""|*[!0-9]*)
+          echo "[spec] SPEC_N='$$_spec_n' is not a non-negative integer." >&2
+          echo "[spec] Fix: SPEC_N=<n> sets depth; SPEC_N=0 (or SPEC=off) disables." >&2
+          exit 1 ;;
+        esac
+        if [ "$$_spec_n" -gt 0 ]; then
+          echo "[spec] drafter ON (SPEC_N=$$_spec_n, DFlash-2)" >&2
+          exec /app/llama-server "$$@"
+        fi
+        ARGS=(); _skip=0
+        for _a in "$$@"; do
+          if [ "$$_skip" = 1 ]; then _skip=0; continue; fi
+          case "$$_a" in
+            --spec-type|--spec-draft-model|--spec-draft-n-max|--spec-draft-ngl) _skip=1; continue ;;
+          esac
+          ARGS+=("$$_a")
+        done
+        echo "[spec] drafter OFF (SPEC_N=0 / SPEC=off) - drafter flags removed" >&2
+        exec /app/llama-server "$${ARGS[@]}"
+      - --
+    command: >-
+      --host 0.0.0.0
+      --port 8080
+      -m /models/${GGUF_FILE:-muse-glimmer-1.5-30b-gguf/unsloth-q8/Muse-Glimmer-1.5-30B-Q8_0.gguf}
+      --alias ${SERVED_NAME:-muse-glimmer-1.5-30b}
+      -b ${BATCH_SIZE:-2048}
+      -ub ${UBATCH_SIZE:-64}
+      -ngl 99
+      -sm ${SPLIT_MODE:-layer}
+      -ts ${TENSOR_SPLIT:-1,1}
+      -fa on
+      --cache-type-k ${KV_TYPE:-q8_0}
+      --cache-type-v ${KV_TYPE:-q8_0}
+      -np ${NP:-1}
+      -c ${CTX_SIZE:-262144}
+      --jinja
+      --chat-template-file /etc/glimmer15-gguf-chat-template.jinja
+      --spec-type draft-dflash2
+      --spec-draft-model /models/${DRAFT_FILE:-muse-glimmer-1.5-30b-gguf/unsloth-q8/dflash/dflash-Muse-Glimmer-1.5-30B-Q8_0.gguf}
+      --spec-draft-ngl 99
+      --spec-draft-n-max ${SPEC_N:-7}
+      --temp ${TEMP:-1.0}
+      --top-p ${TOP_P:-0.95}
+      --top-k ${TOP_K:-64}
+      --min-p ${MIN_P:-0.0}
+    deploy:
+      resources:
+        reservations:
+          devices:
+            - driver: nvidia
+              count: all
+              capabilities: [gpu]
+    healthcheck:
+      # The container's own address, not localhost: a loopback probe passes while docker's port forward reaches nothing.
+      test: ["CMD-SHELL", "curl -sf \"http://$${HOSTNAME:-$$(hostname)}:8080/health\" || exit 1"]
+      interval: 30s
+      timeout: 10s
+      retries: 5
+      start_period: 600s

@@ -57,6 +57,12 @@ supported_model_families:
                           # Every release from v1.1.1 (b12977) on carries it. So
                           # `llamacpp/qwen4-35b-a3b-dual-udq4km` is 🧪 experimental, not ⏸️: it
                           # can boot, and it has (2026-12-04). docs/UPSTREAM.md carries the bump row.
+  - muse-glimmer-swa-dense # Muse-Glimmer 1.5 30B (GGUF arch `muse-glimmer`), text only: release v1.2.0 refuses the 1.5
+                          # picture projector (ggml-org#35153 came after it). Runs with the DFlash-2 drafter
+                          # (`--spec-type draft-dflash2`), whose GGUF ships in the weights variant
+# Card counts the engine runs a family on, where the model profile's valid_tp (its other engines) says less. Layer split.
+valid_tp_by_family:
+  muse-glimmer-swa-dense: [1, 2]
 features: {}
 supported_kv_formats:
   - fp16                  # llama.cpp default when no -ctk/-ctv is passed (DeepSeek-Flash offload slugs)
@@ -79,6 +85,21 @@ required_genesis: false
 effort:
   off_switch: enable-thinking-kwarg
   by_model:
+    muse-glimmer-1.5-30b:
+      default_when_unset: xhigh
+      # `none` is thinking off, which this model doesn't have: the slug's template renders it as low, so it still reasons.
+      supports_none: false
+      maps: {minimal: low, max: xhigh}
+      evidence: >-
+        WIRE-PROBED 2026-12-26 on v1.2.0 (b13368) through /apply-template and
+        /v1/chat/completions, with the template the slug serves (the GGUF's own
+        plus one block, models/muse-glimmer-1.5-30b/llama-cpp/patches/
+        glimmer15-gguf-reasoning-effort-template/PROVENANCE.md): no effort is
+        xhigh; none, minimal and enable_thinking false render byte for byte as
+        low, max as xhigh; an unknown name gets the template's 500. The GGUF's
+        template on its own runs none and thinking off at xhigh and answers
+        minimal and max with a 400. The compose sets the default effort
+        (REASONING_EFFORT, xhigh, the template's own).
     qwen4-35b-a3b:
       default_when_unset: high
       evidence: >-

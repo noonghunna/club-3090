@@ -10204,6 +10204,38 @@ entries:
     gateway: false
     serve_aliases: []
     category: frontier
+  llamacpp/muse-glimmer-1.5-30b-dual-q8:
+    origin: core
+    model: muse-glimmer-1.5-30b
+    weights_variant: unsloth-q8
+    workload: long-ctx-single
+    engine: llama-cpp-local
+    drafter: null
+    spec_method: dflash2
+    kv_format: q8_0
+    act_format: 16bit
+    act8_capable: false
+    offload: null
+    moe_cache: false
+    vision: false
+    host_ram_gb: null
+    kv_offload: null
+    chat_template: native
+    tp: 2
+    max_ctx: 262144
+    max_num_seqs: 1
+    mem_util: null
+    compose_path: models/muse-glimmer-1.5-30b/llama-cpp/compose/dual/unsloth-q8/dflash2.yml
+    requires_nvlink: false
+    requires_homogeneous_arch: false
+    required_engine_features: []
+    default_port: 8285
+    kvcalc_key: SKIP
+    status: incubating
+    status_note: "🐣 Incubating: Muse-Glimmer 1.5 30B at Unsloth's Q8_0 with Meta's DFlash-2 drafter (up to 7 tokens a step) on two 24 GB cards, mainline llama.cpp v1.2.0, layer split, q8_0 KV @262144. Text only: this release can't read the model's picture file. -ub 64 on purpose: llama.cpp's CUDA flash attention loses details in long prompts (ggml-org/llama.cpp#35562); at 250K tokens 52 of 60 list lines were found at 64, 7 at 512, 59 at 32 (UBATCH_SIZE=32, prompts 32% slower). Always reasons; thinking off runs at effort low. 2026-12-26 on two RTX 3090s at 230 W: 51.25 / 88.24 tok/s narrative / code, prefill 1,213 @10K and 1,108 @90K, 16,384 / 17,030 MiB; verify-full 7 pass / 0 fail / 4 n/a. Owed before a promotion: verify-stress, soak-continuous, quality-test.sh."
+    weights_companions: []
+    gateway: false
+    serve_aliases: []
   qengine/nemochonk-nano-95b-a7b-dual:
     origin: core
     model: nemochonk-nano-95b-a7b

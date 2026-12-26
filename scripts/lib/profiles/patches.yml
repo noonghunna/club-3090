@@ -520,6 +520,62 @@ patches:
       drop_when: "unsloth's GGUF template accepts minimal and max (or stops raising on unknown efforts), or the pinned mainline llama-server gains an effort allow-list. Re-vendor from the GGUF if unsloth re-pushes it with a changed template."
     status: verified
 
+  - id: glimmer15-gguf-reasoning-effort-template
+    model: [muse-glimmer-1.5-30b]
+    files:
+      - models/muse-glimmer-1.5-30b/llama-cpp/patches/glimmer15-gguf-reasoning-effort-template/chat_template.jinja
+    load_bearing_when:
+      - composes:
+          - llamacpp/muse-glimmer-1.5-30b-dual-q8
+        reason: >-
+          The template embedded in Unsloth's Muse-Glimmer 1.5 GGUFs (Meta's own, sha256
+          ea996e9c…f5be3) knows low / medium / high / xhigh and no thinking off. On llama.cpp
+          v1.2.0 that means thinking off and a top-level `none` run at xhigh, the slowest level,
+          and `minimal` and `max` get HTTP 400 (measured 2026-12-26). Strata and QEngine serve
+          the same model with none / minimal as low and max as xhigh, and our agent setups offer
+          minimal and max for its model id. The override is the GGUF's own template plus one block
+          with those folds; the four levels render byte-identically to stock, and an unknown
+          name is still rejected.
+        evidence: "models/muse-glimmer-1.5-30b/llama-cpp/patches/glimmer15-gguf-reasoning-effort-template/PROVENANCE.md"
+    delivery:               # DEPRECATED/READ-ONLY (test-only) -- see header
+      dockerfile_bake: false
+      entrypoint_invoke: false
+      genesis: false
+    delivery_gaps: []
+    delivery_mechanism: chat_template
+    delivery_spec:
+      jinja: models/muse-glimmer-1.5-30b/llama-cpp/patches/glimmer15-gguf-reasoning-effort-template/chat_template.jinja
+      mounted_at: /etc/glimmer15-gguf-chat-template.jinja
+      mount_mode: ro
+      invoke: --chat-template-file /etc/glimmer15-gguf-chat-template.jinja
+      wired_at: [volumes, command]
+      note: >-
+        Mounted read-only and selected with --chat-template-file next to --jinja, so llama-server
+        renders it instead of the GGUF's embedded copy. A GGUF_FILE override still gets this
+        template, so point it only at another Muse-Glimmer 1.5 GGUF.
+    drift_guard:
+      kind: behavioral
+      check: >-
+        scripts/tests/test-glimmer15-gguf-template.sh is the offline half: the vendored file with
+        its club-3090 block removed must hash to the recorded GGUF template (ea996e9c…f5be3);
+        it renders none == minimal == thinking off == low and max == xhigh, and a bogus value
+        still raises; every compose that mounts the file selects it with --chat-template-file;
+        and, when MODEL_DIR is exported and the GGUF is there, its embedded template must still
+        hash to the recorded one. Live: GET /props must return the template with the club-3090
+        PATCH marker, and a request with reasoning_effort minimal / max must return HTTP 200. Any
+        behavioral/TPS comparison the guard performs MUST use the SELF-CONTAINED
+        symmetric restart+settle protocol: identical docker restart on BOTH arms ->
+        healthy -> fixed 60s settle -> >=3 bench.sh runs/arm -> compare the grand mean,
+        never a single run.
+      on_fail: capability-degraded   # serves the stock template: thinking off runs at xhigh, minimal / max return HTTP 400
+    capability: chat-template-override
+    foundational: false
+    upstream:
+      ref: "unsloth/Muse-Glimmer-1.5-30B-GGUF embedded tokenizer.chat_template (Q8_0, read 2026-12-26); no upstream issue filed"
+      status: local-vendored
+      drop_when: "Meta's or Unsloth's template gains a thinking-off switch and accepts minimal and max, or llama-server folds unsupported efforts to the nearest level itself."
+    status: verified
+
   - id: swift15-gguf-reasoning-effort-template
     model: [qwen3.8-27b]
     files:
