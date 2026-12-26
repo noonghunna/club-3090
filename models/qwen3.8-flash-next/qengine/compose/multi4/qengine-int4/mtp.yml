@@ -459,7 +459,7 @@ services:
     healthcheck:
       # The image has no curl. The container's own hostname, not loopback, so a bad bind
       # address can't look healthy.
-      test: ["CMD-SHELL", "python3 -c \"import os, urllib.request; urllib.request.urlopen('http://' + os.environ['HOSTNAME'] + ':8080/health', timeout=4)\""]
+      test: ["CMD-SHELL", "python3 -c \"import os, socket, urllib.request; urllib.request.urlopen('http://' + (os.environ.get('HOSTNAME') or socket.gethostname()) + ':8080/health', timeout=4)\""]
       interval: 30s
       timeout: 5s
       retries: 3
