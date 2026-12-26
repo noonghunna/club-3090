@@ -159,15 +159,18 @@ def pack(f: dict[str, Path], d: Path, repack: bool) -> Path:
 def config(tag: str, d: Path, p: Path, a) -> Path:
     gpus = [int(g) for g in a.gpus.split(",") if g.strip() != ""]
     keys, sampling, args, env, notes = hy4_settings.settings()   # checked once already at the start of main()
+    tp_args, tp_env = hy4_settings.card_layout(len(gpus))
+    args, env = args + tp_args, {**env, **tp_env}
     quant, full, _, _ = WEIGHTS[tag]
     cfg = {
         "exe": str(MAYA / "build/maya-hy4"),
         # Maya's setup for its sizes' standard layout: the pack, the context and an expert profile where the release
         # ships one (v1.1.68 has none: maya.py passes it only when data/expert-profile-hy4.bin exists); no
-        # --gpus (the server shows the engine only the config's "gpu" cards and it takes all it sees), no --tp (auto:
-        # tensor parallel over the largest group of equal GPUs, the layers split where no group fits), no
-        # --reserve-gb (the engine picks it at every start). Drafting (--mtp), the prompt chunk (--chunk), the CPU
-        # lane, KV rows and pictures come from hy4_settings.py
+        # --gpus (the server shows the engine only the config's "gpu" cards and it takes all it sees), no
+        # --reserve-gb (the engine picks it at every start). --tp only on two cards (hy4_settings.card_layout()):
+        # elsewhere the engine's auto, tensor parallel over the largest group of equal GPUs, the layers split where no
+        # group fits. Drafting (--mtp), the prompt chunk (--chunk), the CPU lane, KV rows and pictures come from
+        # hy4_settings.py
         "args": ["--pack", str(p), "--max-context", str(a.context)] +
                 (["--profile", str(PROFILE)] if PROFILE.is_file() else []),
         "cwd": str(MAYA),
@@ -185,9 +188,9 @@ def config(tag: str, d: Path, p: Path, a) -> Path:
                       "written_by": "club-3090 hy4_prepare.py"},
     }
     if env:
-        cfg["env"] = env                              # HY4_EG_POPULATE, handed to the engine by the server
+        cfg["env"] = env                              # HY4_EG_POPULATE, HY4_TP_DOWN: handed to the engine by the server
     cfg.update(keys)                                  # reasoning_effort (high unless set), thinking_budget, model_name
-    cfg["args"] += args                               # --mtp, --kv, --vision off, --chunk, --cpu-threads
+    cfg["args"] += args                               # --mtp, --kv, --vision off, --chunk, --cpu-threads, --tp
     for n in notes:
         say(n)
     out = d / "maya-hy4.json"

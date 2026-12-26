@@ -9,10 +9,10 @@
 #              ghcr.io/noonghunna/strata-maya-club3090, built by club-3090 at the release commit
 #              (models/glm-5.3-flash/strata-maya/image/)
 #   Topology:  Four 3090s, maya-hy4's --tp auto (v1.1.70 on, read from its source; not booted here): tensor
-#              parallel over the 4 cards where every routed expert fits in VRAM, else over three or two; where none
-#              holds them, tensor parallel over the 4 with the CPU lane (each card keeps the experts its VRAM
-#              takes, the CPU computes the rest from RAM, the cache in 8-bit rows unless KV=f16); each routed
-#              expert stays whole on one card; the layer split only where neither fits
+#              parallel over the 4 cards where every routed expert fits in VRAM, without the engine's tries on
+#              fewer cards (HY4_TP_DOWN=0, Caveats); else tensor parallel over the 4 with the CPU lane (each card
+#              keeps the experts its VRAM takes, the CPU computes the rest from RAM, the cache in 8-bit
+#              rows unless KV=f16); each routed expert stays whole on one card; the layer split only where neither fits
 #   Drafter:   MTP (Tencent's MTP block from its own file, rounded to Q8_0 in VRAM: about 4 GB) — ON (Maya's setup
 #              turns it on on cards from about 16 GB); DRAFTING=off turns it off
 #   KV:        maya-hy4's latent cache in 8-bit rows (the engine's default from Maya v1.2.41; KV=f16 keeps F16 rows,
@@ -30,6 +30,14 @@
 #              v1.2.41 fails a prompt whose last chunk is 1,024-1,536 or 2,048-3,584 tokens on one or two 3090s
 #              ("a kernel failed"). Seen on Hy4.1-Flash, which has the same attention heads; neither the failure nor
 #              this workaround was booted on Hy4-Flash (its weights weren't on the rig).
+#              The launcher sets HY4_TP_DOWN=0 (unless it is set) because of a fault in Maya v1.2.41: when the engine
+#              tries a layout on fewer cards and gives it up, buffer sizes of that try stay behind, and long prompts are
+#              answered wrong with no error or crash it. Seen and fixed this way on Hy4.1-Flash Maya-M on three 3090s
+#              (4 of 4 answers right against 0 of 4), not booted on Hy4-Flash.
+#              ⚠️ Long prompts are read less exactly on four cards with Maya v1.2.41, with no error: a buffer for the
+#              experts' rows is too small there. On Hy4.1-Flash the next token matched one card's 69-72% of the time
+#              after an 8K prompt, against about 91% on two cards; not booted on Hy4-Flash. Until a Maya release
+#              fixes it, the dual slugs are the safer choice (docs/engines/STRATA_MAYA.md).
 #              One request at a time (maya-hy4 has no --parallel yet). Quality per Maya's model card, against the
 #              full-precision model on held-out conversations (same top token / KL): 88.5% / 0.16; not measured here.
 #              ⚠️ The Tencent Hy License (LICENSE in the weights' repo, LICENSE.hy4-flash in Maya's). The n-gram
@@ -93,8 +101,9 @@ services:
       THREADS:
       HY4_EG_POPULATE:
       # maya-hy4's tensor-parallel choice (v1.1.70, src/hy4/hy4_model.cu); unset = the engine's --tp auto order in the
-      # Topology line. HY4_TP_LANE=0: no tensor parallel with the CPU lane (v1.1.69's choice); HY4_TP_DOWN=0: no
-      # one-card-fewer tries; HY4_TP_EXPERTS=slices | unsplit: how a tensor-parallel group shares an expert
+      # Topology line. HY4_TP_LANE=0: no tensor parallel with the CPU lane (v1.1.69's choice); HY4_TP_DOWN: unset =
+      # 0, no one-card-fewer tries (=1 brings them back, and v1.2.41's wrong answers);
+      # HY4_TP_EXPERTS=slices | unsplit: how a tensor-parallel group shares an expert
       HY4_TP_LANE:
       HY4_TP_DOWN:
       HY4_TP_EXPERTS:

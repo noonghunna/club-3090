@@ -8,8 +8,8 @@
 #   Engine:    Project Maya's maya-hy4 (Hy4-Flash's engine in Project Maya, a Strata fork; v1.1.68 on) —
 #              ghcr.io/noonghunna/strata-maya-club3090, built by club-3090 at the release commit
 #              (models/glm-5.3-flash/strata-maya/image/)
-#   Topology:  Dual 3090: maya-hy4 runs tensor parallel over the largest group of equal cards (its --tp auto) and splits the
-#              layers where no group fits; the experts VRAM doesn't hold are computed on the CPU from RAM
+#   Topology:  Dual 3090: the layers split over the two cards (the launcher's --tp 0; HY4_TP_LANE=1 takes tensor parallel
+#              with the CPU lane instead); the experts VRAM doesn't hold are computed on the CPU from RAM
 #   Drafter:   MTP (Tencent's MTP block from its own file, rounded to Q8_0 in VRAM: about 4 GB) — ON (Maya's setup
 #              turns it on on cards from about 16 GB); DRAFTING=off turns it off
 #   KV:        maya-hy4's latent cache in 8-bit rows (the engine's default from Maya v1.2.41; KV=f16 keeps F16 rows,
@@ -30,6 +30,10 @@
 #              v1.2.41 fails a prompt whose last chunk is 1,024-1,536 or 2,048-3,584 tokens on one or two 3090s
 #              ("a kernel failed"). Seen on Hy4.1-Flash, which has the same attention heads; neither the failure nor
 #              this workaround was booted on Hy4-Flash (its weights weren't on the rig).
+#              The launcher names the layout (--tp 0) because of a fault in Maya v1.2.41: left to choose, the engine tries
+#              tensor parallel first and splits the layers with buffer sizes left over from that try, and long prompts
+#              are then answered wrong with no error. Seen and fixed this way on Hy4.1-Flash Maya-M on two 3090s
+#              (6 of 6 answers right against 0 of 6), not booted on Hy4-Flash.
 #              One request at a time (maya-hy4 has no --parallel yet). Quality per Maya's model card, against the
 #              full-precision model on held-out conversations (same top token / KL): 91.8% / 0.072; not measured here.
 #              ⚠️ The Tencent Hy License (LICENSE in the weights' repo, LICENSE.hy4-flash in Maya's). The n-gram
@@ -92,8 +96,9 @@ services:
       VISION:
       THREADS:
       HY4_EG_POPULATE:
-      # maya-hy4 (v1.1.70, src/hy4/hy4_model.cu): HY4_TP_LANE=1 tries tensor parallel with the CPU lane on these two
-      # cards instead of the layer split (unset: the layer split, whose prompts read faster on two cards, Maya says)
+      # HY4_TP_LANE=1 takes tensor parallel with the CPU lane on these two cards (the launcher passes --tp 2) instead
+      # of the layer split (unset or 0: --tp 0; its prompts read faster on two cards, Maya says).
+      # Leave it off on Maya v1.2.41: long prompts are read less exactly with it (docs/engines/STRATA_MAYA.md)
       HY4_TP_LANE:
       # Maya's model load/unload endpoints and its model API (/api/tags, /api/ps, /api/chat, ...). These composes set
       # no API key, so anyone who reaches the port can unload the model; /api/pull, /api/delete and a model

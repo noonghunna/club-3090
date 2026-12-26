@@ -255,11 +255,35 @@ Maya runs Tencent's [Hy4-Flash](https://huggingface.co/tencent/Hy4-flash) on a f
   2. on three or more cards, tensor parallel with the CPU lane: each card keeps the experts its VRAM takes (whole, the most routed first), the CPU computes the rest for a token and sends them to the cards for a prompt chunk, and the cache is in 8-bit rows unless `KV=f16`. Maya's settings doc gives it where the group holds half the routed experts or more. Two cards skip this step, because their prompts read faster on the layer split;
   3. the layer split.
 
-  On four or five cards each routed expert stays whole on one card, because its six 256-value blocks don't split evenly. On 2 × 3090 step 1 never fits: a member needs 24.3 / 28.5 / 36.3 / 47.1 GB for XS / S / M / L. So the dual slugs run the layer split, as before. Step 2 and the one-card-fewer tries are new in v1.1.70 (v1.1.69 took tensor parallel only where every expert fit on all the cards); the multi3 and multi4 slugs haven't been booted on the reference rig, so which step each size lands on is not measured.
+  On four or five cards each routed expert stays whole on one card, because its six 256-value blocks don't split evenly. On 2 × 3090 step 1 never fits: a member needs 24.3 / 28.5 / 36.3 / 47.1 GB for XS / S / M / L. So the dual slugs run the layer split, and the launcher asks for it by name (below). Step 2 and the one-card-fewer tries are new in v1.1.70 (v1.1.69 took tensor parallel only where every expert fit on all the cards); the multi3 and multi4 slugs haven't been booted on the reference rig, so which step each size lands on is not measured.
 
-  The composes pass maya-hy4's own settings for this through, unset by default: `HY4_TP_LANE=0` skips step 2 (v1.1.69's choice) and `=1` takes it on two cards too (the dual slugs pass only this one); `HY4_TP_DOWN=0` skips the one-card-fewer tries; `HY4_TP_EXPERTS=slices` or `unsplit` sets how a group shares an expert. The engine's `tensor parallel not taken (…)` line names the setting it read.
+  The composes pass maya-hy4's own settings for this through: `HY4_TP_LANE=0` skips step 2 (v1.1.69's choice); on the dual slugs, which pass only this one, `=1` makes the launcher ask for tensor parallel (`--tp 2`); `HY4_TP_DOWN=0`, which the launcher sets from Maya v1.2.41 (below), skips the one-card-fewer tries; `HY4_TP_EXPERTS=slices` or `unsplit` sets how a group shares an expert. The engine's `tensor parallel not taken (…)` line names the setting it read.
 - **Drafter:** the MTP block, **on**, including on one card (GLM's `maya` drafts only on two or more). `DRAFTING=off` turns it off.
 - **K / V:** 8-bit latent rows, the engine's default from v1.2.41 (`KV=q8`); `KV=f16` keeps F16 rows, and `KV=auto`, the default before, takes F16 where it fits. They live in VRAM: the engine's KV streaming (`--kv-streaming`, v1.1.69 on) keeps the indexed layers' cache in RAM and only its newest positions in VRAM, but it's off by default and the launcher doesn't set it, so a longer context leaves fewer experts in VRAM.
+- **⚠️ On two cards and more the launcher settles the layout** (from Maya v1.2.41): `--tp 0` on two (`--tp 2` with `HY4_TP_LANE=1`), `HY4_TP_DOWN=0` on three and four unless it is set. Left to choose, the engine can answer long prompts wrong, with no error, or crash on them.
+  - **Cause, read from the source** (`mw00/project-maya#2219`, fixed in v1.2.42, which isn't pinned here yet): the engine tries one layout, finds that it doesn't fit and takes the next, but buffer sizes of the abandoned try stay behind, so a card's prompt buffers can be too small. The settings skip those tries, so nothing is left over. On two cards the layout is the same layer split as before.
+  - **What was run:** Hy4.1-Flash Maya-M on 3090s (2026-12-25, `--chunk 1008`, one boot each; prompts of 3.5K to 54K tokens that each hide a number to repeat). Neither the fault nor the settings were booted on Hy4-Flash, whose weights weren't on the rig and which drafts with its MTP block.
+
+    | Cards | Without the setting | With it |
+    |---|---|---|
+    | 2 | 0 of 6 right, no error | 6 of 6 (`--tp 0`) |
+    | 3 | 2 wrong, then `an illegal memory access was encountered` for the other 2 | 4 of 4 (`HY4_TP_DOWN=0`) |
+    | 4 | 3 of 3 right: that size fits at the first try | not run at this chunk; another fault stays (next bullet) |
+  - **⚠️ Tensor parallel with whole experts reads long prompts less exactly, and the settings don't fix that.** That is every four-card slug, a three-card slug whose experts don't all fit in VRAM (the plan with the CPU lane), and two cards with `HY4_TP_LANE=1`. Each expert stays whole on one card there, but v1.2.41 gives a card's buffer room for an even share of a chunk's expert rows only; what a card gets beyond that overwrites the next buffer, with no error. Prompts that hide a number are still answered right. The token probabilities show it: Hy4.1-Flash on 3090s, 512 positions after an 8,192-token prompt at `--chunk 1008`, against one card:
+
+    | Layout | Same top token | KL |
+    |---|---|---|
+    | one card at another chunk size | 93% | 0.06 |
+    | two cards, layers split | 91% | 0.06 |
+    | three cards, every expert in VRAM (Maya-XS) | 90% | 0.06 |
+    | three cards with the CPU lane (Maya-M) | **82%** | 0.17 |
+    | four cards, Maya-XS / Maya-M | **72% / 69%** | 0.50 / 0.55 |
+    | two cards, `HY4_TP_LANE=1` | **84%** | 0.23 |
+    | four cards with the buffer enlarged in a local build | 90% | 0.07 |
+
+    Feeding the text as token windows, without the prompt path, agrees with one card (92%) and not with four (72%). **How much answers suffer isn't measured:** on this text the deviating runs even had the lower loss. Read from the source the fault applies to Hy4-Flash too; not booted there. v1.2.40 doesn't size the buffer that way (91% on four cards); v1.2.42 still does (70%, local build). Until a release fixes it, the two-card slugs with `HY4_TP_LANE` unset are the safe choice.
+  - **Not covered:** a group of three or four that still ends in the layer split could hit the same fault. `HY4_TP_LANE=0` asks for that; with it Hy4.1-Flash Maya-M didn't start on three cards.
+  - Figures recorded before Maya v1.2.41 aren't affected: v1.2.40 answered such prompts right (upstream's report).
 - **⚠️ Prompts are read 1,008 tokens at a time** (`--chunk 1008`, always passed by the launcher from Maya v1.2.41). With the engine's own chunk, up to 4,096 tokens, a prompt whose last chunk is 1,024–1,536 or 2,048–3,584 tokens fails on one or two 3090s: the request ends in the error `a kernel failed (above)`, short prompts of about 1,400 or 2,200 tokens included.
   - **Cause, read from the source:** v1.2.41's prompt attention launches a kernel (`f16_to_f32_2d`) over tokens × heads rows, and CUDA takes 65,535 at most. Hy4's sliding-window layers have 64 heads, the others 32. v1.2.40 doesn't have that kernel. Tensor parallel over four cards shares the heads out and stays under the limit.
   - **What was run:** Hy4.1-Flash Maya-XS on the reference rig (2026-12-25), which has the same head counts: without the flag every size tried inside the two ranges failed on one card, and with it all eight sizes tried went through, on one card and on two. Neither the failure nor the flag was booted on Hy4-Flash, because its weights weren't on the rig.
