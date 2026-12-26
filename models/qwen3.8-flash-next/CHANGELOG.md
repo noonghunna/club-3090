@@ -281,3 +281,9 @@ The `strata` pin moves from 0.2.41 to 0.2.42 (`ghcr.io/niko1221/strata@sha256:ad
 ## 2026-12-26 — Strata 0.2.44 for the `strata/qwen3.8-flash-next-*` slugs
 
 The `strata` pin moves from 0.2.42 to 0.2.44 (`ghcr.io/niko1221/strata@sha256:c6a2b2c6…`, upstream `464a7bde`). Nothing changes for Flash-Next: its engine binary is byte-identical to 0.2.42's (0.1.94), and the release is about NemoChonk and Hy4.1-Flash. The composes change only their fallback image line. Not booted on this bump: the one-slug rule boots `strata/nemochonk-nano-95b-a7b-iq3s-single`. Notes: `docs/engines/changelogs/STRATA.md` -> 0.2.44.
+
+## 2026-12-26 — QEngine 2.7.1 for the `qengine/qwen38-flash-next-*` slugs
+
+The `qengine` pin moves from 2.7.0 to 2.7.1 (`2.7.1-vision`, `sha256:8998bcbc…`, tag v2.7.1 `6c62e6df`). Flash-Next now also copies drafts from the last replies it wrote when a new conversation asks for something similar (`FLASH_CORPUS`, on, kept in memory only). Upstream on three cards, the same code asked for again: 763 tok/s instead of 484, with one change in the request 499 instead of 491, other texts the same. Greedy texts can differ from 2.7.0 where two tokens are almost equally likely; `FLASH_CORPUS=0` gives 2.7.0's, but our composes don't forward it. A start on cards that share only part of their memory no longer runs out of memory.
+
+The composes change only their image pin. Not booted on this bump: the one-slug rule boots `qengine/muse-glimmer-1.5-30b-single`.

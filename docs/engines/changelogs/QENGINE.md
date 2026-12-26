@@ -356,3 +356,25 @@ Sections named here as "above" or "below" (Thinking and effort, Disk cache, Sett
   - `bench.sh` on that fresh boot: 267.45 / 450.87 tok/s narrative / code (decode means; wall 264.36 / 440.44; CV 3.6 / 4.6 %). Prefill 7,218 / 6,603 tok/s at 10K / 90K, decode at depth 218.9 / 224.7, TTFT 42 ms, peak 23,938 MiB. On 2.6.2 the same slug and card measured 271.90 / 427.39, prefill 7,180 / 6,525: within run-to-run spread.
   - Then `verify-full`: all pass (11 pass, Genesis n/a), with vision 4/4 and MTP acceptance length 7.67.
   - The NemoChonk slugs, the model the release changes most, were not booted on 2.7.0.
+
+**2.7.1** (pinned 2026-12-26) is upstream's fix release of 2026-12-26. Its revision label is git tag `v2.7.1` (`6c62e6df`), verified against the pulled image's `org.opencontainers.image.revision`, with `VERSION` 2.7.1 and the server's start line `build 6c62e6d`. The weights of all models are the same as on 2.7.0.
+- **Muse Glimmer 1.5:**
+  - three cards where one link is slow: the start measures each card's stores into two cards at once and into one, and a slow card sends to one card, which passes the data on (`GLIMMER_ROUTE`: 1, the default; 0 off; 2 always). Ours, [bpx03/QEngine#199](https://github.com/bpx03/QEngine/pull/199) and [#203](https://github.com/bpx03/QEngine/pull/203); where no card is slow, nothing changes;
+  - cards of different size no longer stop with `unspecified launch failure` at prompts of about 200 tokens or more (upstream #201).
+- **DeepSeek-V4.1-Flash:**
+  - reads images with `--vision 1`: the encoder's weights are a separate 0.97 GB download, and it needs the `-vision` image, which we pin. Not wired in our slugs yet;
+  - runs on two cards as an experiment (`DSV4_NC=2`, about 170 GB of host RAM, the same as three cards; upstream on two RTX 3090s 98 / 65 tok/s code / prose). No slug here;
+  - could stop right after a start with `unspecified launch failure`; fixed, and the cause was in 2.7.0 too. The fix leaves room for three experts fewer on the first card, so the same greedy request can give another text than on 2.7.0.
+- **Flash-Next and Qwen4:**
+  - drafts are also copied from the last replies when a new conversation asks for something similar (`FLASH_CORPUS`, on; kept in memory only). Upstream, the same code asked for again: Qwen4 on two cards 811 tok/s instead of 716, Flash-Next on three 763 instead of 484; other texts the same speed. Greedy texts can differ from 2.7.0 where two tokens are almost equally likely; `FLASH_CORPUS=0` gives 2.7.0's;
+  - Qwen4 with `FLASH_KV=ram` reads prompts above about 150,000 tokens much faster (208,869 tokens: first token after 16.6 s instead of 60.0 on two cards);
+  - no more out-of-memory stop at the start on cards that share only part of their memory (upstream #9, #97).
+- **Mistral 5 Nano:** faster on one card with a desktop processor; a steering vector in `project` mode without GPU P2P costs 5 to 6 % instead of about a third.
+- **Inkling-2-Mini:** `logprobs`, for the reply's text; such a reply runs without drafts.
+- **Steering:** a vector named in `QE_STEER` that also lies in `QE_STEER_DIR` was loaded twice and then not used; fixed.
+- **New settings, off by default and not forwarded by our composes:** `FLASH_ARCHIVE_MIN_TOKENS` and `M5_ARCHIVE_MIN_TOKENS` (short conversations stay out of the RAM archive), `--min-image-pixels`, `DSV4_CPU_ISA=skx`, `FLASH_KV_AUTO_1CARD`.
+- **Interfaces:** the three-card Glimmer compose passes one new name, `GLIMMER_ROUTE`. The vendored AutoRound converter still applies: `check-patches-on-image.py` passes on the 2.7.1 image.
+- **Booted** (2026-12-26, 230 W, each on its own boot through `switch.sh`, `bench.sh` then `verify-full`):
+  - `qengine/muse-glimmer-1.5-30b-single`, the one-slug rule's pick: 105.66 / 189.34 tok/s narrative / code (decode means; wall 104.93 / 185.30; CV 3.8 / 9.5 %), prefill 2,228 / 1,840 tok/s at 10K / 90K, TTFT 65 ms, 23,728 MiB. On 2.7.0: 109.45 / 191.84, prefill 2,240 / 1,869: within run-to-run spread. `verify-full` 10 pass, 0 fail, 2 n/a, vision 4/4.
+  - `qengine/muse-glimmer-1.5-30b-multi3`, the slug this release changes most here: 285.23 / 488.86 (wall 283.02 / 478.51; CV 3.4 / 7.0 %), prefill 6,206 / 5,296, TTFT 27 ms, 23,810 / 16,518 / 23,800 MiB. On 2.7.0: 144.55 / 236.86. `verify-full` 10 pass, 0 fail, 2 n/a, vision 4/4.
+  - No other QEngine slug was booted on 2.7.1.

@@ -3,7 +3,7 @@
 #   Model:     Muse-Glimmer 1.5 30B, Meta's own INT4 checkpoint as published (meta-models/Muse-Glimmer-1.5-30B-INT4
 #              @a40eef96, 16.05 GB: quantization-aware trained, INT4 weights, INT8 activations) with its assistant
 #              (meta-models/Muse-Glimmer-1.5-30B-INT4-assistant @1966a87a, 1.75 GB), read with no conversion
-#   Engine:    QEngine 2.7.0 (bpx03), its Glimmer engine (src/models/glimmer, libqglimmer.so) in the author's own image
+#   Engine:    QEngine 2.7.1 (bpx03), its Glimmer engine (src/models/glimmer, libqglimmer.so) in the author's own image
 #              ghcr.io/bpx03/qengine (the :vision image; this model reads images and videos in either image)
 #   Topology:  Three cards (24 GB here; upstream: 16 GB or more), every layer shared over all three and everything in
 #              VRAM, the most this engine uses; GPU-to-GPU P2P when the driver grants it, else through host RAM: the
@@ -21,17 +21,14 @@
 #   Max ctx:   262144 (--max-ctx 1M through QE_EXTRA_ARGS: 1,048,576, the model's limit)
 #   Genesis:   none
 #   Status:    🐣 Incubating
-#   Caveats:   Booted here 2026-12-24 on QEngine 2.7.0 (GPUs 0-2, 230 W; cards 0 and 1 share NVLink, card 2 is on PCIe):
-#              bench.sh 145 / 237 tok/s narrative / code, prefill 5,947 / 5,317 tok/s at 10K / 90K, first token 46 ms;
-#              verify-full 10 pass, 0 fail, 2 n/a (drafts accepted 14.61 tokens a step, vision 4/4); a pool of 4.37
-#              million tokens, 23.8 / 16.5 / 23.8 GB on the cards. ON THAT RIG THREE CARDS REPLY 30-35 % SLOWER THAN
-#              TWO (dual: 207 / 366): the engine's start-up probe measured its stores to the other cards at about 2 GB/s
-#              and logged that the links between the cards are slow. Prompts are still read faster than on two cards
-#              (+38 % / +51 % at 10K / 90K). Where only two of the cards share NVLink, the dual slug replies faster.
-#              With QE_P2P=0 (everything through host RAM, its own boot) the same cards reply at 180 / 307 (+24 / +30 %;
-#              prefill 6,212 / 5,327; verify-full the same), still below two: in this VM one card storing into two PCIe
-#              peers at once falls to about 2 GB/s, and the host path's stores into pinned memory reach 3.5-6 GB/s
-#              (docs/UPSTREAM.md, QEngine #197). One launch: QE_P2P=0 bash scripts/switch.sh --force <this slug>.
+#   Caveats:   Booted here 2026-12-26 on QEngine 2.7.1 (GPUs 0-2, 230 W; cards 0 and 1 share NVLink, card 2 is on PCIe):
+#              bench.sh 285 / 489 tok/s narrative / code, prefill 6,206 / 5,296 tok/s at 10K / 90K, first token 27 ms;
+#              verify-full 10 pass, 0 fail, 2 n/a (vision 4/4); a K/V pool of 4.37 million tokens, 23.8 / 16.5 / 23.8 GB
+#              on the cards. The dual slug on the same rig: 207 / 366 (2.7.0). On 2.7.0 this slug replied at 145 / 237,
+#              slower than two cards: a card sending to two PCIe cards at once fell to about 2 GB/s there. From 2.7.1 the
+#              start measures that, and such a card sends to one card, which passes the data on (GLIMMER_ROUTE, on by
+#              default; bpx03/QEngine#199 and #203). The start-up log has one "stores ... bytes a tick" line per card.
+#              On 2.7.0, use QE_P2P=0 on such a machine (180 / 307 here).
 #              Incubating: a new model's first slugs on this engine; verify-stress, soak and quality-test.sh not run
 #              here. QEngine is MIT-licensed; the weights are Apache-2.0 with Meta's USAGE_POLICY.md. The model always
 #              reasons: ENABLE_THINKING=false (and a request's thinking off) is served as effort low. Efforts are low,
@@ -41,8 +38,8 @@
 #              effort low via thinking off): club-3090 bench.sh 339 / 590 tok/s narrative / code, prefill 10,232 / 8,631
 #              tok/s at 10K / 90K; club-3090 8-pack at effort xhigh 133 of 150 (the text does not depend on the number
 #              of cards).
-#   Best for:  Muse-Glimmer 1.5 30B on three cards: the fastest prompt reading, and the fastest replies where every
-#              pair of cards has a fast link (two NVLinked cards plus one on PCIe: the dual slug replies faster)
+#   Best for:  Muse-Glimmer 1.5 30B on three cards: the fastest prompt reading and the fastest replies of the
+#              three card counts, also where only two of the cards share NVLink (from QEngine 2.7.1)
 # ---------------------------------------------------------------------------
 # Requires-min-vram-gb: 16
 # Requires-min-gpu-count: 3
@@ -77,8 +74,9 @@
 #                     other programs, e.g. a desktop on one of the cards
 #   QE_VISION_CARDS   how many cards compute a video's frames (all in use; 1 = the first card only, which takes longer)
 #   QE_P2P            0: the cards exchange everything through host RAM (auto: GPU-to-GPU P2P when the driver grants it);
-#                     the same text either way; 24-30 % faster replies on the reference rig, where only cards 0 and 1
-#                     share NVLink (Caveats)
+#                     the same text either way
+#   GLIMMER_ROUTE     with P2P: 1 (the default) lets a card that is slow into two others at once send to one, which passes
+#                     the data on; 0: every card sends to both, as on 2.7.0; 2: always pass on
 #   GLIMMER_FRONT     0: off. On (the default), the middle card keeps copies of the oldest parts of long conversations
 #                     and computes on them, so new text behind a long history is read faster (upstream: up to a tenth);
 #                     it uses what is free there and leaves 0.6 GB. The middle card helps with videos only while it is on
@@ -114,7 +112,7 @@
 # VP8, VP9, MPEG-2, MPEG-4); a minute of video is up to 16,000 prompt tokens.
 services:
   qengine-muse-glimmer-1.5-30b-multi3:
-    image: ${QENGINE_IMAGE:-ghcr.io/bpx03/qengine@sha256:dc3fe7ef10e83b59fd848d21691467402a176f4387c90ff81b703fafe4e690ab}
+    image: ${QENGINE_IMAGE:-ghcr.io/bpx03/qengine@sha256:8998bcbc838f8ba531ea266a497b472029c49376839938840cd090ad219442a2}
     # qengine- is the container prefix our tooling discovers the engine by
     container_name: "${ESTATE_CONTAINER:-qengine-muse-glimmer-1.5-30b-multi3}"
     user: "0:${DOCKER_GID:-1000}"
@@ -157,6 +155,7 @@ services:
       - GLIMMER_POOL_GB
       - QE_VISION_CARDS
       - QE_P2P
+      - GLIMMER_ROUTE
       - GLIMMER_FRONT
       - GLIMMER_BG_REARM
       - QE_VRAM_ADAPT
