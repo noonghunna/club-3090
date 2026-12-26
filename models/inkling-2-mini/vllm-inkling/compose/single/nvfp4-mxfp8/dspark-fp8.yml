@@ -169,7 +169,7 @@ services:
       - inkling
     healthcheck:
       # The container's own hostname, not loopback, so a bad bind address can't look healthy.
-      test: ["CMD-SHELL", "curl -sf \"http://$${HOSTNAME}:8000/health\""]
+      test: ["CMD-SHELL", "curl -sf \"http://$${HOSTNAME:-$$(hostname)}:8000/health\""]
       interval: 30s
       timeout: 5s
       retries: 3
