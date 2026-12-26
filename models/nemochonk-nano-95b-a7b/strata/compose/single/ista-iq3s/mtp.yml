@@ -6,12 +6,12 @@
 #              95.2B total / 6.7B active MoE (512 routed experts top-10 + 1 shared, 28 latent-768 shortcut-MoE layers,
 #              32 GDP recurrent mixers, 8 NoPE sparse-MQA/DSA layers).
 #   Engine:    Strata (the release engines/strata.yml pins) — upstream's own image ghcr.io/niko1221/strata:<release>-cuda13,
-#              pinned by digest, running its strata-nemochonk shape engine (0.1.94 in 0.2.42's image, the first release that
-#              offers this build); club-3090's launcher (models/qwen3.8-flash-next/strata/launcher/) applies the launch settings
+#              pinned by digest, running its strata-nemochonk shape engine (0.1.96 in 0.2.44's image; 0.2.42 was the first
+#              release that offers this build); club-3090's launcher (models/qwen3.8-flash-next/strata/launcher/) applies the launch settings
 #   Topology:  Single 3090 (GPU0; ESTATE_GPUS picks another). The experts that don't fit on the card stay in host RAM
 #   Drafter:   DMTP5 — NemoChonk-Nano-95B-A7B-DMTP5.strata (1.08 GB), Strata's built-in Fast Partial-MTP shard; on by default on
-#              an Ampere 24 GB card (DRAFTING unset = Strata's default). NCX_SPEC_SAMPLED=1 lets it draft at any
-#              temperature; without it Strata drafts only at temperature 0
+#              an Ampere 24 GB card (DRAFTING unset = Strata's default). It drafts at any temperature
+#              (NCX_SPEC_SAMPLED=1, which is Strata's own default on a 24 GB card from 0.2.44)
 #   KV:        bf16 (KV=bf16, Strata's default for NemoChonk; q8_0 or q4_0 for one launch)
 #   Vision:    yes (NemoChonk-Nano-95B-A7B-Vision.strata, 1.74 GB; read on the CPU on 24 GB cards)
 #   Max ctx:   262144
@@ -25,16 +25,18 @@
 #              (temperature 1.0, top_p 1.0, min_p 0.005), penalties refused by the engine. Host needs NVIDIA driver
 #              >= 580 (CUDA 13) and an AVX2 CPU; x86-64 only. Model license: Mistral 5 Ecosystem Open-Weight License
 #              (modified MIT; Model-as-a-Service or > $1B 12-month revenue needs Mistral's separate commercial license).
-#              MEASURED 2026-12-25 on one 3090 (GPU0) at 230 W, 0.2.42's image, the shared data volume, a boot of its
-#              own: ready in 20 s, 7,603 of 14,336 routed experts on the card (89% of expert reads by Strata's own
-#              estimate), 24,006 MiB. bench.sh (effort none): decode 100.92 / 122.68 tok/s narrative / code (CV 2.3 /
-#              0.7%), prefill 1,769 / 1,703 tok/s at 10K / 90K, 67% of drafts kept. verify-full on the same boot: 9
-#              pass, 0 fail, 2 n/a (Genesis, the thinking-budget counters), draft acceptance 0.93, vision 4/4. With
-#              NCX_SPEC_SAMPLED=0 the same bench reads 84.10 / 82.95.
+#              MEASURED 2026-12-26 on one 3090 (GPU0) at 230 W, 0.2.44's image (strata-nemochonk 0.1.96), a boot of its
+#              own on a fresh data volume: 7,479 of 14,336 routed experts on the card (88% of expert reads by Strata's own
+#              estimate), 24,006 MiB. bench.sh (effort none): decode 117.47 / 137.17 tok/s narrative / code (CV 1.7 /
+#              3.5%), prefill 1,724 / 1,677 tok/s at 10K / 90K, 68% of drafts kept. verify-full on the same boot: 9
+#              pass, 0 fail, 2 n/a (Genesis, the thinking-budget counters), draft acceptance 0.90, vision 4/4. On
+#              0.2.42 the same slug and card read 100.92 / 122.68.
 # CPU-Offload-Host-RAM-GB: 43
-#   ⤷ MEASURED 2026-12-25 on the same bench + verify-full boot: MemAvailable fell 39.0 GiB (41.9 GB decimal) to
-#     its lowest reading (sampled each second). The engine pins all 33.2 GiB of routed experts in RAM, the ones on
-#     the card too, so this is about twice the 21 GiB Strata's setup prints.
+#   ⤷ MEASURED 2026-12-25 on 0.2.42: MemAvailable fell 39.0 GiB (41.9 GB decimal) to its lowest reading on a bench +
+#     verify-full boot. The engine pins all 33.2 GiB of routed experts in RAM, the ones on the card too, so this is
+#     about twice the 21 GiB Strata's setup prints. From 0.2.44 the engine also parks conversations in RAM, in at most
+#     40% of what is free once the model is loaded and at most 8 GiB (off when that is under 1 GiB), so the fall was
+#     45.6 GB on 2026-12-26. That part shrinks with the host, so it isn't in the number above.
 #   Best for:  NemoChonk-Nano-95B-A7B on ONE 3090 on Strata (vision, long context)
 # ---------------------------------------------------------------------------
 # Strata (github.com/Niko1221/Strata) runs NemoChonk-Nano-95B-A7B's GSQ-RCO GGUFs on its strata-nemochonk shape engine,
@@ -50,7 +52,7 @@
 # `strata_config.py validate nemochonk` refuses them before setup.
 services:
   strata:
-    image: ${STRATA_IMAGE:-ghcr.io/niko1221/strata@sha256:ad485eafd550feadc43fd40cce9c0b4027eb0f23975afc6f2f01246ed38efe52}
+    image: ${STRATA_IMAGE:-ghcr.io/niko1221/strata@sha256:c6a2b2c6eb7f17d853a7995134919591e33f4783f224986b9dd2ad866462cc47}
     container_name: ${ESTATE_CONTAINER:-strata-nemochonk-nano-95b-a7b-iq3s-single}
     restart: ${CLUB3090_RESTART:-unless-stopped}
     # root, with the launcher's group: what Strata writes to the data volume stays
@@ -79,8 +81,9 @@ services:
       TOP_K:
       MIN_P:
       SERVED_NAME:
-      # strata-nemochonk's own switch, read by the engine: 1 = the DMTP5 drafter also works on sampled requests
-      # (Strata 0.2.41 on; upstream's default is 0 = only at temperature 0). Lossless: the same sampler picks every token.
+      # strata-nemochonk's own switch, read by the engine: 1 = the DMTP5 drafter also works on sampled requests, 0 = only
+      # at temperature 0. From 0.2.44 upstream's default is 1 on cards from 22 GiB. Lossless: the same sampler picks
+      # every token.
       NCX_SPEC_SAMPLED: "${NCX_SPEC_SAMPLED:-1}"
     # The data volume is the Flash-Next Strata slugs' (the launchers set CLUB3090_DATA_DIR; a bare `docker compose`
     # falls back to their folder in the repo): the single topology's run configs and presets, and the shared

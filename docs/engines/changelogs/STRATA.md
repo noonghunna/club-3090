@@ -4,6 +4,68 @@ What each Strata pin changes for the catalog's slugs. The engine page, [STRATA.m
 state: the pin and its rollback, the settings, the caveats. Pins before 0.2.24 are listed in the engine profile's
 `# pin-earlier:` line (`scripts/lib/profiles/engines/strata.yml`); their notes are in their pin PRs.
 
+## 0.2.44 (pinned 2026-12-26; rollback 0.2.42)
+
+`ghcr.io/niko1221/strata:0.2.44-cuda13` at `sha256:c6a2b2c6…` (upstream `464a7bde`), with 0.2.43 skipped on the way.
+Compared by SHA-256 of each component's binaries against 0.2.42's image:
+- **Changed:** `strata-nemochonk` 0.1.94 → 0.1.96 (0.2.44) and `strata-hy4` 0.1.83 → 0.1.95 (0.2.43).
+- **Byte-identical:** the main `strata` engine, `strata-glimmer`, `strata-q4-lite` and `strata-dsv41` (all 0.1.94), and
+  `strata-inkling` and `strata-ling32` (0.1.83). The Flash-Next, Qwen4, Muse-Glimmer and Inkling slugs run the engine they
+  ran on 0.2.42; the changes to setup, `strata launch` and the server are for Hy4 and NemoChonk, plus a plain-words
+  message when an engine reports `context_memory`.
+
+**What reaches our slugs** (NVIDIA Linux, the three NemoChonk ones; from the release notes and the source, not measured
+here unless "Boot" says so):
+- **Drafting on sampled requests is upstream's default** on Ampere, Ada and Blackwell cards from 22 GiB. The two IQ3_S
+  slugs already set it (`NCX_SPEC_SAMPLED=1`), so for them nothing changes; the Compact slug doesn't set it and gets it
+  from this pin on. `NCX_SPEC_SAMPLED=0` turns it off.
+- **Faster decode:** the expert-cache eviction, the input projections, the token filter and the overlap of the shortcut
+  experts are reworked. Long prompts are read in larger batches ([#10579](https://github.com/Niko1221/Strata/pull/10579)).
+- **Conversations are parked in host RAM by default:** at most 40% of the RAM left after the model is loaded and at most
+  8 GiB, off when that comes to under 1 GiB. Switching back to an earlier conversation then skips reading it again. The
+  composes don't forward a setting for it.
+- **The two-card freeze with a GGUF ([#11547](https://github.com/Niko1221/Strata/issues/11547)) is off the default path.** The expert dedup behind it is now off by default
+  on a 24 GB Ampere card; its code is unchanged. With `NCX_IQ_DEDUP=1` the two-card
+  slug still froze on every request here, so the compose keeps `NCX_IQ_DEDUP=0`.
+- A full context memory now ends the one request with an error instead of the engine, and an expert pool that could hang
+  with a GGUF and the drafter is fixed ([#11440](https://github.com/Niko1221/Strata/pull/11440)).
+- Strata now pins the IQ3_S GGUF at revision `e9144389`, the one our weights entry already uses: same file, same SHA-256.
+- **New, not catalogued:** 0.2.43's Hy4.1-Flash GGUF engine (AngelSlim's builds, `strata-hy4`). Hy4.1-Flash is served by
+  Project Maya here.
+- **Still open upstream:** [#11547](https://github.com/Niko1221/Strata/issues/11547) and [#8112](https://github.com/Niko1221/Strata/issues/8112), Qwen4's tool-markup retry (`docs/UPSTREAM.md`).
+
+**Checked:**
+- `strata launch --kv` still offers fp16, int8, q4_0 and k8v4; `strata-inkling --kv` and Muse-Glimmer's KV formats are
+  unchanged; `--spec` still says setup writes 4.
+- The entrypoint still reads the nine settings the launcher sets, and the image reads all 12 settings keys
+  (`engine_config_reads verify strata --record`).
+- Setup's `ram_gb` values for Flash-Next, `rotational_disk()` and `setup_config.py` are unchanged.
+- The new `strata-nemochonk` still reads `NCX_SPEC_SAMPLED` and `NCX_IQ_DEDUP`.
+
+**Boot** on the reference rig (RTX 3090s at 230 W, fresh data volume), `bench.sh` then `verify-full` on the same boot.
+`strata/nemochonk-nano-95b-a7b-iq3s-single` is the one-slug rule's pick; the two-card slug was booted too, because of its
+freeze workaround. 0.2.42's figures are from 2026-12-25, same cards and limit, on the regular data volume:
+
+| | One card, 0.2.42 | One card, 0.2.44 | Two cards, 0.2.42 | Two cards, 0.2.44 |
+|---|---|---|---|---|
+| Decode narrative / code (tok/s) | 100.92 / 122.68 | 117.47 / 137.17 | 128.42 / 163.26 | 142.89 / 188.09 |
+| Decode at 10K / 90K depth (tok/s) | 92.5 / 86.7 | 110.4 / 95.2 | 116.7 / 106.2 | 167.5 / 115.7 |
+| Prefill at 10K / 90K (tok/s) | 1,769 / 1,703 | 1,724 / 1,677 | 3,041 / 2,836 | 2,995 / 2,794 |
+| TTFT narrative / code (ms) | 103 / 28 | 90 / 27 | 60 / 20 | 54 / 17 |
+| Experts on the cards | 7,603 of 14,336 | 7,479 of 14,336 | all | all |
+| On the cards (MiB) | 24,006 | 24,006 | 18,278 / 23,646 | 18,420 / 23,646 |
+| Drafts kept | 67% | 68% | 58% | 61% |
+| MemAvailable fell (GB) | 41.9 | 45.6 | 7.5 | 9.7 |
+
+- **One card is 16% faster on narrative and 12% on code**, and reads prompts 1.5–2.5% slower; one boot each.
+- **Two cards are 11% faster on narrative and 15% on code**, and also read prompts 1.5% slower; one boot each. One of the
+  five narrative replies on 0.2.44 stopped after 25 tokens; without it the mean is 144.6. The 10K-depth decode there
+  varied between 145 and 190.
+- **`verify-full`:** one card 9 ✓ / 0 ✗ / 2 skipped (Genesis, the QEngine-only thinking counters), vision 4/4, draft
+  acceptance 0.90; two cards the same count, vision 4/4, draft acceptance 0.92.
+- The extra RAM is the parked conversations. The slugs' declared host RAM doesn't include them: the engine sizes that part
+  by what is free.
+
 ## 0.2.42 (pinned 2026-12-24; rollback 0.2.41)
 
 `ghcr.io/niko1221/strata:0.2.42-cuda13` at `sha256:ad485eaf…` (upstream `64056e7d`). Most of the release is for Intel
