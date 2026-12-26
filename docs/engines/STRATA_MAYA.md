@@ -1,4 +1,4 @@
-# Project Maya — a Strata fork for GLM-5.3-Flash on one, two or four cards, DeepSeek-V4.1-Flash on two or four (its 1214 update on one, two or four), MiniMax-M3.1-Flash on one, two or four, Hy4-Flash on one to four, Inkling-2-Mini and Qwen4-35B-A3B on one, and NemoChonk-Nano-95B-A7B on one, two or four
+# Project Maya — a Strata fork for GLM-5.3-Flash on one, two or four cards, DeepSeek-V4.1-Flash on two or four (its 1214 update on one, two or four), MiniMax-M3.1-Flash on one, two or four, Hy4-Flash on one to four (Hy4.1-Flash on one, two or four), Inkling-2-Mini and Qwen4-35B-A3B on one, and NemoChonk-Nano-95B-A7B on one, two or four
 
 **Qwen4 engine:** Qwen4 engine by Peasant Smith / Project Maya - https://github.com/mw00/project-maya (`maya-qwen4moe`, in club-3090's image from Maya v1.2.5; the [licence](#licence) asks for this line)
 
@@ -15,24 +15,24 @@ Where the experts live:
 - **host RAM:** a pinned tier sized from the memory free at start;
 - **the model files:** whatever fits in neither, read while it answers.
 
-Each token's RAM-tier experts are split between the CPU (computed in place) and PCIe copies to the GPU, priced per expert at start. On several cards it splits the **layers** (`--layer-split auto`, a placement search over the cards' free VRAM), and for GLM on two or more it drafts with the model's own MTP (NextN) block, the cards working on consecutive tokens (Hy4-Flash's `maya-hy4` drafts with its MTP block on one card too). No NCCL and no P2P.
+Each token's RAM-tier experts are split between the CPU (computed in place) and PCIe copies to the GPU, priced per expert at start. On several cards it splits the **layers** (`--layer-split auto`, a placement search over the cards' free VRAM), and for GLM on two or more it drafts with the model's own MTP (NextN) block, the cards working on consecutive tokens (Hy4-Flash's `maya-hy4` drafts with its MTP block on one card too, Hy4.1-Flash's with a DFly2 drafter). No NCCL and no P2P.
 
 Its profile declares `type: strata` and `lineage.relation: fork` (base `strata`); its id carries the family prefix, so the tooling knows it as engine kind `strata` (`scripts/lib/engine-kind.sh`): container names `strata-maya-…`, image `strata-maya-club3090`.
 
 ## Image
 
 Maya publishes no image and no Linux engine: `maya.sh` compiles on the user's PC. From v1.1.53 its repository has a recipe for building an image yourself ([`docs/DOCKER.md`](https://github.com/mw00/project-maya/blob/main/docs/DOCKER.md), adapted from ours in [mw00/project-maya#808](https://github.com/mw00/project-maya/pull/808)), but no published image. So club-3090 builds `ghcr.io/noonghunna/strata-maya-club3090` for each release, an image-provenance exception recorded in [ADDING_ENGINES.md](../ADDING_ENGINES.md).
-- **Build:** our own Dockerfile compiles the engines (`maya` for GLM, `maya-ds4` for DeepSeek since #1801, `maya-mm3` for MiniMax-M3.1-Flash in the releases that define it, v1.1.29 on, `maya-hy4` for Hy4-Flash, v1.1.68 on) the way `maya.py` does, with upstream's `STRATA_PORTABLE=ON` (ggml's CPU code for an AVX2 baseline instead of the build machine's CPU) and a fixed arch list. The runtime stage carries the release's files, llama.cpp's `gguf-py` and the server's Python packages.
+- **Build:** our own Dockerfile compiles the engines (`maya` for GLM, `maya-ds4` for DeepSeek since #1801, `maya-mm3` for MiniMax-M3.1-Flash in the releases that define it, v1.1.29 on, `maya-hy4` for Hy4-Flash, v1.1.68 on, and Hy4.1-Flash, v1.2.40 on) the way `maya.py` does, with upstream's `STRATA_PORTABLE=ON` (ggml's CPU code for an AVX2 baseline instead of the build machine's CPU) and a fixed arch list. The runtime stage carries the release's files, llama.cpp's `gguf-py` and the server's Python packages.
 - **Qwen4-35B-A3B's engine:** `maya-qwen4moe` (Maya v1.2.0 on), built from `cmake/qwen4moe.cmake`, which picks its own CUDA archs (v1.2.5 with CUDA 13: `75;80;86;89;90;100;120`, a superset of ours); build.sh checks its cubins cover each of ours.
 - **Archs:** `75;80;86;89;120` (RTX 20–50 and the A-series). V100 needs CUDA 12, which this image can't build; Maya's own setup builds it natively.
-- **GLM is text only:** neither GLM's vision encoder nor its DFlash2 drafter (CC BY-NC-ND weights) is in the image. Hy4-Flash's vision tower is part of `maya-hy4`.
+- **GLM is text only:** neither GLM's vision encoder nor its DFlash2 drafter (CC BY-NC-ND weights) is in the image. Hy4-Flash's and Hy4.1-Flash's vision tower is part of `maya-hy4`.
 - **Recipe, checks, publishing and pin flow:** [models/glm-5.3-flash/strata-maya/image/](../../models/glm-5.3-flash/strata-maya/image/README.md).
 
 The profile pins a digest, and the launchers inject it as `STRATA_MAYA_IMAGE`. Export `STRATA_MAYA_IMAGE` in the shell to try another build for one launch; a saved value loses to the pin.
 
 **Bumping:** the maintainer publishes a release from the rig with `build.sh --tag <vX.Y.Z> --push` (`:<tag>`, `:sha-<commit>`), but publishing doesn't pin. What moving the pin checks, and when to skip a release: [the bump runbook](../NIGHTLY_BUMP_RUNBOOK.md#strata-and-project-maya-the-bump-rule).
 
-A release that renames a flag the launchers pass (`serve/server.py`, `tools/iq_pack.py`; for DeepSeek, `maya-ds4` and `tools/ds4/pack_gguf.py`; for MiniMax, `maya-mm3` and `tools/mm3/pack_gguf.py`; for Hy4-Flash, `maya-hy4` and `tools/hy4/pack_gguf.py`; for Inkling-2-Mini, `maya-ik2`; for Qwen4-35B-A3B, `maya-qwen4moe`) fails the image build, so the recipe and the launchers move together.
+A release that renames a flag the launchers pass (`serve/server.py`, `tools/iq_pack.py`; for DeepSeek, `maya-ds4` and `tools/ds4/pack_gguf.py`; for MiniMax, `maya-mm3` and `tools/mm3/pack_gguf.py`; for Hy4-Flash and Hy4.1-Flash, `maya-hy4` and `tools/hy4/pack_gguf.py`; for Inkling-2-Mini, `maya-ik2`; for Qwen4-35B-A3B, `maya-qwen4moe`) fails the image build, so the recipe and the launchers move together.
 
 ## Licence
 
@@ -63,7 +63,7 @@ a build whose notice no longer matches the one above. Maya's own map of which pa
 
 - **Weights:** Maya's own quants from `peasantsmith/GLM-5.3-Flash-Maya-GGUF` (revision `f16ee4ba`), one folder per quant under `glm-5.3-flash-maya-gguf/`. Each carries the MTP draft block. Upstream's quality figures (KL against the FP8 model on held-out text, its own harness): Maya-L 0.188, Maya-M 0.291, Maya-S 0.428. Smaller quants fit more experts in VRAM, so they decode faster.
 - **multi4 is never booted on the reference rig** (two cards): community-validated by design. Its numbers come from community reports.
-- **One card has no drafting:** GLM's MTP block runs only on two or more GPUs (Hy4-Flash's drafts on one card too).
+- **One card has no drafting:** GLM's MTP block runs only on two or more GPUs (Hy4-Flash and Hy4.1-Flash draft on one card too).
 
 **Data volume:** `strata-maya-data` under the data directory (`~/.local/share/club-3090` by default; `STRATA_MAYA_DATA_DIR` overrides), one folder per quant: a symlink per shard, Maya's pack (its index of the model files, ~1 GB, written next to the shards as the engine expects) and the config.
 
@@ -263,7 +263,7 @@ Maya runs Tencent's [Hy4-Flash](https://huggingface.co/tencent/Hy4-flash) on a f
 - **⚠️ Prompts are read 1,008 tokens at a time** (`--chunk 1008`, always passed by the launcher from Maya v1.2.41). With the engine's own chunk, up to 4,096 tokens, a prompt whose last chunk is 1,024–1,536 or 2,048–3,584 tokens fails on one or two 3090s: the request ends in the error `a kernel failed (above)`, short prompts of about 1,400 or 2,200 tokens included.
   - **Cause, read from the source:** v1.2.41's prompt attention launches a kernel (`f16_to_f32_2d`) over tokens × heads rows, and CUDA takes 65,535 at most. Hy4's sliding-window layers have 64 heads, the others 32. v1.2.40 doesn't have that kernel. Tensor parallel over four cards shares the heads out and stays under the limit.
   - **What was run:** Hy4.1-Flash Maya-XS on the reference rig (2026-12-25), which has the same head counts: without the flag every size tried inside the two ranges failed on one card, and with it all eight sizes tried went through, on one card and on two. Neither the failure nor the flag was booted on Hy4-Flash, because its weights weren't on the rig.
-  - **Cost:** on one card prompts read about 40% slower (Hy4.1-Flash Maya-XS, 10K tokens, one boot each at 230 W: 507 tok/s against 842; 34K tokens: 518 against 866). On four cards it made no difference (1,725 against 1,747 at 10K). Two cards read 1,084 at 10K with it; the engine's own chunk was not timed there. `HY4_ATTN_SUB=1008`, which cuts up only the attention, passed the same sizes on one and two cards without the slowdown (869 at 10K on one), but upstream's source comment rules it out with an MTP block, which these slugs draft with, so it needs a boot on Hy4-Flash first.
+  - **Cost:** on one card prompts read about 40% slower (Hy4.1-Flash Maya-XS, 10K tokens, one boot each at 230 W: 507 tok/s against 842; 34K tokens: 518 against 866). On four cards prompts read about a quarter slower with card-to-card transfers on, as these slugs run (34K tokens in 18.0 s against 13.8 s); this page first said it made no difference, which was measured with the transfers off. There it also avoids a second bug: Hy4.1-Flash Maya-M crashed the engine as a prompt passed 24,576 tokens with a chunk of 1,024 or 2,048, and not with 1,008 (the Hy4.1-Flash section below). Two cards read 1,084 at 10K with it; the engine's own chunk was not timed there. `HY4_ATTN_SUB=1008`, which cuts up only the attention, passed the same sizes on one and two cards without the slowdown (869 at 10K on one), but upstream's source comment rules it out with an MTP block, which these slugs draft with, so it needs a boot on Hy4-Flash first.
 - **The n-gram table** is read from the disk a row at a time while the model answers, so Maya says to keep it on an SSD. `HY4_EG_POPULATE=1` maps it into the page cache at start instead.
 - **Settings:** as for the other Maya slugs, with Hy4-Flash's:
   - **Effort:** `high` by default. Hy4-Flash thinks at high or not at all, so `low` / `medium` / `xhigh` / `max` run at high (the boot log says so). `none`, or `ENABLE_THINKING=false`, turns thinking off.
@@ -275,6 +275,71 @@ Maya runs Tencent's [Hy4-Flash](https://huggingface.co/tencent/Hy4-flash) on a f
   - Not benched yet.
   - Quality per Maya's model card (same top token / KL against full precision): XS 88.5% / 0.16, S 91.8% / 0.072, M 93.6% / 0.046, L 96.6% / 0.012.
   - multi3 and multi4 are community-validated by design.
+
+## Hy4.1-Flash (maya-hy4)
+
+Tencent's December update of Hy4-Flash, on the same `maya-hy4` engine from v1.2.40, using Project Maya's own GGUF quants. The trunk is Hy4-Flash's (above): the same 42 layers, experts, attention, n-gram layers and 1M native context. What differs:
+- **no MTP block**; Tencent ships a DFly2.1 drafter instead;
+- one BF16 scale for each n-gram table row, in a file of its own;
+- the chat template takes only `high` and `no_think` (Hy4-Flash's also took `max`).
+
+| Quant | Single (1 card) | Dual (2 cards) | Multi4 (4 cards) |
+|---|---|---|---|
+| **Maya-XS** (`maya-xs`, IQ2_XXS experts, Q6_K attention; model shard 44.8 GB) | `strata-maya/hy41-flash-single-maya-xs` · 8272 | `strata-maya/hy41-flash-dual-maya-xs` · 8276 | `strata-maya/hy41-flash-multi4-maya-xs` · 8280 |
+| **Maya-S** (`maya-s`, IQ2_XXS experts on layers 1–23, IQ3_XXS on 24–41; 53.0 GB) | `strata-maya/hy41-flash-single-maya-s` · 8273 | `strata-maya/hy41-flash-dual-maya-s` · 8277 | `strata-maya/hy41-flash-multi4-maya-s` · 8281 |
+| **Maya-M** (`maya-m`, IQ3_XXS experts, IQ4_XS on 7 layers, Q8_0 attention; 68.4 GB) | `strata-maya/hy41-flash-single-maya-m` · 8274 | `strata-maya/hy41-flash-dual-maya-m` · 8278 | `strata-maya/hy41-flash-multi4-maya-m` · 8282 |
+| **Maya-L** (`maya-l`, IQ4_XS experts, Q5_K on 5 layers, Q8_0 attention; 89.5 GB) | `strata-maya/hy41-flash-single-maya-l` · 8275 | `strata-maya/hy41-flash-dual-maya-l` · 8279 | `strata-maya/hy41-flash-multi4-maya-l` · 8283 |
+
+- **⚠️ License:** the Tencent Hy License (`LICENSE` in the weights' repo).
+- **Weights:** [peasantsmith/Hy4.1-Flash-Maya-GGUF](https://huggingface.co/peasantsmith/Hy4.1-Flash-Maya-GGUF) @`c57078f2`: one model shard a size, plus one copy for every size of the n-gram table (63.4 GB) with its row scales (1.3 GB) and the vision tower (0.8 GB). Hy4-Flash's n-gram table is another file and can't stand in. All four sizes with the shared files and the drafter take 323 GB.
+- **Drafter:** Tencent's own DFly2.1, the last shard of [tencent/Hy4.1-flash](https://huggingface.co/tencent/Hy4.1-flash) @`e0835510` (1.7 GB): five draft layers, up to 7 drafts a step. Maya's repo has no drafter for this model. Its packer takes one as a GGUF, so the launcher's `hy41_drafter.py` writes that GGUF around Tencent's tensors, values unchanged, at the first start. Against `DRAFTING=off` it adds 19–23% on narrative and 54–65% on code on one card, 23–34% and 63–101% on two, and 6–14% and 61–91% on four (Maya-XS, S and M; Maya-L 30% and 74%).
+- **Launcher** (`models/hy4.1-flash/strata-maya/launcher/`: `hy41-entrypoint.sh`, `hy41_prepare.py`, `hy41_settings.py`, `hy41_drafter.py`). It:
+  - checks every file's SHA-256 once (Maya's manifest for its files, Tencent's repo for the drafter);
+  - converts the drafter into `/data/hy41-drafter/` and builds the pack with `tools/hy4/pack_gguf.py` in `/data/hy41-maya-<size>/`;
+  - stops if the pack lacks the n-gram scales or the drafter;
+  - keeps what the engine measures (the prompt route, the CPU lane's copies, the expert placement) beside the pack. Where experts stay on the CPU, the engine times its prompt route for one to three minutes before it is ready, and saves the result only once the timings agree. Until then it times it at every start (the Ready column: a second figure is a later start with it saved);
+  - writes `maya-hy4.json` afresh at every boot and starts the server.
+- **Placement, tensor parallel, K / V, the n-gram table and settings:** as for Hy4-Flash above, with the name `hy4.1-flash` and with its `--chunk 1008` in tensor parallel only. The launcher names the layout on several cards (below). The dual and multi4 composes (but four-card Maya-L's, next) pass `HY4_TP_LANE`, `HY4_TP_GRAPH` and `HY4_TP_P2P` through; on two cards `HY4_TP_LANE=1` takes tensor parallel with the CPU lane, with the four-card settings below.
+- **Maya-L on four cards runs about as fast as on two.** Tensor parallel would need 26 GB a card, so the engine's own choice there is tensor parallel with the CPU lane, where drafting costs more than it saves: 30 / 19 tok/s narrative / code, 62 / 54 without drafts. The compose splits the layers instead (`LAYER_SPLIT` 9,17,25, a constant in it): the last card gets layers 25 to 41, the output head and the drafter that reads those layers. The engine keeps the same number of experts in VRAM for every layer, so that card sets it and the other three stay about half empty.
+- **⚠️ Prompts: faults in Maya v1.2.41 on 3090s**, all worked around by the launcher; v1.2.42 (not pinned here yet) fixes the first and the last (measured 2026-12-25, one boot per setting unless noted):
+  - **Several cards, `--tp 0` on two and `HY4_TP_DOWN=0` on four: wrong answers, no error.** Left to choose its layout, the engine tries tensor parallel over all the cards, then over one fewer at a time, then splits the layers, and buffer sizes of a try it gave up stay behind (`mw00/project-maya#2219`, fixed in v1.2.42; `docs/UPSTREAM.md`). Long prompts are then answered as if they had not been read, or stop the engine (`an illegal memory access was encountered`; every later request fails until a restart). The settings skip the tries; the layout is the one the engine would have ended in. Prompts of 3.5K to 54K tokens that each hide a number to repeat, Maya-M: two cards 0 of 6 right without `--tp 0` and 6 of 6 with it; four cards one wrong answer and then the crash without `HY4_TP_DOWN=0`, 5 of 5 with it.
+  - **Four cards (Maya-XS, S, M), `--chunk 1008` with `HY4_ATTN_SUB=504`: long prompts read less exactly, no error.** Tensor parallel keeps each expert whole on one card there, but the buffer for a card's expert rows only has room for an even share of them. What a card gets beyond that overwrites the next buffer. `HY4_ATTN_SUB` below the chunk makes the engine place a 160 MiB buffer in between that tensor parallel doesn't use, which takes the overflow (18 MiB at most). v1.2.42 still has the fault (70% on Maya-XS in a local build); v1.2.40, which sizes the buffer in full, doesn't (91%). Token probabilities at 512 positions after 8,192 tokens of prompt, compared with one card (`maya-hy4 --trace`):
+
+    | Layout | Same top token, Maya-XS / Maya-M | KL |
+    |---|---|---|
+    | two cards, layers split | 91% / 91% | 0.06 / 0.04 |
+    | four cards without the setting | 72% / 69% | 0.50 / 0.55 |
+    | four cards with it | 90% / 91% | 0.07 / 0.06 |
+
+    One card against itself at another chunk size gives 93% (KL 0.06), so the third row is as close as layouts get. The reference isn't one card alone: v1.2.40 on one, two and four cards, v1.2.42 on one and two, and the text fed as token windows without the prompt path all agree with it (90–92%), and none with four cards without the setting. With the setting, Maya-XS's and Maya-M's output is byte-identical to a local build that enlarges the buffer. **What this doesn't show is how much answers suffer:** prompts that hide a number were answered right without the setting too, and on this text the deviating runs even had the lower loss.
+  - **Keep `HY4_ATTN_SUB` at half of `--chunk` there.** The attention takes a chunk in two halves, so a smaller value makes its own buffers too small: Maya-XS with 1,008 at the engine's chunk of 4,096 answered long prompts wrong and crashed. The 1,008 chunk costs prompt speed on the sizes where the engine would take 4,096 (Maya-XS and S: about a fifth); `--chunk 4096` with `HY4_ATTN_SUB=2048` follows the same rule but wasn't run.
+  - **One and two cards, and Maya-L on four, `HY4_ATTN_SUB=1008`:** the failure on prompts of some sizes that the Hy4-Flash section above describes hits this model too (`mw00/project-maya#2218`, fixed in v1.2.42). The setting cuts a chunk's attention into 1,008 rows at a time, so the failing launch always fits. On one card it also reads prompts a little faster than the engine's own chunk (869 against 842 tok/s at 10K) and leaves room for more experts (30% against 24% in VRAM on Maya-XS).
+- **Drafting on more than one card** needs settings the engine doesn't pick (v1.2.41), so the launcher writes them while `DRAFTING` is on (read from the source and measured on Maya-XS, 2026-12-25):
+  - **Two cards** (the layers split): the drafter runs only with the output head and the layers it reads (25 to 41) on one card. The engine's own placement separates them and it says `decoding without drafts`; `--main-gpu 1` puts the head on the second card, beside those layers. Four-card Maya-L's split does the same with `--main-gpu 3`.
+  - **Four cards** (tensor parallel): with its CUDA graphs on, the engine doesn't record what the drafter reads and hardly ever drafts; `HY4_TP_GRAPH=0` fixes that.
+  - `DRAFTING=off` leaves both to the engine.
+- **⚠️ Four cards on Maya v1.2.40:** with the drafter loaded and direct card-to-card sums on, 10 of 15 boots died in the warm-up with `an illegal memory access was encountered`. On v1.2.41, which also fixes a too-small drafter buffer, none of 8 did, so the slugs leave the sums to the engine; `HY4_TP_P2P=0` turns them off.
+- **Checked on the reference rig** (2026-12-25 and 26, Maya v1.2.41, 230 W a card, each slug on its own boot):
+  - `bench.sh`, then `verify-full` on the same boot: all twelve pass (9 pass, 0 fail, 2 n/a), vision 4/4.
+  - Seven prompts of 3.5K to 54K tokens that each hide a number to repeat: 7 of 7 right on every slug.
+  - Token probabilities as each slug ships, at 512 positions after 8,192 tokens of prompt: same top token as the one-card slug at 93% / 92% (Maya-XS on two / four cards), 93% / 89% (S), 89% / 89% (M) and 91% / 93% (L). After 32,768 tokens: 92–94% for every size on two and on four cards.
+  - Not run: `verify-stress`, a soak, the quality packs.
+
+  | Slug | Ready | Decode, narrative / code (tok/s) | Drafting off | Prompt, 10K / 90K (tok/s) | Drafts kept | Experts in VRAM | Host RAM |
+  |---|---|---|---|---|---|---|---|
+  | `…-single-maya-xs` | 136 s | 64.1 / 87.2 | 52.8 / 53.0 | 946 / 972 | 63% | 6,232 (30%) | 52 GB |
+  | `…-single-maya-s` | 172 s, then 16 s | 60.5 / 78.0 | 50.9 / 50.7 | 854 / 897 | 60% | 5,084 (24%) | 64 GB |
+  | `…-single-maya-m` | 204 s | 52.0 / 68.7 | 43.8 / 44.4 | 744 / 823 | 62% | 3,403 (16%) | 76 GB |
+  | `…-single-maya-l` | 168 s, then 16 s | 49.8 / 63.8 | 40.4 / 41.2 | 632 / 688 | 62% | 2,501 (12%) | 100 GB |
+  | `…-dual-maya-xs` | 68 s, then 20 s | 75.6 / 105.7 | 61.1 / 62.7 | 1,102 / 1,078 | 63% | 18,040 (86%) | 52 GB |
+  | `…-dual-maya-s` | 16 s | 72.4 / 98.5 | 59.1 / 60.4 | 1,032 / 1,030 | 60% | 14,596 (70%) | 64 GB |
+  | `…-dual-maya-m` | 20 s | 71.7 / 112.0 | 53.7 / 55.6 | 919 / 949 | 63% | 10,660 (51%) | 76 GB |
+  | `…-dual-maya-l` | 152 s | 66.2 / 94.8 | 50.6 / 50.8 | 753 / 797 | 66% | 7,708 (37%) | 100 GB |
+  | `…-multi4-maya-xs` | 20 s | 113.8 / 167.9 | 103.9 / 104.5 | 2,201 / 1,722 | 68% | 20,992 (100%) | 52 GB |
+  | `…-multi4-maya-s` | 20 s | 108.7 / 166.0 | 103.0 / 102.6 | 2,147 / 1,687 | 66% | 20,992 (100%) | 64 GB |
+  | `…-multi4-maya-m` | 28 s | 113.9 / 194.8 | 100.0 / 101.8 | 2,197 / 1,680 | 68% | 20,992 (100%) | 76 GB |
+  | `…-multi4-maya-l` | 108 s | 67.0 / 92.0 | 51.5 / 53.0 | 805 / 847 | 60% | 10,004 (48%) | 100 GB |
+- **Quality** per Maya's model card, not measured here (same top token / KL against full precision): XS 88.2% / 0.18, S 91.5% / 0.10, M 93.4% / 0.057, L 96.5% / 0.020.
 
 ## Inkling-2-Mini (maya-ik2)
 
@@ -384,5 +449,5 @@ For another slug, use its compose and its quant's folder (`/data/maya-m/…`, `/
 
 - **Quality:** not validated here (no 8-pack yet); the KL figures above are upstream's.
 - **Reasoning:** GLM-5.3's template thinks by default. Maya's server closes the thinking block when a request sends `enable_thinking: false` or `reasoning_effort: none`, unlike the llama.cpp GLM slugs, where thinking can't be turned off. The server default for requests that name none is effort `max`, as on the other GLM-5.3-Flash slugs (Maya's own setup writes `high`), with Maya's own 32K reasoning budget. `REASONING_EFFORT`, `ENABLE_THINKING` and `THINKING_BUDGET` change these server-side (above). `thinking-budget.sh` (per-effort budgets) doesn't apply: Maya has one budget for every effort.
-- **GLM's vision and DFlash2:** not in the image (Hy4-Flash's vision is). Maya's DFlash2 drafter (+12% on two cards, +19% on one 3090, by upstream's measurements) has CC BY-NC-ND weights.
+- **GLM's vision and DFlash2:** not in the image (Hy4-Flash's and Hy4.1-Flash's vision is). Maya's DFlash2 drafter (+12% on two cards, +19% on one 3090, by upstream's measurements) has CC BY-NC-ND weights.
 - **Platforms:** x86-64 only. DGX Spark (ARM) can't run it. V100s need a native build (CUDA 12).

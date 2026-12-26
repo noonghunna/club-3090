@@ -25,7 +25,7 @@ supported_model_families:
   - glm5next-moe          # GLM-5.3-Flash: the `maya` engine
   - deepseek41-moe        # DeepSeek-V4.1-Flash-1017 and -1214: the `maya-ds4` engine (the image builds both since #1801)
   - minimax-m3-moe        # MiniMax-M3.1-Flash: the `maya-mm3` engine (Project Maya v1.1.29 on)
-  - hy4-moe               # Hy4-Flash: the `maya-hy4` engine (Project Maya v1.1.68 on)
+  - hy4-moe               # Hy4-Flash and Hy4.1-Flash (v1.2.40 on): the `maya-hy4` engine (Project Maya v1.1.68 on)
   - inkling2-loop-moe     # Inkling-2-Mini: the `maya-ik2` engine (Project Maya v1.1.72 on)
   - qwen4-moe             # Qwen4-35B-A3B: the `maya-qwen4moe` engine (Project Maya v1.2.0 on; the Project Maya Attribution
                           # License 1.0, docs/engines/STRATA_MAYA.md "Licence")
@@ -49,6 +49,7 @@ supported_drafters:
                           # (v1.1.80 bench, 2026-11-25). GLM's MTP is the model's own NextN block (two or more
                           # GPUs), not a club drafter
   - mtp_gguf              # Hy4-Flash's MTP block, a GGUF of its own (maya-hy4 --mtp; drafter maya-hy4-mtp)
+  - dfly2                 # Hy4.1-Flash's DFly2.1 drafter, Tencent's own (maya-hy4 --dfly2, v1.2.40 on; hy41-dfly21)
   - mtp                   # Qwen4-35B-A3B's own MTP block, read from the main GGUF by maya-qwen4moe (--drafting auto), and
                           # NemoChonk-Nano-95B-A7B's, inside each Maya GGUF (maya-nemochonk --drafting)
 # #1951 — what this engine changes about effort. The Maya slugs' composes
@@ -89,6 +90,22 @@ effort:
         hy4-flash-dual-maya-xs (:8214): none and minimal -> 0 chars of
         reasoning_content; low / medium / xhigh / max reason like high
         (178-314 chars on a 900-token cap, no growth with the rung).
+    hy4.1-flash:
+      default_when_unset: high
+      supports_none: true
+      maps: {low: high, medium: high, xhigh: high, max: high}
+      evidence: >-
+        hy41_settings.py — Hy4.1-Flash's own launcher on this engine:
+        DEFAULT_EFFORT = "high", EFFORTS with every level but none written as
+        high. Maya's server does the same at the request: serve/frontend.py's
+        Hy4 render (v1.2.40) sends the template no_think for none / no_think /
+        enable_thinking false and high for every other level, the only two
+        names Hy4.1's template takes. Wire-probed 2026-12-25 on
+        hy41-flash-single-maya-xs (:8272, Maya v1.2.40), a coding prompt at
+        temperature 0: none and minimal -> 0 chars of reasoning_content; low /
+        medium / high / xhigh / max and unset all reason (4,401-10,280 chars on a
+        3,000-token cap, no growth with the rung); chat_template_kwargs
+        none / high / max and enable_thinking false act alike.
     inkling-2-mini:
       default_when_unset: high
       # `none` reaches the template as 0.0 and turns thinking off here (measured below), unlike on vllm-inkling.yml

@@ -208,6 +208,17 @@ MOUNTED_READERS = (
         },
     },
     {
+        # the Hy4.1-Flash Project Maya composes' entrypoint (maya-hy4): hy41_prepare.py writes these into maya-hy4.json at
+        # every boot through hy41_settings.py, which refuses a bad value (exit 1, before the SHA-256 check)
+        "invoke": '"/opt/club3090/hy41-entrypoint.sh"',
+        "file": "models/hy4.1-flash/strata-maya/launcher/hy41_settings.py",
+        "knobs": {
+            "REASONING_EFFORT": None,
+            "ENABLE_THINKING": None,
+            "CONTEXT": None,          # checked here; hy41_prepare.py writes it into maya-hy4.json's --max-context
+        },
+    },
+    {
         # the Inkling-2-Mini Project Maya compose's entrypoint (maya-ik2): ik2_prepare.py writes these into maya-ik2.json at
         # every boot through ik2_settings.py, which refuses a bad value (exit 1, before the SHA-256 check)
         "invoke": '"/opt/club3090/ik2-entrypoint.sh"',

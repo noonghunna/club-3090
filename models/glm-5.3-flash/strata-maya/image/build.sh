@@ -69,10 +69,11 @@ REQUIRED_DS4_PACK_FLAGS="${REQUIRED_DS4_PACK_FLAGS:---model --out --drafter --en
 # itself: each must be one of its strings, exactly (the parser compares the argument against that literal).
 REQUIRED_MM3_FLAGS="${REQUIRED_MM3_FLAGS:---pack --max-context --profile --kv-cache --kv-streaming --cpu-threads --dspark --vision --serve}"
 REQUIRED_MM3_PACK_FLAGS="${REQUIRED_MM3_PACK_FLAGS:---model --out --companions --shards}"
-# ... and our Hy4-Flash launcher (the hy4-flash strata-maya slugs'), for build/maya-hy4 (v1.1.68 on) and tools/hy4/pack_gguf.py.
+# ... and our Hy4-Flash and Hy4.1-Flash launchers (their strata-maya slugs'), for build/maya-hy4 (v1.1.68 on) and
+# tools/hy4/pack_gguf.py: --dfly2 and --drafter are Hy4.1-Flash's, --mtp the engine flag Hy4-Flash's.
 # maya-hy4 stops at a flag it does not know; --serve is the server's own (it starts the engine with it)
-REQUIRED_HY4_FLAGS="${REQUIRED_HY4_FLAGS:---pack --max-context --mtp --kv --vision --cpu-threads --serve}"
-REQUIRED_HY4_PACK_FLAGS="${REQUIRED_HY4_PACK_FLAGS:---model --out --mmproj --mtp --files}"
+REQUIRED_HY4_FLAGS="${REQUIRED_HY4_FLAGS:---pack --max-context --mtp --dfly2 --kv --vision --cpu-threads --serve}"
+REQUIRED_HY4_PACK_FLAGS="${REQUIRED_HY4_PACK_FLAGS:---model --out --mmproj --mtp --drafter --files}"
 # ... and the Inkling-2-Mini launcher's (models/inkling-2-mini/strata-maya/launcher/, the slug that runs maya-ik2), for
 # build/maya-ik2 (v1.1.72 on; required where the release's CMakeLists.txt defines it). maya-ik2 stops at a flag it does
 # not know; --serve is the server's own

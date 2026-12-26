@@ -140,7 +140,8 @@ MODEL_FAMILIES = [
     # because its server 400s the whole `reasoning` object the Responses bridge forwards;
     # probed through the gateway 2026-11-20, Hy4's route answered effort high with
     # summary auto (171 chars of reasoning) and effort none with summary auto (0).
-    {"models": ["hy4-flash"],
+    # Hy4.1-Flash runs on the same engine and server, with the same one thinking level.
+    {"models": ["hy4-flash", "hy4.1-flash"],
      "maxTokens": 32768,
      "compat": {"supportsReasoningEffort": True, "qwenTemplateReasoningEffort": True}},
     # Inkling-2-Mini on vllm-inkling: the template reads chat_template_kwargs.reasoning_effort (it ignores

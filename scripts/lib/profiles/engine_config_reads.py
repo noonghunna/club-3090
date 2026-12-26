@@ -229,6 +229,22 @@ def render_maya_hy4_prepare(entry: dict, settings: dict) -> dict:
         return json.loads(text)
 
 
+MAYA_HY41_RENDER = MAYA_HY4_RENDER.replace("hy4_prepare", "hy41_prepare").replace("hy4-maya-l", "hy41-maya-l")
+
+
+def render_maya_hy41_prepare(entry: dict, settings: dict) -> dict:
+    """Hy4.1-Flash on Maya's maya-hy4 (models/hy4.1-flash/strata-maya/launcher/hy41_prepare.py): the same shape as
+    render_maya_hy4_prepare, its own launcher and quant folder."""
+    launcher = ROOT / Path(entry["programs"][-1]).parent
+    settings = dict(settings)
+    context = settings.pop("CONTEXT", "262144")   # the entrypoint passes CONTEXT as hy41_prepare.py --context
+    with tempfile.TemporaryDirectory() as d:
+        _run([sys.executable, "-c", MAYA_HY41_RENDER, str(launcher), d, context], _env_for(entry, settings),
+             f"hy41_prepare.config() {settings or '(no settings)'}")
+        text = (Path(d) / "maya-hy4.json").read_text(encoding="utf-8").replace(json.dumps(d)[1:-1], "/data/hy41-maya-l")
+        return json.loads(text)
+
+
 MAYA_IK2_RENDER = r"""
 import sys, types
 from pathlib import Path
@@ -311,7 +327,8 @@ def render_maya_nc_prepare(entry: dict, settings: dict) -> dict:
 
 RENDERERS = {"strata_config": render_strata_config, "maya_prepare": render_maya_prepare,
              "maya_ds4_prepare": render_maya_ds4_prepare, "maya_ds1214_prepare": render_maya_ds1214_prepare, "maya_mm3_prepare": render_maya_mm3_prepare,
-             "maya_hy4_prepare": render_maya_hy4_prepare, "maya_ik2_prepare": render_maya_ik2_prepare,
+             "maya_hy4_prepare": render_maya_hy4_prepare, "maya_hy41_prepare": render_maya_hy41_prepare,
+             "maya_ik2_prepare": render_maya_ik2_prepare,
              "maya_q4_prepare": render_maya_q4_prepare, "maya_nc_prepare": render_maya_nc_prepare}
 
 
