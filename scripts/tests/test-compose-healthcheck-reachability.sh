@@ -30,6 +30,11 @@
 #
 #     test: ["CMD-SHELL", "curl -sf \"http://$${HOSTNAME:-$$(hostname)}:PORT/health\" || exit 1"]
 #
+# The fallback is part of the rule (#2413): podman sets HOSTNAME for the container's first process only, not for a
+# healthcheck, so a probe that needs it fails on every run while the server is fine. In an image without curl:
+#
+#     (os.environ.get('HOSTNAME') or socket.gethostname())
+#
 # ⚠️ This is the FALSE-CLEAN class: the old probe's success was indistinguishable
 # from its failure. Ask of any healthcheck: if the service were unreachable,
 # would this output differ?
@@ -102,7 +107,11 @@ root = sys.argv[1]
 # Loopback in any spelling a curl URL can carry.
 LOOPBACK = re.compile(r'//(?:localhost|127\.0\.0\.1|\[::1\])[:/]')
 
-loopback, probes = [], 0
+# HOSTNAME with nothing to fall back on: $${HOSTNAME}, $$HOSTNAME, os.environ['HOSTNAME'], os.environ.get('HOSTNAME') alone.
+BARE = re.compile(r"""\$\$\{HOSTNAME\}|\$\$HOSTNAME\b|environ\[['"\\]*HOSTNAME['"\\]*\]|"""
+                  r"""(?:environ\.get|getenv)\(['"\\]*HOSTNAME['"\\]*\)(?!\s*or\b)""")
+
+loopback, bare, probes = [], [], 0
 for f in sorted(glob.glob(os.path.join(root, "models/**/*.yml"), recursive=True)):
     raw = open(f, encoding="utf-8", errors="replace").read()
     rel = os.path.relpath(f, root)
@@ -121,6 +130,8 @@ for f in sorted(glob.glob(os.path.join(root, "models/**/*.yml"), recursive=True)
             probes += 1
             if LOOPBACK.search(s):
                 loopback.append(rel)
+            if BARE.search(s):
+                bare.append(rel)
             in_hc = False
         elif s and not s.split(":")[0] in (
                 "interval", "timeout", "retries", "start_period",
@@ -129,6 +140,8 @@ for f in sorted(glob.glob(os.path.join(root, "models/**/*.yml"), recursive=True)
 print("PROBES %d" % probes)
 for p in loopback:
     print("LOOPBACK " + p)
+for p in bare:
+    print("BARE " + p)
 PYEOF
 
 # --- positive control FIRST -------------------------------------------------
@@ -146,15 +159,35 @@ printf '%s\n' \
   '    # healthcheck:' \
   '    #   test: ["CMD-SHELL", "curl -sf http://localhost:30000/health || exit 1"]' \
   > "$tmp/probe/models/planted/eng/compose/dual/q/commented.yml"
+# The three spellings of a HOSTNAME with no fallback (#2413), and the python form that has one.
+printf '%s\n' \
+  '    healthcheck:' \
+  '      test: ["CMD-SHELL", "curl -sf \"http://$${HOSTNAME}:8000/health\""]' \
+  > "$tmp/probe/models/planted/eng/compose/dual/q/bare-sh.yml"
+printf '%s\n' \
+  '    healthcheck:' \
+  "      test: [\"CMD-SHELL\", \"python3 -c \\\"import os; f('http://' + os.environ['HOSTNAME'] + ':8080/health')\\\"\"]" \
+  > "$tmp/probe/models/planted/eng/compose/dual/q/bare-py.yml"
+printf '%s\n' \
+  '    healthcheck:' \
+  "      test: [\"CMD-SHELL\", \"python3 -c \\\"import os; f('http://' + str(os.environ.get('HOSTNAME')) + ':8080/health')\\\"\"]" \
+  > "$tmp/probe/models/planted/eng/compose/dual/q/bare-get.yml"
+printf '%s\n' \
+  '    healthcheck:' \
+  "      test: [\"CMD-SHELL\", \"python3 -c \\\"import os, socket; f('http://' + (os.environ.get('HOSTNAME') or socket.gethostname()) + ':8080/health')\\\"\"]" \
+  > "$tmp/probe/models/planted/eng/compose/dual/q/ok-py.yml"
 
 ctl="$(python3 "$scan" "$tmp/probe")"
 [[ "$(printf '%s\n' "$ctl" | command grep -c '^LOOPBACK ')" == "1" ]] || {
   echo "FAIL: positive control — scanner should flag exactly 1 planted loopback probe" >&2
   printf '%s\n' "$ctl" >&2; exit 1; }
-[[ "$ctl" == *"PROBES 2"* ]] || {
-  echo "FAIL: positive control — scanner should have seen 2 real healthchecks (the commented one is prose)" >&2
+[[ "$(printf '%s\n' "$ctl" | command sed -n 's/^BARE .*\///p' | command sort | command tr '\n' ' ')" == "bare-get.yml bare-py.yml bare-sh.yml " ]] || {
+  echo "FAIL: positive control — scanner should flag exactly the 3 planted probes that need HOSTNAME" >&2
   printf '%s\n' "$ctl" >&2; exit 1; }
-echo "  ✓ scanner flags a loopback probe, passes a routable one, ignores commented YAML"
+[[ "$ctl" == *"PROBES 6"* ]] || {
+  echo "FAIL: positive control — scanner should have seen 6 real healthchecks (the commented one is prose)" >&2
+  printf '%s\n' "$ctl" >&2; exit 1; }
+echo "  ✓ scanner flags a loopback probe and a HOSTNAME with no fallback, passes a routable one, ignores commented YAML"
 
 # --- the actual assertion ---------------------------------------------------
 out="$(python3 "$scan" "$ROOT")"
@@ -192,6 +225,15 @@ while IFS= read -r p; do
     fails=$((fails+1))
   fi
 done <<< "$known"
+
+# (c) a probe that needs HOSTNAME: always unhealthy under podman (#2413). No register: none is left.
+while IFS= read -r p; do
+  [[ -n "$p" ]] || continue
+  echo "FAIL: $p healthcheck needs HOSTNAME, which podman doesn't set for a healthcheck (#2413)." >&2
+  echo "      Give it a fallback: \$\${HOSTNAME:-\$\$(hostname)} in a shell probe," >&2
+  echo "      (os.environ.get('HOSTNAME') or socket.gethostname()) in a python one." >&2
+  fails=$((fails+1))
+done <<< "$(printf '%s\n' "$out" | command sed -n 's/^BARE //p')"
 
 if [[ "$fails" -gt 0 ]]; then
   echo "$fails healthcheck-reachability check(s) failed" >&2

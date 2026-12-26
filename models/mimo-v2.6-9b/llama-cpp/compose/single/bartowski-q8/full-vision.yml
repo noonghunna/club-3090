@@ -329,7 +329,7 @@ services:
       # ⚠️ Probe the container's ROUTABLE address, never loopback: an in-container
       # `curl localhost` stays up even when the bind address is wrong, and reads as
       # "the service is reachable" while every external client is refused (#1295).
-      test: ["CMD-SHELL", "curl -sf http://$${HOSTNAME}:8080/health || exit 1"]
+      test: ["CMD-SHELL", "curl -sf \"http://$${HOSTNAME:-$$(hostname)}:8080/health\" || exit 1"]
       interval: 30s
       timeout: 5s
       retries: 3
