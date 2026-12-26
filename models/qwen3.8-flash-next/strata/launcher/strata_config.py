@@ -53,6 +53,11 @@ values, which a removed TEMP / TOP_P / TOP_K returns to, and penalties are read.
 Unset, KV puts the run config's --kv back to auto (glimmer_kv_reset), as for Inkling: Strata's launch never runs
 setup again for a KV change alone for this family.
 
+Hy4.1-Flash uses it with the `hy4-flash` family argument (Strata's strata-hy4 engine, 0.2.44+), for `validate` only:
+Strata writes that model's run config anew at every start (strata_cli/launch/runner.py ensure_model), so a key written
+into it would be lost. CONTEXT and KV (HY4_FLASH_KV_FORMATS) are its settings here; every other one stops the boot, since
+effort, thinking and sampling are per request (Strata's defaults: thinking on at high, temperature 0.9, top_p 1.0).
+
 MAX_TOKENS is not one of them: Strata reads no default output cap from the run config (its max_tokens
 there is the vision encoder's); a default cap comes only from the Chat settings its web page saves.
 
@@ -122,6 +127,10 @@ GLIMMER_EFFORTS = {"none": "low", "minimal": "low", "low": "low", "medium": "med
                    "xhigh": "xhigh", "max": "xhigh"}   # serve/muse_dialect.py EFFORT: the template's levels; no off (none runs as low)
 GLIMMER_SAMPLING_DEFAULTS = {"temperature": 1.0, "top_p": 0.95, "top_k": 64}  # glimmer_family.SAMPLING_DEFAULTS, which setup writes
 GLIMMER_REFUSED = ("SPEC_N", "ROPE_SCALING", "ROPE_SCALE", "PREFILL_CHUNK")
+HY4_FLASH_FAMILY = "hy4-flash"
+HY4_FLASH_KV_FORMATS = ("int8", "fp16")        # strata-hy4's latent cache formats (hy4_flash.KV_FORMATS)
+HY4_FLASH_REFUSED = ("REASONING_EFFORT", "ENABLE_THINKING", "THINKING_BUDGET", "SPEC_N", "ROPE_SCALING", "ROPE_SCALE", "PREFILL_CHUNK",
+                     "TEMP", "TOP_P", "TOP_K", "MIN_P", "PRESENCE_PENALTY", "REPEAT_PENALTY", "SERVED_NAME")
 ROPE_METHODS = ("none", "linear", "yarn")      # `strata --help`: --rope-scaling choices (setup.py's resolve_rope set)
 ROPE_FLAGS = ("--rope-scaling", "--rope-scale")
 CHUNK_FLAG = "--chunk"                         # strata-inkling's prefill chunk (PREFILL_CHUNK); setup never writes it
@@ -160,7 +169,7 @@ def as_float(name, v, ok, rule):
     return x
 
 
-def settings(inkling=False, qwen4=False, nemochonk=False, glimmer=False):
+def settings(inkling=False, qwen4=False, nemochonk=False, glimmer=False, hy4flash=False):
     """The settings in the environment, checked: (config keys, sampling keys, spec, engine flags {flag: value} -- the rope
     pair and --chunk --, notes).
     `inkling`: the slug runs Inkling-2-Mini, whose KV formats are strata-inkling's, not the Qwen engine's.
@@ -173,7 +182,9 @@ def settings(inkling=False, qwen4=False, nemochonk=False, glimmer=False):
     writing a key it would ignore or refuse.
     `glimmer`: the slug runs Meta Muse-Glimmer 1.5 30B, whose KV formats (GLIMMER_KV_FORMATS) and effort levels (low,
     medium, high, xhigh; no off, so none runs as low) are its own; its drafter and context have no setting here, so
-    SPEC_N, ROPE_* and PREFILL_CHUNK stop the boot."""
+    SPEC_N, ROPE_* and PREFILL_CHUNK stop the boot.
+    `hy4flash`: the slug runs Hy4.1-Flash, whose run config Strata rewrites at every start: only CONTEXT and KV
+    (HY4_FLASH_KV_FORMATS) are settings, and each of HY4_FLASH_REFUSED stops the boot."""
     keys, sampling, notes = {}, {}, []
     spec = None
     if qwen4:
@@ -194,6 +205,12 @@ def settings(inkling=False, qwen4=False, nemochonk=False, glimmer=False):
                 raise Bad(f"{name}={env(name)!r}: not a setting of the Muse-Glimmer 1.5 slugs on Strata. Its DFlash-2 "
                           f"drafter has no depth option and the model is trained to 1048576 tokens (no rope scaling); "
                           f"set reasoning effort, the sampler, the penalties and SERVED_NAME instead")
+    if hy4flash:
+        for name in HY4_FLASH_REFUSED:
+            if env(name) is not None:
+                raise Bad(f"{name}={env(name)!r}: not a setting of the Hy4.1-Flash slug on Strata, which rewrites this model's "
+                          f"run config at every start. Send effort (reasoning_effort: high or none), sampling and penalties "
+                          f"with the request; CONTEXT, KV and DRAFTING are the slug's settings")
     effort = env("REASONING_EFFORT")
     if effort is not None:
         efforts = NEMOCHONK_EFFORTS if nemochonk else GLIMMER_EFFORTS if glimmer else EFFORTS
@@ -251,6 +268,7 @@ def settings(inkling=False, qwen4=False, nemochonk=False, glimmer=False):
     formats, model = ((INKLING_KV_FORMATS, "Inkling-2-Mini") if inkling else (QWEN4_KV_FORMATS, "Qwen4-35B-A3B") if qwen4
                       else (NEMOCHONK_KV_FORMATS, "NemoChonk-Nano-95B-A7B") if nemochonk
                       else (GLIMMER_KV_FORMATS, "Muse-Glimmer 1.5") if glimmer
+                      else (HY4_FLASH_KV_FORMATS, "Hy4.1-Flash") if hy4flash
                       else (KV_FORMATS, "Qwen3.8-Flash-Next"))
     if kv is not None and kv not in formats:
         raise Bad(f"KV={kv!r}: expected one of {', '.join(formats)} for {model}. The formats differ between models, and a "
@@ -598,7 +616,8 @@ def main(argv):
             for n in settings(inkling=len(argv) == 3 and argv[2] == INKLING_FAMILY,
                               qwen4=len(argv) == 3 and argv[2] == QWEN4_FAMILY,
                               nemochonk=len(argv) == 3 and argv[2] == NEMOCHONK_FAMILY,
-                              glimmer=len(argv) == 3 and argv[2] == GLIMMER_FAMILY)[4]:
+                              glimmer=len(argv) == 3 and argv[2] == GLIMMER_FAMILY,
+                              hy4flash=len(argv) == 3 and argv[2] == HY4_FLASH_FAMILY)[4]:
                 print(f"[strata-recipe] {n}")
             return 0
         if cmd == "effective" and len(argv) == 3:       # what the server runs of our settings

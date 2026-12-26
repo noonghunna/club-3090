@@ -965,6 +965,24 @@ baselines:
     # Contributor PR #2331 reports bench, verify-stress, fresh-session soak and thinking-ON quality at context 131072;
     # the compose default is now 262144; continuous soak and thinking-OFF quality remain owed before promotion.
 
+  strata/hy41-flash-iq2ch-single:
+    # 2026-12-26 — the compose's defaults (int8 KV, 262144, DFly2.1, text only) on a boot of its own through switch.sh on
+    # the pinned 0.2.44 image (strata-hy4 0.1.95, GPU0, 230 W), a fresh data volume. bench.sh first, then verify-full.sh on
+    # the same boot (8 pass, 0 fail, 3 n/a (Genesis, the thinking-budget counters, vision)). bench sends effort none (thinking off). Decode-class means; wall 24.97 / 29.65
+    # (CV 2.6 / 1.6%); 69% of checked drafts kept; 7.7 of 41.4 GiB of experts on the card; 23,556 MiB at its peak.
+    # Same day: DRAFTING=off 26.89 / 25.82, CONTEXT=131072 27.60 / 32.50.
+    narr_tps: 25.38
+    code_tps: 30.40
+    ttft_ms: 641
+    prefill_tps: { 10k: 566, 90k: 518 }
+    date: 2026-12-26
+    engine_pin: "ghcr.io/niko1221/strata@sha256:c6a2b2c6eb7f17d853a7995134919591e33f4783f224986b9dd2ad866462cc47"
+    rig: "1x3090-pcie"
+    power_cap_w: [230]
+    submitted_by: "noonghunna"
+    tier: local
+    # Owed before a promotion gate: verify-stress, soak-continuous, quality-test.sh.
+
   strata/nemochonk-nano-95b-a7b-iq3s-single:
     # 2026-12-26 — the compose's defaults (NCX_SPEC_SAMPLED=1) on a boot of its own through switch.sh on the pinned
     # 0.2.44 image (strata-nemochonk 0.1.96, GPU0, 230 W, bf16 KV, 262144, DMTP5, vision on the CPU), a fresh data

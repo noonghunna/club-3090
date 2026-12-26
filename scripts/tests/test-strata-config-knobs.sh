@@ -664,5 +664,50 @@ same "$work/glim-kv.json" "$work/glim-kv2.json" && ok "Glimmer --kv auto stays a
 CMD=(apply "$work/glim.json" "$work/glim-ctx.json")
 out="$(run KV=q8_0 CONTEXT=1048576)" || bad "Glimmer CONTEXT=1048576 apply failed: $out"
 command grep -q "trained" <<<"$out" && bad "Glimmer CONTEXT past 262144 got the Flash-Next rope note: $out" || ok "Glimmer CONTEXT=1048576: no rope note (trained to 1M)"
+
+echo "== 15. Hy4.1-Flash: only CONTEXT and KV, because Strata writes its run config anew at every start"
+CMD=(validate hy4-flash)
+for probe in KV=int8 KV=fp16 CONTEXT=262144 CONTEXT=1048576; do
+  run "$probe" >/dev/null && ok "Hy4.1-Flash accepts $probe" || bad "Hy4.1-Flash refuses $probe"
+done
+for kv in q8_0 q4_0 bf16 fp8 auto; do
+  err="$(run KV=$kv 2>&1)"; r=$?
+  [[ $r -eq 2 && "$err" == *Hy4.1-Flash* ]] && ok "Hy4.1-Flash KV=$kv refused, naming the model" || bad "Hy4.1-Flash KV=$kv: rc=$r $err"
+done
+for probe in CONTEXT=4095 REASONING_EFFORT=high ENABLE_THINKING=false THINKING_BUDGET=1024 SPEC_N=3 ROPE_SCALING=yarn ROPE_SCALE=2 \
+             PREFILL_CHUNK=1024 TEMP=0.7 TOP_P=0.9 TOP_K=20 MIN_P=0.1 PRESENCE_PENALTY=1.5 REPEAT_PENALTY=1.05 SERVED_NAME=x; do
+  err="$(run "$probe" 2>&1)"; r=$?
+  [[ $r -eq 2 && "$err" == *"${probe%%=*}"* ]] && ok "Hy4.1-Flash refuses $probe" || bad "Hy4.1-Flash $probe: rc=$r $err"
+done
+
+echo "== 16. Hy4.1-Flash's warm-up (hy4_flash_warmup.py): the request it sends, and a server that never answers"
+out="$(python3 - "$(dirname "$H")/hy4_flash_warmup.py" <<'PY'
+import contextlib, http.server, importlib.util, io, json, os, sys, threading
+sys.dont_write_bytecode = True
+spec = importlib.util.spec_from_file_location("warmup", sys.argv[1]); w = importlib.util.module_from_spec(spec); spec.loader.exec_module(w)
+seen = []
+class H(http.server.BaseHTTPRequestHandler):
+    def log_message(self, *a): pass
+    def reply(self, d):
+        b = json.dumps(d).encode(); self.send_response(200); self.send_header("Content-Length", str(len(b))); self.end_headers(); self.wfile.write(b)
+    def do_GET(self): self.reply({"data": [{"id": "m"}]})
+    def do_POST(self):
+        seen.append((self.path, self.headers["Authorization"], json.loads(self.rfile.read(int(self.headers["Content-Length"])))))
+        self.reply({"usage": {"prompt_tokens": 2501}})
+srv = http.server.HTTPServer(("127.0.0.1", 0), H); threading.Thread(target=srv.serve_forever, daemon=True).start()
+os.environ["API_KEY"] = "k" * 16
+with contextlib.redirect_stdout(io.StringIO()) as o: rc = w.main(["w", str(srv.server_port)])
+srv.shutdown(); srv.server_close()
+path, auth, body = seen[0]
+print("sent", rc == 0 and len(seen) == 1 and path == "/v1/completions" and auth == "Bearer " + "k" * 16 and "warm-up done" in o.getvalue())
+print("long", body["model"] == "m" and body["prompt"].startswith("0") and len(body["prompt"].split()) > 2048)
+w.TRIES = 1; w.time.sleep = lambda s: None
+with contextlib.redirect_stderr(io.StringIO()) as e: rc = w.main(["w", str(srv.server_port)])
+print("dead", rc == 1 and "WARNING" in e.getvalue())
+PY
+)"
+command grep -qx "sent True" <<<"$out" && ok "one completion, with the server's key" || bad "warm-up request: $out"
+command grep -qx "long True" <<<"$out" && ok "its prompt is longer than two read steps and starts unlike a chat" || bad "warm-up prompt: $out"
+command grep -qx "dead True" <<<"$out" && ok "a server that never answers: a warning and exit 1" || bad "warm-up without a server: $out"
 if [[ "$rc" -eq 0 ]]; then echo "test-strata-config-knobs: ok"; else echo "test-strata-config-knobs: FAILED" >&2; fi
 exit "$rc"
