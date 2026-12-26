@@ -109,7 +109,7 @@
   },
   "strata-maya": {
    "engine_profile": "scripts/lib/profiles/engines/strata-maya.yml",
-   "verified_image": "ghcr.io/noonghunna/strata-maya-club3090@sha256:2190124f49c99539754050f7cbbaeff1db50f760ca1254377f2a6714e7c1c771",
+   "verified_image": "ghcr.io/noonghunna/strata-maya-club3090@sha256:7bfe5167c8fd3cf82ae9f04e1923e904a068f40f6ba4877338a04b3607573ca7",
    "render": "maya_prepare",
    "programs": [
     "models/glm-5.3-flash/strata-maya/launcher/maya_settings.py",
@@ -162,7 +162,7 @@
   },
   "strata-maya:ds4": {
    "engine_profile": "scripts/lib/profiles/engines/strata-maya.yml",
-   "verified_image": "ghcr.io/noonghunna/strata-maya-club3090@sha256:2190124f49c99539754050f7cbbaeff1db50f760ca1254377f2a6714e7c1c771",
+   "verified_image": "ghcr.io/noonghunna/strata-maya-club3090@sha256:7bfe5167c8fd3cf82ae9f04e1923e904a068f40f6ba4877338a04b3607573ca7",
    "render": "maya_ds4_prepare",
    "programs": [
     "models/deepseek-v4.1-flash-1017/strata-maya/launcher/ds4_settings.py",
@@ -217,7 +217,7 @@
   },
   "strata-maya:ds1214": {
    "engine_profile": "scripts/lib/profiles/engines/strata-maya.yml",
-   "verified_image": "ghcr.io/noonghunna/strata-maya-club3090@sha256:2190124f49c99539754050f7cbbaeff1db50f760ca1254377f2a6714e7c1c771",
+   "verified_image": "ghcr.io/noonghunna/strata-maya-club3090@sha256:7bfe5167c8fd3cf82ae9f04e1923e904a068f40f6ba4877338a04b3607573ca7",
    "render": "maya_ds1214_prepare",
    "programs": [
     "models/deepseek-v4.1-flash-1214/strata-maya/launcher/ds1214_settings.py",
@@ -272,7 +272,7 @@
   },
   "strata-maya:hy4": {
    "engine_profile": "scripts/lib/profiles/engines/strata-maya.yml",
-   "verified_image": "ghcr.io/noonghunna/strata-maya-club3090@sha256:2190124f49c99539754050f7cbbaeff1db50f760ca1254377f2a6714e7c1c771",
+   "verified_image": "ghcr.io/noonghunna/strata-maya-club3090@sha256:7bfe5167c8fd3cf82ae9f04e1923e904a068f40f6ba4877338a04b3607573ca7",
    "render": "maya_hy4_prepare",
    "programs": [
     "models/hy4-flash/strata-maya/launcher/hy4_settings.py",
@@ -339,7 +339,7 @@
   },
   "strata-maya:hy41": {
    "engine_profile": "scripts/lib/profiles/engines/strata-maya.yml",
-   "verified_image": "ghcr.io/noonghunna/strata-maya-club3090@sha256:2190124f49c99539754050f7cbbaeff1db50f760ca1254377f2a6714e7c1c771",
+   "verified_image": "ghcr.io/noonghunna/strata-maya-club3090@sha256:7bfe5167c8fd3cf82ae9f04e1923e904a068f40f6ba4877338a04b3607573ca7",
    "render": "maya_hy41_prepare",
    "programs": [
     "models/hy4.1-flash/strata-maya/launcher/hy41_settings.py",
@@ -410,7 +410,7 @@
   },
   "strata-maya:mm3": {
    "engine_profile": "scripts/lib/profiles/engines/strata-maya.yml",
-   "verified_image": "ghcr.io/noonghunna/strata-maya-club3090@sha256:2190124f49c99539754050f7cbbaeff1db50f760ca1254377f2a6714e7c1c771",
+   "verified_image": "ghcr.io/noonghunna/strata-maya-club3090@sha256:7bfe5167c8fd3cf82ae9f04e1923e904a068f40f6ba4877338a04b3607573ca7",
    "render": "maya_mm3_prepare",
    "programs": [
     "models/minimax-m3.1-flash/strata-maya/launcher/mm3_settings.py",
@@ -467,7 +467,7 @@
   },
   "strata-maya:ik2": {
    "engine_profile": "scripts/lib/profiles/engines/strata-maya.yml",
-   "verified_image": "ghcr.io/noonghunna/strata-maya-club3090@sha256:2190124f49c99539754050f7cbbaeff1db50f760ca1254377f2a6714e7c1c771",
+   "verified_image": "ghcr.io/noonghunna/strata-maya-club3090@sha256:7bfe5167c8fd3cf82ae9f04e1923e904a068f40f6ba4877338a04b3607573ca7",
    "render": "maya_ik2_prepare",
    "programs": [
     "models/inkling-2-mini/strata-maya/launcher/ik2_settings.py",
@@ -524,7 +524,7 @@
   },
   "strata-maya:q4": {
    "engine_profile": "scripts/lib/profiles/engines/strata-maya.yml",
-   "verified_image": "ghcr.io/noonghunna/strata-maya-club3090@sha256:2190124f49c99539754050f7cbbaeff1db50f760ca1254377f2a6714e7c1c771",
+   "verified_image": "ghcr.io/noonghunna/strata-maya-club3090@sha256:7bfe5167c8fd3cf82ae9f04e1923e904a068f40f6ba4877338a04b3607573ca7",
    "render": "maya_q4_prepare",
    "programs": [
     "models/qwen4-35b-a3b/strata-maya/launcher/q4_settings.py",
@@ -583,7 +583,7 @@
   },
   "strata-maya:nc": {
    "engine_profile": "scripts/lib/profiles/engines/strata-maya.yml",
-   "verified_image": "ghcr.io/noonghunna/strata-maya-club3090@sha256:2190124f49c99539754050f7cbbaeff1db50f760ca1254377f2a6714e7c1c771",
+   "verified_image": "ghcr.io/noonghunna/strata-maya-club3090@sha256:7bfe5167c8fd3cf82ae9f04e1923e904a068f40f6ba4877338a04b3607573ca7",
    "render": "maya_nc_prepare",
    "programs": [
     "models/nemochonk-nano-95b-a7b/strata-maya/launcher/nc_settings.py",
