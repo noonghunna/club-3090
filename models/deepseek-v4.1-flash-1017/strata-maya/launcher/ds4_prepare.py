@@ -36,17 +36,20 @@ MAYA = Path("/opt/maya")
 # file: its SHA-256 measured from that revision's copy). Folder: "gguf" = /gguf, "engram" = /engram, "dspark" = /dspark.
 WEIGHTS = {
     "ista-iq2-xxs": {
-        "gguf": {   # ISTA-DASLab/DeepSeek-V4.1-Flash-1017-GSQ-RCO-GGUF @85d6710f (files unchanged since cb02422c)
-            "DeepSeek-V4.1-Flash-1017-GSQ-RCO-IQ2_XXS-00001-of-00004.gguf":
-                "d46efb67ccffd8fb5d7f18b423896381b9e06d8491e161c370ddf3b05b07e050",
-            "DeepSeek-V4.1-Flash-1017-GSQ-RCO-IQ2_XXS-00002-of-00004.gguf":
-                "cec1b2c3da429dc768b8bb9bc4dc4403d81f74d34db660a6a34ee3e555bf2c70",
-            "DeepSeek-V4.1-Flash-1017-GSQ-RCO-IQ2_XXS-00003-of-00004.gguf":
-                "9d9c2140fcb134a0b9a74dedd0e5167e68077af6d08ce7f856bce112f0a35dd3",
-            "DeepSeek-V4.1-Flash-1017-GSQ-RCO-IQ2_XXS-00004-of-00004.gguf":
-                "9b790a2297ed3cdede379fc984f4a52bb95f3b23724c797af11d1fa6a69db059",
+        "gguf": {   # ISTA-DASLab/DeepSeek-V4.1-Flash-1017-GSQ-RCO-GGUF @5e042f7d: the files in llama.cpp's own layout. The
+                    # split says six shards; the sixth is the shared Engram file, under its own name
+            "DeepSeek-V4.1-Flash-1017-GSQ-RCO-IQ2_XXS-00001-of-00006.gguf":
+                "f356f198561f56df36f7ab92d7238a926646d76de992c34f15bcb939a5f529b9",
+            "DeepSeek-V4.1-Flash-1017-GSQ-RCO-IQ2_XXS-00002-of-00006.gguf":
+                "25af3785ccf925f54137e1ead4c481a8952315dc0b1af6519a99407f67bce8f3",
+            "DeepSeek-V4.1-Flash-1017-GSQ-RCO-IQ2_XXS-00003-of-00006.gguf":
+                "8168d0998fc494def2e1952d83c131425a108660aae9d29190f5a8670ab62b48",
+            "DeepSeek-V4.1-Flash-1017-GSQ-RCO-IQ2_XXS-00004-of-00006.gguf":
+                "9eb9b4de1968f150dfc207eb31c27be9cd9b5666a9a6246bde8a22b184b4bee0",
+            "DeepSeek-V4.1-Flash-1017-GSQ-RCO-IQ2_XXS-00005-of-00006.gguf":
+                "7e35f6b4e6fc46f6c4b152b593d84d683c5ece695ae6ad734f556198c041bec1",
             "DeepSeek-V4.1-Flash-Engram-IQ4_NL.gguf":
-                "eb19f30d368d393784e1fc54fdfaffc427ebb2110bf3762fdf5a8fbb9a2d740a",
+                "3dac4c54893ad7aa89103c0028500eadc78e74112cef3a2930a97e67dc9fb4f3",
         },
         "dspark": {   # peasantsmith/DeepSeek-V4.1-Flash-1017-Maya-GGUF @d1fc0100, dspark/
             "dspark-xs2.bin": "8dfe21082a6cb320f334fddb454630c241c6d44e0463eef4f8b0b07334511779",
@@ -130,6 +133,10 @@ WEIGHTS = {
         },
     },
 }
+# What to add to "missing" when a tag's repo replaced its files under other names.
+OLDER = {"ista-iq2-xxs": ". ISTA re-released these files: if the folder holds the older -of-00004 shards, the repo's own "
+                         "convert_ds41_upstream.py writes the current ones from them, without a new download (its model "
+                         "card, 'Updating an existing download')"}
 # Each tag's files as Maya shows them (its dashboard, /health and /metrics' model_label: tools/maya_quants.config_label,
 # from the installer record's ds4_quant - without one it names Maya's own EXL3 2.9 bpw quant). ISTA's quant is not one
 # of Maya's, so the name is shown as given; UD-IQ3_S is in Maya's setup list, so its key is recorded and Maya shows it
@@ -173,7 +180,7 @@ def files_of(tag: str, src: Path, dspark: Path, engram: Path) -> tuple[list[Path
     missing = [str(f) for f in model + tables + drafter if not f.is_file()]
     if missing:
         die(f"missing: {', '.join(missing)} (a download still running, or the wrong folder mounted? "
-            "bash scripts/setup.sh <slug> downloads both)")
+            "bash scripts/setup.sh <slug> downloads both)" + OLDER.get(tag, ""))
     return model, tables, drafter
 
 
