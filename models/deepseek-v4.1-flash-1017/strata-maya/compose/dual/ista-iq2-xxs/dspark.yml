@@ -1,8 +1,8 @@
 # ===========================================================================
 # Profile (at-a-glance):
-#   Model:     DeepSeek-V4.1-Flash-1017 — ISTA-DASLab's GSQ-RCO IQ2_XXS GGUF (4 shards, 138.2 GB) + the shared Engram
+#   Model:     DeepSeek-V4.1-Flash-1017 — ISTA-DASLab's GSQ-RCO IQ2_XXS GGUF (5 shards, 138.2 GB) + the shared Engram
 #              tables in IQ4_NL (110.6 GB): routed experts IQ1_M / IQ2_XXS / IQ2_XS by ISTA's own allocation, dense
-#              weights Q5_K (ISTA-DASLab/DeepSeek-V4.1-Flash-1017-GSQ-RCO-GGUF @85d6710f)
+#              weights Q5_K (ISTA-DASLab/DeepSeek-V4.1-Flash-1017-GSQ-RCO-GGUF @5e042f7d)
 #   Engine:    Project Maya's maya-ds4 (DeepSeek's engine in Project Maya, a Strata fork) —
 #              ghcr.io/noonghunna/strata-maya-club3090, built by club-3090 at the release commit
 #              (models/glm-5.3-flash/strata-maya/image/)
@@ -21,7 +21,7 @@
 #   Genesis:   N/A — Genesis is Qwen3-Next-specific
 #   Status:    🐣 Incubating
 #   Caveats:   Not gate-passing yet: quality unmeasured here (8-pack pending), one request at a time. The FIRST
-#              start SHA-256-checks the 7 files (~255 GB: 2 min on the reference rig) and builds Maya's pack on
+#              start SHA-256-checks the 8 files (~255 GB: 2 min on the reference rig) and builds Maya's pack on
 #              the data volume (under a second: an index, no weights copied): ready in 183 s. A later start
 #              skips both: ready in 56 s on the reference rig, from a cold page cache.
 #              Maya v1.1.27-v1.1.29's pack builder left the DSpark geometry at 0 for ISTA's GGUF, which carries none,
@@ -41,6 +41,10 @@
 #              drafts; verify-full all ✓ (vision n/a); VRAM 23,700 MiB a card. At STOCK power (370 / 420 W,
 #              2026-10-26, its own boot): prefill 1,045 / 1,186 / 1,390 (+30-32%), decode 45.79 / 50.97 (the
 #              same within noise). Prompt reading is GPU-bound; decode is set by the CPU lane.
+#              MEASURED 2026-12-27 on ISTA's re-released files (v1.2.44 image, 230 W caps, 262,144 context,
+#              24 CPU threads, its own boot through switch.sh): 56.29 / 68.01 tok/s decode, 995 / 1,162 /
+#              1,448 / 1,431 tok/s prefill @6K / @10K / @58K / @87K, 82.3% of drafts kept, 23,808 MiB a card;
+#              verify-full all ✓ (vision n/a); first start ready in 212 s, the next in 64 s.
 # CPU-Offload-Host-RAM-GB: 106
 #   ⤷ MEASURED 2026-10-25 on this compose (v1.1.28): MemAvailable fell 106 GB (decimal) at its peak on the
 #     first start, 105.6 GB on the bench boot; the CPU lane's 100.4 GB of experts copied into RAM
@@ -63,7 +67,7 @@
 # a 6K prompt -35%; not re-measured on this compose).
 services:
   strata-maya:
-    image: ${STRATA_MAYA_IMAGE:-ghcr.io/noonghunna/strata-maya-club3090@sha256:7bfe5167c8fd3cf82ae9f04e1923e904a068f40f6ba4877338a04b3607573ca7}
+    image: ${STRATA_MAYA_IMAGE:-ghcr.io/noonghunna/strata-maya-club3090@sha256:8bffc219d227734bc47493e939d4e75030fac92c05532ce7bba7db005583efd3}
     container_name: ${ESTATE_CONTAINER:-strata-maya-deepseek41-flash-dual-ista-iq2-xxs}
     restart: ${CLUB3090_RESTART:-unless-stopped}
     # root, with the launcher's group: what Maya writes to the data volume stays removable by the user
