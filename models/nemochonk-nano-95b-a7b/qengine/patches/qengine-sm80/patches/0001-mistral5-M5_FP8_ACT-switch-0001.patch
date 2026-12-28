@@ -1,0 +1,24 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Henry Krinkle <henrykrinkle01@users.noreply.github.com>
+Date: Tue, 22 Dec 2026 15:56:09 +0000
+Subject: [PATCH 1/2] mistral5: M5_FP8_ACT switch (0001)
+
+---
+ src/models/mistral5/capi.cpp | 1 +
+ 1 file changed, 1 insertion(+)
+
+diff --git a/src/models/mistral5/capi.cpp b/src/models/mistral5/capi.cpp
+index e8aa835..31b9c55 100644
+--- a/src/models/mistral5/capi.cpp
++++ b/src/models/mistral5/capi.cpp
+@@ -53,6 +53,7 @@ API void* qe_create(const char* model_dir, const char* devices, int max_t, const
+                                              "mistral5: this build runs on exactly four cards, --devices 0,1,2,3; choose and order them with CUDA_VISIBLE_DEVICES (3 cards: build_mistral5, 2: build_mistral5_2)"));
+         if (const char* t = getenv("M5_XALIAS"); t && atoi(t)) throw std::runtime_error("mistral5: M5_XALIAS is a timing test of m5_run (it gives wrong text): not in a server");
+         if (const char* t = getenv("M5_COLD"); t && *t) c.cold = atoi(t);   // routed experts per MoE layer in host RAM (the least routed); unset: 3 cards none, 2 cards what VRAM needs
++        if (const char* t = getenv("M5_FP8_ACT"); t && *t) c.fp8_act = atoi(t) != 0;   // LOCAL A/B: 0 = m5_run --no-fp8 (unrounded activations, K/V and index keys in bf16; test only upstream)
+         const char* g = getenv("M5_GDP");                  // int8 (default, the fast mode) or bf16 (the original mode): how the projections of the recurrent layers are stored
+         if (g && *g) {
+             if (strcmp(g, "int8") && strcmp(g, "bf16")) throw std::runtime_error("mistral5: M5_GDP must be int8 or bf16");
+-- 
+2.53.0
+

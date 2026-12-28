@@ -1,0 +1,219 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Henry Krinkle <henrykrinkle01@users.noreply.github.com>
+Date: Thu, 24 Dec 2026 02:40:35 +0000
+Subject: [PATCH 2/2] mistral5 prefill: K/V rows named by number, the whole
+ pool of a 64 GB card
+
+PfHistRows packed a row's place as 16-byte units in 31 bits plus a flag, so
+it wrapped 32 GiB into a card's K/V pool (#195). 2.7.0 caps the pool there.
+The lists hold row numbers now, so the cap (kv_pages_listed) moves out of
+reach and a 64 GB card's pool is as large as its VRAM allows.
+
+Co-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>
+---
+ .../mistral5/kernels/attention_history.cuh    | 21 ++++++++++---------
+ .../kernels/attention_history_list.cuh        |  8 +++----
+ src/models/mistral5/kv_pool.h                 |  6 +++---
+ src/models/mistral5/prefill.cuh               |  2 +-
+ src/models/mistral5/step_pool.cuh             |  4 ++--
+ tests/mistral5_uneven_unit.cpp                | 12 +++++------
+ 6 files changed, 26 insertions(+), 27 deletions(-)
+
+diff --git a/src/models/mistral5/kernels/attention_history.cuh b/src/models/mistral5/kernels/attention_history.cuh
+index 05a4304..f97479f 100644
+--- a/src/models/mistral5/kernels/attention_history.cuh
++++ b/src/models/mistral5/kernels/attention_history.cuh
+@@ -1,7 +1,7 @@
+ // Attention of a prefill chunk over a long history, split over the cards by rows. Piece of kernels.cuh. Every card holds the K/V rows of its positions (kv_split.h) and attends over them for all heads;
+ // the partial sums go to the card that owns the head. So only a card's own rows come from host memory, a third of the history, and no card needs the others' rows.
+ //   k_pf_qpack   the queries of this card's heads in fp16, for all cards
+-//   k_pf_lists   per pair of tokens the selected rows of this card in ascending order, as addresses, with a bit per token (from masks; k_pf_merge: from packed selections)
++//   k_pf_lists   per pair of tokens the selected rows of this card in ascending order, as row numbers, with a bit per token (from masks; k_pf_merge: from packed selections)
+ //   k_pf_attn_h  the attention: partial sums of all heads
+ //   k_pf_attn_s  the partial sums of all cards for this card's heads -> their outputs
+ // Two tokens share about half of their rows, 16 only a sixth: a product over the union of 16 tokens is mostly masked away. So the 16 rows of an MMA are two tokens x eight heads,
+@@ -13,15 +13,16 @@
+ // go to logits and weights. The columns of q and K, and those of V, are dealt out so that a lane reads its values in one piece: a sum does not depend on the names of the columns.
+ constexpr int PG = 2;                                    // tokens of a group
+ constexpr int NHA = 16, PSB = 512 + 32;                  // heads of the layer; bytes of a partial sum of a token and head: weighted V relative to the maximum, int16 with a step per 32 columns (lk_step, prefill_gemm.cuh); the 8 steps in bf16; maximum, normaliser; whole 16 bytes
+-// Where this card's rows of a conversation lie. An address: 16-byte units from `copy`; with the top bit from `kv`, the card's cache in pages
++// Where this card's rows of a conversation lie. The lists name them by number: rows from `copy`, or from `kv`, the card's cache in pages. Not by address: in 16-byte units with a flag in the top bit
++// it ended 32 GiB into the pool, and the pages behind that (cards of 64 GB) were read from the pool's start: other conversations' rows, or a NaN
+ struct PfHistRows {
+-    const char *copy, *kv; unsigned c0; int own, seq; Pages pg;   // copy: 0: the rows lie in kv; c0: place 0 in the copy; own: this card's turn
++    const char *copy, *kv; int own, seq; Pages pg;   // copy: place 0 of the conversation in the copy, 0: the rows lie in kv; own: this card's turn
+     template <bool RAW, int SP> DI bool mine(int pos) const { return !SP || at_turn<SP>(pos) == own; }
+     template <bool RAW, int SP> DI unsigned at(int pos) const {
+         const int pl = SP ? at_place<SP>(pos) : pos;
+-        return copy ? c0 + (unsigned)pl * (KvF<RAW>::kvb / 16) : 0x80000000u | (unsigned)at_row<SP>(pg, seq, pl, pg.kv) * (KvF<RAW>::kvb / 16);
++        return copy ? (unsigned)pl : (unsigned)at_row<SP>(pg, seq, pl, pg.kv);
+     }
+-    DI const char* ptr(unsigned a) const { return (a >> 31 ? kv : copy) + (size_t)(a & 0x7fffffffu) * 16; }
++    template <bool RAW> DI const char* ptr(unsigned a) const { return (copy ? copy : kv) + (size_t)a * KvF<RAW>::kvb; }
+ };
+ __global__ void k_pf_qpack(const float* y, int ldy, int nh, __half* q) {   // a block per token, a warp per head; y [T][ldy], q [T][nh][256]
+     const int h = threadIdx.x >> 5, lane = threadIdx.x & 31;
+@@ -60,13 +61,13 @@ template <bool RAW, int SP> __global__ void __launch_bounds__(256) k_pf_lists(co
+         for (int i = 0; i < 8; i++) { if (i < warp) k += ws[i]; all += ws[i]; }
+         if (u) {
+             const unsigned a0 = p.rows.at<RAW, SP>((w0 + t) * 32);
+-            if (k + c == at + all) tail = a0 + (31 - __clz(u)) * (KvF<RAW>::kvb / 16);
++            if (k + c == at + all) tail = a0 + (31 - __clz(u));
+             for (; u; u &= u - 1u, k++) {
+                 const int b = __ffs(u) - 1;
+                 unsigned v = 0u;
+ #pragma unroll
+                 for (int i = 0; i < PG; i++) v |= ((m[i] >> b) & 1u) << i;
+-                ad[k] = a0 + b * (KvF<RAW>::kvb / 16), tm[k] = (unsigned char)v;
++                ad[k] = a0 + b, tm[k] = (unsigned char)v;
+             }
+         }
+         at += all;
+@@ -182,7 +183,7 @@ template <bool RAW> __global__ void __launch_bounds__(HSm<RAW>::W * 32) k_pf_att
+                 qf[k][r] = row >= 0 && row < p.T && hq ? *(const unsigned*)(hq + (size_t)row * hs + (k >> 3) * 128 + t * 32 + (k & 7) * 4 + (r >> 1) * 2) : 0u;
+             }
+         struct { float o[32][4], xA, xB, zA, zB; } s;    // weighted V for the head of both tokens (A, B), their maxima and normalisers
+-        unsigned na[8], nm[2] = {0u, 0u};                // of the next tile to ask for: addresses of the rows that this lane copies, token bits of two neighbouring rows each
++        unsigned na[8], nm[2] = {0u, 0u};                // of the next tile to ask for: numbers of the rows that this lane copies, token bits of two neighbouring rows each
+         auto look = [&](int k) {
+             if (k >= nt) return;
+             const uint4 a = *(const uint4*)(ad + k * 16 + (lane >> 4) * 8), b = *(const uint4*)(ad + k * 16 + (lane >> 4) * 8 + 4);
+@@ -195,13 +196,13 @@ template <bool RAW> __global__ void __launch_bounds__(HSm<RAW>::W * 32) k_pf_att
+ #pragma unroll
+             for (int i = 0; i < 8; i++) {
+                 const int row = (lane >> 4) * 8 + i;
+-                const char* a = p.rows.ptr(na[i]) + (f & 1) * S::VB;
++                const char* a = p.rows.ptr<RAW>(na[i]) + (f & 1) * S::VB;
+ #pragma unroll
+                 for (int x = 0; x < S::VB / 256; x++) cp16(d + row * S::VB + x * 256 + (lane & 15) * 16, a + x * 256 + (lane & 15) * 16);
+             }
+             if (!RAW && !(f & 1)) {
+                 const int i = lane & 7;
+-                if ((lane & 8) == 0) cp8(sm + S::SC + (f >> 1 & 1) * 128 + ((lane >> 4) * 8 + i) * 8, p.rows.ptr(na[i]) + 512);
++                if ((lane & 8) == 0) cp8(sm + S::SC + (f >> 1 & 1) * 128 + ((lane >> 4) * 8 + i) * 8, p.rows.ptr<RAW>(na[i]) + 512);
+             }
+             cp_commit();
+         };
+diff --git a/src/models/mistral5/kernels/attention_history_list.cuh b/src/models/mistral5/kernels/attention_history_list.cuh
+index 0b05e85..a2f06cb 100644
+--- a/src/models/mistral5/kernels/attention_history_list.cuh
++++ b/src/models/mistral5/kernels/attention_history_list.cuh
+@@ -1,7 +1,7 @@
+ // k_pf_attn_h (attention_history.cuh) for few jobs: a short prompt piece behind a long history [m5-pf-attn-lists]. Piece of kernels.cuh.
+ // There a block has 4 or 8 warps and a warp a ring of three pieces, so a job (a pair of tokens x half of the heads) has one piece of its rows on the way while it works. Here a block has as few jobs at
+ // once as give every job a place, each with a ring of R pieces (odd: K, V, K ..), R - 2 of them on the way.
+-// The addresses and the token bits of a tile are copies themselves, asked for so early that the wait for the rows covers them, and stay in shared memory until they are used. A load that misses L1 comes
++// The row numbers and the token bits of a tile are copies themselves, asked for so early that the wait for the rows covers them, and stay in shared memory until they are used. A load that misses L1 comes
+ // back only when everything that the same warp ordered before it is there: read into registers directly behind 4 KB of rows, as there, they made every tile wait for
+ // its youngest piece, and a deep ring gained less than it could (64 tokens, us a launch: 187 with 3 pieces, 137 with 23; so 106, with TEAM 2 76: bench/results/mistral5/law_prompts_runs.md).
+ // TEAM 2: once nobody waits for rows, a tile is as long as the instructions of its warp. Two warps halve them: each takes 128 of the 256 columns, of K for the logits, whose two halves are then added up
+@@ -38,7 +38,7 @@ template <bool RAW, int R, int J, int TEAM = 1> __global__ void __launch_bounds_
+         const int hs = h < p.nh ? p.qs[h] : 0;
+         auto list = [&](int k) { if (k < nt && lane < 4 && !me) cp16(sm + S::ad(k) + lane * 16, ad + k * 16 + lane * 4); };   // the addresses of tile k
+         constexpr int NA = 8 / TEAM;                     // rows that a lane copies its 16 bytes of
+-        struct Rows { unsigned a[NA]; };                 // their addresses
++        struct Rows { unsigned a[NA]; };                 // their numbers
+         auto rows = [&](int k) {
+             const uint4* w = (const uint4*)(sm + S::ad(k)) + (lane >> 4) * 2 + me;
+             Rows r;
+@@ -51,14 +51,14 @@ template <bool RAW, int R, int J, int TEAM = 1> __global__ void __launch_bounds_
+             char* d = sm + (int)((unsigned)(k * 2 + half) % R) * S::PC + ((lane >> 4) * 8 + me * NA) * S::VB + (lane & 15) * 16;
+ #pragma unroll
+             for (int i = 0; i < NA; i++) {
+-                const char* a = p.rows.ptr(r.a[i]) + half * S::VB + (lane & 15) * 16;
++                const char* a = p.rows.ptr<RAW>(r.a[i]) + half * S::VB + (lane & 15) * 16;
+ #pragma unroll
+                 for (int x = 0; x < S::VB / 256; x++) cp16(d + i * S::VB + x * 256, a + x * 256);
+             }
+             if (half) return;
+             const int at = (int)((unsigned)k % S::NS);
+             if (lane == 8 && !me) cp16(sm + S::TM + at * 16, tm + k * 16);
+-            if (!RAW && (lane & 8) == 0 && me == TEAM - 1) { const int row = (lane >> 4) * 8 + (lane & 7); cp8(sm + S::SC + at * 128 + row * 8, p.rows.ptr(*(const unsigned*)(sm + S::ad(k) + row * 4)) + 512); }   // (a variable index into Rows would put it on the stack)
++            if (!RAW && (lane & 8) == 0 && me == TEAM - 1) { const int row = (lane >> 4) * 8 + (lane & 7); cp8(sm + S::SC + at * 128 + row * 8, p.rows.ptr<RAW>(*(const unsigned*)(sm + S::ad(k) + row * 4)) + 512); }   // (a variable index into Rows would put it on the stack)
+         };
+         auto commit = [&] { __syncwarp(); cp_commit(); };   // groups count by warp: a warp still split by a lane's branch would close two
+         auto keys = [&](int k) {                         // K of tile k
+diff --git a/src/models/mistral5/kv_pool.h b/src/models/mistral5/kv_pool.h
+index 866b6e9..b654dbd 100644
+--- a/src/models/mistral5/kv_pool.h
++++ b/src/models/mistral5/kv_pool.h
+@@ -46,9 +46,9 @@ inline void zero_host(char* p, size_t n, int threads = 6) {
+ constexpr int POOL_FIXED = 2;
+ constexpr int START_ROWS = 8;          // a request starts with room for so many rows beyond its prompt (capi_cache.cpp start)          // pages of the spare sequence at the front: its K/V rows, its state
+ inline int kv_pages(int rows) { return (rows + KVPG - 1) / KVPG; }
+-// Pages of a card's pool that the lists of a prompt can name: attention_history.cuh (PfHistRows) keeps a row's place in 31 bits, in units of 16 bytes, so it reaches 32 GiB; behind that it would
+-// read the pool's beginning, other conversations' rows (#195, cards of 64 GB). Not with the K/V rows in host memory: there the lists name rows of the prompt's own copy. page: bytes of a page
+-constexpr long long KV_LISTED = 1ll << 35;
++// Pages of a card's pool that the lists of a prompt can name: attention_history.cuh (PfHistRows) names rows by number in 32 bits, not by address (#195), so only the row count bounds it: 2^31 rows,
++// 2 TiB of bf16 rows. page: bytes of a page; 512: less than a row of any format has
++constexpr long long KV_LISTED = 512ll << 31;
+ constexpr int kv_pages_listed(long long page) { return (int)std::min(KV_LISTED / page, 1ll << 30); }
+ // a page that the pool deals out: not page 0 (the spare's K/V rows) nor its state page (1; with sr > 1 the pages sr .. 2 sr - 1)
+ inline bool pool_page(int p, int pages, int sr) { return p > 0 && p < pages && (sr == 1 ? p >= POOL_FIXED : p < sr || p >= 2 * sr); }
+diff --git a/src/models/mistral5/prefill.cuh b/src/models/mistral5/prefill.cuh
+index b044c74..eb42999 100644
+--- a/src/models/mistral5/prefill.cuh
++++ b/src/models/mistral5/prefill.cuh
+@@ -913,7 +913,7 @@ struct Engine::Impl::Prefill {
+     PfHistRows hist(int r, int b, int i) const {         // this card's rows, for the lists of selected rows
+         const PfPieces p = pieces(r, b, i);
+         MCHECK(!p.ko || (p.ko - c[r].rows) % 16 == 0, "K/V rows of the history start at byte %lld", (long long)(p.ko - c[r].rows));
+-        return {p.ko ? c[r].rows : nullptr, p.kv[p.own], p.ko ? (unsigned)((p.ko - c[r].rows) / 16) : 0u, p.own, p.seq, p.pg};
++        return {p.ko, p.kv[p.own], p.own, p.seq, p.pg};
+     }
+     void rows_done() { cards([&](int, Card& k, PfCard& p) { CU(cudaEventRecord(p.eC, k.s)); }); }
+     void after_rows(int r, cudaStream_t s = nullptr) {     // on a stream of the fetch (0: cf): what the cards were asked for before rows_done() is over
+diff --git a/src/models/mistral5/step_pool.cuh b/src/models/mistral5/step_pool.cuh
+index 5f34bc3..565ac00 100644
+--- a/src/models/mistral5/step_pool.cuh
++++ b/src/models/mistral5/step_pool.cuh
+@@ -52,7 +52,7 @@ void Engine::Impl::pool_init() {
+             npages = std::min(npages, (int)std::max(0., (f - pool_spare(k.r) * 1073741824. - cacheb) / (pb + mapb)));
+         }
+         bound = ram ? "the VRAM for index rows" : "the VRAM";
+-        if (const int x = kv_pages_listed((long long)pbf); !ram && npages > x) npages = x, bound = "32 GiB on a card, as far as a prompt can read";
++        if (const int x = kv_pages_listed((long long)pbf); !ram && npages > x) npages = x, bound = "the rows that a prompt can name";
+         const int most = npages;
+         const double one = (double)np * KVPG * tok, seats = (double)S * one;
+         if (ram) {                                         // the host's share: the setting, else the plan with as much as the VRAM allows
+@@ -78,7 +78,7 @@ void Engine::Impl::pool_init() {
+         MCHECK(un || npages >= np + SPG * sr + fixed, "cannot allocate the K/V pool: %d pages fit (%s), a context of %d tokens needs %d", npages, bound.c_str(), cfg.ctx, np + SPG * sr + fixed);
+     }
+     else un = pool_uneven(S, nl, 0, false, tok, bound);
+-    MCHECK(ram || npages <= kv_pages_listed((long long)pbf), "a K/V pool of %.1f GiB on a card: a prompt can read 32 GiB of it; fewer sequences or a shorter context", npages * (double)pbf / 1073741824.);
++    MCHECK(ram || npages <= kv_pages_listed((long long)pbf), "a K/V pool of %.1f GiB on a card: a prompt cannot name all of its rows; fewer sequences or a shorter context", npages * (double)pbf / 1073741824.);
+     pages.assign(S + 1, {}), spages.assign(S + 1, spare());
+     if (cfg.pool == 0 && un) for (int s = 0; s < S; s++) {
+         for (int i = 0; i < np; i++) pages[s].push_back(1 + s * np + i);
+diff --git a/tests/mistral5_uneven_unit.cpp b/tests/mistral5_uneven_unit.cpp
+index b8b462c..682516d 100644
+--- a/tests/mistral5_uneven_unit.cpp
++++ b/tests/mistral5_uneven_unit.cpp
+@@ -205,19 +205,17 @@ int main() {
+         for (int t = 0; t < NG; t++) chk(n < 2 || at[t] <= kv_ring(m, t, room), "joint chunk: rows of a peer");
+     }
+     plan();
+-    {   // #195: the place of a row as the lists of a prompt keep it (attention_history.cuh, PfHistRows::at and ptr): 31 bits of 16 bytes and a flag. Right for every row of a pool that
+-        // kv_pages_listed allows, wrong for the first row behind 32 GiB
++    {   // #195: the lists of a prompt name a row by its number (attention_history.cuh, PfHistRows::at and ptr): right for every row of a pool that kv_pages_listed allows, also behind 32 GiB
+         long long looked = 0, wrong = 0;
+-        auto there = [](long long row, long long kvb) { const unsigned a = 0x80000000u | (unsigned)row * (unsigned)(kvb / 16); return (long long)(a & 0x7fffffffu) * 16; };
++        auto there = [](long long row, long long kvb) { return (long long)((unsigned long long)(unsigned)(int)row * kvb); };
+         for (long long kvb : {528ll, 1024ll}) for (int nl : {8, 9}) for (int ng : {1, 2, 3, 4}) {
+             const long long pr = KVPG / ng, page = pr * nl * (kvb + kvb / 4), step = page / kvb;   // rows of a page; its bytes with the index rows; rows from page to page
+             const int n = kv_pages_listed(page);
+-            for (int p : {0, 1, n / 2, n - 2, n - 1}) for (long long x : {0ll, pr - 1}) looked++, wrong += there(p * step + x, kvb) != (p * step + x) * kvb;
+-            const long long far = (KV_LISTED + kvb - 1) / kvb;
+-            chk(there(far, kvb) != far * kvb, "pool: the first row behind 32 GiB is read right: the limit is not needed any more");
++            chk((long long)n * page > 64ll << 30, "pool: the limit is below a 64 GB card");
++            for (int p : {0, 1, (int)((32ll << 30) / page) + 1, (int)((64ll << 30) / page)}) for (long long x : {0ll, pr - 1}) looked++, wrong += there(p * step + x, kvb) != (p * step + x) * kvb;
+         }
+         chk(wrong == 0, "pool: a row that the limit allows is read at another place");
+-        printf("  pool of a card: %lld rows of the largest pools looked at, %lld at another place\n", looked, wrong);
++        printf("  pool of a card: %lld rows looked at, %lld at another place\n", looked, wrong);
+     }
+     printf("%s: %d of %d checks failed\n", bad ? "FAILED" : "ok", bad, seen);
+     return bad != 0;
+-- 
+2.53.0
+
