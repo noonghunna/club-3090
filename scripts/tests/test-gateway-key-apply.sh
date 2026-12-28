@@ -18,9 +18,10 @@
 #   2. Run as a symlink (/usr/local/bin/gpu-mode on the reference rig) it still finds
 #      its lib/ — the route sync used to be looked up next to the symlink.
 #   3. rotate --apply: the NEW key reaches the recreate's env file, the gateway comes
-#      up on it, and only then are the setups on this rig's gateway re-run (pi and
+#      up on it, and only then are the setups on this rig's gateway re-run (pi, dsh and
 #      Hermes read the gateway's routes with the key); one pointed at another box's
-#      gateway is left alone; the key is never printed. If the recreate fails, no
+#      gateway is left alone; dsh is re-run per profile dsh-setup.sh wrote, since a
+#      plain re-run exits 1 on a profile set up by hand; the key is never printed. If the recreate fails, no
 #      setup is touched. Without --apply nothing is started.
 #
 # Offline: a scratch clone (copies of the scripts; lib/litellm-sync.sh is a stub),
@@ -39,13 +40,13 @@ ok()  { echo "  ✓ $1"; }
 bad() { echo "  ✗ $1" >&2; fail=1; }
 DEFAULT="sk-litellm-master-key"
 KEY="test-key-$(printf '%s' "$$-$RANDOM" | md5sum | cut -c1-24)"     # a throwaway test key
-unset LITELLM_MASTER_KEY HF_TOKEN PI_CODING_AGENT_DIR HERMES_HOME CLUB3090_GATEWAY_URL CLUB3090_DIR LITELLM_LOG GPU_MODE_GATEWAY_WAIT_S   # a real token in this shell stays out of anything resolved here
+unset LITELLM_MASTER_KEY HF_TOKEN PI_CODING_AGENT_DIR HERMES_HOME DSH_HOME CLUB3090_GATEWAY_URL CLUB3090_DIR LITELLM_LOG GPU_MODE_GATEWAY_WAIT_S   # a real token in this shell stays out of anything resolved here
 export HOME="$T/home"; mkdir -p "$HOME"
 REAL_CURL="$(command -v curl)"
 
 # ── a scratch clone ──────────────────────────────────────────────────────────
 C="$T/club"; mkdir -p "$C/scripts/lib" "$C/services/litellm"
-cp "$ROOT/scripts/"{gpu-mode.sh,gateway-key.sh,omp-setup.sh,pi-setup.sh,hermes-setup.sh} "$C/scripts/"
+cp "$ROOT/scripts/"{gpu-mode.sh,gateway-key.sh,omp-setup.sh,pi-setup.sh,dsh-setup.sh,hermes-setup.sh} "$C/scripts/"
 cp "$ROOT/scripts/lib/club-config.sh" "$ROOT/scripts/lib/club_config.py" "$C/scripts/lib/"
 # omp-setup imports the family generator and the registry reader from scripts/lib, so the
 # clone needs them: without them it dies on an ImportError and every omp assertion below
@@ -281,6 +282,17 @@ mkdir -p "$HOME/.omp/agent" "$HOME/.pi/agent" "$HOME/.hermes"
 CLUB3090_CONFIG_DIR="$G" PATH="$T/bin:$PATH" bash "$C/scripts/omp-setup.sh" >/dev/null 2>&1 || bad "fixture: omp-setup failed"
 CLUB3090_CONFIG_DIR="$G" PATH="$T/bin:$PATH" bash "$C/scripts/hermes-setup.sh" --gateway "$GW/v1" >/dev/null 2>&1 || bad "fixture: hermes-setup failed"
 CLUB3090_CONFIG_DIR="$G" PATH="$T/bin:$PATH" bash "$C/scripts/pi-setup.sh" --gateway http://gpu-box.invalid:4000/v1 >/dev/null 2>&1 || bad "fixture: pi-setup failed"
+# dsh: "headless" written by dsh-setup.sh on this rig's gateway; "web" set up by hand, with
+# a copy of the block (dsh-setup.sh refuses it); "boxed" written by it for another box.
+DSH="$HOME/.dsh/profiles"; mkdir -p "$DSH/headless" "$DSH/web" "$DSH/boxed"
+printf '[]\n' > "$DSH/headless/cordis.patch.yml"
+CLUB3090_CONFIG_DIR="$G" PATH="$T/bin:$PATH" bash "$C/scripts/dsh-setup.sh" --profile headless --gateway "$GW/v1" >/dev/null 2>&1 || bad "fixture: dsh-setup failed"
+sed "s#$GW/v1#http://gpu-box.invalid:4000/v1#" "$DSH/headless/cordis.patch.yml" > "$DSH/boxed/cordis.patch.yml"
+printf -- '- id: llm-pi-ai\n  config:\n    providers:\n      # >>> club-3090 local models (copied by hand from the profile scripts/dsh-setup.sh wrote) >>>\n      club:\n        apiKeyEnv: CLUB3090_GATEWAY_KEY\n        baseURL: "%s/v1"\n      # <<< club-3090 local models <<<\n' "$GW" > "$DSH/web/cordis.patch.yml"
+dsh_key() { sed -n 's/^CLUB3090_GATEWAY_KEY=//p' "$HOME/.dsh/.env"; }
+others() { cat "$DSH/web/cordis.patch.yml" "$DSH/boxed/cordis.patch.yml" | md5sum; }
+others0="$(others)"
+[[ "$(dsh_key)" == "$DEFAULT" ]] || bad "fixture: dsh should start on the default key"
 omp_key() { sed -n 's/^[[:space:]]*apiKey:[[:space:]]*//p' "$HOME/.omp/agent/models.yml" | head -1; }
 pi_key()  { python3 -c 'import json,sys; print(json.load(open(sys.argv[1]))["providers"]["club"]["apiKey"])' "$HOME/.pi/agent/models.json"; }
 hermes_out() { python3 -c 'import json,sys; c=json.load(open(sys.argv[1]))["providers"]["club"]; print(c["api_key"], ",".join(sorted(c["models"])))' "$HOME/.hermes/config.yaml"; }
@@ -295,6 +307,8 @@ out="$(gk rotate 2>&1)"; rc=$?; k0="$(stored)"
   || bad "plain rotate: rc=$rc docker calls: $(cat "$STUB_LOG")"
 [[ "$out" == *" $C/scripts/gpu-mode.sh gateway"* && "$out" == *"rotate --apply does steps 1 and 2"* ]] \
   && ok "…and points at gpu-mode gateway and rotate --apply" || bad "plain rotate's steps: $out"
+[[ "$out" == *"bash $C/scripts/dsh-setup.sh --profile headless --gateway $GW/v1"$'\n'* && "$out" != *"--profile web"* && "$out" != *"--profile boxed"* ]] \
+  && ok "…and lists dsh's own profile by name, not the one set up by hand or another box's" || bad "plain rotate's dsh step: $out"
 
 reset_logs; printf '%s\n' "$DEFAULT" > "$T/gw-key"
 out="$(gk rotate --apply 2>&1)"; rc=$?; k1="$(stored)"
@@ -306,6 +320,14 @@ command grep -qxF "LITELLM_MASTER_KEY='$k1'" "$STUB_DIR/envfile.1" 2>/dev/null &
 [[ "$(omp_key)" == "$k1" ]] && ok "omp (this rig's gateway) re-run: holds the new key" || bad "omp not refreshed with the new key"
 [[ "$(hermes_out)" == "$k1 gemma-4-31b,qwen3.8-27b" ]] && ok "Hermes (this rig's gateway) re-run: new key, and it read the gateway's routes with it" \
   || bad "Hermes not refreshed with the new key + routes: $(hermes_out | sed "s/$k1/<new>/")"
+# The routes it reads with the new key end up in the profile: gemma is only in the gateway's list.
+[[ "$(dsh_key)" == "$k1" && "$out" == *"✓ dsh (headless)"* ]] && command grep -q 'id: "gemma-4-31b"' "$DSH/headless/cordis.patch.yml" \
+  && ok "dsh (this rig's gateway) re-run: new key in ~/.dsh/.env, and it read the gateway's routes with it" || bad "dsh not refreshed: $out"
+[[ "$(others)" == "$others0" && "$out" != *"dsh (web)"* && "$out" == *"dsh (boxed) points at http://gpu-box.invalid:4000/v1, not this rig's gateway: left out."* ]] \
+  && ok "…and the profile set up by hand and another box's are left alone, without failing the rotate" || bad "dsh's other profiles: $out"
+# Positive control for "by name": a plain re-run does exit 1 on this fixture.
+CLUB3090_CONFIG_DIR="$G" PATH="$T/bin:$PATH" bash "$C/scripts/dsh-setup.sh" --gateway "$GW/v1" >/dev/null 2>&1 \
+  && bad "fixture: a plain dsh-setup.sh should refuse the profile set up by hand" || ok "…which a dsh-setup.sh without --profile would do"
 [[ "$(pi_key)" == "$DEFAULT" && "$out" == *"pi points at http://gpu-box.invalid:4000/v1, not this rig's gateway: left out."* ]] \
   && ok "pi (another box's gateway) is left alone" || bad "pi was touched or not reported as left out"
 # Every read of the gateway comes after the recreate, and every one is accepted: a

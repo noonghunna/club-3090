@@ -29,7 +29,7 @@ ok()  { echo "  ✓ $1"; }
 bad() { echo "  ✗ $1" >&2; fail=1; }
 DEFAULT="sk-litellm-master-key"
 KEY="test-key-$(printf '%s' "$$-$RANDOM" | md5sum | cut -c1-24)"     # a throwaway test key
-unset LITELLM_MASTER_KEY PI_CODING_AGENT_DIR HERMES_HOME
+unset LITELLM_MASTER_KEY PI_CODING_AGENT_DIR HERMES_HOME DSH_HOME
 export HOME="$T/home"; mkdir -p "$HOME"
 
 # A config dir holding only the key, in secrets.env (0600), as gateway-key.sh leaves it.

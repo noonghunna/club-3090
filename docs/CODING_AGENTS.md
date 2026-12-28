@@ -135,8 +135,8 @@ changes or deletes the repo files, and says which ones you can delete.
 
 ## The gateway key
 
-Every client sends the gateway's key, `LITELLM_MASTER_KEY`. The omp, pi and Hermes
-setup scripts write it into the agent's config for you; Claude Code, or anything
+Every client sends the gateway's key, `LITELLM_MASTER_KEY`. The omp, pi, dsh and
+Hermes setup scripts write it into the agent's config for you; Claude Code, or anything
 else you point at the gateway by hand, needs it pasted in.
 
 Without a key of its own, the gateway runs on **the public default** —
@@ -167,7 +167,7 @@ and says why, if any of these holds:
   without sudo), so none of that can be ruled out. Docker not installed counts as
   no container;
 - something answers at the gateway's address;
-- an omp, pi or Hermes config holds the provider its setup script wrote.
+- an omp, pi, dsh or Hermes config holds the provider its setup script wrote.
 
 On an existing install nothing changes until you rotate.
 
@@ -183,10 +183,13 @@ then. The steps (`rotate --apply` does 1 and 2, in that order):
    started or stopped; a stopped gateway is started. A `docker restart` is not
    enough, because a container keeps the key it was created with. Request logging
    (`scripts/litellm-log.sh`) comes back off, as after any start.
-2. **Re-run the agent setups** that point at this rig: `omp-setup.sh`, `pi-setup.sh`
-   and `hermes-setup.sh` read the key from `secrets.env` (a `LITELLM_MASTER_KEY` set
-   in the shell wins, for a gateway on another box). pi and Hermes read the
-   gateway's routes with it, so they run after step 1. A setup pointed at another
+2. **Re-run the agent setups** that point at this rig: `omp-setup.sh`, `pi-setup.sh`,
+   `dsh-setup.sh` and `hermes-setup.sh` read the key from `secrets.env` (a
+   `LITELLM_MASTER_KEY` set in the shell wins, for a gateway on another box). pi, dsh
+   and Hermes read the gateway's routes with it, so they run after step 1; what they
+   list is what the gateway serves at that moment. For dsh, `--apply` re-runs each
+   profile the script wrote; one with a provider added by hand is left as it is, and
+   gets the new key too if it reads it from `~/.dsh/.env`. A setup pointed at another
    box's gateway is left out. If step 1 fails, `--apply` stops there: the key is
    stored and nothing else has changed.
 3. **Update by hand** anything you pasted the old key into: Claude Code's
@@ -884,8 +887,8 @@ touched, and the old file is backed up.
   alone; rename it to keep the club default.
 - **The key.** The provider only names its key (`apiKeyEnv`). The script stores the key in
   `~/.dsh/.env` as `CLUB3090_GATEWAY_KEY` (`0600`; the file's other lines are kept), which dsh
-  reads for that name. A `CLUB3090_GATEWAY_KEY` exported in your shell wins over the file. Re-run
-  the script after `gateway-key.sh rotate`.
+  reads for that name. A `CLUB3090_GATEWAY_KEY` exported in your shell wins over the file. `gateway-key.sh
+  rotate --apply` refreshes it; after a plain `rotate`, re-run the script.
 - **The window.** dsh can't read a context window from the gateway, so the model list is a
   snapshot of what the gateway serves, as for pi and Hermes, plus `qwen3.8-27b` (262,144 when
   nothing is up). **Re-run it after switching to a slug with a different window or model.**
