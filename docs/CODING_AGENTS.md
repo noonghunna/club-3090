@@ -201,12 +201,13 @@ uses the gateway's key: `services/openwebui/docker-compose.yml` sets it to
 your other settings. Open WebUI copies that variable into its database
 only when the database has no value yet, which in practice means a new
 `open-webui-data` volume. After that the stored value is used. So on an existing
-volume, after a rotate, set it yourself: **Admin → Settings → Connections →** the
-`:4000` connection **→** key **→ Save**. (`ENABLE_PERSISTENT_CONFIG=false` would make
-the variable win, but Open WebUI would then also forget every setting changed in its
-UI, so the compose doesn't set it.) `OWUI_OPENAI_API_KEYS` still replaces the whole
-key list. `setup-ai-studio.sh` adds a missing `:4000` connection to an older volume
-with a placeholder key; set that one the same way.
+volume, after a rotate, run `bash scripts/lib/owui-register.sh 4000`: it adds the
+`:4000` connection if it is missing and gives it the stored key. (By hand: **Admin →
+Settings → Connections →** the `:4000` connection **→** key **→ Save**.
+`ENABLE_PERSISTENT_CONFIG=false` would make the variable win, but Open WebUI would
+then also forget every setting changed in its UI, so the compose doesn't set it.)
+`OWUI_OPENAI_API_KEYS` still replaces the whole key list. `setup-ai-studio.sh` runs
+the same command.
 
 ⚠️ A plain `docker compose up` in `services/litellm` doesn't read your settings: it
 brings the gateway back on the public default key, without the keys your own routes
