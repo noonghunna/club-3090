@@ -20,7 +20,9 @@ num_experts: 384                 # n_routed_experts
 num_experts_per_tok: 6           # num_experts_per_tok
 moe_intermediate_size: 2304      # moe_intermediate_size
 vision_capable: true             # DeepSeek's vision tower (vision_config: 32 layers), pre-packed in Maya's repo
-                                 # (vision/vision.bin, BF16); maya-ds4 runs it from RAM (src/ds4/ds4_vision.cu)
+                                 # (vision/vision.bin, BF16); maya-ds4 runs it from RAM (src/ds4/ds4_vision.cu). QEngine
+                                 # 2.7.1 reads another file, vision/vision.safetensors beside UD-IQ2_XXS/, which its
+                                 # get_vision.py cuts out of DeepSeek's checkpoint: no repo holds it, so no recipe here
 default_weight_variant: maya-xs
 valid_tp: [1, 2, 4]              # the registry's tp counts GPUs: maya-ds4's layer split (--tp 1) on one, two or four
 compatible_drafters: [maya-1214-dspark-xs2, qengine-1214-dspark]
@@ -173,7 +175,7 @@ weights:
       - UD-IQ2_XXS/DeepSeek-V4.1-Flash-1214-UD-IQ2_XXS-QE-00006-of-00007.gguf
       - UD-IQ2_XXS/DeepSeek-V4.1-Flash-1214-UD-IQ2_XXS-QE-00007-of-00007.gguf
     verify_glob: "UD-IQ2_XXS/DeepSeek-V4.1-Flash-1214-UD-IQ2_XXS-QE-0000[1-7]-of-00007.gguf"
-    manual_note: "🐣 QEngine's DeepSeek-V4.1-Flash-1214 set (bpx03; QEngine 2.5.0 on): Unsloth's UD-IQ2_XXS routed experts (IQ1_S to IQ3_XXS, 2.31 bits a weight, 165.3 GB), dense weights Q8_0, Engram tables Q6_K; 335.8 GB in seven files, plus the DSpark drafter beside them (qengine-1214-dspark). Three 24 GB cards and about 170 GB of free host RAM."
+    manual_note: "🐣 QEngine's DeepSeek-V4.1-Flash-1214 set (bpx03; QEngine 2.5.0 on): Unsloth's UD-IQ2_XXS routed experts (IQ1_S to IQ3_XXS, 2.31 bits a weight, 165.3 GB), dense weights Q8_0, Engram tables Q6_K; 335.8 GB in seven files, plus the DSpark drafter beside them (qengine-1214-dspark). Three 24 GB cards and about 170 GB of free host RAM. Images need one more file, fetched by hand: see the compose header."
   qengine-1214-dspark:
     path: deepseek-v4.1-flash-1214-qengine-gguf/dspark
     # QEngine's DSpark drafter for the 1214 set (the author's conversion): the server reads it from <model dir>/../dspark,
