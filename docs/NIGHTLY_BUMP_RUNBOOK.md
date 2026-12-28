@@ -403,7 +403,8 @@ boot, and writes the `booted` field, or, with no slug it can pick, skips the boo
 - The volatile parts are QEngine's own interfaces: the image's entrypoint and its `QE_*` variables (`QE_GPUS`,
   `QE_MODEL`, `QE_MAX_SEQS`, `QE_RESERVE_GB`, `QE_EXTRA_ARGS`) and Flash-Next's `FLASH_*` ones, `server/app.py`'s flags
   (`--think`, `--mtp-k`) and `QE_REASONING_EFFORT`, the model directories it expects (`Qwen3.8-27B-INT4`, RedHatAI's layout, plus
-  the `token_rank.bin` and `model_mtp_ft.safetensors` release assets; `Qwen3.8-Flash-Next-QE-INT4`, the author's HF
+  the `token_rank.bin` and `model_mtp_ft.safetensors` release assets, which the 27B composes take from release v2.4.0
+  (`QE_ASSETS_URL`; look in the new release's files for newer ones); `Qwen3.8-Flash-Next-QE-INT4`, the author's HF
   folder, which a new release may re-convert), and `/v1/models` `owned_by: "qengine"`, which engine-kind.sh reads.
 - The composes set the default effort with `QE_REASONING_EFFORT` (from 1.3.1) and refuse to start on an image whose
   `server/app.py` doesn't read it: a new image that drops or renames it stops the boot there, on purpose. Read its
