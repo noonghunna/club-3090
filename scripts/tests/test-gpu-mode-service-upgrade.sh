@@ -2,7 +2,8 @@
 # c3-test-tier: unit
 # test-gpu-mode-service-upgrade — `gpu-mode status` reports support-service image
 # drift, and `gpu-mode upgrade` recreates ONLY the running services behind their
-# pin, backing up Qdrant's volume first.
+# pin, backing up Qdrant's volume first. And every start of Open WebUI on a
+# different version, by `upgrade` or by a mode, backs its data up first.
 #
 # WHY THIS TEST EXISTS
 # --------------------
@@ -66,7 +67,12 @@ case "$1" in
       *Mounts*)         sed -n 3p "$f" ;;
       *Config.Env*)     sed -n 4p "$f" ;;
     esac ;;
-  run) printf 'fake-tar-stream' ;;
+  volume) [ -z "${STUB_NO_VOLUME:-}" ] ;;
+  run)
+    case " $* " in
+      *" --entrypoint test "*) exit "${STUB_DB_RC:-0}" ;;                       # is there a database?
+      *) printf 'fake-tar-stream'; exit "${STUB_TAR_RC:-0}" ;;
+    esac ;;
   *) exit 0 ;;
 esac
 EOF
@@ -140,5 +146,80 @@ out="$(PATH="$T/bin:$PATH" bash "$ROOT/scripts/gpu-mode.sh" status 2>&1)"
 out="$(PATH="$T/bin:$PATH" bash "$ROOT/scripts/gpu-mode.sh" service-images 2>&1)"
 [[ "$out" == *"gpu-mode upgrade"* ]] && bad "the logging warning must not trip update.sh's upgrade-hint contract"
 
-[ "$fail" -eq 0 ] && echo "test-gpu-mode-service-upgrade: ok (drift detection, upgrade scope, backup-before-recreate, --no-backup, status, update.sh contract, request-logging warning)"
+# ── 7. Open WebUI: its data is backed up before a DIFFERENT version opens it ────
+# A newer Open WebUI converts its database on first start, one way, and every mode
+# starts it on the pinned image. So the check is in start_service, and it must work
+# with no container at all: `gpu-mode off` deletes it and keeps the volume.
+NEW=ghcr.io/open-webui/open-webui:v9.9.9 OLD=ghcr.io/open-webui/open-webui:v9.0.0
+printf '%s\n' '{"name":"openwebui","services":{"open-webui":{"image":"'"$NEW"'","container_name":"open-webui","volumes":[{"type":"volume","source":"open-webui-data","target":"/app/backend/data"}]}},"volumes":{"open-webui-data":{"name":"openwebui_open-webui-data"}}}' > "$T/stub/config/openwebui.json"
+# start_service itself, from gpu-mode.sh with its command dispatch cut off.
+mkdir -p "$T/cut/scripts"; ln -s "$ROOT/scripts/lib" "$T/cut/scripts/lib"
+sed '/^# #1466 — settings still in this checkout: say once/,$d' "$ROOT/scripts/gpu-mode.sh" > "$T/cut/scripts/gpu-mode.sh"
+command grep -q '^start_service() {' "$T/cut/scripts/gpu-mode.sh" && ! command grep -q '^case "\${1:-}" in' "$T/cut/scripts/gpu-mode.sh" \
+  || { echo "✗ could not cut gpu-mode.sh before its dispatch" >&2; exit 1; }
+start_owui() {   # start_owui [VAR=val ...]; sets out, STUB_LOG is fresh
+  export STUB_LOG="$T/log7"; : > "$STUB_LOG"
+  out="$(env PATH="$T/bin:$PATH" "$@" bash -c 'source "$0"; start_service openwebui; echo "failed=${FAILED_SERVICES[*]:-}"' "$T/cut/scripts/gpu-mode.sh" 2>&1)"
+}
+baks()   { ls "$T/club/backups/"open-webui-data-*.tar.gz 2>/dev/null | wc -l; }
+upped()  { command grep -qE '^\[openwebui\] docker compose .* up -d' "$STUB_LOG"; }
+line()   { command grep -nE "$1" "$STUB_LOG" | head -1 | cut -d: -f1; }
+fresh()  { rm -rf "$T/club/backups" "$T/stub/containers/open-webui"; }
+
+# 7a. a mode starts it while the old version runs: stop, back up, start.
+fresh; ctr open-webui "$OLD" true
+start_owui
+[ "$(baks)" -eq 1 ] || bad "7a: a running older Open WebUI must be backed up before the new one starts: $out"
+s7=$(line 'docker stop open-webui'); b7=$(line "docker run .*--entrypoint tar .*openwebui_open-webui-data:/data:ro $OLD "); u7=$(line '^\[openwebui\] docker compose .* up -d')
+if [ -z "$s7" ] || [ -z "$b7" ] || [ -z "$u7" ] || [ "$s7" -gt "$b7" ] || [ "$b7" -gt "$u7" ]; then
+  bad "7a: must stop, back up with the old image, THEN start (stop=$s7 backup=$b7 up=$u7)"
+fi
+command grep -qE 'exclude=\./cache/embedding/models .*exclude=\./cache/whisper/models' "$STUB_LOG" || bad "7a: the downloaded models must be left out of the backup"
+[ "$(stat -c %a "$T/club/backups/"open-webui-data-*.tar.gz)" = 600 ] || bad "7a: the backup holds chats and API keys: it must be readable by its owner only"
+
+# 7b. then `gpu-mode off` (no container): same version again, no second backup.
+rm -f "$T/stub/containers/open-webui"; start_owui
+{ upped && [ "$(baks)" -eq 1 ]; } || bad "7b: the same version starting again must not back up again: $out"
+
+# 7c. no container, and the last start was an older version: still backed up.
+fresh; mkdir -p "$T/club/backups"; echo "$OLD" > "$T/club/backups/.open-webui-image"; start_owui
+{ upped && [ "$(baks)" -eq 1 ] && [[ "$out" == *"moves from $OLD to $NEW"* ]]; } || bad "7c: a deleted container must not hide the version change: $out"
+# 7d. no container and no record: the version is unknown, so back up once.
+fresh; start_owui
+{ upped && [ "$(baks)" -eq 1 ] && [[ "$out" == *"an unknown version"* ]]; } || bad "7d: an unknown last version must be backed up: $out"
+
+# 7e. nothing to lose: no volume, or no database in it.
+for v in STUB_NO_VOLUME=1 STUB_DB_RC=1; do
+  fresh; start_owui "$v"
+  { upped && [ "$(baks)" -eq 0 ] && [[ "$out" == *"failed=" ]]; } || bad "7e: $v must start Open WebUI with no backup: $out"
+done
+
+# 7f. the backup fails (tar dies, or docker can't look at the volume): the new version
+# does NOT start, the old one comes back, no partial file stays, and the run fails.
+for v in STUB_TAR_RC=2 STUB_DB_RC=125; do
+  fresh; ctr open-webui "$OLD" true; start_owui "$v"
+  upped && bad "7f: $v: a failed backup must not start the new version"
+  command grep -q 'docker start open-webui' "$STUB_LOG" || bad "7f: $v: the old container must be started again"
+  [ "$(baks)" -eq 0 ] || bad "7f: $v: a partial backup file was left behind"
+  [[ "$out" == *"failed=openwebui (backup)"* && "$out" == *"GPU_MODE_NO_BACKUP=1"* ]] || bad "7f: $v: must report the failure and name the way past it: $out"
+done
+
+# 7g. the two ways to skip it.
+fresh; ctr open-webui "$OLD" true; start_owui GPU_MODE_NO_BACKUP=1
+{ upped && [ "$(baks)" -eq 0 ]; } || bad "7g: GPU_MODE_NO_BACKUP=1 must start it without a backup: $out"
+fresh; ctr open-webui "$OLD" true; export STUB_LOG="$T/log7g"; : > "$STUB_LOG"
+PATH="$T/bin:$PATH" bash "$ROOT/scripts/gpu-mode.sh" upgrade --no-backup >/dev/null 2>&1
+{ upped && [ "$(baks)" -eq 0 ]; } || bad "7g: upgrade --no-backup must cover Open WebUI too"
+fresh; ctr open-webui "$OLD" true; : > "$STUB_LOG"
+PATH="$T/bin:$PATH" bash "$ROOT/scripts/gpu-mode.sh" upgrade >/dev/null 2>&1
+{ upped && [ "$(baks)" -eq 1 ]; } || bad "7g: plain upgrade must back Open WebUI up"
+
+# ── 8. a Qdrant backup whose tar dies is a failure, not an empty archive ────────
+# gzip writes a valid empty archive when its input dies, so the pipe needs pipefail.
+rm -rf "$T/club/backups"; ctr qdrant qdrant/qdrant:v1.18.0 true qdrant_qdrant-data; rm -f "$T/stub/containers/open-webui"
+export STUB_LOG="$T/log8"; : > "$STUB_LOG"
+STUB_TAR_RC=2 PATH="$T/bin:$PATH" bash "$ROOT/scripts/gpu-mode.sh" upgrade >/dev/null 2>&1 && bad "8: upgrade must exit non-zero when the backup failed"
+command grep -qE '^\[qdrant\] docker compose .* up -d' "$STUB_LOG" && bad "8: a failed backup must leave Qdrant on its old version"
+
+[ "$fail" -eq 0 ] && echo "test-gpu-mode-service-upgrade: ok (drift detection, upgrade scope, backup-before-recreate, --no-backup, status, update.sh contract, request-logging warning, Open WebUI backed up before a version change)"
 exit "$fail"

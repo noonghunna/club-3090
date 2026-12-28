@@ -579,7 +579,7 @@ Run `bash scripts/update.sh`. It does the safe sequence:
 2. `git pull --ff-only origin master` — no merge commits, no rebase ambiguity. If your branch has diverged, you'll get a clear pointer to resolve manually.
 3. Re-runs `bash scripts/setup.sh <slug>` for the slug each running club-3090 container was launched as (its `club3090.slug` label), which re-fetches any missing weights for that slug and its companions. With nothing running, or only a container started without the label, it skips this step and says so.
 4. Tells you the exact `bash scripts/switch.sh <slug>` that restarts what's running — doesn't auto-restart, so you can A/B old-vs-new before bringing the new variant up.
-5. Reports any **running support service** (Open WebUI, LiteLLM, Qdrant, SearXNG, spark-dashboard) whose image is behind the version the pull just pinned. Those never move on their own — `switch.sh`, reboots and `docker restart` all keep the old image — so run **`gpu-mode upgrade`**: it recreates only the running services that are behind, and backs up Qdrant's volume to `backups/` first (its storage migrates forward and can't be rolled back; `--no-backup` skips that). `gpu-mode status` shows the same drift any time.
+5. Reports any **running support service** (Open WebUI, LiteLLM, Qdrant, SearXNG, spark-dashboard) whose image is behind the version the pull just pinned. Those never move on their own — `switch.sh`, reboots and `docker restart` all keep the old image — so run **`gpu-mode upgrade`**: it recreates only the running services that are behind, and backs up Qdrant's volume and Open WebUI's chats to `backups/` first (both migrate forward and can't be rolled back; `--no-backup` skips that). `gpu-mode status` shows the same drift any time. Any mode that starts Open WebUI on a different version than last time also backs its chats up first ([below](#open-webui-changed-version-how-do-i-go-back)).
 
 Flags:
 - `--dry-run` — shows what would happen without changing anything.
@@ -589,6 +589,21 @@ Flags:
 You'll usually find out you're behind before you ask: `launch.sh` and `switch.sh` both run `preflight_repo_drift` at boot, which soft-warns when your local HEAD is behind `origin/master`, with the commit count + last-fetch age + the one-line fix. Opt out via `PREFLIGHT_NO_FETCH=1` for offline rigs.
 
 ⚠️ Historically a second drift mode existed — a vendored patch tree pinned separately from the repo, which produced wispborne's `_register_op_once` crash ([#32](https://github.com/noonghunna/club-3090/issues/32)). That tree is retired and no shipped compose loads it, so `update.sh` is now the only sync you need.
+
+### Open WebUI changed version. How do I go back?
+
+A newer Open WebUI can convert its database the first time it starts, and the older one then refuses to start on it. So `gpu-mode` saves your chats, accounts, settings and uploads to `backups/open-webui-data-<date>.tar.gz` before it starts a different version. The downloaded embedding and speech models are left out; they are fetched again when missing. If the backup fails, the new version isn't started; `GPU_MODE_NO_BACKUP=1 gpu-mode <mode>` starts it anyway.
+
+To go back, set the old version in `services/openwebui/docker-compose.yml`, then replace the converted data with the backup. This deletes everything written since the backup:
+
+```bash
+docker rm -f open-webui
+docker run --rm -v openwebui_open-webui-data:/data -v "$PWD/backups:/backups:ro" \
+  --entrypoint sh ghcr.io/open-webui/open-webui:<old version> -c \
+  'find /data -mindepth 1 -maxdepth 1 ! -name cache -exec rm -rf {} + && tar -xzf /backups/<file> -C /data'
+```
+
+Run it from the repo root, then start any mode that includes Open WebUI. The backup holds your API keys, so don't share it.
 
 ### How do I run fully offline / air-gapped (no Hugging Face access)?
 

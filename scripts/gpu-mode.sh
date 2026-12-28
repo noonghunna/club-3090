@@ -220,11 +220,18 @@ start_service() {
     if [[ "$1" == "litellm" ]]; then
         bash "$GPU_MODE_SCRIPTS/lib/litellm-sync.sh" --no-restart --quiet || true
     fi
+    if [[ "$1" == "openwebui" ]] && ! owui_backup_before_new_version; then
+        c3_mark_start_failure "openwebui (backup)"
+        return 0
+    fi
     printf "  ${GREEN}▲${NC} Starting %-12s" "$1..."
     if [[ "$1" == "litellm" ]]; then
         compose_litellm_up "up -d" && echo "done" || { echo "failed"; c3_mark_start_failure "$1"; }
+    elif compose_cmd "$1" "up -d"; then
+        echo "done"
+        if [[ "$1" == "openwebui" ]]; then owui_note_version; fi
     else
-        compose_cmd "$1" "up -d" && echo "done" || { echo "failed"; c3_mark_start_failure "$1"; }
+        echo "failed"; c3_mark_start_failure "$1"
     fi
     if [[ "$1" == "litellm" && "$(_gateway_key)" == "$GATEWAY_DEFAULT_KEY" ]]; then
         echo -e "  ${YELLOW}⚠ The gateway is on the public default key — anyone on your network can use it: bash $CLUB3090_DIR/scripts/gateway-key.sh rotate --apply${NC}"
@@ -284,12 +291,14 @@ _svc_docker() {
     if docker info >/dev/null 2>&1; then docker "$@"; else sudo ${SVC_SUDO_FLAGS:-} docker "$@"; fi
 }
 
+# Args: the services to list; none = all of them.
 service_image_rows() {
-    local svc dir env_args=() cfg pinned cname running state
+    local svc dir env_args=() cfg pinned cname running state svcs=("$@")
+    [ "${#svcs[@]}" -gt 0 ] || svcs=("${SERVICES[@]}")
     local CLUB3090_COMPOSE_ENV_FILE
     CLUB3090_COMPOSE_ENV_FILE="$(club_config_compose_env_file "$CLUB3090_DIR" 2>/dev/null || true)"
     [ -s "$CLUB3090_COMPOSE_ENV_FILE" ] && env_args=(--env-file "$CLUB3090_COMPOSE_ENV_FILE")
-    for svc in "${SERVICES[@]}"; do
+    for svc in "${svcs[@]}"; do
         dir="$COMPOSE_BASE/$svc"
         [ -f "$dir/docker-compose.yml" ] || continue
         cfg=$(cd "$dir" && docker compose "${env_args[@]}" -f docker-compose.yml config --format json 2>/dev/null) || continue
@@ -338,18 +347,103 @@ show_service_images() {
 
 # Back up a named docker volume to $CLUB3090_DIR/backups/ (gitignored). tar runs
 # inside the given image (it must have tar; qdrant's does, without gzip), and
-# the stream is compressed on the host. -S keeps sparse files small.
+# the stream is compressed on the host. -S keeps sparse files small. Prints the
+# file; on any failure removes the partial one and returns 1 (pipefail: gzip
+# writes a valid empty archive when tar dies, which would pass for a backup).
+# Args: <volume> <image> <label> [extra tar args ...]
 backup_volume() {
-    local volume=$1 image=$2 label=$3
+    local volume=$1 image=$2 label=$3; shift 3
     local dest="$CLUB3090_DIR/backups/${label}-$(date +%Y%m%d-%H%M%S).tar.gz"
     mkdir -p "$CLUB3090_DIR/backups" || return 1
-    sudo docker run --rm --entrypoint tar -v "${volume}:/data:ro" "$image" -cSf - -C /data . | gzip > "$dest" \
-        && [ -s "$dest" ] && echo "$dest"
+    if (set -o pipefail; umask 077   # chats and API keys: readable by you only
+        sudo docker run --rm --entrypoint tar -v "${volume}:/data:ro" "$image" "$@" -cSf - -C /data . | gzip > "$dest"); then
+        echo "$dest"
+    else
+        rm -f "$dest"
+        return 1
+    fi
+}
+
+# ── Open WebUI: back up the chats before a different version opens them ───────
+# A newer Open WebUI converts its database the first time it starts, one way, and
+# EVERY gpu-mode scene starts it on whatever image the compose pins now. So this
+# sits in start_service, not only in `upgrade`.
+#
+# "A different version" means the container's image is not the pin. `gpu-mode off`
+# deletes the container, so the image of the last start is also kept in
+# backups/.open-webui-image; with neither, the version is unknown and the volume is
+# backed up once. No volume, or no database in it yet: nothing to back up.
+# The downloaded embedding and speech models are left out (gigabytes, fetched again
+# when missing). GPU_MODE_NO_BACKUP=1, or `upgrade --no-backup`, skips the backup.
+OWUI_VERSION_FILE="$CLUB3090_DIR/backups/.open-webui-image"
+OWUI_PINNED=""   # set by the check, read by owui_note_version after the start
+
+# The name of the docker volume Open WebUI's compose mounts at its data folder.
+_owui_volume() {
+    local env_args=() CLUB3090_COMPOSE_ENV_FILE
+    CLUB3090_COMPOSE_ENV_FILE="$(club_config_compose_env_file "$CLUB3090_DIR" 2>/dev/null || true)"
+    [ -s "$CLUB3090_COMPOSE_ENV_FILE" ] && env_args=(--env-file "$CLUB3090_COMPOSE_ENV_FILE")
+    (cd "$COMPOSE_BASE/openwebui" && docker compose "${env_args[@]}" -f docker-compose.yml config --format json 2>/dev/null) \
+        | python3 -c '
+import json, sys
+cfg = json.load(sys.stdin)
+svc = next(iter(cfg["services"].values()))
+for v in svc.get("volumes") or []:
+    if v.get("type") == "volume" and v.get("target") == "/app/backend/data":
+        print((cfg.get("volumes") or {}).get(v["source"], {}).get("name") or v["source"])' 2>/dev/null || true
+    rm -f "$CLUB3090_COMPOSE_ENV_FILE"
+}
+
+# Returns 1 when the backup was needed and failed: the caller must not start the new version.
+owui_backup_before_new_version() {
+    local cname="" state="" pinned="" running="" last="" volume image rc=0 backup
+    IFS=$'\t' read -r _ cname state pinned running < <(service_image_rows openwebui) || true
+    OWUI_PINNED="$pinned"
+    [ -n "$pinned" ] || return 0            # the compose can't be read: `up` reports that itself
+    [ "$running" != "$pinned" ] || return 0
+    if [ "$running" = "-" ]; then
+        last="$(cat "$OWUI_VERSION_FILE" 2>/dev/null || true)"
+        [ "$last" != "$pinned" ] || return 0
+        image="$pinned"
+    else
+        last="$running"; image="$running"
+    fi
+    [ "${GPU_MODE_NO_BACKUP:-0}" != "1" ] || return 0
+    volume="$(_owui_volume)"
+    [ -n "$volume" ] && sudo docker volume inspect "$volume" >/dev/null 2>&1 || return 0
+    sudo docker run --rm --entrypoint test -v "${volume}:/data:ro" "$image" -s /data/webui.db || rc=$?
+    [ "$rc" -ne 1 ] || return 0             # no chats yet (any other code: docker could not look)
+
+    echo -e "  ${YELLOW}■${NC} Open WebUI moves from ${last:-an unknown version} to $pinned, which can convert its database one way."
+    printf "  ${YELLOW}■${NC} Backing up %-10s" "openwebui..."
+    # Stopped first, so the database file is not mid-write.
+    if [ "$state" = "drift" ]; then sudo docker stop "$cname" >/dev/null 2>&1 || true; fi
+    if [ "$rc" -eq 0 ] && backup="$(backup_volume "$volume" "$image" open-webui-data \
+            --exclude=./cache/embedding/models --exclude=./cache/whisper/models)"; then
+        echo "done → $backup"
+        return 0
+    fi
+    echo "FAILED — not starting $pinned"
+    if [ "$state" = "drift" ]; then
+        sudo docker start "$cname" >/dev/null 2>&1 && echo "    Open WebUI is back on $running."
+    fi
+    echo "    To start it without a backup: GPU_MODE_NO_BACKUP=1 gpu-mode <mode>"
+    return 1
+}
+
+# Remember which image has opened the data (see OWUI_VERSION_FILE).
+owui_note_version() {
+    [ -n "$OWUI_PINNED" ] || return 0
+    [ "$(cat "$OWUI_VERSION_FILE" 2>/dev/null || true)" != "$OWUI_PINNED" ] || return 0
+    { mkdir -p "$(dirname "$OWUI_VERSION_FILE")" && printf '%s\n' "$OWUI_PINNED" > "$OWUI_VERSION_FILE"; } 2>/dev/null || true
 }
 
 mode_upgrade() {
     local no_backup=0
-    [ "${1:-}" = "--no-backup" ] && no_backup=1
+    if [ "${1:-}" = "--no-backup" ]; then
+        no_backup=1
+        GPU_MODE_NO_BACKUP=1   # read by start_service openwebui
+    fi
     echo -e "${CYAN}═══ Upgrade support services to their pinned images ═══${NC}"
     echo "Recreates RUNNING support services whose image differs from the compose pin."
     echo "Stopped services are left alone: they pick up the pin the next time a mode starts them."
@@ -1502,8 +1596,10 @@ usage() {
     echo "  status             Show running services, service image drift, GPU, RAM, disk, Docker disk"
     echo "  upgrade            Recreate running support services (Open WebUI, LiteLLM, Qdrant, SearXNG,"
     echo "                     spark-dashboard) that are behind their pinned image — run after a"
-    echo "                     'git pull' that bumps one. Backs up Qdrant's volume to backups/ first"
-    echo "                     (its storage migrates forward); '--no-backup' skips that."
+    echo "                     'git pull' that bumps one. Backs up Qdrant's volume and Open WebUI's"
+    echo "                     chats to backups/ first (both migrate forward); '--no-backup' skips that."
+    echo "                     (Every mode that starts a new Open WebUI version backs its chats up too;"
+    echo "                     GPU_MODE_NO_BACKUP=1 skips it there.)"
     echo "  gateway            Recreate ONLY the LiteLLM gateway (:4000) with your current settings —"
     echo "                     after 'gateway-key.sh rotate' (its --apply runs this), or to reload its"
     echo "                     routes. No model is started or stopped; starts the gateway if it was"
