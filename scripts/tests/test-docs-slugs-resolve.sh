@@ -32,8 +32,8 @@
 # paths that happen to match a slug shape. None of them appear inside a launch
 # command. A gate that scanned all prose would be noise and would get disabled.
 #
-# Resolver tokens are legal and NOT slugs: `<engine>/default` and `<model>/default`
-# are resolved by model_default_target(), documented in FAQ.md.
+# `<engine>/default` and `<model>/default` were names the launchers resolved, not slugs,
+# until 2026-12-28. They are refused now, so a command that uses one is flagged.
 
 set -euo pipefail
 export CLUB3090_CONFIG_DIR=/nonexistent/club-3090-test-config   # tests never read your real settings (#1466)
@@ -59,10 +59,9 @@ from scripts.lib.profiles.compose_registry import (
     FUNCTIONAL_STATUSES,
 )
 
-# Engine prefixes and model ids are DERIVED from the registry, never hardcoded —
-# a new engine or model must not silently fall outside the gate.
+# Engine prefixes are DERIVED from the registry, never hardcoded —
+# a new engine must not silently fall outside the gate.
 ENGINES = sorted({k.split("/", 1)[0] for k in COMPOSE_REGISTRY})
-MODELS = sorted({e["model"] for e in COMPOSE_REGISTRY.values() if e.get("model")})
 
 # Which docs a user actually follows. Contributor-track and diagnostics prose are
 # out of scope on purpose; those aren't copy-paste onboarding paths. The engine
@@ -85,8 +84,8 @@ ARG = re.compile(
     r"((?:\s+(?:--[\w-]+(?:=\S+)?|[A-Z_]+=\S+))*)"  # intervening flags / env
     r"\s+([A-Za-z0-9][\w./-]*)"                    # the argument we care about
 )
-# --variant / --set-default take the slug as the NEXT token.
-FLAG_ARG = re.compile(r"--(?:variant|set-default)\s+([A-Za-z0-9][\w./-]*)")
+# --variant takes the slug as the NEXT token.
+FLAG_ARG = re.compile(r"--variant\s+([A-Za-z0-9][\w./-]*)")
 # A trailing :tag means it's a container image, never a slug.
 IMAGEISH = re.compile(r"^\S+:[\w.-]+$")
 
@@ -109,20 +108,15 @@ def check_line(rel, lineno, line, sink, counters):
             continue
         prefix, _, name = tok.partition("/")
 
-        # ⚠️ REGISTRY LOOKUP MUST COME FIRST. `llamacpp/default` is BOTH a real
-        # (deprecated) slug AND matches the `<engine>/default` resolver shape.
-        # Checking the resolver pattern first made this gate SKIP it — and it is the
-        # most-referenced deprecated slug in the docs (29 mentions), so that bug
-        # would have defeated the main thing this test exists for. It was caught by
-        # the self-test below, not by reading the code. Do not reorder these.
         entry = COMPOSE_REGISTRY.get(tok)
 
-        if entry is None and name == "default":
-            if prefix in ENGINES or prefix in MODELS:
+        # The `*.history.md` pages keep the commands of their day, these included.
+        if entry is None and name.split("/")[-1] == "default":
+            if rel.endswith(".history.md"):
                 continue
             sink.append(
-                f"{rel}:{lineno}: `{tok}` names neither an engine nor a model "
-                f"in the registry — the resolver will reject it"
+                f"{rel}:{lineno}: `{tok}` — the `*/default` names were removed "
+                f"2026-12-28; the launchers refuse them"
             )
             continue
 
@@ -152,17 +146,18 @@ def check_line(rel, lineno, line, sink, counters):
 # Each case below is one the real docs got wrong at some point.
 # ---------------------------------------------------------------------------
 _dep = next((k for k, v in COMPOSE_REGISTRY.items()
-             if v.get("status") == "deprecated" and k.endswith("/default")), None)
+             if v.get("status") == "deprecated"), None)
 _prod = next((k for k, v in COMPOSE_REGISTRY.items()
               if v.get("status") == "production"), None)
 
 CASES = [
     ("absent slug",                 "bash scripts/switch.sh vllm/does-not-exist",              True),
     ("--variant absent",            "bash scripts/launch.sh --variant vllm/nope",              True),
-    ("--set-default absent",        "bash scripts/switch.sh --set-default vllm/nope",          True),
     ("bogus <model>/default",       "bash scripts/switch.sh not-a-real-model/default",         True),
     ("production slug",             f"bash scripts/switch.sh {_prod}",                         False),
-    ("<engine>/default resolver",   "bash scripts/switch.sh vllm/default",                     False),
+    ("removed <engine>/default",    "bash scripts/switch.sh vllm/default",                     True),
+    ("removed two-part form",       "bash scripts/switch.sh vllm/dual/default",                True),
+    ("removed <model>/default",     "bash scripts/switch.sh qwen3.6-27b/default",              True),
     ("docker image, not a slug",
      "VLLM_IMAGE=vllm/vllm-openai:latest bash scripts/launch.sh --variant " + str(_prod),      False),
     ("slug in prose beside a call",
@@ -209,7 +204,7 @@ if errors:
     print()
     print(f"  {len(errors)} problem(s) across {len(TARGETS)} doc(s).")
     print("  Fix: name a slug that exists (`bash scripts/switch.sh --list`), add")
-    print("  --force for a non-functional one, or use the `<model>/default` resolver.")
+    print("  --force for a non-functional one.")
     sys.exit(1)
 
 print(

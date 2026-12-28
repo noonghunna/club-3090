@@ -6,7 +6,7 @@ WHY
 A measurement record, and c3's "running with these settings?" marker, need to know
 which slug a running container is. The container name only says which COMPOSE it
 came from, and two slugs can share one compose file (``vllm/dual`` and
-``vllm/qwen-27b-dual-fast``; ``llamacpp/default`` and ``llamacpp/mtp``) — with
+``vllm/qwen-27b-dual-fast``) — with
 per-slug launch settings (#1465) they no longer even run the same way. So the
 launchers add a tiny compose override at ``up`` time that labels every service
 ``club3090.slug=<slug>``; ``measurement_record.resolve_serving`` and c3 trust that

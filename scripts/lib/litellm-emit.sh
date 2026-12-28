@@ -20,7 +20,7 @@
 #                 a PR flagged its scene. Today: vllm/dual (qwen3.6-27b) and
 #                 vllm/qwen38-27b-dual-max (qwen3.8-27b, the #1062 fix).
 #   Canonical port  the model's curated default via curated_default_target()
-#                 (the model_default_target/DEFAULTS walk), accepted only when
+#                 (the DEFAULTS walk), accepted only when
 #                 it resolves to a gateway=True entry; topologies tried in the
 #                 order dual → single → multi4 → multiN because the gateway's
 #                 canonical scene is the multi-card primary, not a single-card

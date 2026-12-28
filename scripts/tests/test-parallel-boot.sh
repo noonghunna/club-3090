@@ -39,19 +39,19 @@ rig:
   nvlink_active: false
 estate:
   - name: one
-    compose: llamacpp/default
+    compose: llamacpp/mtp
     gpus: [0]
     port: 8110
   - name: two
-    compose: llamacpp/default
+    compose: llamacpp/mtp
     gpus: [1]
     port: 8120
   - name: three
-    compose: llamacpp/default
+    compose: llamacpp/mtp
     gpus: [2]
     port: 8130
   - name: four
-    compose: llamacpp/default
+    compose: llamacpp/mtp
     gpus: [3]
     port: 8140
 YAML
@@ -124,7 +124,7 @@ print(f"rc={rc}")
 print(f"max_active={state['max_active']}")
 print("ready=" + ",".join(sorted(ready)))
 for name in ("one", "two", "three", "four"):
-    print(f"log:{name}={ec.instance_log_path(ec.InstanceSpec(name=name, compose_name='llamacpp/default', gpu_indices=(0,), port=8000)).exists()}")
+    print(f"log:{name}={ec.instance_log_path(ec.InstanceSpec(name=name, compose_name='llamacpp/mtp', gpu_indices=(0,), port=8000)).exists()}")
 print(f"hard_cap={ec.effective_parallel_jobs(9, 8)}")
 PY
 )"
@@ -147,11 +147,11 @@ rig:
   nvlink_active: false
 estate:
   - name: good
-    compose: llamacpp/default
+    compose: llamacpp/mtp
     gpus: [0]
     port: 8110
   - name: bad
-    compose: llamacpp/default
+    compose: llamacpp/mtp
     gpus: [1]
     port: 8120
 YAML

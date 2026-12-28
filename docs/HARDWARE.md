@@ -39,14 +39,14 @@ The recipes are written against 3090 specifically but should work on:
 
 `scripts/switch.sh` reads hardware metadata from the vLLM compose headers before starting Docker. The preflight checks required GPU count, per-GPU VRAM, tensor parallel size, and any hard SM floor.
 
-For TP=1 vLLM composes, `switch.sh` auto-selects the largest eligible GPU and exports it through `NVIDIA_VISIBLE_DEVICES`. On a mixed 16 GB + 24 GB rig, `bash scripts/switch.sh vllm/default` should pick the 24 GB card instead of trying to boot on GPU 0 blindly.
+For TP=1 vLLM composes, `switch.sh` auto-selects the largest eligible GPU and exports it through `NVIDIA_VISIBLE_DEVICES`. On a mixed 16 GB + 24 GB rig, `bash scripts/switch.sh vllm/minimal` should pick the 24 GB card instead of trying to boot on GPU 0 blindly.
 
 Overrides:
 
 `CLUB3090_GPU=<index>` pins any single-card slug to that GPU (by UUID), on every engine and with `--force` too — which every 🧪 slug needs, and which skips the automatic largest-card pick above. A dual or multi-card slug takes one index per card (`CLUB3090_GPU=1,2`); a single index is ignored there, so a saved single-card pin doesn't move dual slugs. The two Gemma vLLM engines can't run on UUID-pinned cards: see [`docs/PODS.md`](PODS.md), *Known incompatibility*.
 
 ```bash
-CLUB3090_GPU=1 bash scripts/switch.sh vllm/default
+CLUB3090_GPU=1 bash scripts/switch.sh vllm/minimal
 CLUB3090_GPU=1 bash scripts/switch.sh --force vllm/qwen38-27b-single-fast
 CLUB3090_GPU=2,3 bash scripts/switch.sh vllm/dual
 NVIDIA_VISIBLE_DEVICES=2,3 bash scripts/switch.sh vllm/dual
@@ -442,7 +442,7 @@ This adds 4 streams past whatever plateau-detect picked. Per-stream TPS will dro
 
 This is model-specific but the **shapes apply across hybrid-attention models** (Qwen3-Next family, similar architectures):
 
-- **Single 3090 (24 GB):** Cliff 1 (~25K-token tool prefills, FFN intermediate buffer) closed across all shipped variants since 2026-04-30 PM. **⚠️ Cliff 2 (~50-60K single prompts, DeltaNet GDN forward) regressed under Genesis v7.72.2** — PN59 streaming-GDN was advertised as the structural fix but doesn't engage on the chunked-prefill code path that 24 GB single-card configs are forced to take (`--max-num-batched-tokens 4128` populates `chunk_indices`/`chunk_offsets` which PN59's eligibility check rejects). `long-text.yml` / `long-text-no-mtp.yml` / `long-vision.yml` may OOM at >50K single-prompt context. Filed at [Sandermage/genesis-vllm-patches#22](https://github.com/Sandermage/genesis-vllm-patches/issues/22), pending Sander review. **Workarounds**: `dual.yml` / `dual-turbo.yml` (TP=2 escapes the cliff), or `llamacpp/default` (different engine, no Cliff 2). [See `docs/CLIFFS.md` for the full diagnostic.](CLIFFS.md)
+- **Single 3090 (24 GB):** Cliff 1 (~25K-token tool prefills, FFN intermediate buffer) closed across all shipped variants since 2026-04-30 PM. **⚠️ Cliff 2 (~50-60K single prompts, DeltaNet GDN forward) regressed under Genesis v7.72.2** — PN59 streaming-GDN was advertised as the structural fix but doesn't engage on the chunked-prefill code path that 24 GB single-card configs are forced to take (`--max-num-batched-tokens 4128` populates `chunk_indices`/`chunk_offsets` which PN59's eligibility check rejects). `long-text.yml` / `long-text-no-mtp.yml` / `long-vision.yml` may OOM at >50K single-prompt context. Filed at [Sandermage/genesis-vllm-patches#22](https://github.com/Sandermage/genesis-vllm-patches/issues/22), pending Sander review. **Workarounds**: `dual.yml` / `dual-turbo.yml` (TP=2 escapes the cliff), or `llamacpp/mtp` (retired, `--force`; different engine, no Cliff 2). [See `docs/CLIFFS.md` for the full diagnostic.](CLIFFS.md)
 - **Dual 3090 (48 GB combined):** TP=2 splits activation memory across cards. Cliffs are not active failure modes.
 
 ### ⚠️ Peak VRAM ≠ idle VRAM — the "it booted fine, then OOM'd" trap

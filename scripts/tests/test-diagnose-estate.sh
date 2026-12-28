@@ -39,18 +39,18 @@ rig:
   nvlink_active: false
 estate:
   - name: qwen-left
-    compose: llamacpp/default
+    compose: llamacpp/mtp
     gpus: [0]
     port: 8110
   - name: qwen-right
-    compose: llamacpp/default
+    compose: llamacpp/mtp
     gpus: [1]
     port: 8120
 YAML
 
 out="$(bash "${ROOT_DIR}/scripts/launch.sh" --validate-estate "$GOOD" 2>&1)"
 assert_contains "$out" "Estate validation: PASS"
-assert_contains "$out" "qwen-left: llamacpp/default GPUs=[0] port=8110"
+assert_contains "$out" "qwen-left: llamacpp/mtp GPUs=[0] port=8110"
 
 out="$(bash "${ROOT_DIR}/scripts/diagnose-estate.sh" "$GOOD" 2>&1)"
 assert_contains "$out" "[1/6] Estate file parses + schema_version supported"
@@ -60,7 +60,7 @@ assert_contains "$out" "Triage summary: GREEN"
 out="$(python3 "${ROOT_DIR}/scripts/lib/profiles/estate_cli.py" report-state --file "$GOOD" 2>&1)"
 assert_contains "$out" "## Profile state"
 assert_contains "$out" "Active estate"
-assert_contains "$out" "qwen-left: llamacpp/default, GPUs [0], port 8110"
+assert_contains "$out" "qwen-left: llamacpp/mtp, GPUs [0], port 8110"
 
 BOOT_HOME="${TMP_DIR}/boot-home"
 out="$(
@@ -213,11 +213,11 @@ rig:
   nvlink_active: false
 estate:
   - name: qwen-left
-    compose: llamacpp/default
+    compose: llamacpp/mtp
     gpus: [0]
     port: 8110
   - name: qwen-right
-    compose: llamacpp/default
+    compose: llamacpp/mtp
     gpus: [0]
     port: 8120
 YAML
@@ -239,11 +239,11 @@ rig:
   nvlink_active: false
 estate:
   - name: qwen-left
-    compose: llamacpp/default
+    compose: llamacpp/mtp
     gpus: [0]
     port: 8110
   - name: qwen-right
-    compose: llamacpp/default
+    compose: llamacpp/mtp
     gpus: [1]
     port: 8110
 YAML

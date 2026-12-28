@@ -140,13 +140,6 @@ JSON_OUT2="$(bash "$SWITCH" --explain --json "$SLUG" 2>/dev/null)" \
 printf '%s' "$JSON_OUT2" | python3 -m json.tool >/dev/null 2>&1 \
   || note "--explain --json <slug> (order swapped) is not valid JSON"
 
-# --- 5) `<…>/default` token resolution: --explain vllm/default resolves ------
-DEFAULT_OUT="$(bash "$SWITCH" --explain vllm/default --json 2>/dev/null)" \
-  || note "--explain vllm/default --json exited non-zero"
-printf '%s' "$DEFAULT_OUT" | python3 -c \
-  'import json,sys; d=json.load(sys.stdin); assert d.get("registry",{}).get("engine"), "no engine in resolved default"' \
-  2>/dev/null || note "--explain vllm/default did not resolve to a concrete slug"
-
 # --- 5b) Where the weights must be (Discussion #1700) ------------------------
 # A user whose files sit under another name has to know the exact folder. It
 # comes from the slug's own weights variant, so three quants sharing one download

@@ -34,7 +34,7 @@ bash scripts/diagnose-profile.sh <slug>      # does it fit this hardware and the
 
 The three images we build ourselves (`llamacpp-prism`, `strata-maya-club3090` and `vllm-inkling-club3090`) are exceptions to the image-provenance rule: a derivative is otherwise pinned to an image its own maintainer publishes ([ADDING_ENGINES.md](../ADDING_ENGINES.md), "CONTRACT — image provenance"). [ADDING_ENGINES.md](../ADDING_ENGINES.md#contract--image-pinning) → "CONTRACT — image pinning" says which engines pin a tag and which a digest, and why.
 
-**Defaults.** `<engine>/default` reads the `defaults:` map in `scripts/lib/profiles/registry.yaml`. `<model>/default` walks `engine_preference:` there and takes the first engine with a functional `defaults:` row for that model and topology. Today that's llama.cpp, then vLLM, on one card, and vLLM, then llama.cpp, on two or more. Only vLLM and llama.cpp hold defaults today; slugs on the other engines are always picked by name.
+**Recommendations.** The `defaults:` map in `scripts/lib/profiles/registry.yaml` holds one recommended slug per model, engine and card count; `engine_preference:` decides between engines (the ⭐ in the card docs). Only vLLM and llama.cpp slugs are in it today. You always launch by slug name.
 
 ---
 

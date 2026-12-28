@@ -293,40 +293,7 @@ derive_launch_variant_tables() {
   fi
 }
 
-registry_default_target() {
-  local root="$1" model="$2" engine="$3" topology="$4"
-  python3 - "$root" "$model" "$engine" "$topology" <<'PY_DEFAULT'
-from __future__ import annotations
-
-import sys
-from pathlib import Path
-
-root = Path(sys.argv[1])
-sys.path.insert(0, str(root))
-from scripts.lib.profiles.compose_registry import DEFAULTS  # noqa: E402
-
-model, engine, topology = sys.argv[2:5]
-target = DEFAULTS.get((model, engine, topology))
-if target:
-    print(target)
-    raise SystemExit(0)
-
-available = [
-    f"{m}/{e}/{t}->{v}"
-    for (m, e, t), v in sorted(DEFAULTS.items())
-    if m == model and e == engine
-]
-print(
-    "no default for "
-    f"model={model} engine={engine} topology={topology}. "
-    "Available defaults: " + (", ".join(available) if available else "<none>"),
-    file=sys.stderr,
-)
-raise SystemExit(1)
-PY_DEFAULT
-}
-
-# --- PR-B: model-default resolver (the single injection point) ---------------
+# --- default-arch gate --------------------------------------------------------
 #
 # primary_sm_from_gpu_spec GPU_SPEC  →  first GPU's compute-cap ("8.6") on stdout.
 # GPU_SPEC is the switch/launch "idx|name|mem|sm;idx|name|mem|sm" form. Empty
@@ -340,8 +307,7 @@ primary_sm_from_gpu_spec() {
 
 # warn_if_default_arch_gated ROOT SLUG DETECTED_SM  →  loud stderr warning when
 # SLUG is validated as a default only on other arches than DETECTED_SM (its
-# default_arch_allow). No-op otherwise. Covers explicit selection + user pins of
-# an off-arch slug (the curated default already steers away). #693.
+# default_arch_allow). No-op otherwise. #693.
 warn_if_default_arch_gated() {
   local root="$1" slug="$2" sm="$3"
   [[ -n "$slug" && -n "$sm" ]] || return 0
@@ -367,7 +333,7 @@ allow = ", ".join("sm_" + a for a in entry.get("default_arch_allow", []))
 model = model_of_slug(slug)
 alt = curated_default_target(model, slug_topology(slug) or "single", sm) if model else None
 rec = (
-    f"Recommended on your card: {alt} (pin it: scripts/switch.sh --set-default {alt})."
+    f"Recommended on your card: scripts/switch.sh {alt}"
     if alt
     else "No validated single-card default exists for your arch — run a dual "
     "config or pick a slug explicitly."
@@ -379,129 +345,6 @@ print(
     file=sys.stderr,
 )
 PY_ARCH_WARN
-}
-
-# model_default_target ROOT MODEL TOPOLOGY [DETECTED_SM]  →  resolved slug on stdout.
-#
-# Resolution precedence ladder (design §3); `--variant X` (caller-explicit) is
-# handled by the callers BEFORE they reach here, so this implements:
-#   user pin (.env CLUB3090_DEFAULT_<MODEL>)
-#     ↓ else  community seam (community_default_target → None today)
-#     ↓ else  curated: ENGINE_PREFERENCE[topology] → first functional DEFAULTS
-#     ↓ else  degradation: notice + nearest-lower topology, then a clear message
-#
-# The pin is read from the *environment* (callers load .env first), so this
-# stays a pure function of (env, registry). Diagnostics + warnings go to stderr;
-# only the resolved slug goes to stdout. Returns non-zero with a clear message
-# when no functional default exists at any topology (never crashes).
-model_default_target() {
-  local root="$1" model="$2" topology="$3" detected_sm="${4:-}"
-  # Compute the .env pin key for this model, then read its value from the
-  # environment (the caller has already loaded .env into the env).
-  local pin_key pin_value
-  pin_key="$(python3 - "$root" "$model" <<'PY_PINKEY'
-import sys
-from pathlib import Path
-root = Path(sys.argv[1]); sys.path.insert(0, str(root))
-from scripts.lib.profiles.compose_registry import model_default_pin_key  # noqa: E402
-print(model_default_pin_key(sys.argv[2]))
-PY_PINKEY
-)"
-  pin_value="${!pin_key:-}"
-
-  python3 - "$root" "$model" "$topology" "$pin_value" "$pin_key" "$detected_sm" <<'PY_MODEL_DEFAULT'
-from __future__ import annotations
-
-import sys
-from pathlib import Path
-
-root = Path(sys.argv[1])
-sys.path.insert(0, str(root))
-from scripts.lib.profiles.compose_registry import (  # noqa: E402
-    FUNCTIONAL_STATUSES,
-    get_registry,
-    community_default_target,
-    curated_default_target,
-    model_of_slug,
-    slug_topology,
-    _nearest_lower_topology,
-    _topology_family,
-)
-
-model, topology, pin_value, pin_key, detected_sm = sys.argv[2:7]
-_sm = detected_sm or None
-
-
-def warn(msg: str) -> None:
-    print(f"[default] {msg}", file=sys.stderr)
-
-
-family = _topology_family(topology)
-
-# 1) User pin (.env). Validate: slug exists · its model matches the key · its
-#    topology matches the detected one · it is NOT (NA). Any failure → warn +
-#    fall through to the curated path (never block a launch — §6).
-if pin_value:
-    entry = get_registry().get(pin_value)
-    if entry is None:
-        warn(
-            f"pinned default {pin_value!r} ({pin_key}) is not a known slug — "
-            "ignoring the pin, using the curated default."
-        )
-    elif model_of_slug(pin_value) != model:
-        warn(
-            f"pinned default {pin_value!r} ({pin_key}) belongs to model "
-            f"{model_of_slug(pin_value)!r}, not {model!r} — ignoring the pin."
-        )
-    elif slug_topology(pin_value) != family:
-        warn(
-            f"pinned default {pin_value!r} ({pin_key}) is a "
-            f"{slug_topology(pin_value)} config but this rig is {family} — "
-            "ignoring the pin, using the curated default for this topology."
-        )
-    elif entry.get("status", "production") not in FUNCTIONAL_STATUSES:
-        warn(
-            f"pinned default {pin_value!r} ({pin_key}) is "
-            f"(NA: {entry.get('status')}) — not a reliable config; ignoring "
-            "the pin, using the curated default."
-        )
-    else:
-        print(pin_value)
-        raise SystemExit(0)
-
-# 2) Community-ranked rung — defined now, returns None today (§13.4). Inserted
-#    between the user pin and the curated fallback.
-community = community_default_target(model, family)
-if community:
-    print(community)
-    raise SystemExit(0)
-
-# 3) Curated fallback (§4) at the detected topology (arch-gated for the GPU).
-slug = curated_default_target(model, topology, _sm)
-if slug:
-    print(slug)
-    raise SystemExit(0)
-
-# 4) Degradation (§6): notice + nearest-lower topology, then a clear message.
-fallback_topology = _nearest_lower_topology(topology)
-while fallback_topology:
-    slug = curated_default_target(model, fallback_topology, _sm)
-    if slug:
-        warn(
-            f"no functional default for {model!r} on the detected "
-            f"{topology} topology — falling back to the {fallback_topology} "
-            f"default ({slug})."
-        )
-        print(slug)
-        raise SystemExit(0)
-    fallback_topology = _nearest_lower_topology(fallback_topology)
-
-warn(
-    f"no default for {model!r} on this topology ({topology}) — pick a config "
-    "explicitly. Run: scripts/switch.sh --list"
-)
-raise SystemExit(1)
-PY_MODEL_DEFAULT
 }
 
 # registry_variant_rows_json ROOT  →  one JSON object on stdout.
@@ -1091,45 +934,20 @@ PY_JSON
   return "$_py_rc"
 }
 
-# x_default_dispatch ROOT TOKEN TOPOLOGY MODEL [DETECTED_SM]  →  slug on stdout.
+# removed_default_message WHAT  →  what to do instead, on stderr.
 #
-# Parses an `X/default` token (design §13.1): if X is an engine name →
-# engine-recommendation (registry_default_target on the given MODEL); else if X
-# is a model-id → model_default_target (X overrides MODEL); else error. Both
-# sets come from the registry and are disjoint. The caller passes the model to
-# use for the engine-recommendation branch (its PRIMARY_MODEL / chosen model).
-x_default_dispatch() {
-  local root="$1" token="$2" topology="$3" model="$4" detected_sm="${5:-}" x
-  x="${token%/default}"
-  local kind
-  kind="$(python3 - "$root" "$x" <<'PY_DISPATCH'
-import sys
-from pathlib import Path
-root = Path(sys.argv[1]); sys.path.insert(0, str(root))
-from scripts.lib.profiles.compose_registry import engine_set, model_set  # noqa: E402
-x = sys.argv[2]
-if x in engine_set():
-    print("engine")
-elif x in model_set():
-    print("model")
-else:
-    print("unknown")
-PY_DISPATCH
-)"
-  case "$kind" in
-    engine)
-      registry_default_target "$root" "$model" "$x" "$topology"
-      ;;
-    model)
-      model_default_target "$root" "$x" "$topology" "$detected_sm"
-      ;;
-    *)
-      echo "[default] ERROR: '${token}': '${x}' is neither a known engine nor a known model." >&2
-      echo "[default]        Engines: $(python3 -c "import sys; sys.path.insert(0,'$root'); from scripts.lib.profiles.compose_registry import engine_set; print(' '.join(sorted(engine_set())))")" >&2
-      echo "[default]        Models:  $(python3 -c "import sys; sys.path.insert(0,'$root'); from scripts.lib.profiles.compose_registry import model_set; print(' '.join(sorted(model_set())))")" >&2
-      return 1
-      ;;
-  esac
+# Every `*/default` name (vllm/default, qwen3.6-27b/default, llamacpp/default) and the saved
+# defaults behind them (--set-default, --clear-default, --defaults) were removed on 2026-12-28:
+# they covered 6 of the 28 models on offer. Old scripts and notes still
+# use them, so both launchers say what replaces them. A real slug of that shape, in your local
+# layer, is still launched: callers check the registry first.
+removed_default_message() {
+  echo "[default] ERROR: '$1' was removed: the default names only covered a few older models." >&2
+  echo "[default]        See what fits this machine:  bash scripts/switch.sh --list" >&2
+  echo "[default]        Launch one by name:          bash scripts/switch.sh <slug>" >&2
+  if [[ "$1" == llamacpp/default ]]; then
+    echo "[default]        The same config is still here as llamacpp/mtp (retired: add --force)." >&2
+  fi
 }
 
 # --- Direct-invocation entrypoint (additive) ---------------------------------

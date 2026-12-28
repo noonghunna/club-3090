@@ -24,10 +24,6 @@ export PYTHONUTF8="${PYTHONUTF8:-1}"
 ROOT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
 cd "$ROOT_DIR"
 export MODEL_DIR="${MODEL_DIR:-/mnt/models/huggingface}"
-# A per-model default pin makes the Defaults view name a slug; keep it out.
-while IFS= read -r pin_key; do
-  export "${pin_key}="
-done < <(compgen -v | command grep '^CLUB3090_DEFAULT_' || true)
 
 SWITCH="$ROOT_DIR/scripts/switch.sh"
 fail=0
@@ -65,9 +61,7 @@ run_list() {
   local fake="$1" cuda="$2"; shift 2
   CLUB3090_FAKE_GPUS="$fake" CUDA_VISIBLE_DEVICES="$cuda" NVIDIA_VISIBLE_DEVICES="" bash "$SWITCH" "$@" 2>&1
 }
-# The variants section only: the Defaults view below it may name any slug.
-variants_of() { printf '%s\n' "$1" | sed '/^Defaults — what/,$d'; }
-listed()      { [[ "$(variants_of "$1")" == *" $2 "* ]]; }
+listed()      { [[ "$1" == *" $2 "* ]]; }
 
 expect_listed()   { listed "$1" "$2" || note "$3: $2 should be listed"; }
 expect_hidden()   { ! listed "$1" "$2" || note "$3: $2 should be hidden"; }
@@ -81,7 +75,7 @@ expect_listed   "$out" "$CTRL_SLUG" "3090 (24 GB control)"
 expect_contains "$out" "needing cards over 24 GB hidden — --all" "3090 header tally"
 expect_contains "$out" "need cards bigger than this machine's 24 GB" "3090 note"
 # The rule itself, for every listed slug (covers slugs added later).
-violations="$(LISTED="$(variants_of "$out")" python3 - <<'PY'
+violations="$(LISTED="$out" python3 - <<'PY'
 import os, pathlib, re, yaml
 listed = os.environ["LISTED"]
 entries = yaml.safe_load(open("scripts/lib/profiles/registry.yaml", encoding="utf-8"))["entries"]

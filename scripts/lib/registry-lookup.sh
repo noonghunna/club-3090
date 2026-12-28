@@ -136,9 +136,8 @@ registry_lookup_served_name()  { _registry_lookup_variant_field "$1" served_name
 
 # Internal: resolve MODEL's curated default slug (first curated DEFAULTS entry,
 # in curated order; TOPOLOGY filters when given) and print FIELD from that
-# slug's variant row. This is the "curated DEFAULTS walk", minus user pins and
-# arch gating — those need the full model_default_target in registry-emit.sh,
-# not a display/defaulting helper.
+# slug's variant row. No arch gating: that is curated_default_target's job in
+# compose_registry.py, not a display/defaulting helper's.
 _registry_lookup_default_field() {  # <model> <field> [topology]
     registry_lookup_cache_path || return 1
     REGISTRY_LOOKUP_CACHE="${_registry_lookup_cache}" \

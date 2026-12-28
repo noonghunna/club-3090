@@ -359,26 +359,26 @@ Relative paths from a compose to its sibling patches/caches: `../../../patches/.
 )
 ```
 
-Policy maps live beside the entries and are **core-only**: `DEFAULTS` (one functional row per `(model, engine, topology)` you want `<model>/default` to resolve), `ENGINE_PREFERENCE`, `RECOMMENDED_DEFAULT_MODELS`. Local-layer entries can never appear in them.
+Policy maps live beside the entries and are **core-only**: `DEFAULTS` (one functional row per `(model, engine, topology)` you recommend), `ENGINE_PREFERENCE`, `RECOMMENDED_DEFAULT_MODELS`. Local-layer entries can never appear in them.
 
 ### Default-resolver knobs
 
 **Default-resolver knobs** (maintainer-owned, in `registry.yaml`'s `defaults:` / `engine_preference:` / `recommended_default_models:` sections):
-- `DEFAULTS[(model, engine, topology)] → slug` — the `<engine>/default` map (club-3090's recommended config per engine; reason can evolve, edited by PR).
-- `ENGINE_PREFERENCE[topology] → [engine, …]` — the curated `<model>/default` policy. The resolver walks this list and picks the first engine with a **functional** (`status ∉ {experimental, preview, upstream-gated, deprecated}`) `DEFAULTS` entry. **Reorder a row to change a recommendation — no code change, any topology.** single = `[llamacpp, vllm]`; dual/multi = `[vllm, llamacpp]`. **`beellama` was removed from every walk 2026-07-27** (engine retired: Anbeeld #98 won't-fix; all 10 slugs `deprecated`, launchable by name with `--force`), and **`ik-llama` later** (its `qwen3.6-27b` slugs are `deprecated`). The single-card default for `qwen3.6-27b` is `vllm/minimal` (the only `DEFAULTS` entry the single walk finds); **`gemma-4-31b` single-card has NO functional default** (resolver honestly degrades to "pick explicitly") until a mainline Gemma single compose lands — see the retire plan in the stack tracker.
-- `RECOMMENDED_DEFAULT_MODELS` — a **short opt-in shortlist** (today `["gemma-4-31b"]`; read `recommended_default_models:` in `registry.yaml` rather than trusting this line) of models eligible to be the *bare-`launch.sh`* default (first installed → its `<model>/default`). **NOT** an exhaustive ranking; absent models are runnable by name but never auto-default; **new models are NOT auto-added** — promote one explicitly.
-- The shared resolver `model_default_target(root, model, topology)` (in `registry-emit.sh`) is the single injection point for both launchers. Precedence: `--variant` → user pin (`CLUB3090_DEFAULT_<MODELID, non-alnum→_>`, read from the environment the settings loader filled: shell > `~/.config/club-3090/club3090.env` > `secrets.env` > legacy repo `.env`) → community seam (`community_default_target` → `None` today) → curated walk → degradation (nearest-lower topology, else "pick explicitly"). `X/default` dispatch: `X ∈ engine-set` → engine rec; `X ∈ model-set` → model default; else error. Users pin/clear via `switch.sh --set-default <slug>` / `--clear-default <model>` (saved in `club3090.env`; clear also drops a legacy copy from the repo `.env`).
+- `DEFAULTS[(model, engine, topology)] → slug` — club-3090's recommended config per model, engine and topology (edited by PR).
+- `ENGINE_PREFERENCE[topology] → [engine, …]` — which engine wins when several have a row. `curated_default_target(model, topology)` walks this list and picks the first engine with a **functional** (`status ∉ {experimental, preview, incubating, upstream-gated, deprecated}`) `DEFAULTS` entry. **Reorder a row to change a recommendation — no code change, any topology.** single = `[llamacpp, vllm]`; dual/multi = `[vllm, llamacpp]`. A retired engine leaves every walk (`beellama` 2026-07-27, `ik-llama` 2026-08-12). A model with no functional row has no recommendation (`gemma-4-31b` on one card).
+- `RECOMMENDED_DEFAULT_MODELS` — a short list only `setup.sh both` reads (its first two entries are the pair it downloads; with fewer than two, `both` is off). **New models are NOT auto-added.**
 
-**Check a `defaults:` / `engine_preference:` change** from the checkout, in a shell where no `CLUB3090_DEFAULT_<MODEL>` is exported (an exported pin wins, and you want the curated result):
+**What reads the recommendation:** the gateway's port for a model (`litellm-emit.sh`), the port and container the bench and verify scripts assume when nothing is running (`registry_lookup_default_*`), the ⭐ in the card docs' slug tables, `kv-calc.py <model>`, `tools/model-switch` and the wrong-GPU-generation warning.
+
+**The launchers don't read it.** The `<engine>/default` and `<model>/default` names, `switch.sh --set-default` / `--clear-default` / `--defaults` and `launch.sh`'s "make this your default?" were removed on 2026-12-28: they covered 6 of the 28 models on offer. Both launchers now refuse them and say what to run instead.
+
+**Check a `defaults:` / `engine_preference:` change** from the checkout:
 
 ```bash
-source scripts/lib/registry-emit.sh
-model_default_target "$PWD" <model> <topology>                   # <model>/default: the curated walk
-x_default_dispatch   "$PWD" <engine>/default <topology> <model>  # <engine>/default: the defaults: row as written
-x_default_dispatch   "$PWD" <model>/default <topology> <model>   # the token as the launchers parse it
+python3 -c "from scripts.lib.profiles.compose_registry import curated_default_target as t; print(t('<model>', '<topology>'))"
 ```
 
-`<engine>/default` returns the `defaults:` row whatever the slug's status (`registry_default_target` in `scripts/lib/registry-emit.sh` reads `DEFAULTS` directly); only the `<model>/default` walk skips non-functional slugs. So a row left pointing at a deprecated slug still hands users that dead config through `<engine>/default`: repoint it to a functional sibling (`deprecate-slug.sh --repoint`) or remove it (`--drop-default`). Where no functional default exists, both calls exit 1: the `<model>/default` walk says "pick a config explicitly", and `<engine>/default` says "no default for model=…" and lists the available defaults. Guards: `test-model-default-resolver`, `test-default-resolver`.
+`None` means no functional row. The walk skips non-functional slugs, so a row left pointing at a deprecated one is a dead row: repoint it to a functional sibling (`deprecate-slug.sh --repoint`) or remove it (`--drop-default`). Guards: `test-model-default-resolver` (the walk), `test-default-resolver` (the refusals).
 
 ## CONTRACT — moe-cache / CPU-offload models (extra gates)
 
@@ -480,7 +480,7 @@ and none of this applies to it.
 | `test-compose-mounts-resolve` | relative mount depth resolves |
 | `test-model-weights-registry` | every weights_variant has a profile entry · files:/verify_glob contract |
 | `test-switch-registry-parity` · `test-launch-registry-parity` | variant launchable from both launchers · default_port parity |
-| `test-default-resolver` · `test-model-default-resolver` | `<engine>/default` + `<model>/default` resolve |
+| `test-default-resolver` · `test-model-default-resolver` | the curated walk is right; the removed `*/default` names are refused |
 | `test-profiles-compat` | every entry fits a canonical scenario (strict loader active here too) |
 | `test-compose-status-drift` | header Status emoji ↔ registry status |
 | `test-docs-slugs-resolve` | every slug named in docs exists (non-functional carry `--force`) |
@@ -565,7 +565,7 @@ For **entirely new models** under validation (e.g. "let's try MiniMax-M2.7"): st
 
 **Deprecating a curated slug:** `bash scripts/deprecate-slug.sh <slug> --reason "<why>"` (maintainer-gated, `C3_ALLOW_CORE_PROMOTE=1`; `--dry-run` shows the diff without it). It changes the compose header (Status + Caveats), the registry entry (status + a dated note; the entry and its hardware fields stay) and, when they apply, the `defaults:` row (`--repoint <functional sibling>` or `--drop-default`) and the gateway route (`--keep-gateway` / `--drop-gateway`), all together, regenerates the card pages' slug tables, and puts every file back if the catalog no longer checks out. Slugs that run the same compose share its one Status line, so they go together (`--with-aliases`). What it can't change it lists: hand-written mentions of the slug in launcher hints, docs and tests, the `docs/UPSTREAM.md` row, and a dated entry in the model's own CHANGELOG when it has one (a model without one needs none: the commit message is the record).
 
-Then check what `<engine>/default` and `<model>/default` resolve to: [Default-resolver knobs](#default-resolver-knobs).
+Then check what the model's recommendation is now: [Default-resolver knobs](#default-resolver-knobs).
 
 ## Common pitfalls (each shipped a real gap)
 

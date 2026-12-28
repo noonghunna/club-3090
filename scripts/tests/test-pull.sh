@@ -405,14 +405,14 @@ check(r.raw_verdict is None and r.terminal is None,
 # ===========================================================================
 print("\n--- stratum-2: --profile-like precondition (g0/g3b/g13) ---")
 
-# g13: non-vLLM --profile-like (llamacpp/default) -> unsupported-runtime-engine
+# g13: non-vLLM --profile-like (llamacpp/mtp) -> unsupported-runtime-engine
 # (both paths), BEFORE [C0]/[B].
-r = P.run_pull(CURATED_SLUG, "llamacpp/default", path="B",
+r = P.run_pull(CURATED_SLUG, "llamacpp/mtp", path="B",
                 hardware_sm=SM_86, fetcher=NoNet(), profiles=profiles,
                 statvfs=BIG_DISK)
 check(r.stratum is P.Stratum.PROFILE_LIKE
       and r.abort_reason == "unsupported-runtime-engine",
-      f"g13: llamacpp/default -> stratum-2 unsupported-runtime-engine "
+      f"g13: llamacpp/mtp -> stratum-2 unsupported-runtime-engine "
       f"(got {r.stratum.name}/{r.abort_reason})")
 
 # g0: Genesis profile-not-emittable coverage moved to test-pullgate-gates,
@@ -884,7 +884,7 @@ print("\n--- stratum ordering proof (earliest-wins, monotonic) ---")
 # stratum-1 wins (deriver runs first).
 s = "fixtures/order-s1"
 ff = FixtureFetcher({API.format(slug=s): D.FetchResponse(404, b"")})
-r = P.run_pull(s, "llamacpp/default", hardware_sm=SM_86, fetcher=ff,
+r = P.run_pull(s, "llamacpp/mtp", hardware_sm=SM_86, fetcher=ff,
                 profiles=profiles, statvfs=TINY_DISK)
 check(r.stratum is P.Stratum.DERIVER,
       "order: stratum-1 (deriver) precedes stratum-2 (bad profile-like) "
@@ -893,7 +893,7 @@ check(r.stratum is P.Stratum.DERIVER,
 # stratum-2 BEFORE stratum-3: bad profile-like + would-be-bad [C0] ->
 # stratum-2 wins.
 s = "fixtures/order-s2"
-r = P.run_pull(s, "llamacpp/default", path="B", hardware_sm=SM_86,
+r = P.run_pull(s, "llamacpp/mtp", path="B", hardware_sm=SM_86,
                 fetcher=ff_derived(s, dense_cfg("ExoticXForCausalLM")),
                 profiles=profiles, statvfs=TINY_DISK)
 check(r.stratum is P.Stratum.PROFILE_LIKE,

@@ -14,7 +14,7 @@
 > | Visible in c3 | ✅ via `--all` |
 > | Engine profile + image pin | ✅ untouched (`ghcr.io/ikawrakow/ik-llama-cpp`, digest-pinned `cu13-server`) |
 > | Resolves a default | ❌ removed from all three walks |
-> | `ik-llama/default` | ❌ now errors — the token also left `engine_set()` |
+> | `ik-llama/default` | ❌ errors, like every `*/default` name since 2026-12-28 |
 >
 > ⭐ **The engine was not retired for being slow, and the numbers below are not deprecated.** IQ4_KS measured **~18–20% faster** than `llamacpp/mtp` at matched 370 W, quality-tied, ~0.5–0.8 GB leaner — verified by a power-cap-controlled A/B after an earlier "tie" result was traced to a wrong-engine measurement. That finding stands and is the reason this page is kept rather than archived. Its qwen slugs went when the *catalog surface* consolidated, which is a different decision from a performance verdict.
 >

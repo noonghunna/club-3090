@@ -75,7 +75,7 @@ before you put an agent on it.
 |  | `vllm/qwen4-35b-a3b-single-fast` | 🐣 incubating | 200192 | [single/autoround-int4-fp8ple/humming-w8-mtp.yml](../models/qwen4-35b-a3b/vllm-qwen4/compose/single/autoround-int4-fp8ple/humming-w8-mtp.yml) | — | host RAM ≥ 8 GB |
 | **thinkingcap-qwen4-35b-a3b** | `qengine/thinkingcap-qwen4-35b-a3b-single` | 🐣 incubating | 262144 | [single/autoround-int4-i8proj-fp8ple/mtp.yml](../models/thinkingcap-qwen4-35b-a3b/qengine/compose/single/autoround-int4-i8proj-fp8ple/mtp.yml) | — | host RAM ≥ 30 GB |
 
-52 slugs. ⭐ = the model's default for this topology (`bash scripts/switch.sh <model>/default`). Generated from the registry by `tools/docs/slug_tables.py`; don't edit by hand.
+52 slugs. ⭐ = the config we recommend for this model on this many cards. Generated from the registry by `tools/docs/slug_tables.py`; don't edit by hand.
 <!-- END GENERATED: slug-table single -->
 
 ## Launch
@@ -101,7 +101,7 @@ New to this? [GETTING_STARTED.md](GETTING_STARTED.md) walks through the first ru
 - **Sharing the card with a desktop:** lower `MAX_MODEL_LEN` first; it's a clean KV cut.
   `GPU_MEMORY_UTILIZATION=0.80` is usually too low for vLLM's startup profiling.
 - **Retired slugs still run.** `switch.sh --list --all` shows them and `--force` launches them,
-  unmaintained. For example `llamacpp/default`: Qwen3.6-27B at 200K, immune to the cliff above.
+  unmaintained. For example `llamacpp/mtp`: Qwen3.6-27B at 200K, immune to the cliff above.
 
 ## More
 

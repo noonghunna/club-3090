@@ -441,7 +441,7 @@ For hybrid Mamba models like Qwen3-Next, SGLang reserves a Mamba state pool size
 
 ## When to use something else
 
-- ❌ You want **max single-card context length** at any cost → use `llamacpp/default` (262K @ q4_0 KV) or `vllm/long-text.yml` (180K @ TQ3 KV).
+- ❌ You want **max single-card context length** at any cost → use `llamacpp/mtp` (200K @ q4_0 KV; retired, `--force`) or `vllm/long-text.yml` (180K @ TQ3 KV).
 - ❌ You want **production-stable serving with proven multi-week soak** → vLLM is our default.
 - ❌ You want **no source-level patches** to maintain → use llama.cpp (no patches) or vLLM (patches but battle-tested).
 - ❌ You're on **single 3090** and need EAGLE-3 → wait for SGLang OffloaderV1 fix, or use dual-GPU.

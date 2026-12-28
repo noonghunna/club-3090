@@ -86,7 +86,7 @@ $ scripts/generate-compose.sh --profile vllm/dual-tq3-mtp
 (kv_format 'turboquant_3bit_nc' starts with 'turboquant'); Genesis-flag
 generation is permanently out of scope -> refuse
 
-$ scripts/generate-compose.sh --profile llamacpp/default
+$ scripts/generate-compose.sh --profile llamacpp/mtp
 [generate-compose] REFUSE: engine llama-cpp-local type='llama.cpp' != vllm;
 the #141 generator is non-Genesis vLLM only -> refuse (out of scope)
 ```

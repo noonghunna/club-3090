@@ -379,7 +379,7 @@ ESTATE_REPORT_BUSY = json.dumps(
         "active_estate": {
             "present": True,
             "instances": [
-                {"name": "llama-gpu0", "compose": "llamacpp/default", "gpus": [0], "port": 8010},
+                {"name": "llama-gpu0", "compose": "llamacpp/mtp", "gpus": [0], "port": 8010},
             ],
         }
     }
@@ -5184,40 +5184,18 @@ class TestAllPanesWired:
             assert "down" in wr.started[0]["cmd"]
 
     @pytest.mark.asyncio
-    async def test_set_default_opens_confirm_modal(self):
-        app, _, _ = make_app()
-        async with app.run_test(size=(120, 40)) as pilot:
-            await _settle(pilot)
-            app.query_one("#catalog-table", DataTable).move_cursor(row=0)
-            await pilot.press("d")  # set-default
-            await pilot.pause()
-            assert isinstance(app.screen, ConfirmActionScreen)
-            assert app.screen._plan.cmd == ["bash", "scripts/switch.sh", "--set-default", "vllm/dual"]
-
-    @pytest.mark.asyncio
-    async def test_clear_default_opens_confirm_modal(self):
-        app, _, _ = make_app()
-        async with app.run_test(size=(120, 40)) as pilot:
-            await _settle(pilot)
-            app.query_one("#catalog-table", DataTable).move_cursor(row=0)
-            await pilot.press("D")  # clear-default
-            await pilot.pause()
-            assert isinstance(app.screen, ConfirmActionScreen)
-            assert app.screen._plan.cmd == ["bash", "scripts/switch.sh", "--clear-default", "qwen3.6-27b"]
-
-    @pytest.mark.asyncio
-    async def test_set_default_dispatches_through_gate(self):
-        """set_default routes through the same gate; requires_reconcile=False so
+    async def test_no_reconcile_plan_dispatches_through_gate(self):
+        """A power-cap plan routes through the same gate; requires_reconcile=False so
         it dispatches straight to the mocked write runner."""
         wr = FakeWriteRunner()
         app, _, _ = make_app(write_runner=wr)
         async with app.run_test(size=(120, 40)) as pilot:
             await _settle(pilot)
-            plan = app._data.set_default("vllm/dual")
+            plan = app._data.power_cap_set("off")
             app.dispatch_action(plan)
             await _settle(pilot)
             assert len(wr.started) == 1
-            assert wr.started[0]["cmd"] == ["bash", "scripts/switch.sh", "--set-default", "vllm/dual"]
+            assert wr.started[0]["cmd"] == ["bash", "scripts/gpu-mode.sh", "power-cap", "off"]
 
 
 class TestNoLiveWriteEverExecuted:
@@ -7751,7 +7729,7 @@ class TestFilterInputSafety:
             await pilot.pause()
             assert isinstance(app.focused, Input)
             # Context keys must be hidden while typing.
-            for action in ("filter_catalog", "explain", "set_default", "container_logs",
+            for action in ("filter_catalog", "explain", "container_logs",
                            "estate_off", "power_cap", "evaluate_target"):
                 result = app.check_action(action, ())
                 assert result is False, (
@@ -13459,7 +13437,7 @@ class TestProfileTemplateDerivation:
             self._mk("vllm/qwen-27b-dual-fast", "vllm-stable", "models/q/vllm/compose/dual/aq/fast.yml"),
             self._mk("vllm/minimal", "vllm-stable", "models/q/vllm/compose/single/aq/base.yml"),
             self._mk("ik-llama/iq4ks-mtp", "ik-llama", "models/q/ik-llama/compose/single/u/mtp.yml"),
-            self._mk("llamacpp/default", "llama-cpp-local", "models/q/llama-cpp/compose/single/u/default.yml"),
+            self._mk("llamacpp/mtp", "llama-cpp-local", "models/q/llama-cpp/compose/single/u/default.yml"),
         ]
         opts = profile_templates(rows)
         # Distinct (family, topology) pairs in this fixture:
@@ -15479,7 +15457,7 @@ class TestAdaptiveEstatePoll:
         from club3090_cockpit.app import CockpitApp
         k = CockpitApp._DOCKER_BURST_KINDS
         assert {"serve", "scene", "container", "container_rm", "estate_down", "service-up"} <= k
-        for non in ("set_default", "clear_default", "power_cap", "submit_bench", "validation"):
+        for non in ("power_cap", "submit_bench", "validation"):
             assert non not in k
 
     def test_gpu_info_is_docker_free_and_safe(self, tmp_path):

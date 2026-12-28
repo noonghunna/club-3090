@@ -35,8 +35,7 @@
 # This is one of TWO named single-card profiles for this model (collapsed from
 # three on 2026-05-22 — the old vanilla Q3_K_XL `docker-compose.yml` was retired
 # once Q4_K_M was shown to cover long context too; see the CTX_SIZE note below):
-#   - mtp.yml         → MTP n=2 + no vision (THIS file). `llamacpp/default`
-#                       is now an ALIAS for this profile.
+#   - mtp.yml         → MTP n=2 + no vision (THIS file), slug `llamacpp/mtp`.
 #   - mtp-vision.yml  → MTP n=2 + vision (multimodal)
 #
 # Why no vision here: mmproj F16 costs ~0.8 GB. Without it the MTP-safe ctx

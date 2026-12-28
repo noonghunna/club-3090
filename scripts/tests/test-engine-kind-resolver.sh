@@ -97,7 +97,7 @@ case "$line" in
 esac
 
 # --- 3: controls — the other two kinds must NOT regress ---------------------
-for pair in "vllm/minimal:vllm" "llamacpp/default:llamacpp"; do
+for pair in "vllm/minimal:vllm" "llamacpp/mtp:llamacpp"; do
   slug="${pair%:*}"; want="${pair##*:}"
   # SWEEP_DRY=1: same reason as arm 2 — without it the vllm control boots a model.
   out="$(cd "$ROOT" && SWEEP_DRY=1 SWEEP_N="0 1" SLUG="$slug" URL=http://127.0.0.1:9 \

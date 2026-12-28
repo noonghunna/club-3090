@@ -2,6 +2,12 @@
 
 Dated history for Qwen3.6-27B configs in this repo. Combines the single-card and dual-card timelines (both were previously separate repos; consolidated here 2026-04-28).
 
+## 2026-12-28 — `llamacpp/default` and the `*/default` names are removed
+
+`llamacpp/default` was a second name for `llamacpp/mtp`, retired with it on 2026-08-12; use
+`bash scripts/switch.sh --force llamacpp/mtp`. `vllm/default` and `qwen3.6-27b/default`, which picked
+`vllm/minimal` on one card and `vllm/dual` on two, are gone too: launch either by name.
+
 ## 2026-11-17 — vLLM v0.34.0: the W4A8 opt-in is removed
 
 `vllm/dual` (≡ `vllm/qwen-27b-dual-fast`), `vllm/qwen-27b-multi-fast` and `vllm/minimal` no longer

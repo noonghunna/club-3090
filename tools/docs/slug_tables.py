@@ -185,7 +185,7 @@ def render(topology: str) -> str:
             f"| [{short}](../{compose}) | {ann} | {notes(e)} |"
         )
     lines.append("")
-    legend = (" ⭐ = the model's default for this topology (`bash scripts/switch.sh <model>/default`)."
+    legend = (" ⭐ = the config we recommend for this model on this many cards."
               if stars else "")
     lines.append(f"{len(rows)} slugs.{legend} Generated from the registry by "
                  f"`tools/docs/slug_tables.py`; don't edit by hand.")

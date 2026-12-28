@@ -346,7 +346,7 @@ def unset_values(keys, which: str = "global", environ=None, repo_root=None) -> l
     """Remove keys from the chosen store file and, when `repo_root` is given, from
     that checkout's legacy .env as well. The repo .env is read last, so clearing a
     setting only in the store would let an old copy there come back into effect —
-    e.g. a cleared model-default pin. Returns the files actually rewritten. The
+    e.g. a removed launch setting. Returns the files actually rewritten. The
     legacy .env keeps its comments, order and mode, and is never created; its lock
     lives in the config dir, so nothing is added to the checkout."""
     for k in keys:
@@ -617,8 +617,8 @@ def settings_help(repo_root=None, environ=None) -> str:
     legacy = Path(repo_root) / ".env" if repo_root else "<repo>/.env"
     return f"""usage: {SETTINGS_CMD} <command> [options]
 
-See and change your club-3090 settings: the models path, tokens and keys, default
-pins and the rest. switch.sh, launch.sh, setup.sh, gpu-mode.sh and c3 all read them.
+See and change your club-3090 settings: the models path, tokens and keys,
+launch settings and the rest. switch.sh, launch.sh, setup.sh, gpu-mode.sh and c3 all read them.
 
 commands:
   show [--json] [--show-secrets]

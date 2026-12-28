@@ -14,9 +14,9 @@ bash scripts/setup.sh qwen3.6-27b
 #    Picked a specific slug instead? This fetches its weights plus any drafter or
 #    vision projector it needs:  bash scripts/setup.sh <slug>
 
-# 3. Boot the default config for this model on your hardware
-#    (auto-picks: single-card → vllm/minimal; dual → vllm/dual)
-bash scripts/launch.sh --variant qwen3.6-27b/default
+# 3. Boot it: vllm/minimal on one card, vllm/dual on two
+#    (bash scripts/switch.sh --list shows everything that fits your machine)
+bash scripts/launch.sh --variant vllm/minimal
 
 # 4. Test it
 curl -sf http://localhost:8020/v1/chat/completions \
@@ -26,7 +26,7 @@ curl -sf http://localhost:8020/v1/chat/completions \
 
 If you see `Paris` in the response, you're up and running.
 
-> After the boot finishes, `launch.sh` asks **"Make `<slug>` your default for `qwen3.6-27b`? [y/N]"**. Say `y` and a bare `bash scripts/launch.sh` next time goes straight to that exact config — no flags, one keypress to launch. (Change or clear it anytime: `bash scripts/switch.sh --set-default <slug>` / `--clear-default qwen3.6-27b`. The pin is saved in `~/.config/club-3090/` with your other [settings](FAQ.md#where-are-my-settings-saved-and-how-do-i-change-one).)
+> Two cards? `vllm/dual` answers on port 8010, not 8020. `launch.sh` prints the address when it's ready.
 
 ---
 

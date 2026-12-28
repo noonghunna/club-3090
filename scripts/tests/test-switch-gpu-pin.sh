@@ -92,14 +92,14 @@ for v in "1,2" "a" "GPU-x"; do
   [[ "$out" == "1||"*"must be one GPU index"* ]] && ok "CLUB3090_GPU='$v': refused with exit 1" || bad "'$v': got '$out'"
 done
 
-# Where switch.sh calls it: after the slug is resolved, before anything reads the GPU selection.
-n_resolve=$(command grep -n '^VARIANT="$(resolve_default_variant "$VARIANT")"$' scripts/switch.sh | head -1 | cut -d: -f1)
+# Where switch.sh calls it: after the slug is accepted, before anything reads the GPU selection.
+n_resolve=$(command grep -n '^refuse_removed_default "\$VARIANT"$' scripts/switch.sh | head -1 | cut -d: -f1)
 n_call=$(command grep -n '^apply_club3090_gpu_pin "\$VARIANT"$' scripts/switch.sh | head -1 | cut -d: -f1)
 n_warn=$(command grep -n '^warn_if_default_arch_gated ' scripts/switch.sh | head -1 | cut -d: -f1)
 n_check=$(command grep -n '^check_variant "\${VARIANT}"' scripts/switch.sh | head -1 | cut -d: -f1)
 if [[ -n "$n_resolve" && -n "$n_call" && -n "$n_warn" && -n "$n_check" ]] \
    && (( n_resolve < n_call && n_call < n_warn && n_call < n_check )); then
-  ok "switch.sh calls it after resolving the slug and before the arch warning / check_variant"
+  ok "switch.sh calls it after accepting the slug and before the arch warning / check_variant"
 else
   bad "call order wrong or missing (resolve=$n_resolve call=$n_call warn=$n_warn check=$n_check)"
 fi

@@ -4,7 +4,7 @@
 #
 # Contract:
 #   - compose_registry.model_thinking_pin_key normalizes exactly like
-#     model_default_pin_key: qwen3.6-27b → CLUB3090_THINKING_QWEN3_6_27B
+#     the settings key: qwen3.6-27b → CLUB3090_THINKING_QWEN3_6_27B
 #   - the pin is one layer of the launch-settings resolver (scripts/lib/launch_settings.py,
 #     #1465): on → ENABLE_THINKING=true, off → false (case-insensitive), inherit / unknown /
 #     empty / unset → no layer (the compose default applies)
@@ -36,10 +36,8 @@ assert_eq() {
 # --- key normalization (compose_registry.model_thinking_pin_key) -------------
 key="$(python3 -c "import sys; sys.path.insert(0,'$ROOT_DIR'); from scripts.lib.profiles.compose_registry import model_thinking_pin_key; print(model_thinking_pin_key('qwen3.6-27b'))")"
 assert_eq "$key" "CLUB3090_THINKING_QWEN3_6_27B" "thinking pin key normalization"
-key2="$(python3 -c "import sys; sys.path.insert(0,'$ROOT_DIR'); from scripts.lib.profiles.compose_registry import model_thinking_pin_key, model_default_pin_key; print(model_thinking_pin_key('a_b.c-d'))")"
+key2="$(python3 -c "import sys; sys.path.insert(0,'$ROOT_DIR'); from scripts.lib.profiles.compose_registry import model_thinking_pin_key; print(model_thinking_pin_key('a_b.c-d'))")"
 assert_eq "$key2" "CLUB3090_THINKING_A_B_C_D" "thinking pin key non-alnum → _"
-defkey="$(python3 -c "import sys; sys.path.insert(0,'$ROOT_DIR'); from scripts.lib.profiles.compose_registry import model_default_pin_key; print(model_default_pin_key('qwen3.6-27b'))")"
-assert_eq "$defkey" "CLUB3090_DEFAULT_QWEN3_6_27B" "default pin key unchanged by the refactor"
 
 # --- the pin through the resolver ---------------------------------------------
 T="$(mktemp -d)"; trap 'rm -rf "$T"' EXIT

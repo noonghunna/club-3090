@@ -72,8 +72,6 @@ So ~10% TPS hit (56.5 → 50.9 narr) buys ~4× more context (49K → 192K). For 
 
 **For `llamacpp/mtp` (no vision)** — the same `-ub` 512 trade applies but with smaller margins (no mmproj competing for VRAM). Probe with `UBATCH_SIZE=512 CTX_SIZE=196608 bash scripts/switch.sh llamacpp/mtp` if you need more than the shipped 131K — we haven't shipped this as a default but the lever is there.
 
-**For `llamacpp/default`** — already at the model's training-max 262K ctx; `-ub` is not a useful lever (no ctx upside, only TPS cost). Keep the default `1024`.
-
 ---
 
 ## Measured TPS (2026-04-28, club-3090 substrate)

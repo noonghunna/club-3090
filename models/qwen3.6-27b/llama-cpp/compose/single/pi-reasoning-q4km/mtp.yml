@@ -31,7 +31,7 @@
 # Qwen3.6-27B-MTP-pi-reasoning on mainline llama.cpp — single 3090, MTP, 200K-alloc (~188K usable), no vision.
 # Weights: bytkim/Qwen3.6-27B-MTP-pi-reasoning-GGUF (Q4_K_M, ~15.7 GiB, embedded MTP head).
 #
-# Near-clone of the base-model llamacpp/default (unsloth-q4km/mtp.yml) — same engine pin, KV,
+# Near-clone of the base-model llamacpp/mtp (unsloth-q4km/mtp.yml) — same engine pin, KV,
 # spec flags and Cliff-survival -ub — pointed at the pi-reasoning weights, reasoning-ON, and
 # MTP n=2 (A/B'd 2026-06-17: n=2 peak on draft acceptance > n=1/3/4). Chosen over a
 # beellama/q4_0/q4_1 path because mainline decodes ~25%

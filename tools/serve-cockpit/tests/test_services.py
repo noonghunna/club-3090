@@ -311,8 +311,8 @@ ESTATE_REPORT_BUSY = json.dumps(
             "present": True,
             "valid": True,
             "instances": [
-                {"name": "llama-gpu0", "compose": "llamacpp/default", "gpus": [0], "port": 8010},
-                {"name": "llama-gpu1", "compose": "llamacpp/default", "gpus": [1], "port": 8020},
+                {"name": "llama-gpu0", "compose": "llamacpp/mtp", "gpus": [0], "port": 8010},
+                {"name": "llama-gpu1", "compose": "llamacpp/mtp", "gpus": [1], "port": 8020},
             ],
         }
     }
@@ -1747,17 +1747,6 @@ class TestActionBuilders:
         assert plan.force is True
         assert plan.force_reason
 
-    def test_set_default(self):
-        cd = CockpitData(ROOT, runner=full_runner())
-        plan = cd.set_default("vllm/dual")
-        assert plan.cmd == ["bash", "scripts/switch.sh", "--set-default", "vllm/dual"]
-        assert plan.requires_reconcile is False  # .env pin — no GPU contention
-
-    def test_clear_default(self):
-        cd = CockpitData(ROOT, runner=full_runner())
-        plan = cd.clear_default("qwen3.6-27b")
-        assert plan.cmd == ["bash", "scripts/switch.sh", "--clear-default", "qwen3.6-27b"]
-
     def test_scene_switch(self):
         cd = CockpitData(ROOT, runner=full_runner())
         plan = cd.scene_switch("27b")
@@ -2260,7 +2249,7 @@ class TestReconcileGate:
                             "active_estate": {
                                 "present": True,
                                 "instances": [
-                                    {"name": "llama-gpu0", "compose": "llamacpp/default", "gpus": [0], "port": 8010}
+                                    {"name": "llama-gpu0", "compose": "llamacpp/mtp", "gpus": [0], "port": 8010}
                                 ],
                             }
                         }
@@ -2318,7 +2307,7 @@ class TestReconcileGate:
                             "active_estate": {
                                 "present": True,
                                 "instances": [
-                                    {"name": "llama-gpu1", "compose": "llamacpp/default", "gpus": [1], "port": 8020}
+                                    {"name": "llama-gpu1", "compose": "llamacpp/mtp", "gpus": [1], "port": 8020}
                                 ],
                             }
                         }
@@ -2351,10 +2340,10 @@ class TestReconcileGate:
                     "present": True,
                     "valid": True,
                     "instances": [
-                        {"name": "llama-gpu0", "compose": "llamacpp/default",
+                        {"name": "llama-gpu0", "compose": "llamacpp/mtp",
                          "gpus": [0], "port": 8010, "container": "club3090-llama-gpu0",
                          "running": running},
-                        {"name": "llama-gpu1", "compose": "llamacpp/default",
+                        {"name": "llama-gpu1", "compose": "llamacpp/mtp",
                          "gpus": [1], "port": 8020, "container": "club3090-llama-gpu1",
                          "running": running},
                     ],
@@ -2919,7 +2908,7 @@ class TestExecuteActionGated:
 
     @pytest.mark.asyncio
     async def test_no_reconcile_action_skips_gate(self):
-        """set_default has requires_reconcile=False → no detect, straight to run."""
+        """A power-cap write has requires_reconcile=False → no detect, straight to run."""
         write_runner = FakeWriteRunner()
 
         async def detect_should_not_be_called(**_kwargs) -> ServingTarget:
@@ -2929,7 +2918,7 @@ class TestExecuteActionGated:
             ROOT, runner=full_runner(), write_runner=write_runner,
             detect_endpoint_fn=detect_should_not_be_called,
         )
-        plan = cd.set_default("vllm/dual")
+        plan = cd.power_cap_set("off")
         executed, rec, state = await cd.execute_action(plan)
         assert executed is True
         assert rec is None
@@ -3312,7 +3301,7 @@ ESTATE_DIAGNOSE_GREEN = json.dumps(
         "live": False,
         "checks": {
             "schema": {"ok": True, "schema_version": 1, "instance_count": 2},
-            "registry": {"ok": True, "missing": [], "composes": ["llamacpp/default", "llamacpp/default"]},
+            "registry": {"ok": True, "missing": [], "composes": ["llamacpp/mtp", "llamacpp/mtp"]},
             "per_instance_fits": [
                 {"name": "llama-gpu0", "valid": True, "constraints_passed": 15, "constraints_failed": 0},
                 {"name": "llama-gpu1", "valid": True, "constraints_passed": 15, "constraints_failed": 0},
@@ -4898,7 +4887,7 @@ class TestBringGgufDownload:
 
         d._download_runner = R()
         asyncio.run(d.run_bring_download(
-            "org/Repo-GGUF", "llamacpp/default",
+            "org/Repo-GGUF", "llamacpp/mtp",
             gguf_includes=["org_Repo-Q8_0.gguf", "mmproj-f16.gguf"]))
         c = cap["cmd"]
         joined = " ".join(c)

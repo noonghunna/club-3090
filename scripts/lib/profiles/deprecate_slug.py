@@ -20,7 +20,7 @@ What it changes, together:
   defaults:        a slug that is a defaults target needs a decision. --repoint
                    to a functional sibling (same model, engine and topology), or
                    --drop-default so the resolver says "pick explicitly". Left
-                   alone, <engine>/default would hand users a dead config.
+                   alone, the row would point at a config nothing picks.
   aliases          slugs that run the same compose share its one Status line, so
                    they go together: --with-aliases, or a refusal naming them.
   gateway          a gateway=True slug needs a decision: --keep-gateway leaves the
@@ -327,8 +327,8 @@ def _deprecate(args, root, emoji_map, functional, header_status, dump_yaml, get_
             lines.append(f"  defaults[{key[0]}][{key[1]}][{key[2]}] = "
                          f"{_lookup(defaults, key)}; functional siblings: "
                          f"{', '.join(sib) if sib else 'none — use --drop-default'}")
-        raise Refusal(f"{who} is a defaults target, so <engine>/default would hand users a "
-                      f"deprecated config. Pass --repoint <sibling> or --drop-default:\n"
+        raise Refusal(f"{who} is a defaults target, and nothing picks a deprecated "
+                      f"slug from there. Pass --repoint <sibling> or --drop-default:\n"
                       + "\n".join(lines))
     if not keys and (args.repoint or args.drop_default):
         raise Refusal(f"{who} is not a defaults target — drop "

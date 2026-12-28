@@ -31,8 +31,8 @@ assert_contains "$out" "[1/6] Compose registry entry exists"
 assert_contains "$out" "[6/6] Vendored overlays applied"
 assert_contains "$out" "Triage summary: GREEN"
 
-out="$(bash "${ROOT_DIR}/scripts/diagnose-profile.sh" llamacpp/default 2>&1)"
-assert_contains "$out" "Profile triage: llamacpp/default"
+out="$(bash "${ROOT_DIR}/scripts/diagnose-profile.sh" llamacpp/mtp 2>&1)"
+assert_contains "$out" "Profile triage: llamacpp/mtp"
 assert_contains "$out" "KV projection not available for non-vLLM engines"
 assert_contains "$out" "Triage summary: GREEN"
 

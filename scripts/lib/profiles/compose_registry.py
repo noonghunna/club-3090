@@ -1012,13 +1012,14 @@ def get_registry(root=None):
     return merged
 
 
-# --- PR-B: model-default resolver knobs (maintainer-owned, design §13.3) ----
+# --- curated-default knobs (maintainer-owned) --------------------------------
 #
 # RECOMMENDED_DEFAULT_MODELS and ENGINE_PREFERENCE are DATA now — they live in
 # scripts/lib/profiles/registry.yaml (`recommended_default_models` /
 # `engine_preference`) and are wired to the module names above. Maintainer
-# knobs, edited by PR, never auto-grown; see docs/model-default-resolver
-# design + the repo AGENTS.md "Default rule" note. History that used to sit on
+# knobs, edited by PR, never auto-grown; see docs/ADDING_MODELS.md
+# "Default-resolver knobs". Nothing launches from RECOMMENDED_DEFAULT_MODELS
+# since 2026-12-28; `setup.sh both` reads its first two entries. History that used to sit on
 # these literals: qwen3.6-27b left the recommended list 2026-08-12 (all its
 # llama.cpp/ik single-card slugs deprecated → its curated default degraded to
 # vllm/minimal); `beellama` left every ENGINE_PREFERENCE walk 2026-07-27
@@ -1041,34 +1042,6 @@ def _topology_family(topology):
     if topology.startswith("multi"):
         return "multi"
     return topology
-
-
-def _nearest_lower_topology(topology):
-    """Degradation order (design §6): notice + nearest-lower topology.
-
-    multiN → dual → single → None. Returns the next topology to try, or None
-    when there is nowhere lower to fall.
-    """
-    if topology.startswith("multi"):
-        return "dual"
-    if topology == "dual":
-        return "single"
-    return None
-
-
-def engine_set():
-    """The closed set of engine namespace-prefixes (DEFAULTS keys + ranked).
-
-    `X/default` dispatch (design §13.1): `X ∈ engine_set` → engine
-    recommendation; else `X ∈ model_set` → model default; else error.
-    Engines and model-ids are disjoint by construction.
-    """
-    engines = set()
-    for _model, engine, _topology in DEFAULTS:
-        engines.add(engine)
-    for ranked in ENGINE_PREFERENCE.values():
-        engines.update(ranked)
-    return engines
 
 
 def model_set():
@@ -1132,37 +1105,15 @@ def curated_default_target(model, topology, detected_sm=None):
     return None
 
 
-def community_default_target(model, topology, hw_class=None):  # noqa: ARG001
-    """Community-ranked best config — the FUTURE middle precedence rung (§13.4).
-
-    Contract: returns a ranked slug when the submissions/ranking app exists;
-    returns None today (always skipped). The resolver inserts a non-None result
-    BETWEEN the user pin and the curated fallback. v1 ships this stub returning
-    None so the ladder rung is real, not aspirational; a test asserts it is
-    skipped.
-    """
-    return None
-
-
 def _model_pin_suffix(model):
     """Shared `<MODELID uppercased, non-alnum→_>` suffix for the per-model .env
     pin keys, e.g. qwen3.6-27b → QWEN3_6_27B."""
     return "".join(c if c.isalnum() else "_" for c in model).upper()
 
 
-def model_default_pin_key(model):
-    """The .env key for a per-model user pin (design §13.2).
-
-    `CLUB3090_DEFAULT_<MODELID uppercased, non-alnum→_>`, e.g.
-    qwen3.6-27b → CLUB3090_DEFAULT_QWEN3_6_27B.
-    """
-    return f"CLUB3090_DEFAULT_{_model_pin_suffix(model)}"
-
-
 def model_thinking_pin_key(model):
     """The .env key for a per-model THINKING pin (#1014 follow-up).
 
-    Same normalization as :func:`model_default_pin_key`:
     `CLUB3090_THINKING_<MODELID uppercased, non-alnum→_>`, e.g.
     qwen3.6-27b → CLUB3090_THINKING_QWEN3_6_27B. Values are the tri-state
     vocabulary on|off|inherit; switch.sh resolves it into the launch env

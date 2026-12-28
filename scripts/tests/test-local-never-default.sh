@@ -2,10 +2,10 @@
 # c3-test-tier: catalog
 # Guard: a LOCAL entry can never be resolved as a curated default (#1202 1f).
 #
-# The invariant holds today by construction, not by a check: `X/default` dispatch
-# reads engine_set() / model_set(), and both derive from DEFAULTS and
-# ENGINE_PREFERENCE, which bind to _CORE_*. get_registry() — the MERGED view every
-# runtime consumer reads — is never consulted. compose_registry.py states it in a
+# The invariant holds today by construction, not by a check: model_set() and
+# curated_default_target() derive from DEFAULTS and ENGINE_PREFERENCE, which bind to
+# _CORE_*, not from get_registry(), the MERGED view every runtime consumer reads.
+# compose_registry.py states it in a
 # comment: "The local layer can NEVER leak into DEFAULTS / ENGINE_PREFERENCE /
 # RECOMMENDED_DEFAULT_MODELS."
 #
@@ -29,7 +29,7 @@ from scripts.lib.profiles import compose_registry as cr
 
 fail = []
 
-# 1. The two dispatch sets must come from CORE, never from the merged view.
+# 1. The model set and the walk must come from CORE, never from the merged view.
 #    Feed get_registry a local-only engine and assert it stays invisible to them.
 real = cr.load_local_registry
 core_slug = next(iter(cr.COMPOSE_REGISTRY))
@@ -44,10 +44,12 @@ try:
     merged = cr.get_registry()
     if "my-own-engine/my-own-model" not in merged:
         fail.append("fixture did not reach the merged view; the checks below prove nothing")
-    if "my-own-engine" in cr.engine_set():
-        fail.append("a LOCAL engine leaked into engine_set() — `my-own-engine/default` would resolve")
+    if any("my-own-engine" in walk for walk in cr.ENGINE_PREFERENCE.values()):
+        fail.append("a LOCAL engine leaked into ENGINE_PREFERENCE")
+    if any(cr.curated_default_target("my-own-model", t) for t in ("single", "dual", "multi4")):
+        fail.append("curated_default_target recommends a LOCAL slug")
     if "my-own-model" in cr.model_set():
-        fail.append("a LOCAL model leaked into model_set() — `my-own-model/default` would resolve")
+        fail.append("a LOCAL model leaked into model_set()")
     if any("my-own" in str(s) for s in cr.DEFAULTS.values()):
         fail.append("a LOCAL slug appears in DEFAULTS")
 finally:
@@ -64,19 +66,10 @@ print("FAIL:" + "; ".join(fail) if fail else "OK")
 PY
 )"
 case "$out" in
-  OK) echo "  ok   local entries are invisible to default dispatch" ;;
+  OK) echo "  ok   local entries are invisible to the curated defaults" ;;
   FAIL:*) echo "  FAIL ${out#FAIL:}"; rc=1 ;;
   *) echo "  FAIL guard could not run: $out"; rc=1 ;;
 esac
-
-# 3. The dispatcher must not consult the merged view at all.
-if command grep -q "get_registry" scripts/lib/registry-emit.sh \
-   && { _dispatch="$(sed -n '/^x_default_dispatch()/,/^}/p' scripts/lib/registry-emit.sh)" \
-        && command grep -q "get_registry" <<<"$_dispatch"; }; then
-  echo "  FAIL x_default_dispatch consults get_registry (the MERGED view)"; rc=1
-else
-  echo "  ok   x_default_dispatch reads only core-derived sets"
-fi
 
 [[ "$rc" == "0" ]] && echo "PASS: a local entry can never be a curated default" \
                    || echo "FAIL: local/default isolation regression"

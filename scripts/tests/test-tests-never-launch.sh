@@ -57,7 +57,7 @@ NEUTRALIZERS = (
 )
 # Read-only sub-commands — these never reach `compose up`.
 READONLY = (
-    "--list", "--explain", "--defaults", "--set-default", "--clear-default",
+    "--list", "--explain", 
     "--validate-estate", "--topology", "--check", "--json", "--help",
     "--version", "--down", "--print", "--emit",
     "service-images",     # gpu-mode: show_service_images → service_image_rows runs only
