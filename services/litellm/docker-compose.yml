@@ -28,11 +28,13 @@ services:
       # Bare pass-through: `- LITELLM_LOG=${LITELLM_LOG:-}` would set it to the EMPTY
       # string instead of leaving it unset. Toggle with scripts/litellm-log.sh on|off.
       - LITELLM_LOG
-      # Serve no API description without a key. By default the proxy answers keyless
+      # Hide the API docs from callers without a key. By default the proxy answers keyless
       # with its Swagger UI at /, ReDoc at /redoc and the full schema at /openapi.json
       # (every route, the admin /key/* ones included). With these set, those two paths
       # return 404 and / returns only "LiteLLM: RUNNING". /v1/* still needs the key, and
-      # /health/* stays open for gpu-mode's liveness probes.
+      # /health/liveliness stays open for gpu-mode's liveness probes. Not covered: /routes
+      # still lists every path name without a key. LiteLLM (v1.100.3) hard-codes it as
+      # public; the setting that would close it (allowed_routes) is an Enterprise one.
       - NO_DOCS=true
       - NO_REDOC=true
       - NO_OPENAPI=true
@@ -40,6 +42,9 @@ services:
       # proxy, so its access log shows the proxy's address instead of the client's.
       # Name the proxy (`bash scripts/settings.sh set FORWARDED_ALLOW_IPS=<proxy IP>`,
       # then `gpu-mode gateway`) and uvicorn takes the client from X-Forwarded-For.
+      # <proxy IP> is the address this container sees, the one `docker logs litellm` shows
+      # for the proxy's requests. A proxy on this same machine shows up as Docker's bridge
+      # address (172.x.0.1), never as 127.0.0.1.
       # Name only the proxy: any host listed here can claim any address. Unset, it
       # stays unset (bare pass-through, as LITELLM_LOG above) and uvicorn trusts
       # only 127.0.0.1, which inside the container is nobody.
