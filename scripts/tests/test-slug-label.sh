@@ -2,8 +2,8 @@
 # c3-test-tier: catalog
 # test-slug-label — launched containers carry the registry slug they run (club3090.slug).
 #
-# Two slugs can share one compose file (vllm/dual + vllm/qwen-27b-dual-fast;
-# llamacpp/default + llamacpp/mtp), and per-slug launch settings (#1465) make them run
+# Two slugs can share one compose file (vllm/dual + vllm/qwen-27b-dual-fast),
+# and per-slug launch settings (#1465) make them run
 # differently, so "which compose" no longer says "which slug". switch.sh and gpu-mode's
 # model modes now add a label override at `up` (scripts/lib/slug_label.py); the #1477
 # resolver (measurement records) and c3's running-container match trust it first.

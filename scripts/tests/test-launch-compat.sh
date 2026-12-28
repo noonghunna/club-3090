@@ -42,7 +42,7 @@ assert_not_contains() {
 }
 
 out="$(python3 "$HELPER" filter-candidates \
-  --variants vllm/dual,vllm/minimal,llamacpp/default \
+  --variants vllm/dual,vllm/minimal,llamacpp/mtp \
   --model qwen3.6-27b \
   --gpu-spec "$GPU_3090" \
   --tp 1 \
@@ -52,15 +52,15 @@ assert_contains "$out" "vllm/minimal"
 assert_not_contains "$out" "vllm/dual"
 
 out="$(python3 "$HELPER" filter-candidates \
-  --variants vllm/minimal,llamacpp/default,llamacpp/mtp \
+  --variants vllm/minimal,llamacpp/mtp,llamacpp/mtp-vision \
   --model qwen3.6-27b \
   --gpu-spec "$GPU_3090" \
   --tp 1 \
   --pp 1 \
   --stable)"
 assert_contains "$out" "vllm/minimal"
-assert_contains "$out" "llamacpp/default"
 assert_contains "$out" "llamacpp/mtp"
+assert_contains "$out" "llamacpp/mtp-vision"
 
 if out="$(python3 "$HELPER" validate-variant \
   --variant vllm/gemma-mtp-tp1 \
@@ -362,7 +362,7 @@ assert_contains "$out" "DECODE_GRANULARITY=canvas"
 # the sample below is vLLM slugs simply because DECODE_GRANULARITY is declared by
 # a vLLM-served model; a llama.cpp slug is asserted silent right after.)
 for v in vllm/dual vllm/minimal vllm/gemma-int8-mtp \
-         llamacpp/default sgl/qwen38-27b-dual-fast exllamav3/qwen38-flash-next-dual-exl3-305-cpumoe; do
+         llamacpp/mtp sgl/qwen38-27b-dual-fast exllamav3/qwen38-flash-next-dual-exl3-305-cpumoe; do
   out="$(python3 "$HELPER" resolve-variant-pin --variant "$v" --format shell --gpu-spec "$GPU_3090")"
   assert_not_contains "$out" "DECODE_GRANULARITY"
 done

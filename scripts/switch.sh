@@ -12,14 +12,11 @@
 #   bash scripts/switch.sh --force <variant>    # skip hardware/free-VRAM preflight
 #   bash scripts/switch.sh <variant>            # OWUI picker is synced automatically once ready (no-op if OWUI down)
 #   bash scripts/switch.sh --no-owui <variant>  # ...unless you opt out
-#   bash scripts/switch.sh --list               # actionable variants on THIS machine (deprecated hidden) + defaults
+#   bash scripts/switch.sh --list               # actionable variants on THIS machine (deprecated hidden)
 #   bash scripts/switch.sh --list --all         # every variant — all GPU counts + deprecated
 #   bash scripts/switch.sh --list-all           # alias for --list --all
 #   bash scripts/switch.sh --local              # only models YOU registered (local layer)
-#   bash scripts/switch.sh --defaults           # just the per-model defaults view
 #   bash scripts/switch.sh --down               # just bring down whatever's up
-#   bash scripts/switch.sh --set-default <slug>  # pin <slug> as YOUR default for its model (saved in club3090.env)
-#   bash scripts/switch.sh --clear-default <model>  # remove your pinned default for <model>
 #   bash scripts/switch.sh --set <slug> KEY=VALUE...  # save launch settings for ONE slug (slugs.json), e.g.
 #                                                # --set sgl/qwen38-27b-dual-fast KV_OFFLOAD_GB=64 REASONING_EFFORT=medium
 #   bash scripts/switch.sh --unset <slug> KEY...  # remove launch settings saved for <slug>
@@ -36,14 +33,6 @@
 # the host can't hold is refused BEFORE the running slug is taken down. Settings apply at
 # the next launch; `--explain <slug>` shows each value and where it comes from.
 #
-# `<…>/default` tokens auto-resolve to a concrete slug (design §13.1):
-#   <engine>/default        e.g. vllm/default — the maintainer's recommended
-#                           config for that engine on the detected topology.
-#   <engine>/<topo>/default e.g. vllm/dual/default — force the topology.
-#   <model>/default         e.g. qwen3.6-27b/default — YOUR preferred config:
-#                           your saved pin (--set-default) if set, else the curated pick
-#                           (ENGINE_PREFERENCE walk) for the detected topology.
-#
 # Variant names are derived from the compose registry (the single source of
 # truth); `bash scripts/switch.sh --list` is authoritative. A representative
 # subset (engine/file, file is the docker-compose.<file>.yml stem):
@@ -51,8 +40,7 @@
 #   Single-card (⭐ default = beellama/dflash):
 #     beellama/dflash         102K + DFlash spec-dec — single-card DEFAULT (code-fast ~100 TPS)
 #     vllm/minimal            32K + fp8, stable v0.22.0 — the supported vLLM single-card path
-#                             (`vllm/default` resolves here)
-#     (the Genesis/nightly single-card vLLM composes — vllm/default · long-text · long-vision ·
+#     (the Genesis/nightly single-card vLLM composes — long-text · long-vision ·
 #      long-text-no-mtp · bounded-thinking · tools-text — were DEPRECATED 2026-05-31, hidden
 #      from --list; see `switch.sh --list --all`. llama.cpp + ik_llama single-card below.)
 #
@@ -68,7 +56,6 @@
 #      2026-05-31; see `switch.sh --list --all`.)
 #
 #   Single-card llama.cpp:
-#     llamacpp/default      alias for llamacpp/mtp (Q4_K_M MTP, no vision)
 #     llamacpp/mtp          Q4_K_M MTP + 200K (max-safe @ -ub 512; 131K @ -ub 1024 faster prefill) + q4_0 KV (fast ~60 TPS code; no vision; cliff-immune)
 #     llamacpp/bounded-thinking Q4_K_M MTP + 200K + reasoning on + per-request GBNF grammar
 #     llamacpp/mtp-vision   Q4_K_M MTP + 150K @ 1M-px + q4_0 KV + mmproj (multimodal; 4M-px = override, lower ctx)
@@ -190,8 +177,6 @@ switch_gpu_profile_spec() {
 # sglang- containers and leaked their VRAM across switches (#281).
 
 
-PRIMARY_MODEL="${PRIMARY_MODEL:-qwen3.6-27b}"
-
 # apply_club3090_gpu_pin <slug> — CLUB3090_GPU pins a slug to host GPUs: one index for a
 # single-card slug, one per card for a dual/multi slug (CLUB3090_GPU=1,2; #1939).
 # It used to be read only inside preflight_compose_hardware, which runs for vLLM slugs only,
@@ -265,146 +250,16 @@ switch_topology_from_gpus() {
   esac
 }
 
-resolve_default_variant() {
-  # Resolves a `<…>/default` token to a concrete slug. Three forms (design
-  # §13.1):
-  #   <engine>/<topology>/default  → engine-recommendation, explicit topology
-  #   <X>/default                  → dispatch on X: engine name → engine
-  #                                   recommendation; model-id → the user's
-  #                                   model default (saved pin ‖ curated walk)
-  #   anything else                → passthrough (already a concrete slug)
-  local variant="$1" engine topology target
-  if [[ "$variant" =~ ^([^/]+)/(single|dual|multi[0-9]+)/default$ ]]; then
-    engine="${BASH_REMATCH[1]}"
-    topology="${BASH_REMATCH[2]}"
-    if ! target="$(registry_default_target "$ROOT_DIR" "$PRIMARY_MODEL" "$engine" "$topology")"; then
-      echo "ERROR: cannot resolve default variant '${variant}' for primary model ${PRIMARY_MODEL}." >&2
-      exit 1
-    fi
-    printf '%s' "$target"
-    return 0
-  elif [[ "$variant" =~ ^([^/]+)/default$ ]]; then
-    topology="$(switch_topology_from_gpus)"
-    if ! target="$(x_default_dispatch "$ROOT_DIR" "$variant" "$topology" "$PRIMARY_MODEL" "$(primary_sm_from_gpu_spec "$(switch_gpu_profile_spec 2>/dev/null || true)")")"; then
-      echo "ERROR: cannot resolve default variant '${variant}'." >&2
-      exit 1
-    fi
-    printf '%s' "$target"
-    return 0
+# A `*/default` name that isn't a real slug: say it was removed, and stop.
+refuse_removed_default() {
+  if [[ "$1" == */default && -z "${VARIANTS[$1]:-}" ]]; then
+    removed_default_message "$1"
+    exit 1
   fi
-  printf '%s' "$variant"
 }
 
 usage() {
   sed -n '2,/^$/p' "$0" | sed 's/^# \{0,1\}//'
-  exit 0
-}
-
-# --- PR-B: user-pinnable model defaults ---------------------------------------
-# Pins are saved through the ONE writer (club_config_set, club-3090#1466) in your
-# club-3090 settings — club3090.env in $(club_config_dir), which every checkout
-# reads — not in this checkout's .env any more. A pin still sitting in the repo .env
-# is read (it is the lowest-precedence file), and --clear-default removes it from
-# there too, so a cleared pin can't come back from an old copy.
-
-# Derive (model, pin-key) from a slug, or fail with a message. Echoes
-# "<model>\t<pin-key>".
-slug_model_and_pinkey() {
-  local slug="$1" out
-  if ! out="$(python3 - "$ROOT_DIR" "$slug" <<'PY_SLUGINFO'
-import sys
-from pathlib import Path
-root = Path(sys.argv[1]); sys.path.insert(0, str(root))
-from scripts.lib.profiles.compose_registry import model_of_slug, model_default_pin_key  # noqa: E402
-slug = sys.argv[2]
-model = model_of_slug(slug)
-if not model:
-    print(f"unknown slug {slug!r} — run: scripts/switch.sh --list", file=sys.stderr)
-    raise SystemExit(1)
-print(f"{model}\t{model_default_pin_key(model)}")
-PY_SLUGINFO
-)"; then
-    return 1
-  fi
-  printf '%s' "$out"
-}
-
-# switch_saved_source KEY → the settings FILE holding KEY (club3090.env, secrets.env or
-# repo .env), ignoring the environment; empty when no file does. club_config_load
-# exported every saved value at startup, so the environment alone can't tell.
-# (awk reads to the end rather than `exit`: an early exit can SIGPIPE the writer,
-# which pipefail + set -e would turn into a silent exit.)
-switch_saved_source() {
-  ( unset "$1"; club_config_resolve "$ROOT_DIR" ) | awk -F'\t' -v k="$1" '$1 == k && !n++ { print $2 }'
-}
-
-# switch_setting_source KEY → where the value switch.sh sees for KEY comes from: the
-# settings file that holds that same value, else "your environment" (exported in the
-# shell, which beats every file).
-switch_setting_source() {
-  local key="$1" line rest
-  line="$( (unset "$key"; club_config_resolve "$ROOT_DIR") | awk -F'\t' -v k="$key" '$1 == k && !n++ { print }')"
-  rest="${line#*$'\t'}"
-  if [[ -n "$line" && "${rest#*$'\t'}" == "${!key-}" ]]; then
-    printf '%s' "${rest%%$'\t'*}"
-  else
-    printf 'your environment'
-  fi
-}
-
-set_default() {
-  local slug="$1" info model key out
-  if [[ -z "${VARIANTS[$slug]:-}" ]]; then
-    echo "[switch] ERROR: '${slug}' is not a known variant — can't pin it." >&2
-    echo "[switch]        Run: bash scripts/switch.sh --list" >&2
-    exit 1
-  fi
-  if ! info="$(slug_model_and_pinkey "$slug")"; then
-    exit 1
-  fi
-  IFS=$'\t' read -r model key <<< "$info"
-  # The writer says where it saved ("[config] saved KEY to …/club3090.env"); on failure its
-  # last line says why (a refused value, or an unwritable settings dir).
-  if ! out="$(club_config_set "${key}=${slug}" 2>&1)"; then
-    echo "[switch] ERROR: your default for ${model} was NOT pinned: $(printf '%s\n' "$out" | tail -n 1)" >&2
-    exit 1
-  fi
-  printf '%s\n' "$out"
-  echo "[switch] pinned '${slug}' as your default for ${model} (${key} in club3090.env)."
-  echo "[switch] bare 'launch.sh' / '${model%%/*}…' resolves there now; clear it with:"
-  echo "[switch]   bash scripts/switch.sh --clear-default ${model}"
-  exit 0
-}
-
-clear_default() {
-  local model="$1" key left out
-  key="$(python3 - "$ROOT_DIR" "$model" <<'PY_CLEARKEY'
-import sys
-from pathlib import Path
-root = Path(sys.argv[1]); sys.path.insert(0, str(root))
-from scripts.lib.profiles.compose_registry import model_default_pin_key  # noqa: E402
-print(model_default_pin_key(sys.argv[2]))
-PY_CLEARKEY
-)"
-  if [[ -z "$(switch_saved_source "$key")" ]]; then
-    echo "[switch] no pinned default saved for ${model} (${key} is in neither $(club_config_dir)/club3090.env nor the repo .env) — nothing to clear."
-    if [[ -n "${!key:-}" ]]; then
-      echo "[switch] note: ${key}=${!key} is set in your environment, which no saved setting overrides — unset it there."
-    fi
-    exit 0
-  fi
-  # --root also removes it from this checkout's legacy .env; the writer says from where.
-  if ! out="$(club_config_unset --root "$ROOT_DIR" "$key" 2>&1)"; then
-    echo "[switch] ERROR: your pinned default for ${model} was NOT cleared: $(printf '%s\n' "$out" | tail -n 1)" >&2
-    exit 1
-  fi
-  printf '%s\n' "$out"
-  left="$(switch_saved_source "$key")"
-  if [[ -n "$left" ]]; then
-    echo "[switch] ERROR: ${key} is still set in ${left} — remove it there." >&2
-    exit 1
-  fi
-  echo "[switch] cleared your pinned default for ${model}."
   exit 0
 }
 
@@ -815,54 +670,11 @@ list_variants() {
     echo "(hiding ${_vram_hidden} config(s) that need cards bigger than this machine's ${min_card_gb} GB — use --list --all to see them)"
   fi
   echo
-  show_defaults_view
-  echo
   echo "Switch to one:  bash scripts/switch.sh <variant>"
   echo "Or via wizard:  bash scripts/launch.sh   (or: launch.sh --variant <variant>)"
   exit 0
 }
 
-# Discoverability (design §7): per model, what `<model>/default` resolves to on
-# the DETECTED topology, marked user-pin vs curated, with a hint to pin. Shared
-# between `--list` (appended) and `--defaults` (standalone). Reads the pin
-# straight from the environment club_config_load filled above; a pin that isn't
-# from club3090.env (the legacy repo .env, or your environment) is labelled so.
-show_defaults_view() {
-  local topology
-  topology="$(switch_topology_from_gpus)"
-  echo "Defaults — what \`<model>/default\` resolves to on this rig (${topology}):"
-  echo "  (pin = your --set-default pin, saved in $(club_config_dir)/club3090.env · curated = ENGINE_PREFERENCE walk · — = none for this topology)"
-  local models model pin_key pin_value pin_from resolved source note
-  models="$(python3 -c "import sys; sys.path.insert(0,'$ROOT_DIR'); from scripts.lib.profiles.compose_registry import model_set; print('\n'.join(sorted(model_set())))")"
-  while IFS= read -r model; do
-    [[ -n "$model" ]] || continue
-    pin_key="$(python3 -c "import sys; sys.path.insert(0,'$ROOT_DIR'); from scripts.lib.profiles.compose_registry import model_default_pin_key; print(model_default_pin_key('$model'))")"
-    pin_value="${!pin_key:-}"
-    note=""
-    if resolved="$(model_default_target "$ROOT_DIR" "$model" "$topology" 2>/dev/null)"; then
-      if [[ -n "$pin_value" && "$resolved" == "$pin_value" ]]; then
-        source="pin"
-        pin_from="$(switch_setting_source "$pin_key")"
-        if [[ "$pin_from" != club3090.env ]]; then note="  (from ${pin_from})"; fi
-      elif [[ -n "$pin_value" ]]; then
-        source="curated"
-        note="  (your pin ${pin_value} was ignored — invalid/mismatched; see warnings)"
-      else
-        source="curated"
-      fi
-      printf '  %-18s %-32s [%s]%s\n' "$model" "$resolved" "$source" "$note"
-    else
-      printf '  %-18s %-32s [%s]\n' "$model" "—" "pick explicitly"
-    fi
-  done <<< "$models"
-  echo "  Pin your own:    bash scripts/switch.sh --set-default <slug>"
-  echo "  Clear a pin:     bash scripts/switch.sh --clear-default <model>"
-}
-
-defaults_view_standalone() {
-  show_defaults_view
-  exit 0
-}
 
 # --- --explain: one slug's full story ----------------------------------------
 #
@@ -1201,11 +1013,9 @@ PY_EXPLAIN_HUMAN
 }
 
 explain_variant() {
-  local slug="$1" as_json="$2" resolved obj
-  # Honour the same `<…>/default` token resolution as a normal launch, so
-  # `--explain vllm/default` explains the slug it WOULD launch.
-  resolved="$(resolve_default_variant "$slug")"
-  if ! obj="$(explain_assemble_json "$ROOT_DIR" "$resolved")"; then
+  local slug="$1" as_json="$2" obj
+  refuse_removed_default "$slug"
+  if ! obj="$(explain_assemble_json "$ROOT_DIR" "$slug")"; then
     echo "[switch] ERROR: cannot explain '${slug}'." >&2
     echo "[switch]        Run: bash scripts/switch.sh --list" >&2
     exit 1
@@ -2108,15 +1918,7 @@ while [[ $# -gt 0 ]]; do
     # --explain) still falls through to the same "Unknown flag" error as before
     # (preserved byte-for-byte below the loop).
     --json) EXPLAIN_JSON=1; JSON_FLAG_SEEN=1 ;;
-    --defaults) defaults_view_standalone ;;
-    --set-default)
-      [[ -n "${2:-}" ]] || { echo "ERROR: --set-default needs a <slug> (e.g. vllm/dual)." >&2; exit 1; }
-      set_default "$2"
-      ;;
-    --clear-default)
-      [[ -n "${2:-}" ]] || { echo "ERROR: --clear-default needs a <model> (e.g. qwen3.6-27b)." >&2; exit 1; }
-      clear_default "$2"
-      ;;
+    --defaults|--set-default|--clear-default) removed_default_message "$1"; exit 1 ;;
     # #1465 — per-slug launch settings. Terminal actions: everything after the slug
     # is the KEY=VALUE (--set) or KEY (--unset) list.
     --set)
@@ -2177,12 +1979,11 @@ if [[ "$LIST_ALL" -eq 1 ]]; then
 fi
 
 [[ -n "$VARIANT" ]] || usage
-VARIANT="$(resolve_default_variant "$VARIANT")"
+refuse_removed_default "$VARIANT"
 # Before anything reads the GPU selection (the arch warning, the engine pin, the preflights).
 apply_club3090_gpu_pin "$VARIANT"
-# Explicit selection / pin of an off-arch default (e.g. beellama/dflash on a
-# 4090) still launches — but warn loudly (#693). The curated default already
-# steered away; this catches the deliberate-or-pinned case.
+# A slug validated as a default on other cards only (e.g. beellama/dflash on a
+# 4090) still launches, but warn loudly (#693).
 warn_if_default_arch_gated "$ROOT_DIR" "$VARIANT" "$(primary_sm_from_gpu_spec "$(switch_gpu_profile_spec 2>/dev/null || true)")"
 
 resolve_ready_url "${VARIANT}"

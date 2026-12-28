@@ -29,17 +29,6 @@ cd "$ROOT_DIR"
 # topology rank, not weights on disk.
 export MODEL_DIR="${MODEL_DIR:-/mnt/models/huggingface}"
 
-# A per-model default pin (CLUB3090_DEFAULT_<MODELID>) makes the Defaults view print
-# that slug by name — including the "your pin <slug> was ignored" note a topology-
-# mismatched pin produces — which trips the assertions below on correct behavior.
-# Exporting empty beats the .env file because switch.sh's loader tests `+x`.
-while IFS= read -r pin_key; do
-  export "${pin_key}="
-done < <(
-  compgen -v | grep '^CLUB3090_DEFAULT_' || true   # no match must not abort the subshell
-  [[ -f "$ROOT_DIR/.env" ]] && sed -n 's/^[[:space:]]*\(CLUB3090_DEFAULT_[A-Za-z0-9_]*\)=.*/\1/p' "$ROOT_DIR/.env"
-)
-
 SWITCH="$ROOT_DIR/scripts/switch.sh"
 
 fail=0
@@ -78,11 +67,10 @@ assert_not_contains "$out" "$DUAL_SLUG"   "1-GPU hides dual slugs"
 assert_contains     "$out" "1-GPU machine" "1-GPU prints the filter note"
 assert_contains     "$out" "--list --all" "1-GPU note points at --all"
 assert_contains     "$out" "hidden — --all" "1-GPU header tallies hidden count"
-# PR-A / PR-B intact: health markers + grouping + Defaults view still render.
+# PR-A intact: health markers + grouping still render.
 assert_contains "$out" "Health: bare max-ctx = production" "PR-A health legend present (1-GPU)"
 assert_contains "$out" "(caveats," "PR-A caveats marker present (1-GPU)"
 assert_contains "$out" "(NA:" "PR-A NA marker present (1-GPU)"
-assert_contains "$out" "Defaults — what" "PR-B Defaults view present (1-GPU)"
 
 # --- 2 GPUs: single + dual, no multi4 ---------------------------------------
 out="$(run_list 0,1 --list)"

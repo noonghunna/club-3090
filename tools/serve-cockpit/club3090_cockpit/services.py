@@ -17,8 +17,7 @@ Contracts wrapped (all READ-only, safe to call live):
   - ``scripts/lib/launch_settings.py`` (in-process)     → launch_settings (the form's rows)
     + ``docker ps`` / ``docker inspect`` (knob env only) → what a running container got
 
-WRITES (serve / scene_switch / set_default / clear_default / estate_down /
-container_action) are WIRED as ``ActionPlan`` builders + an ``execute_action``
+WRITES (serve / scene_switch / estate_down / container_action) are WIRED as ``ActionPlan`` builders + an ``execute_action``
 that streams via the core SubprocessRunner.  In this phase they are NEVER run
 live; tests mock execution.  ``execute_action`` always re-runs the reconcile
 gate first and refuses if unsafe (unless an explicit, reasoned force override
@@ -3973,22 +3972,6 @@ class CockpitData:
                                         repo_root=self.repo_root)
         except Exception:
             return {}
-
-    def set_default(self, slug: str) -> ActionPlan:
-        return ActionPlan(
-            kind="set_default",
-            cmd=["bash", "scripts/switch.sh", "--set-default", slug],
-            description=f"switch.sh --set-default {slug}",
-            requires_reconcile=False,   # settings pin write (switch.sh) — no GPU contention
-        )
-
-    def clear_default(self, model: str) -> ActionPlan:
-        return ActionPlan(
-            kind="clear_default",
-            cmd=["bash", "scripts/switch.sh", "--clear-default", model],
-            description=f"switch.sh --clear-default {model}",
-            requires_reconcile=False,
-        )
 
     def pod_create_plan(self, name: str, gpus: str, slug: str, port: Optional[int] = None) -> ActionPlan:
         """C2 (#610 Phase C): write a new pod to the estate file via

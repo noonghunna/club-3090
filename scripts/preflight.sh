@@ -284,7 +284,7 @@ _preflight_hardware_suggestions() {
   #   - beellama/dflash: the beellama engine was RETIRED 2026-07-27 (all 10 slugs
   #     deprecated) — this line had been advertising a --force-only slug as "the
   #     single-card default" ever since. Pre-existing bug, fixed here.
-  #   - llamacpp/default: deprecated 2026-08-12 with every other llama.cpp +
+  #   - the llama.cpp slug: deprecated 2026-08-12 with every other llama.cpp +
   #     ik-llama single-card qwen slug.
   # vllm/minimal is now the only FUNCTIONAL single-card qwen path (32K, no vision).
   echo "[preflight]   - On a single 24 GB card, start with:  bash scripts/switch.sh vllm/minimal  (single-card default; 32K ctx, no vision)" >&2

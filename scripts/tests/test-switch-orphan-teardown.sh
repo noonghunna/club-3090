@@ -150,11 +150,11 @@ export CLUB3090_DATA_DIR="${tmp_dir}/data-home"   # saved logs land here, never 
 # Managed set, as derive_switch_variant_tables would populate it (default
 # container names, ESTATE_CONTAINER unwrapped). Spans all engine prefixes.
 declare -A VARIANT_CONTAINER=(
-  ["vllm/default"]="vllm-qwen36-27b"
+  ["vllm/minimal"]="vllm-qwen36-27b"
   ["vllm/dual"]="vllm-qwen36-27b-dual"
   ["ik-llama/iq4ks-mtp"]="ik-llama-qwen36-27b"
   ["beellama/dflash"]="beellama-qwen36-27b"
-  ["llamacpp/default"]="llama-cpp-qwen36-27b"
+  ["llamacpp/mtp"]="llama-cpp-qwen36-27b"
   ["qengine/qwen38-flash-next-dual"]="qengine-qwen38-flash-next-dual"
 )
 

@@ -63,11 +63,11 @@ rig:
   nvlink_active: false
 estate:
   - name: qwen-left
-    compose: llamacpp/default
+    compose: llamacpp/mtp
     gpus: [0]
     port: 8110
   - name: qwen-right
-    compose: llamacpp/default
+    compose: llamacpp/mtp
     gpus: [1]
     port: 8120
 YAML
@@ -82,7 +82,7 @@ assert_json_keys "$out" "sorted(d.keys())==['active_estate','calibration','canon
 assert_json_keys "$out" "d['active_estate']['present']" "True"
 assert_json_keys "$out" "d['active_estate']['instance_count']" "2"
 assert_json_keys "$out" "d['active_estate']['instances'][0]['name']" "qwen-left"
-assert_json_keys "$out" "d['active_estate']['instances'][0]['compose']" "llamacpp/default"
+assert_json_keys "$out" "d['active_estate']['instances'][0]['compose']" "llamacpp/mtp"
 assert_json_keys "$out" "d['active_estate']['instances'][0]['gpus']==[0]" "True"
 # F7 — per-instance LIVENESS: estate.yml is a plan; report-state probes docker
 # per instance. The test instances are never booted → running is False (probed,
@@ -143,7 +143,7 @@ assert_json_keys "$out" "d['summary']" "RED"
 # --- HARD: absence of --json is byte-identical to today's human output ---
 human_report="$(python3 "$CLI" report-state --file "$GOOD" 2>&1)"
 assert_contains "$human_report" "## Profile state"
-assert_contains "$human_report" "qwen-left: llamacpp/default, GPUs [0], port 8110"
+assert_contains "$human_report" "qwen-left: llamacpp/mtp, GPUs [0], port 8110"
 
 human_diag="$(python3 "$CLI" diagnose "$GOOD" 2>&1)"
 assert_contains "$human_diag" "[1/6] Estate file parses + schema_version supported"

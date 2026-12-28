@@ -26,11 +26,7 @@ vLLM works cleanly on Ada.
 
 **Watch out for the context derate.** A 24 GB 4090 carries more idle desktop + driver VRAM than a headless 3090, so single-card context ceilings land **~15–20% lower**. Observed: `long-text.yml` 180K → 90K, ik two-stage 200K → 160K, `dual-dflash-noviz` 200K → 180K. Start below the 3090 number and verify with `verify-stress.sh` (watch its ceiling VRAM-margin line).
 
-**⚠ UPDATE 2026-07-27: `beellama/dflash` is no longer the default — the beellama engine is retired** (all its slugs deprecated; Anbeeld closed the DFlash VRAM-regression report #98 as won't-fix, and the pin was unmaintained). ⚠️ **Superseded 2026-08-12:** `ik-llama/iq4ks-mtp` has itself been retired, along with every llama.cpp single-card qwen slug. The single-card walk now resolves to **`vllm/minimal`** (32K ctx, no vision). The Ada gibberish below is still off the default path. Historical context: beellama's DFlash speculative path returns gibberish (`//////`) on sm_89 — reproduced on a 4090 in [#693](https://github.com/noonghunna/club-3090/issues/693) (the same weights serve fine under mainline llama.cpp and ik-llama on the same rig, so it's the DFlash path, not your setup). Until it's fixed, use **`ik-llama/iq4ks-mtp`** (keeps spec-dec via MTP, which works on Ada) or **`llamacpp/default`**, and pin your choice so `launch.sh` doesn't re-select the broken default:
-
-```bash
-./scripts/switch.sh --set-default vllm/minimal   # ik-llama/iq4ks-mtp retired 2026-08-12
-```
+**⚠ UPDATE 2026-07-27: `beellama/dflash` is no longer the default — the beellama engine is retired** (all its slugs deprecated; Anbeeld closed the DFlash VRAM-regression report #98 as won't-fix, and the pin was unmaintained). ⚠️ **Superseded 2026-08-12:** `ik-llama/iq4ks-mtp` has itself been retired, along with every llama.cpp single-card qwen slug. The single-card Qwen3.6-27B slug is now **`vllm/minimal`** (32K ctx, no vision). The Ada gibberish below is still off the default path. Historical context: beellama's DFlash speculative path returns gibberish (`//////`) on sm_89 — reproduced on a 4090 in [#693](https://github.com/noonghunna/club-3090/issues/693) (the same weights serve fine under mainline llama.cpp and ik-llama on the same rig, so it's the DFlash path, not your setup). Until it's fixed, use **`ik-llama/iq4ks-mtp`** (keeps spec-dec via MTP, which works on Ada) or **`llamacpp/default`**, and pin your choice so `launch.sh` doesn't re-select the broken default:
 
 Tracking + status: the beellama row in [`UPSTREAM.md`](UPSTREAM.md).
 
@@ -441,14 +437,9 @@ bash scripts/switch.sh vllm/qwen-27b-dual-max    # stateless: down the old, up t
 
 `launch.sh` wraps `switch.sh` and then `verify-full.sh`; `switch.sh` is the bare down-old/up-new if you just want the swap.
 
-**Don't want to remember a slug? Use `<model>/default`.** It auto-resolves to a config for *that model* on *your* hardware — your pin if you've set one (see the next Q), else the curated pick for the detected topology:
+**Don't know which slug?** `bash scripts/switch.sh --list` shows what fits your machine. (The wizard you get from a bare `bash scripts/launch.sh` only knows Qwen3.6-27B and Gemma 4 31B.)
 
-```bash
-bash scripts/launch.sh --variant qwen3.6-27b/default   # this model, picked for your rig
-bash scripts/switch.sh qwen3.6-27b/default
-```
-
-(`<engine>/default` — e.g. `vllm/default` — still means "the maintainer's recommended config for that engine"; that's a *different* token, owned by the repo, not by you.)
+(The `vllm/default` and `<model>/default` shortcuts were removed on 2026-12-28, with `--set-default`. They only covered a few older models. A leftover `CLUB3090_DEFAULT_…` setting does nothing; `bash scripts/settings.sh unset <KEY>` removes it.)
 
 **If the weights aren't downloaded, it does NOT auto-pull — by design.** Pointing `launch.sh` / `switch.sh` at a model you don't have stops with a hint instead of silently fetching 20+ GB:
 
@@ -467,29 +458,6 @@ Downloading is a deliberate, separate step:
 > - **Unsupported architectures / quants** (safetensors but outside the patch matrix) stop at a derive/eligibility gate with a structured reason — they are evaluated, never silently run.
 
 See also [How do I pick the right model + variant?](#how-do-i-pick-the-right-model--variant) for the first-install wizard, and [The model I want isn't in the supported list](#the-model-i-want-isnt-in-the-supported-list--can-i-still-run-it) for the pull-gate in depth.
-
-### How do I set my own default config?
-
-There are **two layers of "default"**, with different owners:
-
-| Token | Means | Who owns it |
-|---|---|---|
-| `<engine>/default` (e.g. `vllm/default`) | the repo's recommended config for that engine, on the detected topology | club-3090 (changes by PR) |
-| `<model>/default` (e.g. `qwen3.6-27b/default`) | **your** preferred way to run that model | **you** (`--set-default`) |
-
-By default `<model>/default` resolves to the *curated* pick — the first engine in `ENGINE_PREFERENCE` for your topology that has a healthy config (single-card Qwen → **`vllm/minimal`** since the 2026-08-12 retirements; dual → `vllm/dual`). To make it resolve to **your** choice instead, pin a slug:
-
-```bash
-bash scripts/switch.sh --set-default vllm/qwen-27b-dual-max   # pin (saved in club3090.env)
-bash scripts/switch.sh --clear-default qwen3.6-27b      # remove the pin
-bash scripts/switch.sh --defaults                       # show what each model resolves to + pin vs curated
-```
-
-- A pin is a **full slug**, so it captures engine + topology + config in one pick. It's saved in your [settings](#where-are-my-settings-saved-and-how-do-i-change-one) (`~/.config/club-3090/club3090.env`) as `CLUB3090_DEFAULT_<MODELID>` (e.g. `CLUB3090_DEFAULT_QWEN3_6_27B=vllm/dual-turbo`), one key per model, so every checkout of the repo sees it. A pin in an old repo-root `.env` still counts; `--clear-default` removes that copy too.
-- c3 saves a per-model **thinking** default the same way: `[T]` in its serve dialog writes `CLUB3090_THINKING_<MODELID>` (`on`, `off` or `inherit`).
-- After any successful `bash scripts/launch.sh` boot, it offers: *"Make `<slug>` your default for `<model>`? [y/N]"* — one keypress to pin it.
-- A **bare** `bash scripts/launch.sh` with a pin set asks *"Launch your default `<slug>`? [Y/n]"* — one keypress to go.
-- Pins are **validated, never blocking**: if a pin names an unknown slug, the wrong model, a config for a different topology than your rig, or a known-unhealthy config, the resolver warns and falls back to the curated default — it never stops a launch.
 
 ### `bash scripts/setup.sh qwen3.6-27b` is downloading 20+ GB. Where does it go? / Can I put models on a different drive?
 
@@ -520,7 +488,7 @@ In **`~/.config/club-3090/`** (`$XDG_CONFIG_HOME/club-3090/` if you set `XDG_CON
 
 | File | Holds | Saved there by |
 |---|---|---|
-| `club3090.env` | settings: `MODEL_DIR`, your pinned defaults (`CLUB3090_DEFAULT_<MODEL>`, `CLUB3090_THINKING_<MODEL>`), knobs such as `NVLINK_MODE` or `DISABLE_CUSTOM_ALL_REDUCE`, the AI Studio's `LANIP` / `COMFYUI_ROOT` / `COMFYUI_OUTPUT_DIR` / `STUDIO_DIRECTOR_DEVICE` | `settings.sh set`; `setup.sh` (the model-dir prompt, and the [WSL2 fix](#does-this-work-on-windows--wsl2)); `switch.sh --set-default`; c3's `[S]` Settings and `[T]`; the AI Studio setup |
+| `club3090.env` | settings: `MODEL_DIR`, your per-model thinking choice (`CLUB3090_THINKING_<MODEL>`: `on`, `off` or `inherit`, saved by `[T]` in c3's serve dialog), knobs such as `NVLINK_MODE` or `DISABLE_CUSTOM_ALL_REDUCE`, the AI Studio's `LANIP` / `COMFYUI_ROOT` / `COMFYUI_OUTPUT_DIR` / `STUDIO_DIRECTOR_DEVICE` | `settings.sh set`; `setup.sh` (the model-dir prompt, and the [WSL2 fix](#does-this-work-on-windows--wsl2)); `switch.sh --set-default`; c3's `[S]` Settings and `[T]`; the AI Studio setup |
 | `secrets.env` (mode 0600) | tokens and keys: `HF_TOKEN`, the gateway key `LITELLM_MASTER_KEY`, the keys your own gateway routes use | `settings.sh set` (a token- or key-like name goes here on its own); c3's `[S]` Settings (the HF token); `gateway-key.sh rotate` ([the gateway key](CODING_AGENTS.md#the-gateway-key)) |
 | `slugs.json` | settings for one slug (row 2 of the table below) | `switch.sh --set <slug>`; c3's Launch settings form (`E`) |
 | `litellm/config.local.yaml` | your own gateway routes: a cloud endpoint, a private service ([routes of your own](CODING_AGENTS.md#routes-of-your-own)) | you, starting from `services/litellm/config.local.yaml.example` |
@@ -635,7 +603,7 @@ Even with the weights already on disk and `--model` pointed at a local path, vLL
 
 ### My GPU isn't card 0 — how do I change it?
 
-Use the `--gpus` flag: `bash scripts/launch.sh --gpus 2` (single-card) or `bash scripts/launch.sh --gpus 2,3` (two cards). The wizard exports `CUDA_VISIBLE_DEVICES` for you. The older form `CUDA_VISIBLE_DEVICES=2 bash scripts/launch.sh --variant vllm/default` still works if you prefer to set the env yourself.
+Use the `--gpus` flag: `bash scripts/launch.sh --gpus 2` (single-card) or `bash scripts/launch.sh --gpus 2,3` (two cards). The wizard exports `CUDA_VISIBLE_DEVICES` for you. The older form `CUDA_VISIBLE_DEVICES=2 bash scripts/launch.sh --variant vllm/minimal` still works if you prefer to set the env yourself.
 
 ### Container fails to start: "Free memory ... is less than desired GPU memory utilization"
 
@@ -656,7 +624,7 @@ The 0.97 / 0.98 / 0.985 defaults assume a headless rig with ≥23.3 GiB consiste
 
 ### Can I run multiple variants at once on the same machine?
 
-You'd need different ports per variant. Pass the port inline, `PORT=9876 bash scripts/switch.sh vllm/default` — every shipped compose now reads `${PORT}` for the host-side port mapping. (Saving `PORT` as a setting would move *every* launch to that port.) Watch VRAM — two configs simultaneously typically don't fit on 24 GB.
+You'd need different ports per variant. Pass the port inline, `PORT=9876 bash scripts/switch.sh vllm/minimal` — every shipped compose now reads `${PORT}` for the host-side port mapping. (Saving `PORT` as a setting would move *every* launch to that port.) Watch VRAM — two configs simultaneously typically don't fit on 24 GB.
 
 ### Will this work behind Open WebUI?
 
@@ -712,7 +680,7 @@ Each captures hardware, GPU details (incl. power caps), container state, Genesis
 
 ### My hermes / openhands / OpenCode / Cline / OpenClaw / Cursor session OOMs after a few turns. What do I do?
 
-**Short answer:** route to `bash scripts/switch.sh vllm/dual` (if you have 2× 3090s). ⚠️ **The single-card escape is gone as of 2026-08-12** — `llamacpp/default` and every other llama.cpp / ik-llama single-card qwen slug was retired (`--force` only), so on one card there is no longer a cliff-immune qwen path; `vllm/minimal` is functional but is single-card vLLM, which this answer warns about. Single-card vLLM is **not safe** for accumulating-context multi-turn agent traffic on Qwen3.6-27B. We validated this 2026-05-03 across all six shipped single-card vLLM composes; only TP=2 and llama.cpp survive cleanly.
+**Short answer:** route to `bash scripts/switch.sh vllm/dual` (if you have 2× 3090s). ⚠️ **The single-card escape is gone as of 2026-08-12** — `llamacpp/mtp` and every other llama.cpp / ik-llama single-card qwen slug was retired (`--force` only), so on one card there is no longer a cliff-immune qwen path; `vllm/minimal` is functional but is single-card vLLM, which this answer warns about. Single-card vLLM is **not safe** for accumulating-context multi-turn agent traffic on Qwen3.6-27B. We validated this 2026-05-03 across all six shipped single-card vLLM composes; only TP=2 and llama.cpp survive cleanly.
 
 Symptoms users report: "performance degrades after 20 turns", "throughput drops to 0", "engine becomes unresponsive at ~30K tokens", "OOM after 4-5 turns of hermes", `chunk_fwd_o → torch.empty_like(v) → CUDA OOM`. All same root cause — Cliff 2b in [`docs/CLIFFS.md`](CLIFFS.md). Hardware-physical limit; not a tuning issue.
 
@@ -732,8 +700,7 @@ Symptoms users report: "performance degrades after 20 turns", "throughput drops 
 bash scripts/switch.sh vllm/dual    # 111+ TPS p50, 0 errors, 0 MiB growth across 5 sessions
 
 # 1× 3090 — different engine, different kernels, different allocator
-# ⚠️ ALL THREE RETIRED 2026-08-12 — `--force` only, not in `--list`. Kept for reference:
-bash scripts/switch.sh --force llamacpp/default      # 21 TPS, 262K context, cliff-immune, vision
+# ⚠️ RETIRED 2026-08-12 — `--force` only, not in `--list`. Kept for reference:
 bash scripts/switch.sh --force llamacpp/mtp          # ~60 code TPS, 131K, MTP, 7/7 verify-stress (incl. 91K needle)
 bash scripts/switch.sh --force llamacpp/mtp-vision   # ~66 code TPS, 49K + vision
 # Functional single-card qwen path today:

@@ -19,7 +19,7 @@
 #       test-model-weights-registry        (files:/verify_glob traps, #910/#911)
 #       test-switch-registry-parity        (switch.sh derives from registry)
 #       test-launch-registry-parity        (launch.sh derives from registry)
-#       test-default-resolver              (<model>/default walk stays honest)
+#       test-default-resolver              (removed */default names stay refused)
 #       test-docs-slugs-resolve            (docs never name a dead slug)
 #   - tools/kv-calc.py --calibration       (verdict accuracy vs measured rows)
 #

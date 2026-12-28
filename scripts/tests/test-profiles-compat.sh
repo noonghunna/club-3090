@@ -602,8 +602,8 @@ run_test "E1 estate GPU collision rejected" <<'PY'
 from scripts.lib.profiles.compat import load_profiles, InstanceSpec, validate_estate
 p = load_profiles()
 instances = [
-    InstanceSpec("a", "llamacpp/default", (0,), 8020),
-    InstanceSpec("b", "llamacpp/default", (0,), 8021),
+    InstanceSpec("a", "llamacpp/mtp", (0,), 8020),
+    InstanceSpec("b", "llamacpp/mtp", (0,), 8021),
 ]
 r = validate_estate(instances, [p.hardware["rtx-3090"], p.hardware["rtx-3090"]], p, nvlink_active=False)
 assert not r.valid
@@ -614,8 +614,8 @@ run_test "E4 estate port collision rejected" <<'PY'
 from scripts.lib.profiles.compat import load_profiles, InstanceSpec, validate_estate
 p = load_profiles()
 instances = [
-    InstanceSpec("a", "llamacpp/default", (0,), 8020),
-    InstanceSpec("b", "llamacpp/default", (1,), 8020),
+    InstanceSpec("a", "llamacpp/mtp", (0,), 8020),
+    InstanceSpec("b", "llamacpp/mtp", (1,), 8020),
 ]
 r = validate_estate(instances, [p.hardware["rtx-3090"], p.hardware["rtx-3090"]], p, nvlink_active=False)
 assert not r.valid
@@ -637,7 +637,7 @@ PY
 run_test "EstateResult diagnostics populated" <<'PY'
 from scripts.lib.profiles.compat import load_profiles, InstanceSpec, validate_estate
 p = load_profiles()
-r = validate_estate([InstanceSpec("a", "llamacpp/default", (0,), 8020)], [p.hardware["rtx-3090"]], p, nvlink_active=False)
+r = validate_estate([InstanceSpec("a", "llamacpp/mtp", (0,), 8020)], [p.hardware["rtx-3090"]], p, nvlink_active=False)
 d = r.diagnostics
 assert d["constraints_evaluated"] == ["E1", "E2", "E3", "E4"]
 assert "constraints_passed" in d and "constraints_failed" in d
@@ -648,7 +648,7 @@ run_test "estate self-test: two llama.cpp instances on 2x3090" <<'PY'
 from scripts.lib.profiles.compat import load_profiles, InstanceSpec, validate_estate
 p = load_profiles()
 instances = [
-    InstanceSpec("llama-a", "llamacpp/default", (0,), 8020),
+    InstanceSpec("llama-a", "llamacpp/mtp", (0,), 8020),
     InstanceSpec("llama-b", "llamacpp/mtp", (1,), 8021),
 ]
 r = validate_estate(instances, [p.hardware["rtx-3090"], p.hardware["rtx-3090"]], p, nvlink_active=False)
@@ -689,7 +689,7 @@ p = load_profiles()
 instances = [
     InstanceSpec("qwen", "vllm/dual", (0, 1), 8010),
     InstanceSpec("gemma", "vllm/gemma-bf16-mtp", (2, 3), 8030),
-    InstanceSpec("llama", "llamacpp/default", (4,), 8020),
+    InstanceSpec("llama", "llamacpp/mtp", (4,), 8020),
 ]
 r = validate_estate(instances, [p.hardware["rtx-3090"]] * 6, p, nvlink_active=False)
 assert r.valid, (r.cross_instance_failures, {k: v.reasons for k, v in r.per_instance.items()})

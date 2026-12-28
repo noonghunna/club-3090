@@ -865,8 +865,8 @@ def wizard_instance(slot: int, gpus: list[GpuInfo], existing: InstanceSpec | Non
     print("[estate] Available composes:")
     for name, entry in sorted(get_registry().items()):
         print(f"  {name:28s} model={entry['model']} tp={entry['tp']} port={entry['default_port']}")
-    # llamacpp/default was deprecated 2026-08-12 (all single-card qwen llama.cpp +
-    # ik-llama slugs retired); vllm/minimal is the functional single-card fallback.
+    # vllm/minimal is the functional single-card fallback: every llama.cpp and
+    # ik-llama single-card qwen slug was retired 2026-08-12.
     default_compose = existing.compose_name if existing else "vllm/minimal"
     compose = prompt_default("Compose", default_compose)
     if compose not in get_registry():

@@ -9,7 +9,7 @@
 # from recorded fixtures (the P2 FixtureFetcher pattern).
 #
 # Asserts:
-#   stratum-2: non-vLLM --profile-like (llamacpp/default) ->
+#   stratum-2: non-vLLM --profile-like (llamacpp/mtp) ->
 #              unsupported-runtime-engine; Path-A non-emittable
 #              (synthetic Genesis profile) -> refuse; Path-A model/variant
 #              mismatch -> refuse.
@@ -118,23 +118,23 @@ check(
 # ---------------------------------------------------------------------------
 # STRATUM 2
 # ---------------------------------------------------------------------------
-# non-vLLM --profile-like (llamacpp/default, engine=llama-cpp-local) ->
+# non-vLLM --profile-like (llamacpp/mtp, engine=llama-cpp-local) ->
 # unsupported-runtime-engine (both paths) before [C0]/[B].
-s2_llama = G.stratum2_profile_like("llamacpp/default", path="B")
+s2_llama = G.stratum2_profile_like("llamacpp/mtp", path="B")
 check(
     not s2_llama.ok
     and s2_llama.refusal is not None
     and s2_llama.refusal.reason == "unsupported-runtime-engine",
-    f"stratum-2: llamacpp/default -> unsupported-runtime-engine "
+    f"stratum-2: llamacpp/mtp -> unsupported-runtime-engine "
     f"(got {s2_llama.refusal})",
 )
 s2_llama_a = G.stratum2_profile_like(
-    "llamacpp/default", path="A", derive_result=CURATED
+    "llamacpp/mtp", path="A", derive_result=CURATED
 )
 check(
     not s2_llama_a.ok
     and s2_llama_a.refusal.reason == "unsupported-runtime-engine",
-    "stratum-2: llamacpp/default -> unsupported-runtime-engine (Path A too)",
+    "stratum-2: llamacpp/mtp -> unsupported-runtime-engine (Path A too)",
 )
 
 # Path-A non-emittable Genesis profile -> refuse BEFORE [C0]

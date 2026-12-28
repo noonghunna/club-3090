@@ -167,7 +167,7 @@ Then it's the normal [Quick start](../README.md#quick-start). On a single 24 GB 
 
 ```bash
 bash scripts/launch.sh --variant vllm/minimal         # single-card qwen — the only functional path since 2026-08-12 (32K, no vision)
-# ⚠️ RETIRED 2026-08-12 (--force only): ik-llama/iq4ks-mtp (leanest VRAM), llamacpp/default (cliff-immune)
+# ⚠️ RETIRED 2026-08-12 (--force only): ik-llama/iq4ks-mtp (leanest VRAM), llamacpp/mtp (cliff-immune)
 bash scripts/launch.sh --variant vllm/dual            # 2 cards — WSL2 overhead is noise at TP=2
 ```
 

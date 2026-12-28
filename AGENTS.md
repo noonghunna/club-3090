@@ -152,7 +152,7 @@ The directories encode model, engine, topology (`single`, `dual`, `multi<N>`) an
 
 **Default rule**: there is no filesystem default and no `default.yml`; defaults are the `defaults:` map in `scripts/lib/profiles/registry.yaml`, picked by registry tag. Direct Docker use passes `-f <path>`.
 
-The path table, naming rules and worked examples → [`docs/ADDING_MODELS.md` → "Compose layout reference"](docs/ADDING_MODELS.md#compose-layout-reference). The resolver knobs (`DEFAULTS`, `ENGINE_PREFERENCE`, `RECOMMENDED_DEFAULT_MODELS`), the resolution order, and how to check a `defaults:` change with `model_default_target` and `x_default_dispatch` → [`docs/ADDING_MODELS.md` → "Default-resolver knobs"](docs/ADDING_MODELS.md#default-resolver-knobs).
+The path table, naming rules and worked examples → [`docs/ADDING_MODELS.md` → "Compose layout reference"](docs/ADDING_MODELS.md#compose-layout-reference). The knobs (`DEFAULTS`, `ENGINE_PREFERENCE`, `RECOMMENDED_DEFAULT_MODELS`), what reads them, and how to check a `defaults:` change → [`docs/ADDING_MODELS.md` → "Default-resolver knobs"](docs/ADDING_MODELS.md#default-resolver-knobs).
 
 #### Patches and caches stay engine-level (NOT under a topology)
 

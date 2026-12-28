@@ -116,19 +116,6 @@ baselines:
     submitted_by: "noonghunna"
     tier: local
 
-  llamacpp/default:
-    # BENCHMARKS.md 2026-05-23 row (decode, n=3, CV 0.6%/1.4%).
-    # Measured on the pre-2026-05-26 ROLLING tag (unknowable build) — the
-    # compose has pinned server-cuda-b9246 since → BORN-STALE, re-bench owed.
-    narr_tps: 50.27
-    code_tps: 58.92
-    date: 2026-05-23
-    engine_pin: "ghcr.io/ggml-org/llama.cpp:server-cuda"
-    rig: "1x3090-pcie"
-    power_cap_w: [370]
-    submitted_by: "noonghunna"
-    tier: local
-
   llamacpp/mtp:
     # BENCHMARKS.md 2026-06-18 row (decode, n=5, CV <2%, thinking-off).
     narr_tps: 47.9

@@ -121,8 +121,8 @@ check("solved ctx within spec ceiling", best <= synth["max_ctx_supported"])
 # ---------------------------------------------------------------------------
 # 4. Registry --fit path (llama slug) — same shape as vLLM
 # ---------------------------------------------------------------------------
-res = kv.fit_verdict("llamacpp/default", "rtx3090", 24)
-check("llamacpp/default priced", res.get("verdict") in
+res = kv.fit_verdict("llamacpp/mtp", "rtx3090", 24)
+check("llamacpp/mtp priced", res.get("verdict") in
       ("fits-clean", "fits-constrained", "wont-fit"), json.dumps(res))
 check("fit result shape identical to vLLM path",
       set(res) == {"verdict", "vram_est_gb", "band_gb", "max_ctx"}, sorted(res))
@@ -131,7 +131,7 @@ check("band is the documented ±1.5 GB", res.get("band_gb") == kv.FIT_BAND_GB)
 # The registry knobs must actually drive the projection: recompute by hand
 # from the entry (unsloth-q4km has size_gb: variable → bpw estimate
 # 27 × 4.85 / 8 = 16.36875 GB; ctx 200000, q4_0, -ngl 99, MTP head).
-entry = kv.COMPOSE_REGISTRY["llamacpp/default"]
+entry = kv.COMPOSE_REGISTRY["llamacpp/mtp"]
 model = kv.PROFILES.models[entry["model"]]
 lspec = kv.build_llama_spec(model)
 lspec["weights_gb"] = kv.llama_weights_gb(model, entry["weights_variant"], entry["model"])

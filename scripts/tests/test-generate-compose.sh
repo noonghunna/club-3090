@@ -265,7 +265,7 @@ except gc.Refuse as r:
 # 2026-10-12 its engine file was llama-cpp-mainline.yml for id llama-cpp-local, so this
 # case refused one step earlier, on "engine profile not found", and asserted that
 # instead (3aa938f7 renamed the file to match its id). It now reaches the scope gate.
-expect_refuse("llamacpp/default", gc.EXIT_REFUSE, "!= vllm; the #141 generator is non-Genesis vLLM only")
+expect_refuse("llamacpp/mtp", gc.EXIT_REFUSE, "!= vllm; the #141 generator is non-Genesis vLLM only")
 
 # The missing-engine-profile refusal keeps its own case, no longer covered by the slug above.
 try:

@@ -205,7 +205,7 @@ def compose_display(compose_path: str, served: str) -> str:
             engine_dir = parts[parts.index(entry["model"]) + 1]
             default_key = DEFAULTS.get((entry["model"], engine_dir, topology))
             if default_key and get_registry()[default_key]["compose_path"] == path:
-                return f"{engine_dir}/default" if topology == "single" else f"{engine_dir}/{topology}/default"
+                return default_key
             quant = parts[parts.index("compose") + 2]
             base = Path(path).stem
             if quant == entry.get("weights_variant") == "autoround-int4":

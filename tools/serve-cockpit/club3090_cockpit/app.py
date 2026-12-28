@@ -1140,7 +1140,6 @@ class HelpScreen(ModalScreen):
             "  [cyan]e[/cyan] explain   [cyan]i[/cyan] model info (metadata popup for the selected slug)",
             "  [cyan]E[/cyan] launch settings — what the slug's next launch uses, per-slug edits, a running container's drift",
             "  [cyan]W[/cyan] weights folders — where the slug's weights are, who shares them; x removes them (dry run first)",
-            "  [cyan]d[/cyan] set-default   [cyan]D[/cyan] clear-default",
             "  [cyan]O[/cyan] ▸ Optimize for my card (kv-calc recs, advisory)",
             # These six are show=False bindings whose ONLY other teaching surface
             # is the pane's own hint line — which is itself clipped on a narrow
@@ -1403,7 +1402,7 @@ class CatalogPane(Container):
         )
         yield Label(
             "[dim]\\[\\] model   \\[/] filter   \\[⏎] serve   \\[c] compose   "
-            "\\[e] explain   \\[d] set-default   \\[D] clear-default   "
+            "\\[e] explain   "
             "\\[s] sort   \\[|] columns[/dim]",
             id="catalog-hint",
         )
@@ -3880,8 +3879,7 @@ class ConfirmActionScreen(ModalScreen):
     # session. An old pin in the repo .env is read last, so the stored one wins.
 
     def _thinking_model(self) -> str:
-        """The MODEL-id this serve belongs to (the pin is per-model, like
-        --set-default — not per-slug)."""
+        """The MODEL-id this serve belongs to (the pin is per-model, not per-slug)."""
         row = getattr(getattr(self._serve_ctx, "entry", None), "row", None)
         return str(getattr(row, "model", "") or "")
 
@@ -10829,8 +10827,6 @@ _PALETTE_COMMANDS: tuple[tuple[str, str, str], ...] = (
     ("toggle_catalog_deprecated", "Show/hide deprecated", "Catalog — reveal 🗑️ deprecated, hardware-incompatible and needs-more-GPUs slugs (hidden by default)"),
     ("toggle_catalog_downloaded", "Show only downloaded", "Catalog — narrow to slugs whose weights are already on disk (on by default; remembered)"),
     ("copy_endpoint", "Copy the serving API URL", "Run & Operate — copy http://<lan>:<port>/v1 for your agent/client (no auth by default)"),
-    ("set_default", "Set default", "Catalog — pin the selected slug as model default"),
-    ("clear_default", "Clear default", "Catalog — clear the model default pin"),
     ("optimize_card", "Optimize for my card", "Catalog — kv-calc recommendations (advisory, gated apply)"),
     # Run & Operate · Orchestration / Containers / Doctor tabs.
     ("serving_stop", "Stop this model", "Orchestration — stop JUST the serving container (gated)"),
@@ -11070,9 +11066,6 @@ class CockpitApp(App):
         # space on screen.  `_relabel_binding` is still useful: it keeps the
         # command-palette/tooltip text truthful.
         Binding("enter", "primary_action", "Select", show=False),
-        # Catalog (Run) — default pin management (a settings write by switch.sh, gated=no GPU).
-        Binding("d", "set_default", "Set default", show=False),
-        Binding("D", "clear_default", "Clear default", show=False),
         # Operate · Containers — logs (read) + restart/stop (gated writes).
         # [s] is context-sensitive: restart (Containers) · Continue → ② Serve
         # (① Bring) · submit (④ Measure) — routed in action_s_key; description
@@ -11349,8 +11342,6 @@ class CockpitApp(App):
         "catalog_weights":  ({0}, {"tab-catalog"}),  # #1814 weights folders / remove
         "launch_settings":  ({0}, {"tab-catalog"}),  # Catalog — [E] form (guards inside action)
         "model_info":       ({0}, {"tab-catalog"}),  # Catalog — [i] popup (guards inside action)
-        "set_default":      ({0}, {"tab-catalog"}),  # Catalog
-        "clear_default":    ({0}, {"tab-catalog"}),  # Catalog
         "optimize_card":    ({0}, {"tab-catalog"}),  # Catalog
         # Producer Bring & Validate lane (mode 1 in the 2-mode merge).  Both
         # producer-gated (hidden on the lean surface).
@@ -11488,8 +11479,7 @@ class CockpitApp(App):
             )
 
         # [D] Bring download — only on ① Bring after a successful fit-check
-        # (and not while already downloading).  Disjoint from Catalog [D]
-        # clear_default via mode+tab.  Phase 1.3: show=True + this gate.
+        # (and not while already downloading).  Phase 1.3: show=True + this gate.
         if action == "bring_download":
             if self._active_mode != 1 or self._active_validate_tab() != "tab-bring":
                 return False
@@ -12000,8 +11990,8 @@ class CockpitApp(App):
     _DOCKER_IDLE_STRIDE = 10        # 3s × 10 = 30s
     _ESTATE_IDLE_AFTER_SECS = 90.0  # no input this long → idle regime
     _DOCKER_BURST_SECS = 90.0       # fast-docker window after a docker-affecting action
-    # ActionPlan kinds that change what's running (→ trigger the burst). NOT set_default /
-    # clear_default / download / power_cap (those don't start/stop containers).
+    # ActionPlan kinds that change what's running (→ trigger the burst). NOT
+    # download / power_cap (those don't start/stop containers).
     _DOCKER_BURST_KINDS = frozenset(
         {"serve", "scene", "estate_down", "container", "container_rm", "service-up"}
     )
@@ -15702,40 +15692,6 @@ class CockpitApp(App):
             ))
             return
         self.exit()
-
-    # ── Default-pin management (Run · Catalog) ──────────────────────────────────
-
-    def action_set_default(self) -> None:
-        """[d] in Run · Catalog: pin the selected slug as its model default.
-
-        A settings write (switch.sh) — no GPU contention — but still routed through the same
-        ConfirmActionScreen → dispatch_action → execute_action gate so every
-        write has one path.  The plan's ``requires_reconcile=False`` makes the
-        gate report clear immediately."""
-        if self._active_mode != 0 or self._current_subtab() != "tab-catalog":
-            return
-        entry = self._selected_catalog_entry()
-        if entry is None:
-            self.notify(
-                "No slug selected.", title="Set default", severity="warning", timeout=3
-            )
-            return
-        plan = self._data.set_default(entry.slug)
-        self.push_screen(ConfirmActionScreen(plan))
-
-    def action_clear_default(self) -> None:
-        """[D] on the merged mode's Catalog tab: clear the model default pin for
-        the selected slug's model (gated path, a settings write by switch.sh)."""
-        if self._active_mode != 0 or self._current_subtab() != "tab-catalog":
-            return
-        entry = self._selected_catalog_entry()
-        if entry is None:
-            self.notify(
-                "No slug selected.", title="Clear default", severity="warning", timeout=3
-            )
-            return
-        plan = self._data.clear_default(entry.model)
-        self.push_screen(ConfirmActionScreen(plan))
 
     def _selected_catalog_entry(self) -> Optional[CatalogEntry]:
         try:

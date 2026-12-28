@@ -118,7 +118,7 @@ MOCK_GPU_QUERY=$'0, NVIDIA GeForce RTX 3090, 24576, 8.6\n1, NVIDIA GeForce RTX 3
 MOCK_GPU_FREE_QUERY=$'0, 24000, 24576\n1, 24000, 24576'
 export MOCK_GPU_QUERY MOCK_GPU_FREE_QUERY
 
-out="$(run_case "$single_compose" "vllm/default")"
+out="$(run_case "$single_compose" "vllm/minimal")"
 assert_contains "$out" "auto-selected GPU 0"
 assert_contains "$out" "NVIDIA_VISIBLE_DEVICES=0"
 
@@ -140,7 +140,7 @@ out="$(expect_failure "$dual_compose" "vllm/dual")"
 assert_contains "$out" "requires 2 visible GPU(s)"
 
 # 5. 1x3090 + TP=1, 24 GB floor: pass.
-out="$(run_case "$single_compose" "vllm/default")"
+out="$(run_case "$single_compose" "vllm/minimal")"
 assert_contains "$out" "auto-selected GPU 0"
 assert_contains "$out" "STATUS=ok"
 
@@ -149,7 +149,7 @@ MOCK_GPU_QUERY=$'0, RTX 4060 Ti, 16384, 8.9\n1, NVIDIA GeForce RTX 3090, 24576, 
 MOCK_GPU_FREE_QUERY=$'0, 16000, 16384\n1, 24000, 24576'
 export MOCK_GPU_QUERY MOCK_GPU_FREE_QUERY
 
-out="$(run_case "$single_compose" "vllm/default")"
+out="$(run_case "$single_compose" "vllm/minimal")"
 assert_contains "$out" "auto-selected GPU 1"
 assert_contains "$out" "NVIDIA_VISIBLE_DEVICES=1"
 

@@ -772,7 +772,7 @@ show_status() {
     if declare -F registry_lookup_port >/dev/null 2>&1; then
         p_27b_dual="$(registry_lookup_port vllm/dual 2>/dev/null || printf %s 8010)"
         p_a3b_dual="$(registry_lookup_port vllm/qwen-35b-a3b-dual 2>/dev/null || printf %s 8051)"
-        p_llamacpp="$(registry_lookup_port llamacpp/default 2>/dev/null || printf %s 8020)"
+        p_llamacpp="$(registry_lookup_port llamacpp/mtp 2>/dev/null || printf %s 8020)"
         p_gemma12b="$(registry_lookup_port vllm/gemma-12b-single-int8-mtp 2>/dev/null || printf %s 8038)"
         p_qat="$(registry_lookup_port vllm/gemma-31b-qat-w4a16-dual 2>/dev/null || printf %s 8033)"
         p_thinkingcap="$(registry_lookup_port vllm/thinkingcap-dual-w4a8 2>/dev/null || printf %s 8099)"
