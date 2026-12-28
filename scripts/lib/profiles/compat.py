@@ -1908,10 +1908,10 @@ def fits(
     # catalog claims FP8 KV for qwen4-moe.
     _fp8w_ampere_kv = _fp8w_ampere_kv or (effective_kv == "fp8_e4m3" and engine.id == "qengine"
                                           and model.family == "qwen4-moe")
-    # vllm-qwen4 (vLLM's day-0 Qwen4 image, vllm-project/vllm#71659) added 2026-12-06: its QSA FP8 path stores the KV
-    # as uint8 and decodes the bytes below SM89, validated on a 3090 2026-12-04 (verify-stress to 183.5K) and through
-    # switch.sh on the catalogued compose. Keyed on the engine AND the family: the image is what makes it work.
-    _fp8w_ampere_kv = _fp8w_ampere_kv or (effective_kv == "fp8_e4m3" and engine.id == "vllm-qwen4"
+    # vLLM's Qwen4 (vllm-project/vllm#71659, in a release since v0.36.0): its QSA FP8 path stores the KV as uint8 and
+    # decodes the bytes below SM89. Validated on a 3090 on the day-0 image (2026-12-04, verify-stress to 183.5K) and on
+    # vllm-stable v0.36.0 (2026-12-28). Keyed on the engine AND the family.
+    _fp8w_ampere_kv = _fp8w_ampere_kv or (effective_kv == "fp8_e4m3" and engine.id == "vllm-stable"
                                           and model.family == "qwen4-moe")
     # qengine's NemoChonk-Nano-95B-A7B (QEngine 2.6.0 on: libqmistral5.so, its Mistral 5 engine) added 2026-12-21: the
     # engine's own CUDA kernels keep the K/V rows as E4M3 bytes with an E8M0 scale per 32 values and decode them on

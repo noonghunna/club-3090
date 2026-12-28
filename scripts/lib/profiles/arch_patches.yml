@@ -98,6 +98,26 @@ arches:
     confidence: exact
     status: verified
 
+  - arch: Qwen4MoeForConditionalGeneration
+    family: qwen4-moe
+    engine_pin:
+      - pin: vllm-stable@v0.36.0
+        loads: true
+        reason: "First release with vllm-project/vllm#71659. Booted 2026-12-28 on one RTX 3090 (vllm/qwen4-35b-a3b-single-fast): verify-full all pass."
+    required_patches: []
+    valid_tp:
+      tp_divisors: [1, 2]
+      marlin_alignment_required: false
+      moe_layout: moe
+      evidence: "TP=1: vllm/qwen4-35b-a3b-single-fast, 2026-12-28. TP=2: Qwen/Qwen4-35B-A3B-FP8 on vLLM's day-0 Qwen4 image, two RTX 3090s, 2026-12-08"
+    requires_trust_remote_code: "false"
+    requires_trust_remote_code_evidence: "qwen4-35b-a3b weights config.json (qwen4-35b-a3b-autoround-int4-fp8ple) architectures=[Qwen4MoeForConditionalGeneration], auto_map absent -> built-in class; the slug serves it without --trust-remote-code"
+    kernel_constraints:
+      - "AutoRound INT4 under --quantization humming needs vllm-humming-w4a8 and a config that keeps indexer.index_qk_proj out of humming (models/qwen4-35b-a3b/vllm/patches/README.md)."
+      - "FP8 KV below sm_89 is stored as uint8 and decoded in the kernel (QSA FP8 path)."
+    confidence: exact
+    status: verified
+
   - arch: Gemma4ForConditionalGeneration
     family: gemma4-swa-dense
     engine_pin:

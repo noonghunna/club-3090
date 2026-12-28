@@ -2,6 +2,14 @@
 
 Dated history for Qwen3.8-27B configs in this repo. Append-only — add a new entry, don't rewrite past ones.
 
+## 2026-12-28 — `vllm/qwen38-27b-dual-max` booted on vLLM v0.36.0
+
+The FP8-weights slug (MTP n=3, FP8 KV, 262,144 tokens) on two RTX 3090s with NVLink, 230 W a card, custom all-reduce off, its own
+start: `bench.sh` 84.2 / 107.0 tok/s narrative / code, prefill 1,746 / 1,318 tok/s at 10K / 90K, a KV pool of 281,765 tokens,
+46,500 MiB over both cards at its peak. `verify-full` all pass, vision 4/4. With MTP and the prefix cache both on, 8 of 8 questions about
+a long list were answered right cold and 8 of 8 from the cache. The slug's first row (2026-08-17: 67.4 / 85.8 on vLLM v0.27.1) was measured on
+other cards without NVLink, so the difference isn't all vLLM's.
+
 ## 2026-12-28 — vLLM slugs move to v0.36.0
 
 `vllm-stable` moves from v0.34.0 to v0.36.0 (v0.35.0 skipped). Its image is Python 3.14 and CUDA 13.2, so the FA2 FP8-KV

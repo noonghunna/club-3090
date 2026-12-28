@@ -41,7 +41,7 @@
 #     place, page cache only). 12 leaves room for a longer prompt's KV pages.
 # ---------------------------------------------------------------------------
 # Project Maya (github.com/mw00/project-maya) runs Qwen4-35B-A3B on its own maya-qwen4moe engine: see
-# docs/engines/STRATA_MAYA.md. The other Qwen4-35B-A3B slugs are on vllm-qwen4 (../../../../vllm-qwen4/), QEngine
+# docs/engines/STRATA_MAYA.md. The other Qwen4-35B-A3B slugs are on vLLM (../../../../vllm/), QEngine
 # (../../../../qengine/), Strata (../../../../strata/) and llama.cpp (../../../../llama-cpp/).
 #   bash scripts/switch.sh --force strata-maya/qwen4-35b-a3b-single-ud-q4kxl
 # The launcher checks the files' SHA-256 once, exports the tokenizer (the GGUF's own chat template) on the data volume,

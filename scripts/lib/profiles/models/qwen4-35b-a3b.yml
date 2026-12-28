@@ -16,11 +16,9 @@ description: >-
   attention (full_attention_interval=4), 4 hyper-connection streams (low-rank 256),
   QSA indexer (4 heads, k=128, top_k 2048, compress_ratio 4), PLE on layer 2.
   Native ctx 1048576. Served on QEngine (INT4 + INT8-dense and our AutoRound W4A16,
-  single and dual), vllm-qwen4 (vLLM's day-0 Qwen4 image, single card, our AutoRound
-  W4A16), Strata (single and dual), Project Maya (single) and llama.cpp (dual,
-  unsloth's UD-Q4_K_M GGUF, 🧪 experimental). `vllm-stable` knows
-  Qwen4Moe* from its v0.36.0 pin (vllm#71659), but no slug has been booted there yet
-  (docs/UPSTREAM.md). llama.cpp gained the arch 2026-12-03
+  single and dual), vLLM (vllm-stable, single card, our AutoRound W4A16), Strata (single and dual), Project Maya (single) and llama.cpp (dual,
+  unsloth's UD-Q4_K_M GGUF, 🧪 experimental). vLLM has Qwen4Moe* from v0.36.0 on
+  (vllm#71659, docs/UPSTREAM.md). llama.cpp gained the arch 2026-12-03
   (ggml-org#33626, tip of tag b12969).
 # `qwen4-moe`, NOT `qwen4exp`: llama.cpp's GGUF arch STRING is `qwen4exp` for both this
 # model and Qwen3.8-Flash-Next (conversion/qwen4exp.py registers Qwen4Moe* alongside
@@ -135,10 +133,9 @@ weights:
     path: qwen4-35b-a3b-fp8
     local_subdir: qwen4-35b-a3b-fp8
     # Qwen's own FP8 checkpoint: 33 shards, 60.20 GB decimal (measured on disk).
-    # No slug serves it. vllm#71659 (Qwen4Moe*) is merged to vLLM main but in no
-    # release yet, so today only the vllm-qwen4 image runs it; that engine's slug uses
-    # autoround-int4-fp8ple instead. Booted on vllm-qwen4 at TP=2 (two 3090s) on
-    # 2026-12-08 as the FP8 reference for the narration-loop A/B.
+    # No slug serves it: the vLLM slug uses autoround-int4-fp8ple instead. Booted on
+    # vLLM's day-0 Qwen4 image at TP=2 (two 3090s) on 2026-12-08 as the FP8 reference
+    # for the narration-loop A/B.
     size_gb: 60.2
     format: fp8
     status: incubating
@@ -242,7 +239,7 @@ weights:
     # 94890df0 (2026-12-07): Qwen's updated MTP layer (only model_extra_tensors.safetensors, the card and the build
     # record changed; 5c860bf0 has the previous MTP)
     revision: 94890df033ac16534955285550e784ce76967b57
-    engine: vllm-qwen4
+    engine: vllm
     kind: main
     verify_glob: '*.safetensors'
     files:
@@ -276,7 +273,7 @@ weights:
       - tokenizer-compat/chat_template.jinja
       - tokenizer-compat/tokenizer.json
       - tokenizer-compat/tokenizer_config.json
-    manual_note: "🐣 club-3090's AutoRound W4A16 of Qwen4-35B-A3B (int4 g128 symmetric, 200 iterations, 512 × 2048-token pile-10k samples; the n-gram table, PLE projections, sparse-attention indexer and hyper-connection mixers kept unquantized), with Qwen's own FP8 n-gram table (from Qwen/Qwen4-35B-A3B-FP8) in place of the BF16 one: 42.4 GB. Published at wasifb/Qwen4-35B-A3B-AutoRound-W4A16 (Apache-2.0, as the base model; not gated). The vllm-qwen4 slug serves it W4A8 through humming, with a config overlay that keeps the indexer out of humming. The qengine/qwen4-35b-a3b-*-autoround slugs convert it at their first start into qwen4-35b-a3b-autoround-int4-fp8ple-qengine/ (about 40 GB more; models/qwen4-35b-a3b/qengine/patches/qengine-convert/)."
+    manual_note: "🐣 club-3090's AutoRound W4A16 of Qwen4-35B-A3B (int4 g128 symmetric, 200 iterations, 512 × 2048-token pile-10k samples; the n-gram table, PLE projections, sparse-attention indexer and hyper-connection mixers kept unquantized), with Qwen's own FP8 n-gram table (from Qwen/Qwen4-35B-A3B-FP8) in place of the BF16 one: 42.4 GB. Published at wasifb/Qwen4-35B-A3B-AutoRound-W4A16 (Apache-2.0, as the base model; not gated). The vLLM slug serves it W4A8 through humming, with a config overlay that keeps the indexer out of humming. The qengine/qwen4-35b-a3b-*-autoround slugs convert it at their first start into qwen4-35b-a3b-autoround-int4-fp8ple-qengine/ (about 40 GB more; models/qwen4-35b-a3b/qengine/patches/qengine-convert/)."
   autoround-int4-fp8ple-qengine:
     path: qwen4-35b-a3b-autoround-int4-fp8ple-qengine
     local_subdir: qwen4-35b-a3b-autoround-int4-fp8ple-qengine

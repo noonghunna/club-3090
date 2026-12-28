@@ -778,6 +778,11 @@ arch_model_xref:
     model_slugs: [qwen3.6-35b-a3b]
     trust_remote_code: false
     trust_remote_code_evidence: "qwen3.6-35b-a3b weights config.json (qwen3.6-35b-a3b-autoround-int4) has architectures=[Qwen3_5MoeForConditionalGeneration], auto_map absent, no *modeling*.py shipped -> built-in class"
+  Qwen4MoeForConditionalGeneration:
+    family: qwen4-moe
+    model_slugs: [qwen4-35b-a3b]
+    trust_remote_code: false
+    trust_remote_code_evidence: "qwen4-35b-a3b weights config.json (qwen4-35b-a3b-autoround-int4-fp8ple) has architectures=[Qwen4MoeForConditionalGeneration], auto_map absent -> built-in class; vllm/qwen4-35b-a3b-single-fast serves it without --trust-remote-code"
   Gemma4ForConditionalGeneration:
     family: gemma4-swa-dense
     model_slugs: [gemma-4-31b]

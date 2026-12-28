@@ -39,8 +39,8 @@
 # Why unsloth UD-Q4_K_M: the arch is `Qwen4MoeForConditionalGeneration`
 # (56.82B params, bf16 113.68 GB). When this slug was added (2026-12-04) vLLM couldn't
 # run it: the repo's `vllm-stable` pin (v0.34.0) knows `Qwen4Exp*` (Qwen3.8-Flash-Next),
-# not `Qwen4Moe*`. vllm#71659 "[Model] Add Qwen4 MoE" has since merged to vLLM main, in no
-# release yet (docs/UPSTREAM.md); the vllm-qwen4 engine runs it from vLLM's day-0 image,
+# not `Qwen4Moe*`. vllm#71659 "[Model] Add Qwen4 MoE" is in vLLM since v0.36.0
+# (docs/UPSTREAM.md) and vllm/qwen4-35b-a3b-single-fast runs on it,
 # and QEngine, Strata and Project Maya slugs followed. This slug is the llama.cpp + GGUF
 # route. unsloth bakes the MTP head INTO
 # the main file (no sidecar to fetch — ggml-org's quants need one), and publishes
