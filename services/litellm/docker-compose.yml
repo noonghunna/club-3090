@@ -3,6 +3,9 @@ services:
     image: ghcr.io/berriai/litellm:v1.100.3
     container_name: litellm
     restart: unless-stopped
+    depends_on:
+      litellm-db:
+        condition: service_healthy
     ports:
       - "4000:4000"
     volumes:
@@ -28,6 +31,19 @@ services:
       # Bare pass-through: `- LITELLM_LOG=${LITELLM_LOG:-}` would set it to the EMPTY
       # string instead of leaving it unset. Toggle with scripts/litellm-log.sh on|off.
       - LITELLM_LOG
+      # No-key-no-AI policy (owner 2026-12-17): serve no unauthenticated surface.
+      # Kills the Swagger UI at /, /redoc and /openapi.json — the only keyless 200s
+      # the proxy had. All /v1/* routes still 401 without a valid key; health
+      # endpoints (/health/*) stay open for the local gpu-mode liveness probes.
+      - NO_DOCS=true
+      - NO_REDOC=true
+      - NO_OPENAPI=true
+      # Trust X-Forwarded-For from the Cloudflare Tunnel host (.23) so the access
+      # log records the real WAN client IP instead of the tunnel peer. uvicorn's
+      # proxy_headers is ON by default; this only widens the trusted reverse-proxy
+      # peer list. ONLY the tunnel host belongs here - trusting the whole LAN would
+      # let any host spoof X-Forwarded-For. Update if the tunnel host changes.
+      - FORWARDED_ALLOW_IPS=192.168.1.23
     # Keys for this rig's own routes (litellm/config.local.yaml in your club-3090
     # config dir, e.g. a cloud endpoint's `api_key: os.environ/MY_KEY`), saved in
     # ~/.config/club-3090/secrets.env: `bash scripts/settings.sh set MY_KEY=…`.
@@ -53,3 +69,28 @@ services:
       options:
         max-size: "50m"
         max-file: "3"
+
+  # Per-user key store for LiteLLM (the /key/* endpoints, spend + budget tracking).
+  # This is what lets you issue individual, revocable, budget-capped keys — e.g. for an
+  # external client — instead of handing out the shared master. It is enabled purely by
+  # DATABASE_URL (set in the gitignored ./local.env, loaded by both services); the data
+  # persists in the litellm-db-data volume. `gpu-mode gateway` starts/recreates this
+  # service together with litellm (litellm waits for it to be healthy via depends_on).
+  litellm-db:
+    image: postgres:16-alpine
+    container_name: litellm-db
+    restart: unless-stopped
+    env_file:
+      - path: ./local.env
+        required: false
+    volumes:
+      - litellm-db-data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U litellm -d litellm"]
+      interval: 5s
+      timeout: 5s
+      retries: 12
+      start_period: 10s
+
+volumes:
+  litellm-db-data:
