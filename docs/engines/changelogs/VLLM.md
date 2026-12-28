@@ -1,0 +1,58 @@
+# vLLM: release notes per pin
+
+What each vLLM pin changes for the catalog's `vllm-stable` slugs, from v0.36.0. The engine page, [VLLM.md](../VLLM.md), keeps
+the current state: the settings, the measurements and the traps. Earlier pins are the dated "vLLM stable pin" rows in
+[UPSTREAM.md](../../UPSTREAM.md) and the engine profile's `# pin-earlier:` line
+(`scripts/lib/profiles/engines/vllm-stable.yml`).
+
+## v0.36.0 (pinned 2026-12-28; rollback v0.34.0)
+
+`vllm/vllm-openai:v0.36.0`, index digest `sha256:690e6f53…`, built from `770a0d5ea` (the image's revision label). It brings in
+v0.35.0 too, which was never pinned here. Image: CUDA 13.0 → 13.2, Python 3.12 → 3.14, FlashInfer 0.7.6.post1, humming-kernels
+0.1.20; PyTorch stays 2.14.0. It runs on the reference rig's 610.57.04 driver.
+
+**What reaches our slugs** (from the release notes and the source; not measured here unless "Boots" says so):
+- **Prefix cache with the MTP drafter** (`#66234`). Until v0.34.0 a cache hit had to give up its last block, because the hidden
+  state there could come from rejected draft tokens. Each block's hash now also covers the next token, so a hit proves the
+  boundary. This replaces the mechanism our `vllm-pr48375` patch repaired.
+- **Hybrid models resume from the cache in one prefill pass instead of three** when the hit ends inside a block (`#66938`), and
+  states a decode has passed are kept (`#67053`). With many users at once those extra states can cause preemptions (upstream issue
+  `#74863`, open); `--prefix-cache-retention-interval None` avoids it. One user at a time doesn't meet it.
+- **GDN layers:** faster convolution in prefill (`#69135`), faster MTP decode with 16-bit states (`#69065`), and draft checks of up to 16 tokens in one
+  fused step (`#70253`).
+- **DFlash2:** query/key normalisation, rotary embedding and KV writes run as one kernel (`#72349`).
+- **Sampling:** an exact top-k / top-p sampler that upstream measures at about three times the speed (`#66792`).
+- **Media URLs** that can't be reached return HTTP 422 after retries, and an out-of-range `top_k` returns HTTP 400.
+- **Kernel choice on a 3090 is unchanged:** INT4 runs on Marlin, `W4A8=1` on humming, FP8 weights on Marlin.
+
+**Patches.** The DFlash2 slugs' FA2 FP8-KV kernels are built for one PyTorch, CUDA and Python, so our fork builds them again in
+this image; every check of its README passes on RTX 3090s. Two installers had `python3.12` in a path and now find the installed
+vLLM, and the humming one accepts a changed line. `vllm-pr48375` prints `not needed` and changes nothing: with only its path fixed
+it still applied, and the first prefix-cache lookup then failed with a `NameError`. The effort-budget, FlashInfer and
+drafter patches apply as before. The upstream fixes behind the remaining patches are all still open.
+
+**Flags:** the command lines of 61 composes, 1,694 flags, parse on the new image. Gone upstream: `--mamba-cache-mode`,
+`--disable-cascade-attn` and `--log-config-file`; no compose passes them. `--no-enable-extensible-kv-cache` stays.
+
+**Newly in a release, not moved here:** Qwen4 (`#71659`) and Inkling 2 Mini on RTX 3090s, with opt-in FP8 KV (`#69028`, `#69165`,
+`#70581`). Their slugs stay on `vllm-qwen4` and `vllm-inkling` until they have been booted on this image.
+
+**Boots** (2026-12-28; two RTX 3090s with NVLink, 230 W a card, custom all-reduce off; each its own start through `switch.sh`,
+`bench.sh` first, then `verify-full`: all pass, vision 4/4, no error lines, no restarts):
+
+| Slug | Narrative / code, tok/s | Prefill at 10K / 90K, tok/s | KV pool | Draft acceptance length |
+|---|---|---|---|---|
+| `vllm/qwen38-27b-dual-ultrafast` (DFlash2, the rebuilt kernels) | 142.8 / 254.4 | 3,721 / 2,362 | 546,981 tokens | 3.89 in the bench, 3.71 in verify-full |
+| `vllm/qwen38-27b-dual-fast` (MTP) | 103.2 / 142.2 | 3,602 / 2,191 | 598,589 tokens (602,678 on v0.34.0) | 3.50 in the bench, 2.93 in verify-full |
+
+There is no v0.34.0 bench of either slug on these cards, so this is not a before and after.
+
+On `dual-fast`, with MTP and the prefix cache both on, questions about an 18,000-token list were asked with and without a cache
+hit: 16 of 16 right each way, tool calls included, in 1.4 s from the cache against 5.8 s without.
+A temperature-0 answer can still be worded differently when it comes from the cache. That is not a wrong cached state: on this
+slug the first token's probabilities move more when the same prompt is prefilled in other chunks with no cache at all (0.20 mean
+total variation over four prompts) than on a full cache hit (0.08), while two identical cold runs agree exactly.
+
+**Not booted on this pin:** the one-card, multi-card and FP8-weights slugs, ThinkingCap, Qwen3.6, Gemma, Nanbeige and Nemotron.
+On a 24 GB card `vllm/qwen38-27b-single-fast`, the one-slug rule's pick, runs without a drafter, so it would not have shown the
+prefix-cache change; `dual-fast` was booted instead.

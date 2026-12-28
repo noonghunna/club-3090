@@ -202,7 +202,7 @@ has   "crash: the tail points at the boot block"       "$REPORT_OUT" "the boot n
 # --- 5. negative control: vLLM keeps its own boot block, no QEngine section ---------------------------
 printf '%s\n' "INFO 11-19 09:00:00 [api_server.py:1] vLLM API server version 0.34.0" \
   "INFO 11-19 09:00:01 [core.py:1] Initializing a V1 LLM engine" > "$TMP/vllm.log"
-inspect_json "$TMP/vllm.json" "vllm/vllm-openai:v0.34.0"
+inspect_json "$TMP/vllm.json" "vllm/vllm-openai:v0.36.0"
 run_report vllm-qwen38-27b-dual "$TMP/vllm.log" "$TMP/vllm.json"
 has   "vLLM: keeps the first-200-lines block"          "$REPORT_OUT" "### Full boot log (first 200 lines)"
 hasnt "vLLM: no QEngine state section"                 "$REPORT_OUT" "Container engine state (QEngine)"

@@ -22,6 +22,10 @@ This is what the repo's [Quick start](../../README.md#quick-start) ships. Everyt
 
 ---
 
+Release notes per pin, with the boots: [changelogs/VLLM.md](changelogs/VLLM.md).
+
+---
+
 ## Quick recipe
 
 The README's [Quick start](../../README.md#quick-start) is the canonical recipe: clone club-3090, run `scripts/setup.sh` to pick a model and fetch its weights, then `scripts/launch.sh` to pick a config for your GPUs and boot it. `scripts/switch.sh --list` shows every vLLM slug this machine can run.

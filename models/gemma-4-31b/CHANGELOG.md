@@ -2,6 +2,10 @@
 
 Dated history for Gemma 4 31B profiles in this repository.
 
+## 2026-12-28 — the `vllm-stable` slugs move to v0.36.0
+
+The image default moves from v0.34.0 to v0.36.0 (v0.35.0 skipped). No setting changed. Not booted on v0.36.0.
+
 ## 2026-07-28 — Official Google QAT W4A16 TP=4 profile ([#814](https://github.com/noonghunna/club-3090/issues/814))
 
 Added `vllm/gemma-31b-multi-google-qat-w4a16`, using `google/gemma-4-31B-it-qat-w4a16-ct` on four RTX 3090s with stock vLLM v0.25.1, BF16 KV, native 262,144 context, and Google's official Gemma assistant drafter at MTP n=2.

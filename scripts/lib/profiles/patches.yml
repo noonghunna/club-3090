@@ -43,7 +43,7 @@ patches:
     capability: fa2-fp8kv-sm86
     foundational: false
     upstream:
-      ref: noonghunna/fa2-fp8kv-sm86@d9565af1d48b161035d40c25899cdcbf53b6bddb
+      ref: noonghunna/fa2-fp8kv-sm86@c7cb1187f65e946483f6fad68607b3e6446ea850
       status: experimental
       drop_when: "Stock vLLM provides a validated SM86 FA2 FP8 KV path."
     status: verified
@@ -681,7 +681,7 @@ patches:
       invoked_before: vllm-serve
     drift_guard:
       kind: boot
-      check: "Entrypoint runs install.sh before serve; boot log '[51581] applied: DFlash fused-KV slice now dequantizes qkv_proj' (first boot) or '[51581] already patched (idempotent no-op)'. Anchor drift -> REFUSE (exit 1), deliberately fail-closed: an unpatched fused-KV path on a quantized drafter can corrupt silently rather than crash, so a silent half-wire is the one outcome we must not allow. Anchors verified inside the real vllm/vllm-openai:v0.29.0 image 2026-09-12 (apply + idempotent re-run + ast.parse)."
+      check: "Entrypoint runs install.sh before serve; boot log '[51581] applied: DFlash fused-KV slice now dequantizes qkv_proj' (first boot) or '[51581] already patched (idempotent no-op)'. Anchor drift -> REFUSE (exit 1), deliberately fail-closed: an unpatched fused-KV path on a quantized drafter can corrupt silently rather than crash, so a silent half-wire is the one outcome we must not allow. Anchors verified inside the real vllm/vllm-openai:v0.29.0 image 2026-09-12 (apply + idempotent re-run + ast.parse), and on v0.36.0 2026-12-28; the installer locates the installed vLLM, because the image moved from Python 3.12 to 3.14 in v0.35.0."
     capability: dflash2-quantized-drafter
     foundational: false
     upstream:
@@ -729,15 +729,15 @@ patches:
       note: "Idempotent, anchor-based (class MambaManager + the max_num_blocks line; anchors verified byte-stable on v0.25.1 AND v0.27.1 - re-verified 2026-08-16 by running install.sh inside the v0.27.1 image and diffing MambaManager.find_longest_cache_hit: stock still references drop_eagle_block ONLY in the signature, never in the body, so vllm#43559 is LIVE on v0.27.1 and this patch is still required). Failure policy: anchor drift -> boot REFUSED (exit 1 in entrypoint) - never a silent half-wire, because a user who flipped PREFIX_CACHE_ARG on a re-pinned image would otherwise serve the vulnerable path while the compose claims the fix. Wired ONLY on the pair-capable composes (ship an actual --speculative-config MTP arg + the PREFIX_CACHE_ARG seam): the 5 qwen MTP composes + tess w4a16 (seam added with the wiring). The seam-only no-MTP composes (35b-a3b trio, minimal, dual/nvfp4-mtp) are NOT wired - prefix-cache-alone is clean (the corruption needs the PAIR)."
     drift_guard:
       kind: boot
-      check: "Entrypoint runs install.sh before serve; boot log contains '[pr48375] applied' (first boot) or '[pr48375] already patched' (warm layer). Anchor drift -> '[pr48375] REFUSE' + container exit 1 (never serves). Runtime (prefix caching is the DEFAULT on these composes since 2026-07-17): post-agent held-prefix tool-call probes stay clean AND vllm:prefix_cache_hits_total grows (the #710 probe-validity rule)."
+      check: "Entrypoint runs install.sh before serve; boot log contains '[pr48375] applied' (first boot) or '[pr48375] already patched' (warm layer); on vLLM v0.35.0 and later '[pr48375] not needed' (nothing changed, see upstream.drop_when). Anchor drift -> '[pr48375] REFUSE' + container exit 1 (never serves). Runtime (prefix caching is the DEFAULT on these composes since 2026-07-17): post-agent held-prefix tool-call probes stay clean AND vllm:prefix_cache_hits_total grows (the #710 probe-validity rule)."
       on_fail: boot-refused
     status: verified
     capability: mtp-prefix-cache-safety
     foundational: false
     upstream:
-      ref: "vllm#43559 (bug; upstream-reproduced ~20% acc drop on 35B-A3B) / vllm#48375 (fix PR, OPEN — this vendors its 9-line delta)"
+      ref: "vllm#43559 (bug; upstream-reproduced ~20% acc drop on 35B-A3B) / vllm#48375 (fix PR, OPEN — this vendors its 9-line delta) / vllm#66234 (merged, in v0.35.0: removes drop_eagle_block; each block hash also covers the next token, so a hit proves the boundary)"
       status: local-vendored
-      drop_when: "vllm#48375 merges upstream AND the vllm-stable pin moves past it -> remove the 6 compose mounts + entrypoint calls + the patch dir; retire this row (re-run the #710 probe protocol on the new pin first)."
+      drop_when: "Inert since the v0.36.0 pin (2026-12-28): vllm#66234 replaced the mechanism, and the installer reports 'not needed' and changes nothing. Before that check the text still applied on v0.36.0 and the first prefix-cache lookup raised NameError. The mounts stay while v0.34.0 is the rollback and vllm/qwen38-flash-next-dual is held on v0.33.0; once neither holds, remove the mounts, the entrypoint calls, the patch dir and this row."
 
   - id: vllm-dflash2-backport
     # DFlash2 external-drafter support: the v0.27.1 BACKPORT of upstream
@@ -1065,7 +1065,7 @@ patches:
     status: verified
 
   - id: vllm-humming-w4a8
-    # W4A8 (int4 weights, int8 activations) from vLLM v0.34.0, which removed Marlin's
+    # W4A8 (int4 weights, int8 activations) from vLLM v0.34.0 on (v0.36.0 checked), which removed Marlin's
     # 8-bit activations (#65542; replaces qwen-w4a8-int8-act). Two fixes for humming
     # on AutoRound checkpoints plus a one-line int8 log (README in the patch dir).
     model: [qwen3.8-27b, thinkingcap-qwen3.8-27b, thinkingcap-27b]

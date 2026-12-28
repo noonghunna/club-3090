@@ -1,4 +1,4 @@
-"""W4A8 on vLLM v0.34.0's humming backend, for AutoRound INT4 checkpoints.
+"""W4A8 on vLLM's humming backend (v0.34.0 and later), for AutoRound INT4 checkpoints.
 
 v0.34.0 removed Marlin's 8-bit activations (vllm#65542). W4A8 is now
 `--quantization humming` with VLLM_HUMMING_INPUT_QUANT_CONFIG='{"dtype":"int8"}'.
@@ -39,7 +39,11 @@ import sys
 
 MARK = "# club3090 humming-w4a8"
 
-SWAP = "                    self.__class__ = UnquantizedLinearMethod  # type: ignore\n"
+# Up to v0.35.0 the swap carries a trailing "# type: ignore"; v0.36.0 dropped it.
+SWAPS = (
+    "                    self.__class__ = UnquantizedLinearMethod  # type: ignore\n",
+    "                    self.__class__ = UnquantizedLinearMethod\n",
+)
 INIT = (
     "                    # The class swap skips __init__, which sets _gemm_impl.\n"
     f"                    UnquantizedLinearMethod.__init__(self)  # type: ignore {MARK}\n"
@@ -97,19 +101,21 @@ def main() -> int:
         return 2
     out = src
     fatal = False
+    swaps = [s for s in SWAPS if out.count(s) == 1]
 
     # 1. fallback init (vllm#68202)
     if INIT in out:
         print("[humming-w4a8] fallback init: already applied")
-    elif out.count(SWAP) == 1:
-        tail = out.split(SWAP, 1)[1].split("\n", 3)
+    elif len(swaps) == 1:
+        swap = swaps[0]
+        tail = out.split(swap, 1)[1].split("\n", 3)
         if any("UnquantizedLinearMethod.__init__(self)" in line for line in tail[:3]):
             print("[humming-w4a8] fallback init: already fixed upstream, skipped")
         else:
-            out = out.replace(SWAP, SWAP + INIT, 1)
+            out = out.replace(swap, swap + INIT, 1)
             print("[humming-w4a8] fallback init: applied (vllm#68202)")
     else:
-        print(f"[humming-w4a8] FATAL: fallback-swap anchor found {out.count(SWAP)} times, "
+        print(f"[humming-w4a8] FATAL: fallback-swap anchor found {sum(map(out.count, SWAPS))} times, "
               "expected 1 (drifted vLLM?)", file=sys.stderr)
         fatal = True
 

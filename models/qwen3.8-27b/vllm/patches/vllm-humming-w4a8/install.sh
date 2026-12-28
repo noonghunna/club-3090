@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# W4A8 on vLLM v0.34.0's humming backend (int4 AutoRound weights, int8 activations).
+# W4A8 on vLLM's humming backend, v0.34.0 and later (int4 AutoRound weights, int8 activations).
 #
 # The compose entrypoint runs this only when W4A8 selects `--quantization humming`.
 # apply.py patches the installed vLLM in place:

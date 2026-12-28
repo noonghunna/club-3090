@@ -2,6 +2,12 @@
 
 Dated history for Qwen3.6-27B configs in this repo. Combines the single-card and dual-card timelines (both were previously separate repos; consolidated here 2026-04-28).
 
+## 2026-12-28 — vLLM slugs move to v0.36.0
+
+The `vllm-stable` slugs move from v0.34.0 to v0.36.0 (v0.35.0 skipped). `vllm-pr48375-mamba-drop-eagle-block` no longer changes
+anything there: vLLM replaced the mechanism it fixed (vllm#66234), and the installer now steps aside. No setting changed, and
+none of these slugs was booted on v0.36.0 (the weights are not on the reference rig).
+
 ## 2026-12-28 — `llamacpp/default` and the `*/default` names are removed
 
 `llamacpp/default` was a second name for `llamacpp/mtp`, retired with it on 2026-08-12; use

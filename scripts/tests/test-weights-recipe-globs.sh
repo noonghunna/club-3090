@@ -182,7 +182,7 @@ llama_compose() {   # <path under compose/single/> <model file under /models> [d
 }
 vllm_compose() {    # <name> <folder under MODEL_DIR>
   mkdir -p "$R/models/fxg/vllm/compose/single/$1"
-  printf 'services:\n  fx:\n    image: vllm/vllm-openai:v0.34.0\n    command: >\n      --model /root/.cache/huggingface/%s\n' \
+  printf 'services:\n  fx:\n    image: vllm/vllm-openai:v0.36.0\n    command: >\n      --model /root/.cache/huggingface/%s\n' \
     "$2" > "$R/models/fxg/vllm/compose/single/$1/base.yml"
   echo "models/fxg/vllm/compose/single/$1/base.yml"
 }
