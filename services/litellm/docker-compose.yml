@@ -28,6 +28,14 @@ services:
       # Bare pass-through: `- LITELLM_LOG=${LITELLM_LOG:-}` would set it to the EMPTY
       # string instead of leaving it unset. Toggle with scripts/litellm-log.sh on|off.
       - LITELLM_LOG
+      # Serve no API description without a key. By default the proxy answers keyless
+      # with its Swagger UI at /, ReDoc at /redoc and the full schema at /openapi.json
+      # (every route, the admin /key/* ones included). With these set, those two paths
+      # return 404 and / returns only "LiteLLM: RUNNING". /v1/* still needs the key, and
+      # /health/* stays open for gpu-mode's liveness probes.
+      - NO_DOCS=true
+      - NO_REDOC=true
+      - NO_OPENAPI=true
     # Keys for this rig's own routes (litellm/config.local.yaml in your club-3090
     # config dir, e.g. a cloud endpoint's `api_key: os.environ/MY_KEY`), saved in
     # ~/.config/club-3090/secrets.env: `bash scripts/settings.sh set MY_KEY=…`.
