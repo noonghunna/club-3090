@@ -223,7 +223,7 @@ Behavioural quality (above) and operational health split cleanly. Run one of eac
 everything with nothing run twice:
 
 ```bash
-bash scripts/report.sh --full     # ~43 min: verify + stress + soak + bench + agentic, redacted
+bash scripts/report.sh --full     # ~48 min: verify + stress + soak + bench + agentic + concurrency, redacted
 ```
 
 ⚠️ **Don't pair `rebench-full.sh` with `report.sh --full`** — rebench re-runs the same operational
@@ -240,7 +240,7 @@ progress and nothing readable if you interrupt it. Do
 
 ## Running a full eval — two non-overlapping passes
 
-**Behavioral quality** (the 8-pack) and **operational health** (verify / stress / soak / bench / agentic) split cleanly. Run one of each — together they cover everything with nothing run twice:
+**Behavioral quality** (the 8-pack) and **operational health** (verify / stress / soak / bench / agentic / concurrency) split cleanly. Run one of each — together they cover everything with nothing run twice:
 
 **One-time setup (quality):** the suite wraps `benchlocal-cli`; three of the eight packs (bugfind-15, cli-40, hermesagent-20) run inside Docker sandboxes that build once:
 
@@ -258,7 +258,7 @@ bash benchlocal-cli/tools/build-sandboxes.sh   # ~30 GB free; `docker system pru
    bash scripts/quality-test.sh --full --enable-thinking   # reasoning ON
    ```
    ⚠️ **Match the reasoning mode to the leg — in both directions.** Reasoning-ON leg: boot the compose with reasoning parsing on (`REASONING=on` for llama.cpp composes, `--reasoning-parser` for vLLM) so `<think>` lands in `reasoning_content`, not the graded answer. Reasoning-OFF leg: boot with reasoning parsing off — leaving `REASONING=on` up makes the server force reasoning on every request, so the "no-thinking" leg silently becomes a second thinking leg (both arms score alike and the A/B reads as a clean, legitimate null). benchlocal-cli flags both failure modes automatically: per-pack `thinking_validity` in the saved JSON, and `--strict-thinking` for a CI exit code (a first-class wrapper flag — `quality-test.sh --full --no-thinking --strict-thinking`; any other benchlocal-cli flag the wrapper doesn't name goes after `--`, e.g. `-- --retry-runaways`).
-2. **Operational health:** `bash scripts/report.sh --full` (~43 min; redacted, paste-ready bundle — verify + stress + soak + bench + agentic).
+2. **Operational health:** `bash scripts/report.sh --full` (~48 min; redacted, paste-ready bundle — verify + stress + soak + bench + agentic + concurrency).
 
 **Don't pair `rebench-full.sh` with `report.sh --full`** — rebench re-runs the same operational gates (verify/bench/agentic/concurrency/stress/soak), so it *replaces* `report.sh --full` rather than complementing it. Pick by goal: `rebench-full --with-8pack-thinking=both` when you want one synthesized `REPORT.md` (quant A/B, BENCHMARKS row); the two-pass split above when you want the paste-ready cross-rig bundle. Since #805, rebench runs the **agentic curve and the concurrency rungs itself** (steps 1b/1c), so there is nothing left to top up with `report.sh --agentic` — it would just re-measure. The user-facing version is [`docs/RUN_EVALS.md`](RUN_EVALS.md) (per-engine thinking switches, the SGLang instruct-leg trap, why each flag); announcements link it via [`docs/ANNOUNCEMENT_TEMPLATE.md`](ANNOUNCEMENT_TEMPLATE.md) §7 "Run the evals". Keep the three in step when the recipe changes.
 

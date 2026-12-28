@@ -2,7 +2,7 @@
 # Shared scaffolding for the report.sh stage-gating tests (#813, #830).
 #
 # Builds a throwaway repo root containing the REAL scripts/report.sh plus
-# scripted stand-ins for the five stage scripts, boots a stub endpoint whose
+# scripted stand-ins for the stage scripts, boots a stub endpoint whose
 # liveness the stubs can revoke mid-run, and runs report.sh against it. No GPU,
 # no engine, no container.
 #

@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # served-slots.sh — the ONE served-slot-count detector (#1577). Sourced by
-# rebench-full.sh (its concurrency step) and concurrency-probe.sh (#818).
+# rebench-full.sh (its concurrency step), report.sh (--concurrency) and concurrency-probe.sh (#818).
 #
 # rebench-full.sh used to carry a private, narrower copy of the probe's detector
 # with no SGLang sources, so an SGLang endpoint reached by --url fell back to the
@@ -25,6 +25,9 @@
 #
 #   concurrency_slots_marker FILE SLOTS SOURCE RUNGS OVERRIDE
 #     writes the record rebench-full.sh's summary and rebench-report.py read.
+#   concurrency_ladder PROBE URL CONTAINER MARKER
+#     the N=1 control + N=2/4 rungs, capped at the served slots: the concurrency step of
+#     rebench-full.sh and report.sh. Writes MARKER; non-zero when a rung did not pass.
 #   concurrency_slots_note FILE
 #     prints the one-line warning for a run whose N>1 rungs were skipped, or nothing.
 
@@ -135,6 +138,55 @@ concurrency_slots_marker() {
     echo "rungs=${rungs}"
     echo "override=${override}"
   } > "$file"
+}
+
+# Rungs above the served slot count would measure QUEUE WAIT and report it as concurrency (the #818
+# mislabeling), so they are dropped with the reason stated. MODEL and CONCURRENCY_* come from the env.
+concurrency_ladder() {
+  local probe="$1" url="$2" container="$3" marker="$4" slots="" src="" hit="" rungs=(1) n
+  hit="$(served_slots "$url" "$container")"
+  if [[ -n "$hit" ]]; then
+    slots="${hit%%$'\t'*}"; src="${hit#*$'\t'}"
+  fi
+
+  if [[ -z "$slots" ]]; then
+    # Not fatal here (unlike concurrency-probe.sh's own detection, which gates a
+    # validation verdict) — but we will not INVENT rungs the server may not have.
+    # vLLM reports no slot count over HTTP, so this is the normal outcome for a vLLM
+    # endpoint reached by --url: say so here and in the callers' reports (#1577).
+    echo "[concurrency] served slot count undetected (no container flag; no /get_server_info or /props slot count — vLLM exposes none over HTTP)."
+    echo "[concurrency] running the N=1 control only — pass CONCURRENCY_RUNGS='1 2 4' to override."
+    slots=1; src="undetected"
+  else
+    echo "[concurrency] served slots: ${slots} (detected: ${src})"
+  fi
+
+  for n in 2 4; do
+    if [[ "$n" -le "${slots:-1}" ]]; then rungs+=("$n"); else
+      echo "[concurrency] rung N=${n} dropped — above the served slot count (${slots}); it would measure queue wait, not concurrency."
+    fi
+  done
+  # Explicit override wins over detection, for a server whose slots we can't read.
+  local override=0
+  if [[ -n "${CONCURRENCY_RUNGS:-}" ]]; then
+    read -ra rungs <<<"$CONCURRENCY_RUNGS"
+    echo "[concurrency] rungs overridden: ${rungs[*]}"
+    override=1
+  fi
+  concurrency_slots_marker "$marker" \
+    "$( [[ "$src" == "undetected" ]] && echo undetected || echo "$slots" )" "$src" "${rungs[*]}" "$override"
+
+  local rc=0
+  for n in "${rungs[@]}"; do
+    echo
+    echo "───────────────── concurrency rung N=${n} ─────────────────"
+    URL="$url" MODEL="${MODEL:-}" CONCURRENCY="$n" \
+      PROMPT_TOKENS="${CONCURRENCY_PROMPT_TOKENS:-256}" \
+      GEN_TOKENS="${CONCURRENCY_GEN_TOKENS:-256}" \
+      ROUNDS="${CONCURRENCY_ROUNDS:-3}" \
+      bash "$probe" || rc=$?
+  done
+  return "$rc"
 }
 
 concurrency_slots_note() {

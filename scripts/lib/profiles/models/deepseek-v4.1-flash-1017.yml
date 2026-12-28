@@ -46,26 +46,28 @@ weights:
   ista-iq2-xxs:
     path: deepseek-v4.1-flash-1017-gsq-rco-gguf
     # ISTA's repo is flat (one folder, every quant's shards at its root) and the Engram file must sit beside the
-    # shards: local_subdir is that folder, and `files:` scopes the fetch to this quant's 4 shards + the Engram file
+    # shards: local_subdir is that folder, and `files:` scopes the fetch to this quant's 5 shards + the Engram file
+    # (shard 6 of the split; Maya reads it under its own name, so llama.cpp's link to it isn't needed)
     # (the repo also holds IQ1_M and IQ2_XS, ~400 GB more).
     local_subdir: deepseek-v4.1-flash-1017-gsq-rco-gguf
     size_gb: 248.83
     format: gguf
     status: incubating
     hf_repo: ISTA-DASLab/DeepSeek-V4.1-Flash-1017-GSQ-RCO-GGUF
-    revision: 85d6710fd54b2a54974f0943a24bd90db3f43388
-    shards: 4
+    revision: 5e042f7dedce05f1e0acc940ada7a72e4d100ea9   # re-released: the repo's earlier revisions are gone
+    shards: 5
     files:
-      - DeepSeek-V4.1-Flash-1017-GSQ-RCO-IQ2_XXS-00001-of-00004.gguf
-      - DeepSeek-V4.1-Flash-1017-GSQ-RCO-IQ2_XXS-00002-of-00004.gguf
-      - DeepSeek-V4.1-Flash-1017-GSQ-RCO-IQ2_XXS-00003-of-00004.gguf
-      - DeepSeek-V4.1-Flash-1017-GSQ-RCO-IQ2_XXS-00004-of-00004.gguf
+      - DeepSeek-V4.1-Flash-1017-GSQ-RCO-IQ2_XXS-00001-of-00006.gguf
+      - DeepSeek-V4.1-Flash-1017-GSQ-RCO-IQ2_XXS-00002-of-00006.gguf
+      - DeepSeek-V4.1-Flash-1017-GSQ-RCO-IQ2_XXS-00003-of-00006.gguf
+      - DeepSeek-V4.1-Flash-1017-GSQ-RCO-IQ2_XXS-00004-of-00006.gguf
+      - DeepSeek-V4.1-Flash-1017-GSQ-RCO-IQ2_XXS-00005-of-00006.gguf
       - DeepSeek-V4.1-Flash-Engram-IQ4_NL.gguf
-    # REQUIRED on a GGUF entry (verify_glob defaults to *.safetensors). One glob (no braces): the 4 shards and the
+    # REQUIRED on a GGUF entry (verify_glob defaults to *.safetensors). One glob (no braces): the 5 shards and the
     # Engram file; it would also match another ISTA quant's shards kept in the same folder (the hash check then
     # reads them too), but not other repos' files there (dspark-*.gguf, UD-Q8_K_XL/).
     verify_glob: "DeepSeek-V4.1-Flash-*.gguf"
-    manual_note: "🐣 ISTA-DASLab's GSQ-RCO quant: routed experts IQ1_M / IQ2_XXS / IQ2_XS by ISTA's own allocation (59.5 / 49.0 / 23.6 GB), dense weights Q5_K, the two Engram hash tables IQ4_NL in a shared 110.6 GB file. Served by the strata-maya engine's maya-ds4 (Project Maya v1.1.27 on reads it), which copies every CPU-side expert into RAM when it fits. The launcher SHA-256-checks the 5 files against its own table once (Maya's tables don't list this quant), then builds Maya's pack on the data volume. Text only."
+    manual_note: "🐣 ISTA-DASLab's GSQ-RCO quant: routed experts IQ1_M / IQ2_XXS / IQ2_XS by ISTA's own allocation (59.5 / 49.0 / 23.6 GB), dense weights Q5_K, the two Engram hash tables IQ4_NL in a shared 110.6 GB file. Served by the strata-maya engine's maya-ds4, which copies every CPU-side expert into RAM when it fits. The launcher SHA-256-checks the 6 files against its own table once (Maya's tables don't list this quant), then builds Maya's pack on the data volume. ISTA re-released the files in llama.cpp's own layout (the same quantized weights, other names and hashes): the repo's convert_ds41_upstream.py writes the current files from an older download (-of-00004 shards), so it needn't be downloaded again (ISTA's instructions, not run here). Text only."
   ud-iq3-s:
     path: deepseek-v4.1-flash-1017-gguf/UD-IQ3_S
     # local_subdir is the BUCKET: unsloth's repo keeps each quant in a folder of its own (UD-IQ3_S/), which

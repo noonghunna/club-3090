@@ -206,7 +206,7 @@
 
 services:
   llama-cpp-mimo-9b-single:
-    image: ${LLAMACPP_IMAGE:-ghcr.io/ggml-org/llama.cpp@sha256:e401af28fa80f68225d6190cec7e7d4c2743bb14cbfa0ec201a36abf12a4a620}
+    image: ${LLAMACPP_IMAGE:-ghcr.io/ggml-org/llama.cpp@sha256:e9f4537d3414ae273e082ca8c75fef8f317d741d4e81a86dc43316c1b2110e33}
     container_name: "${ESTATE_CONTAINER:-llama-cpp-mimo-9b-single}"
     restart: ${CLUB3090_RESTART:-unless-stopped}
     ports:
@@ -329,7 +329,7 @@ services:
       # ⚠️ Probe the container's ROUTABLE address, never loopback: an in-container
       # `curl localhost` stays up even when the bind address is wrong, and reads as
       # "the service is reachable" while every external client is refused (#1295).
-      test: ["CMD-SHELL", "curl -sf http://$${HOSTNAME}:8080/health || exit 1"]
+      test: ["CMD-SHELL", "curl -sf \"http://$${HOSTNAME:-$$(hostname)}:8080/health\" || exit 1"]
       interval: 30s
       timeout: 5s
       retries: 3

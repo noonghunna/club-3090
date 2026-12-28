@@ -241,3 +241,49 @@ pin. Not booted: neither slug's EXL3 weights are on the reference rig.
 The `qengine` pin moves from 2.0.0 to 2.1.0 (`2.1.0-vision`, `sha256:db4f3a45…`). `FLASH_MAX_SEQS` becomes the most conversations at once, and a slot takes memory only while its conversation is active (`FLASH_DYN_SLOTS=0` gives the fixed slots back; greedy output unchanged). Upstream, on two cards: one conversation +4.7 % / +7.1 % (narrative / code), 4 / 8 at once +27 % / +22 %. The composes change
 only their image pin and Engine line. Not booted on this bump (the one-slug rule boots
 `qengine/qwen4-35b-a3b-single-autoround`). Notes: `docs/engines/changelogs/QENGINE.md`.
+
+## 2026-12-19 — QEngine 2.5.0 for the `qengine/qwen38-flash-next-*` slugs
+
+The `qengine` pin jumps from 2.1.0 to 2.5.0 (`2.5.0-vision`, `sha256:f7c20574…`), four releases. For Flash-Next on two cards the gains are 2.4.0's faster batched decode (+5.4 % at 4 conversations, `FLASH_EC_PF`) and prefill (32K prompt 2.4 % faster), with code +10.9 % single-stream; 2.5.0 adds a two-card image-position fix and a lossless pause/resume. The composes change only their image pin and Engine line. Not booted on this bump (the one-slug rule boots `qengine/qwen4-35b-a3b-single-autoround`, which needs both GPUs). Notes: `docs/engines/changelogs/QENGINE.md`.
+
+## 2026-12-21 — QEngine 2.6.0 for the `qengine/qwen38-flash-next-*` slugs
+
+The `qengine` pin moves from 2.5.0 to 2.6.0 (`2.6.0-vision`, `sha256:038132e9…`, tag v2.6.0 `45a0b08b`). For Flash-Next upstream reports greedy text equal to 2.5.0's (4 of 4) and the same speed on three cards (+0.3 % one conversation, −0.7 % at four). Two defaults change with no compose change: the thinking-loop and cross-turn loop guards are now **off** on Flash-Next (upstream keeps them on only for Qwen4-35B-A3B; `QE_THINK_LOOP_GUARD=1` / `QE_LOOP_GUARD_TURNS=3` turn them on), and the archive of idle conversations (`FLASH_KV_ARCHIVE_GB`) is sized by host RAM, a third of what the engine's plan leaves and at least the old 48 GB (upstream: 48 → 52 GB on a 251 GiB machine). The archive comes on top of the slugs' declared host RAM, as before. Not booted on a Flash-Next slug (the bump's one boot was the Qwen4 AutoRound single); `docs/engines/changelogs/QENGINE.md` → 2.6.0.
+
+## 2026-12-22 — QEngine 2.6.1 for the `qengine/qwen38-flash-next-*` slugs
+
+The `qengine` pin moves from 2.6.0 to 2.6.1 (`2.6.1-vision`, `sha256:29620762…`, tag v2.6.1 `6696cefb`), a quick fix release for Mistral 5 Nano (a full K/V pool could stop the server; faster long conversations with `M5_KV=ram`). Upstream: "The other models are unchanged", so Flash-Next runs as on 2.6.0. The composes change only their image pin. Not booted on this bump (the one-slug rule boots `qengine/qwen4-35b-a3b-single-autoround`).
+
+## 2026-12-23 — QEngine 2.6.2 for the `qengine/qwen38-flash-next-*` slugs
+
+The `qengine` pin moves from 2.6.1 to 2.6.2 (`2.6.2-vision`, `sha256:bb737a03…`, tag v2.6.2 `ee290462`). The release is mostly about Mistral 5 Nano. Upstream says "The engines of the other models are unchanged", so Flash-Next runs on the same engine code as on 2.6.1.
+
+The shared server carries two tool-call fixes for the Qwen models:
+- a call whose opening tag lost its last character is now read, where before the agent stopped mid-task;
+- a command that only appears quoted, for example in a file about tool calls, is never handed to the client as a call.
+
+Upstream ran Flash-Next on the new server code: long prompt, second turn, tool call and four at once, 4 of 4. The composes change only their image pin. Not booted on this bump: the one-slug rule boots `qengine/qwen4-35b-a3b-single-autoround`.
+
+## 2026-12-23 — Strata 0.2.41 for the `strata/qwen3.8-flash-next-*` slugs
+
+The `strata` pin moves from 0.2.40 to 0.2.41 (`ghcr.io/niko1221/strata@sha256:c68fb8af…`, upstream `b931c306`, engine 0.1.93). The main Strata engine refreshes (0.1.91 -> 0.1.93), and every `strata` compose moves its fallback image line; the release notes name no Flash-Next-specific change. Not booted on this bump: the one-slug rule's pick is `strata/muse-glimmer-1.5-30b-iq3s-single`, which the bump bench-verified (`bench.sh` 66.28 / 108.26 decode, `verify-full` 8 pass / 0 fail / 3 skipped). Notes: `docs/engines/changelogs/STRATA.md` -> 0.2.41.
+
+## 2026-12-24 — QEngine 2.7.0 for the `qengine/qwen38-flash-next-*` slugs
+
+The `qengine` pin moves from 2.6.2 to 2.7.0 (`2.7.0-vision`, `sha256:dc3fe7ef…`, tag v2.7.0 `844c0708`). The release adds Muse Glimmer 1.5 and Mistral 5 Nano on one card. Upstream says "The engines of the older models did not change, except for DeepSeek's opt-in switch and Flash-Next's two log lines", so Flash-Next runs on the same engine code as on 2.6.2. Flash-Next's log now says when `FLASH_MTP_K` shortens a request's drafts (two log lines, contributed upstream).
+
+The shared server changes for every model with image input: it reads pictures only as JPEG, PNG, GIF, BMP, WebP or TIFF. In long conversations it prepares a new message without going through the whole history again. Upstream started, chatted with and ran a tool call on each older model on 2.7.0: right on all seven. The composes change only their image pin. Not booted on this bump: the one-slug rule boots `qengine/thinkingcap-qwen4-35b-a3b-single`.
+
+## 2026-12-24 — Strata 0.2.42 for the `strata/qwen3.8-flash-next-*` slugs
+
+The `strata` pin moves from 0.2.41 to 0.2.42 (`ghcr.io/niko1221/strata@sha256:ad485eaf…`, upstream `64056e7d`, engine 0.1.94). For Flash-Next the main engine now restores every expert slot it lent to a prompt, keeps saved conversations across restarts better, and tries a draft window that a cold start priced too high again after 16 rounds instead of 300. The composes change only their fallback image line. Not booted on this bump: the one-slug rule boots `strata/muse-glimmer-1.5-30b-iq3s-single` (`bench.sh` 51.22 / 86.74 decode, the same speed as on 0.2.41; `verify-full` 9 pass / 0 fail / 2 skipped). Notes: `docs/engines/changelogs/STRATA.md` -> 0.2.42.
+
+## 2026-12-26 — Strata 0.2.44 for the `strata/qwen3.8-flash-next-*` slugs
+
+The `strata` pin moves from 0.2.42 to 0.2.44 (`ghcr.io/niko1221/strata@sha256:c6a2b2c6…`, upstream `464a7bde`). Nothing changes for Flash-Next: its engine binary is byte-identical to 0.2.42's (0.1.94), and the release is about NemoChonk and Hy4.1-Flash. The composes change only their fallback image line. Not booted on this bump: the one-slug rule boots `strata/nemochonk-nano-95b-a7b-iq3s-single`. Notes: `docs/engines/changelogs/STRATA.md` -> 0.2.44.
+
+## 2026-12-26 — QEngine 2.7.1 for the `qengine/qwen38-flash-next-*` slugs
+
+The `qengine` pin moves from 2.7.0 to 2.7.1 (`2.7.1-vision`, `sha256:8998bcbc…`, tag v2.7.1 `6c62e6df`). Flash-Next now also copies drafts from the last replies it wrote when a new conversation asks for something similar (`FLASH_CORPUS`, on, kept in memory only). Upstream on three cards, the same code asked for again: 763 tok/s instead of 484, with one change in the request 499 instead of 491, other texts the same. Greedy texts can differ from 2.7.0 where two tokens are almost equally likely; `FLASH_CORPUS=0` gives 2.7.0's, but our composes don't forward it. On cards that share only part of their memory, a start on three cards no longer runs out of memory (upstream imitated such a card; it has none).
+
+The composes change only their image pin. Not booted on this bump: the one-slug rule boots `qengine/muse-glimmer-1.5-30b-single`.

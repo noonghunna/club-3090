@@ -97,7 +97,7 @@ MOUNTED_READERS = (
         # the Strata composes' entrypoint (#1695 follow-up): it runs strata_config.py, which
         # writes these into Strata's run config at every boot and refuses a bad value (exit 1)
         "invoke": '"/opt/club3090/strata-entrypoint.sh"',
-        "unless": ('"inkling-2-mini"', '"qwen4-35b-a3b"'),   # those families' invocations (below) read CONTEXT only
+        "unless": ('"inkling-2-mini"', '"qwen4-35b-a3b"', '"nemochonk"', '"glimmer"', '"hy4-flash"'),   # those families' invocations (below) read CONTEXT (and effort) only
         "file": "models/qwen3.8-flash-next/strata/launcher/strata_config.py",
         "knobs": {
             "REASONING_EFFORT": None,
@@ -128,6 +128,39 @@ MOUNTED_READERS = (
         },
     },
     {
+        # the same entrypoint for NemoChonk-Nano-95B-A7B (strata-nemochonk): its compose forwards the effort and
+        # context settings, but not the Flash-Next draft window or rope flags (strata_config.py refuses them for
+        # this family; the DMTP5 drafter shard has no depth flag and the pack's context scaling is setup's)
+        "invoke": '"/opt/club3090/strata-entrypoint.sh", "nemochonk"',
+        "file": "models/qwen3.8-flash-next/strata/launcher/strata_config.py",
+        "knobs": {
+            "REASONING_EFFORT": None,
+            "ENABLE_THINKING": None,
+            "CONTEXT": None,          # checked here; Strata's own entrypoint hands it to setup
+        },
+    },
+    {
+        # the same entrypoint for Meta Muse-Glimmer 1.5 30B (strata-glimmer): its compose forwards the effort and
+        # context settings, but not the Flash-Next draft window or rope flags (strata_config.py refuses them for
+        # this family; the DFlash-2 drafter has no depth option and the model is trained to 1048576 tokens)
+        "invoke": '"/opt/club3090/strata-entrypoint.sh", "glimmer"',
+        "file": "models/qwen3.8-flash-next/strata/launcher/strata_config.py",
+        "knobs": {
+            "REASONING_EFFORT": None,
+            "ENABLE_THINKING": None,
+            "CONTEXT": None,          # checked here; Strata's own entrypoint hands it to setup
+        },
+    },
+    {
+        # the same entrypoint for Hy4.1-Flash (strata-hy4): its compose forwards the context only. Strata writes this
+        # model's run config anew at every start, so strata_config.py refuses the settings that would go into it
+        "invoke": '"/opt/club3090/strata-entrypoint.sh", "hy4-flash"',
+        "file": "models/qwen3.8-flash-next/strata/launcher/strata_config.py",
+        "knobs": {
+            "CONTEXT": None,          # checked here; Strata's own entrypoint hands it to its launcher
+        },
+    },
+    {
         # the Project Maya composes' entrypoint: maya_prepare.py writes these into maya.json at every boot
         # through maya_settings.py, which refuses a bad value (exit 1, before the SHA-256 check)
         "invoke": '"/opt/club3090/maya-entrypoint.sh"',
@@ -147,6 +180,18 @@ MOUNTED_READERS = (
             "REASONING_EFFORT": None,
             "ENABLE_THINKING": None,
             "CONTEXT": None,          # checked here; ds4_prepare.py writes it into maya-ds4.json's --max-context
+        },
+    },
+    {
+        # the DeepSeek-V4.1-Flash-1214 Project Maya composes' entrypoint (maya-ds4): ds1214_prepare.py writes these into
+        # maya-ds4.json at every boot through ds1214_settings.py, which refuses a bad value (exit 1, before the SHA-256
+        # check)
+        "invoke": '"/opt/club3090/ds1214-entrypoint.sh"',
+        "file": "models/deepseek-v4.1-flash-1214/strata-maya/launcher/ds1214_settings.py",
+        "knobs": {
+            "REASONING_EFFORT": None,
+            "ENABLE_THINKING": None,
+            "CONTEXT": None,          # checked here; ds1214_prepare.py writes it into maya-ds4.json's --max-context
         },
     },
     {
@@ -172,6 +217,17 @@ MOUNTED_READERS = (
         },
     },
     {
+        # the Hy4.1-Flash Project Maya composes' entrypoint (maya-hy4): hy41_prepare.py writes these into maya-hy4.json at
+        # every boot through hy41_settings.py, which refuses a bad value (exit 1, before the SHA-256 check)
+        "invoke": '"/opt/club3090/hy41-entrypoint.sh"',
+        "file": "models/hy4.1-flash/strata-maya/launcher/hy41_settings.py",
+        "knobs": {
+            "REASONING_EFFORT": None,
+            "ENABLE_THINKING": None,
+            "CONTEXT": None,          # checked here; hy41_prepare.py writes it into maya-hy4.json's --max-context
+        },
+    },
+    {
         # the Inkling-2-Mini Project Maya compose's entrypoint (maya-ik2): ik2_prepare.py writes these into maya-ik2.json at
         # every boot through ik2_settings.py, which refuses a bad value (exit 1, before the SHA-256 check)
         "invoke": '"/opt/club3090/ik2-entrypoint.sh"',
@@ -190,6 +246,18 @@ MOUNTED_READERS = (
             "REASONING_EFFORT": None,
             "ENABLE_THINKING": None,
             "CONTEXT": None,          # checked here; q4_prepare.py writes it into maya-qwen4.json's --max-context
+        },
+    },
+    {
+        # the NemoChonk-Nano-95B-A7B Project Maya composes' entrypoint (maya-nemochonk): nc_prepare.py writes these
+        # into maya-nemochonk.json at every boot through nc_settings.py, which refuses a bad value (exit 1, before the
+        # SHA-256 check)
+        "invoke": '"/opt/club3090/nc-entrypoint.sh"',
+        "file": "models/nemochonk-nano-95b-a7b/strata-maya/launcher/nc_settings.py",
+        "knobs": {
+            "REASONING_EFFORT": None,
+            "ENABLE_THINKING": None,
+            "CONTEXT": None,          # checked here; nc_prepare.py writes it into maya-nemochonk.json's --max-context
         },
     },
     {

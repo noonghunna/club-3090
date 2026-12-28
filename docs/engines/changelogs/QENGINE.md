@@ -267,3 +267,114 @@ Sections named here as "above" or "below" (Thinking and effort, Disk cache, Sett
   - `bench.sh` on that fresh boot: 324.54 / 505.47 tok/s narrative / code (decode means; wall 320.33 / 493.42; code CV 6 %), prefill 9,840 / 8,909 tok/s at 10K / 90K, decode at depth 239.7 / 121.1, peak 23,886 MiB;
   - then `verify-full` all pass with vision 4/4 (acceptance length 5.11; the thinking-ends step forced a close at 64 tokens, and the effort map reached a request that sent none);
   - 2.0.0 on the same slug: 321.01 / 516.66, prefill 9,921 / 9,198 (GPU0; one boot each): level for one conversation.
+
+**2.5.0** (pinned 2026-12-19) is upstream's new stable release; `latest` and `vision` moved to it. Its revision label is git tag `v2.5.0` (`2cfbac78`), verified against the pulled image's `org.opencontainers.image.revision`. This pin jumps four releases (2.1.0 → 2.5.0); what each adds for our slugs:
+- **2.2.0 — thinking loop guard, on by default:** a 2- or 3-token cycle repeated 4× or one token repeated 8× inside the thinking (letters only) is closed with a short wrap-up, then the model continues to its answer or tool call; prompt-quoted text is not counted and answers and tool calls are never checked. On for every model with a thinking budget (all but Inkling-2-Mini); `QE_THINK_LOOP_GUARD=0` turns it off. Also: a fatal signal in a container now exits 134 after one backtrace, not a second fault and 139 ([#117](https://github.com/bpx03/QEngine/issues/117)); a tool-call parameter tag written without its closing `>` is repaired (`TOOL_PARAM_REPAIRED`); the 27B's GEMM-tune cache is keyed by kernel code so it survives updates; per-request `timings` in every response; one `ready:` line for every model.
+- **2.3.0 — adaptive draft length for Qwen4 DFlash2** (`FLASH_DFLASH_ADAPT`, on by default; `=0` gives 2.2.0's fixed length). Upstream 2-card Qwen4 code +11.6 %, Flash-Next code +5.2 %. The Qwen4 A-KF loop fix is a Hugging Face weight revision, not an engine change.
+- **2.4.0 — Qwen4 serves more conversations:** 32 by default on one or two 24 GB cards (was 16), batched steps up to 64 rows (`FLASH_BATCH_ROWS`), recurrent state kept in fp16 between steps (`FLASH_STATE16=0` keeps fp32); upstream one/two cards at 32 conversations +20.1 % / +15.4 %. The answer reserve when `max_tokens` lands inside the thinking is now ≥512 tokens (`QE_THINK_TAIL`). Qwen4 fetches its DFlash2 drafter on first start if none is present (`QE_FETCH_ASSETS`; our composes mount it read-only, so it is moot). **Qwen4 on three cards now defaults to mixed replicas** (a TP2 engine plus a one-card engine behind one port) instead of tensor parallel — the `qengine/qwen4-35b-a3b-*` multi3 slugs only, community-validated, not this 2-card rig; a single stream is ~18 % slower that way, `QE_REPLICAS=0` restores three-card TP. Also: Flash-Next two-card batched decode +5.4 % at 4 conversations (`FLASH_EC_PF`), faster prefill, and a 27B W4A8 batched-decode GEMM for 17-64-row passes (`QE_DEC_D8=0` reverts) whose greedy output can differ from 2.3.0 in the last digits (next-token KL 5-7e-4).
+- **2.5.0 — Qwen4 RULER 128K +19.6 %** and Flash-Next three-card batched +18.9 % (upstream); image positions on two cards fixed (`test_mm_tables` 9/9); a paused/archived/resumed reply is lossless again (2.4.0 had 0 of 4 greedy replies equal after a pause); an over-high `QE_MAX_SEQS` is lowered with a warning instead of failing.
+- **Not forwarded:** the new switches (`QE_THINK_LOOP_GUARD`, `FLASH_DFLASH_ADAPT`, `FLASH_STATE16`, `FLASH_BATCH_ROWS`, `QE_THINK_TAIL`, `QE_FETCH_ASSETS`, `FLASH_DFLASH_URL`, `QE_REPLICAS`, `FLASH_EC_PF`, `QE_DEC_D8`).
+- **Interfaces:** the composes pass no new `QE_*` / `FLASH_*` / `INK_*` names on this bump; whether every existing name is still read in 2.5.0 is confirmed at boot. The vendored AutoRound converter is unchanged — `bpx03/QEngine#76` was closed **unmerged** 2026-12-13 and the image still ships no AutoRound converter, so `tools/` stays as vendored and `check-patches-on-image.py` PASSes on the 2.5.0 image (the real conversion runs at boot).
+- **Booted:** PENDING — the one-slug-rule pick `qengine/qwen4-35b-a3b-single-autoround` needs both GPUs, which serve this session; `bench.sh` then `verify-full` to be recorded on that boot.
+
+**2.6.0** (pinned 2026-12-21) is upstream's new release, published the same day. Its revision label is git tag `v2.6.0` (`45a0b08b`), verified against the pulled image's `org.opencontainers.image.revision`, with `VERSION` 2.6.0. Its headline is a new model, Mistral 5 Nano (NemoChonk-Nano-95B-A7B, from Mistral's own checkpoint, on three cards or on two with part of the experts in host RAM); no slug serves it on this engine yet. For our slugs:
+- **Same output, same speed (upstream):** Qwen4-35B-A3B and Flash-Next give greedy text equal to 2.5.0's; the 27B and Inkling-2-Mini run GPU code equal to 2.5.0's (10,730 of 10,730 kernels); Qwen4 one card +0.3 %, Flash-Next three cards +0.3 % / −0.7 % at 1 / 4 conversations.
+- **Loop guards on by default only for Qwen4-35B-A3B**, with 2.5.0's thresholds. On the 27B, Flash-Next and Inkling-2-Mini the thinking-loop guard and the cross-turn guard are now off: upstream found that only Qwen4 ever looped. `QE_THINK_LOOP_GUARD=1` and `QE_LOOP_GUARD_TURNS=3` turn them back on; the composes forward the cross-turn settings, not `QE_THINK_LOOP_GUARD`.
+- **The archive of idle conversations is sized by the host's RAM** on the 27B, Flash-Next and Qwen4: a third of what the engine's host-RAM plan leaves, never less than the old fixed size where that fits (27B 32 GiB, Flash-Next and Qwen4 48 GB). It is pinned in the background after the load, so MemAvailable falls by it. On our 257.6 GB host the Qwen4 single slug got 59.9 GB, and MemAvailable fell 102.3 GB across bench.sh and verify-full (20.8 GB n-gram table, ~13 GB server, buffers and host-side experts, the 59.9 GB archive, 8 GB of pinned system prompts). The composes' `CPU-Offload-Host-RAM-GB` leaves the archive out (it gives memory back when the host is short), so their figures stand; the headers that named the archive's old fixed size now say how 2.6.0 sizes it. `QE_KV_ARCHIVE_GB` / `FLASH_KV_ARCHIVE_GB` still set it.
+- **Not forwarded:** the Mistral 5 Nano settings (`M5_*`); nothing else is new for our models.
+- **Interfaces:** the composes pass no new names on this bump. The entrypoint guards #2324 made recursive (`grep -qrF` under `/app/server/`) pass on this image: the boot below logs the `[reasoning]` default line. The vendored AutoRound converter still applies: `check-patches-on-image.py` PASSes on the 2.6.0 image.
+- **Booted** (2026-12-21, 230 W, `qengine/qwen4-35b-a3b-single-autoround`, the one-slug rule's pick; 2.5.0's boots were the contributor's, #2324): ready in 40 s;
+  - `bench.sh` on that fresh boot: 289.65 / 481.34 tok/s narrative / code (decode means; wall 285.73 / 469.02; CV 2.2 %), prefill 7,200 / 6,616 tok/s at 10K / 90K, decode at depth 201.3 / 187.0, TTFT 44 ms, peak 23,940 MiB. 2.1.0's 324.54 / 505.47 on the same slug ran at 390 W: not comparable;
+  - then `verify-full` all pass (11 pass, Genesis n/a) with vision 4/4 and MTP acceptance length 7.67.
+
+
+**2.6.1** (pinned 2026-12-22) is upstream's quick fix release for Mistral 5 Nano, published 2026-12-21 three hours after 2.6.0. Its revision label is git tag `v2.6.1` (`6696cefb`), verified against the pulled image's `org.opencontainers.image.revision`, with `VERSION` 2.6.1 and the server's start line `build 6696cef`. Upstream: "The other models are unchanged."
+- **Mistral 5 Nano no longer stops in a full K/V pool.** A running reply that found no room was moved to host RAM until there was some; three faults could then leave the server waiting forever with idle cards, and after 180 s it ended itself. A request that arrived meanwhile could fail after 60 s; it now stays queued. Upstream's test: 10 agents of 355K tokens, more than the pool holds, 60 of 60 replies.
+- **Long conversations faster** (upstream, three 3090s with P2P, `M5_KV=ram`): one 332K-token conversation 299 → 323 tok/s, eight 632 → 868; conversations under ~49K tokens decode as before.
+- **With `M5_KV=ram`, pool shares by free memory** when equal shares hold too little (12-16 % slower decode, so equal shares stay first), `M5_KV_SPLIT=equal` to turn it off; a start-up warning when the pool is much smaller than `M5_KV_RAM_TOKENS` asks; new prompts get more of the time while others are answered (`--prefill-share-min 0.10`, `--prefill-chunk 8192` for this model).
+- **Not forwarded:** `M5_KV_SPLIT` (it only acts with `M5_KV=ram`; our NemoChonk composes run `M5_KV=split`).
+- **Upstream's tests** were the quick set on three cards: not run again were two cards, the original mode, images and the 8-pack.
+- **Interfaces:** the composes pass no new names. The vendored AutoRound converter still applies: `check-patches-on-image.py` PASSes on the 2.6.1 image.
+- **Booted** (2026-12-22, 230 W, `qengine/qwen4-35b-a3b-single-autoround`, the one-slug rule's pick; a model 2.6.1 doesn't change): ready in 36 s;
+  - `bench.sh` on that fresh boot: 292.75 / 490.95 tok/s narrative / code (decode means; wall 288.62 / 477.58; CV 2.5 / 2.3 %), prefill 7,174 / 6,631 tok/s at 10K / 90K, decode at depth 217.9 / 209.6, TTFT 46 ms, peak 23,928 MiB; 2.6.0's 289.65 / 481.34 on the same slug and card;
+  - then `verify-full` all pass (11 pass, Genesis n/a) with vision 4/4 and MTP acceptance length 7.67.
+  - The NemoChonk slugs, the model the release changes, were not booted on 2.6.1.
+
+**2.6.2** (pinned 2026-12-23) is upstream's release for Mistral 5 Nano, published 2026-12-22. Its revision label is git tag `v2.6.2` (`ee290462`), verified against the pulled image's `org.opencontainers.image.revision`, with `VERSION` 2.6.2 and the server's start line `build ee29046`. Upstream: "The engines of the other models are unchanged; they get the fixes of the shared server below."
+- **Mistral 5 Nano, long prompts and long conversations faster** (upstream, three 3090s with P2P, `M5_KV=ram`, 4M-token pool):
+  - a 202,015-token prompt is read in 10.6 s instead of 18.8;
+  - a short message in a 200K-token conversation gets its first token after 85 ms instead of 346;
+  - one 332K-token conversation writes 439 tok/s instead of 301;
+  - six agents of 315K tokens finish in 15.1 s instead of 25.4;
+  - against 2.6.0, fresh prompts are read at 20.5-21.9K tok/s instead of 13.1-15.3K;
+  - short prompts decode as in 2.6.1.
+- **Mistral 5 Nano, other changes:**
+  - All 4M of a 4M-token `M5_KV=ram` pool now fits; 2.6.1 had room for 3.27M.
+  - A conversation keeps its pool pages between two messages (`M5_WARM=0` turns that off).
+  - The model's own replies are recognised by their tokens when an agent sends them back.
+  - A short side request no longer pushes the main conversation out of the archive.
+  - Broken tool-call JSON no longer ends an agent's session.
+  - With a small `top_k`, a token takes under 1 ms on the CPU, down from up to 19 ms.
+  - Activation steering, on two and three cards.
+  - A four-card build (`build_mistral5_4`, experimental: upstream checked it as four processes on three cards, and a user ran it on four RTX 5080s).
+  - From 16,384 tokens, a prompt is computed with another rounding, so long conversations can give a slightly different text than 2.6.1. Upstream measured the quality equal: KLD 0.0066 on both releases.
+- **Shared server, Qwen tool calls:**
+  - a call whose opening tag lost its last character is now read;
+  - a command that only appears quoted is never handed to the client as a call.
+  - Upstream ran the 27B, Flash-Next and Qwen4 on the new server code: 4 of 4 each.
+- **Not forwarded:**
+  - `M5_ROWS` (8, 16 or 32 rows a decode step: fewer need less VRAM);
+  - `M5_WARM`;
+  - `QE_STEER*` on the NemoChonk composes. Their headers and QENGINE.md now say steering is in the engine but not passed.
+- **Interfaces:** the composes pass no new names. The vendored AutoRound converter still applies: `check-patches-on-image.py` PASSes on the 2.6.2 image.
+- **Booted** (2026-12-23, 230 W, `qengine/qwen4-35b-a3b-single-autoround`, the one-slug rule's pick; a model whose engine 2.6.2 doesn't change): ready in 40 s.
+  - `bench.sh` on that fresh boot: 295.07 / 477.55 tok/s narrative / code (decode means; wall 290.87 / 465.26; CV 3.9 / 4.5 %). Prefill 7,139 / 6,524 tok/s at 10K / 90K, decode at depth 232.9 / 198.4, TTFT 44 ms, peak 23,924 MiB. 2.6.1's figures on the same slug and card were 292.75 / 490.95, with prefill 7,174 / 6,631: within run-to-run spread.
+  - Then `verify-full`: all pass (11 pass, Genesis n/a), with vision 4/4 and MTP acceptance length 7.67.
+  - The NemoChonk slugs, the model the release changes, were not booted for the pin. They were re-benched on 2.6.2 the same day, each on its own boot (230 W), and verify-full passed on both:
+    - three cards: 401.19 / 471.90 tok/s narrative / code (2.6.0: 390.24 / 433.27), prefill 12,923 / 12,553 at 10K / 90K (10,303 / 8,893), decode after a 90K-token prompt 358 tok/s (183);
+    - two cards: 244.06 / 287.99 (228.39 / 289.37), prefill 8,054 / 7,978 (6,514 / 5,913);
+    - three cards with `QE_DECODE_COMM=p2p` forced: 375.72 / 419.19, so QEngine's own choice of host memory for decode is the faster one on this rig (GPU2 has no NVLink).
+
+**2.7.0** (pinned 2026-12-24) is upstream's release of 2026-12-24 that adds Muse Glimmer 1.5 and Mistral 5 Nano on one card. Its revision label is git tag `v2.7.0` (`844c0708`), verified against the pulled image's `org.opencontainers.image.revision`, with `VERSION` 2.7.0 and the server's start line `build 844c070`. Upstream: "The engines of the older models did not change, except for DeepSeek's opt-in switch and Flash-Next's two log lines."
+- **Muse Glimmer 1.5 (new):** Meta's dense 30B model from Meta's own INT4 checkpoint, with no conversion, on an engine of its own (`libqglimmer.so`, one library for one to three cards); text, images and videos (no PyTorch needed), tool calls, always reasoning (thinking off is served as effort low), up to 1,048,576 tokens. Meta's assistant model drafts blocks of up to 15 tokens. Upstream on RTX 3090s: club-3090 `bench.sh` 160 / 288 tok/s narrative / code on one card, 243 / 411 on two, 339 / 590 on three; the 8-pack at effort xhigh 133 of 150. Slugs: `qengine/muse-glimmer-1.5-30b-{single,dual,multi3}` (their own PR).
+- **Mistral 5 Nano on one card** (Linux only): some experts on the card, the rest in host RAM (about 46 GiB if every expert is kept there), some computed by the CPU. Upstream on one RTX 3090: 142 tok/s for one conversation, 238 for four at once; club-3090 `bench.sh` 151 / 151. No slug here yet.
+- **Mistral 5 Nano on two to four cards:**
+  - prompts read faster in the fast mode (10,604 tokens: 11,981 tok/s on two cards instead of 9,431, 23,014 on three instead of 21,890);
+  - two cards write faster (the experts last used from host RAM stay on the cards: 338 tok/s instead of 296);
+  - a long prompt pauses the other replies for less time on three cards (about 0.35 s a piece);
+  - the start measures GPU P2P against the way through host memory and uses the faster one for prompts (upstream #188: on four RTX 3090s host memory was more than twice as fast);
+  - images closer to the original and faster on three cards.
+- **Mistral 5 Nano fixes:** from 2.6.0 to 2.6.2 the model could stop answering when long replies filled the pool and one of them used a JSON schema or a forced tool call (the server ended after three minutes); a reply waiting more than 10 s for room could end with "no progress". Both fixed.
+- **New settings:**
+  - `QE_READ_AHEAD` (on): while idle, the server reads the system prompts and tools of the last three conversations again, kept on disk as token ids (Mistral 5 Nano; upstream: set `QE_READ_AHEAD=0` for its benchmarks);
+  - `QE_SIDE_EFFORT` (on): Claude Code's small side requests reason at effort low;
+  - `DSV4_KV_PACKED=1` (opt-in, contributed upstream): DeepSeek-V4.1-Flash's context in 3.6x less memory, the same values.
+  None of the three is forwarded by our composes yet.
+- **Shared server, all models:** pictures only as JPEG, PNG, GIF, BMP, WebP or TIFF; a new message in a long conversation is prepared without going through the whole history; a refused file no longer costs the conversation its cache place, and an expired picture link no longer blocks the next messages. On cards with 64 GB or more the server now uses at most 32 GiB a card for conversations (2.6.2 could read the wrong memory past that, upstream #195); 24 GB cards were never affected.
+- **Interfaces:** the composes pass no new names. The vendored AutoRound converter still applies: `check-patches-on-image.py` passes on the 2.7.0 image.
+- **Booted** (2026-12-24, 230 W, `qengine/thinkingcap-qwen4-35b-a3b-single`, the one-slug rule's pick: the latest one-card slug with its weights here; an engine 2.7.0 doesn't change): ready in 40 s (the converted folder was current).
+  - `bench.sh` on that fresh boot: 267.45 / 450.87 tok/s narrative / code (decode means; wall 264.36 / 440.44; CV 3.6 / 4.6 %). Prefill 7,218 / 6,603 tok/s at 10K / 90K, decode at depth 218.9 / 224.7, TTFT 42 ms, peak 23,938 MiB. On 2.6.2 the same slug and card measured 271.90 / 427.39, prefill 7,180 / 6,525: within run-to-run spread.
+  - Then `verify-full`: all pass (11 pass, Genesis n/a), with vision 4/4 and MTP acceptance length 7.67.
+  - The NemoChonk slugs, the model the release changes most, were not booted on 2.7.0.
+
+**2.7.1** (pinned 2026-12-26) is upstream's fix release of 2026-12-26. Its revision label is git tag `v2.7.1` (`6c62e6df`), verified against the pulled image's `org.opencontainers.image.revision`, with `VERSION` 2.7.1 and the server's start line `build 6c62e6d`. The weights of all models are the same as on 2.7.0.
+- **Muse Glimmer 1.5:**
+  - three cards where one link is slow: the start measures each card's stores into two cards at once and into one, and a slow card sends to one card, which passes the data on (`GLIMMER_ROUTE`: 1, the default; 0 off; 2 always). Ours, [bpx03/QEngine#199](https://github.com/bpx03/QEngine/pull/199) and [#203](https://github.com/bpx03/QEngine/pull/203); where no card is slow, nothing changes;
+  - cards of different size no longer stop with `unspecified launch failure` at prompts of about 200 tokens or more (upstream #201).
+- **DeepSeek-V4.1-Flash:**
+  - reads images with `--vision 1`: the encoder's weights are a separate 0.97 GB download, and it needs the `-vision` image, which we pin. Not wired in our slugs yet;
+  - runs on two cards as an experiment (`DSV4_NC=2`, about 170 GB of host RAM, the same as three cards; upstream on two RTX 3090s 98 / 65 tok/s code / prose). No slug here;
+  - could stop right after a start with `unspecified launch failure`; fixed, and the cause was in 2.7.0 too. The fix leaves room for three experts fewer on the first card, so the same greedy request can give another text than on 2.7.0.
+- **Flash-Next and Qwen4:**
+  - drafts are also copied from the last replies when a new conversation asks for something similar (`FLASH_CORPUS`, on; kept in memory only). Upstream, the same code asked for again: Qwen4 on two cards 811 tok/s instead of 716, Flash-Next on three 763 instead of 484; other texts the same speed. Greedy texts can differ from 2.7.0 where two tokens are almost equally likely; `FLASH_CORPUS=0` gives 2.7.0's;
+  - Qwen4 with `FLASH_KV=ram` reads prompts above about 150,000 tokens much faster (208,869 tokens: first token after 16.6 s instead of 60.0 on two cards);
+  - fewer out-of-memory stops at the start on cards that share only part of their memory (upstream #9, #97). Upstream has no such card and imitated one: Flash-Next on three cards starts there now, Qwen4 on two cards with its default pool still did not.
+- **Mistral 5 Nano:** faster on one card with a desktop processor; a steering vector in `project` mode without GPU P2P costs 5 to 6 % instead of about a third.
+- **Inkling-2-Mini:** `logprobs`, for the reply's text; such a reply runs without drafts.
+- **Steering:** a vector named in `QE_STEER` that also lies in `QE_STEER_DIR` was loaded twice and then not used; fixed.
+- **New settings, off by default and not forwarded by our composes:** `FLASH_ARCHIVE_MIN_TOKENS` and `M5_ARCHIVE_MIN_TOKENS` (short conversations stay out of the RAM archive), `--min-image-pixels`, `DSV4_CPU_ISA=skx`, `FLASH_KV_AUTO_1CARD`.
+- **Interfaces:** the three-card Glimmer compose passes one new name, `GLIMMER_ROUTE`. The vendored AutoRound converter still applies: `check-patches-on-image.py` passes on the 2.7.1 image.
+- **Booted** (2026-12-26, 230 W, each on its own boot through `switch.sh`, `bench.sh` then `verify-full`):
+  - `qengine/muse-glimmer-1.5-30b-single`, the one-slug rule's pick: 105.66 / 189.34 tok/s narrative / code (decode means; wall 104.93 / 185.30; CV 3.8 / 9.5 %), prefill 2,228 / 1,840 tok/s at 10K / 90K, TTFT 65 ms, 23,728 MiB. On 2.7.0: 109.45 / 191.84, prefill 2,240 / 1,869: within run-to-run spread. `verify-full` 10 pass, 0 fail, 2 n/a, vision 4/4.
+  - `qengine/muse-glimmer-1.5-30b-multi3`, the slug this release changes most here: 285.23 / 488.86 (wall 283.02 / 478.51; CV 3.4 / 7.0 %), prefill 6,206 / 5,296, TTFT 27 ms, 23,810 / 16,518 / 23,800 MiB. On 2.7.0: 144.55 / 236.86. `verify-full` 10 pass, 0 fail, 2 n/a, vision 4/4.
+  - No other QEngine slug was booted on 2.7.1.

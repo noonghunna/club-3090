@@ -50,6 +50,14 @@ ENGINE_PREFIXES = (
     "OMP_", "MKL_", "EXL3_", "TABBY_", "SAFETENSORS_", "XDG_",
     # QEngine: its image's entrypoint, server/app.py and libqengine.so / libqflash.so read QE_*
     "QE_",
+    # QEngine's Mistral 5 engine (libqmistral5.so, 2.6.0 on) reads M5_* (upstream docs/advanced.md → Mistral 5 Nano)
+    "M5_",
+    # QEngine's DSV4 engine (DeepSeek-V4.1-Flash, libqdsv4.so, 2.5.0 on) reads DSV4_* (upstream docs/advanced.md →
+    # DeepSeek-V4.1-Flash)
+    "DSV4_",
+    # QEngine's Glimmer engine (Muse-Glimmer 1.5, libqglimmer.so, 2.7.0 on) and its server read GLIMMER_* (upstream
+    # docs/advanced.md → Muse Glimmer 1.5)
+    "GLIMMER_",
 )
 ENGINE_EXACT = {"PATH", "HOME", "HOSTNAME", "LD_LIBRARY_PATH", "PWD", "IFS",
                 # Project Maya's maya-ds4 (DeepSeek-V4.1-Flash-1017) reads these straight from its environment
@@ -130,7 +138,11 @@ ENGINE_EXACT = {"PATH", "HOME", "HOSTNAME", "LD_LIBRARY_PATH", "PWD", "IFS",
                 "MAYA_GLM_PREFILL_CHECK", "MAYA_GLM_TIER_VERIFY",
                 # ... and these, read at the v1.1.70 tag (b6632a0b) by maya-hy4 (src/hy4/hy4_model.cu, getenv):
                 # tensor parallel with the CPU lane (#1068), one card fewer (#1078), unsplit experts (#1062)
-                "HY4_TP_LANE", "HY4_TP_DOWN", "HY4_TP_EXPERTS"}
+                "HY4_TP_LANE", "HY4_TP_DOWN", "HY4_TP_EXPERTS",
+                # Strata's NemoChonk engine (strata-nemochonk 0.1.96) reads these (engine/src/nemochonk/ncx/
+                # ncx_arch.hpp and ncx_iq_experts.cuh, getenv, at v0.2.44): drafting on sampled requests, and the
+                # expert dedup that freezes a GGUF on two cards
+                "NCX_SPEC_SAMPLED", "NCX_IQ_DEDUP"}
 
 # DEBT REGISTER — each entry must name WHY the dead knob is deliberate.
 # Shrink it; never grow it silently. An entry here means a documented knob is

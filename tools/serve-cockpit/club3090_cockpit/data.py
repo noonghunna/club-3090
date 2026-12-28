@@ -448,8 +448,8 @@ class CatalogEntry:
 
     @property
     def vision(self) -> bool:
-        """Whether this slug serves vision (registry, derived from the vision-coding
-        workload) — drives the mmproj companion + a future catalog badge."""
+        """Whether this slug serves vision (registry: the vision-coding
+        workload or the entry's ``vision`` field) — drives the mmproj companion + a future catalog badge."""
         return bool(getattr(self.row, "vision", False))
 
     @property

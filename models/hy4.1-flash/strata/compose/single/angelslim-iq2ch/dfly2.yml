@@ -1,0 +1,95 @@
+# ===========================================================================
+# Profile (at-a-glance):
+#   Model:     Hy4.1-Flash (Tencent; 220B MoE: 42 layers, 512 routed experts, 16 a token, MLA attention with a sliding
+#              window and 12 indexed layers, an n-gram (Engram) table) — Tencent's own IQ2_CH GGUF
+#              (AngelSlim/Hy4.1-flash-GGUF, revision 68a67da7: the model shard 62.7 GB, 41.4 GiB of it 2-bit routed
+#              experts, and the n-gram table 63.4 GB), with Strata's DFly2.1 drafter file (0.9 GB) from
+#              strata-engine/Hy4.1-Flash-Strata (revision 6b6d5cd2) beside it
+#   Engine:    Strata (the release engines/strata.yml pins) — upstream's own image ghcr.io/niko1221/strata:<release>-cuda13,
+#              pinned by digest, running its strata-hy4 engine (0.1.95 in 0.2.44's image); club-3090's launcher
+#              (models/qwen3.8-flash-next/strata/launcher/) starts it
+#   Topology:  Single 3090 (GPU0; ESTATE_GPUS picks another). What is not a routed expert sits on the card with the KV
+#              cache; the card fills the rest with experts, and the others are computed on the CPU from RAM. This
+#              engine takes one card only: 0.2.44's launcher refuses a second one
+#   Drafter:   DFly2.1 (Tencent's, in Strata's Q8_0 GGUF; up to 5 drafts a step) — ON; DRAFTING=off turns it off
+#   KV:        int8 (KV=int8; KV=fp16 keeps FP16 rows), on the card, so a longer context leaves fewer experts there
+#   Vision:    no — the model has a vision tower, but 0.2.44's server refuses every picture for this engine
+#              (docs/UPSTREAM.md). The Project Maya slugs of this model read pictures
+#   Max ctx:   262144
+#   Genesis:   N/A
+#   Status:    🐣 Incubating
+#   Caveats:   Not gate-passing yet: quality unmeasured (8-pack pending), no verify-stress or soak. Slower than the Project
+#              Maya slugs of this model on the same card (Maya-XS: 64.1 / 87.2). Text only, one request at a time.
+#              0.2.44 has five faults on this path (docs/UPSTREAM.md): the launcher works around four, and pictures stay off
+#              MEASURED 2026-12-26 on one 3090 (GPU0) at 230 W, 0.2.44's image (strata-hy4 0.1.95), a boot of its own
+#              through switch.sh: bench.sh decode 25.38 / 30.40 tok/s narrative / code (wall 24.97 / 29.65, CV 2.6 / 1.6%),
+#              TTFT 641 / 665 ms, prefill 566 / 518 tok/s at 10K / 90K, 69% of checked drafts kept; 7.7 GiB of
+#              41.4 GiB of experts copied to the card, 23,556 MiB at its peak; ready 82 s after the start, the warm-up
+#              included. verify-full on the same boot: 8 pass, 0 fail, 3 n/a (Genesis, the thinking-budget
+#              counters, vision). Same day: DRAFTING=off 26.9 / 25.8, CONTEXT=131072 27.6 / 32.5
+#   Best for:  Hy4.1-Flash on ONE 3090 on Strata: following upstream's engine for this model
+# CPU-Offload-Host-RAM-GB: 64
+# ---------------------------------------------------------------------------
+# Strata (github.com/Niko1221/Strata) runs Hy4.1-Flash on its strata-hy4 engine: see docs/engines/STRATA.md. The same
+# model on Project Maya, with more sizes and two- and four-card slugs: ../../../../strata-maya/compose/.
+#   bash scripts/switch.sh --force strata/hy41-flash-iq2ch-single
+# The weights folder is mounted read-only at /gguf. Strata looks for the drafter beside the model under a
+# fixed name, and 0.2.44's launcher and engine disagree about that name, so the launcher makes a folder of links on the
+# data volume (its hy4-flash block lists the workarounds). Strata builds a pack there at the first
+# start (6.5 GiB, under a minute) and writes its run config anew at every start, so only the settings below exist.
+# Every request needs `Authorization: Bearer <key>`: the container's API_KEY, club-3090's default
+# (club-3090-strata-local-key) unless STRATA_API_KEY is set; our scripts send it themselves.
+services:
+  strata:
+    image: ${STRATA_IMAGE:-ghcr.io/niko1221/strata@sha256:c6a2b2c6eb7f17d853a7995134919591e33f4783f224986b9dd2ad866462cc47}
+    container_name: ${ESTATE_CONTAINER:-strata-hy41-flash-iq2ch-single}
+    restart: ${CLUB3090_RESTART:-unless-stopped}
+    # root, with the launcher's group: what Strata writes to the data volume stays
+    # removable by the user (the entrypoint sets umask 0002)
+    user: "0:${DOCKER_GID:-1000}"
+    # tini first, as in the image: it reaps the launcher's children and passes `docker stop` on
+    entrypoint: ["/usr/bin/tini", "--", "/bin/sh", "/opt/club3090/strata-entrypoint.sh", "hy4-flash", "IQ2_CH"]
+    ulimits:
+      memlock: -1            # Strata pins (locks) RAM for the GPU; upstream's docker run uses -1
+    shm_size: "2g"           # and --shm-size 2g
+    stop_grace_period: 120s  # and --stop-timeout 120: on `docker stop` the server drains, then stops the model
+    ports:
+      - "${BIND_HOST:-0.0.0.0}:${ESTATE_PORT:-${PORT:-8284}}:8080"
+    environment:
+      CONTEXT: "${CONTEXT:-262144}"
+      KV: "${KV:-int8}"
+      DRAFTING: "${DRAFTING:-auto}"
+      STRATA_START_GPUS: "${STRATA_START_GPUS:-0}"
+      API_KEY: "${STRATA_API_KEY:-club-3090-strata-local-key}"
+      # Not settings here: forwarded so that one set in the shell stops the boot instead of doing nothing (strata_config.py)
+      TEMP:
+      TOP_P:
+      TOP_K:
+      MIN_P:
+      PRESENCE_PENALTY:
+      REPEAT_PENALTY:
+      SERVED_NAME:
+    # The data volume is the Flash-Next Strata slugs' (the launchers set CLUB3090_DATA_DIR; a bare `docker compose`
+    # falls back to their folder in the repo): one Strata install, its own preset for this model.
+    volumes:
+      - "${MODEL_DIR:-../../../../../../models-cache}/hy4.1-flash-gguf:/gguf:ro"
+      # the drafter once more, under a name without "dfly2.1" (see the launcher). Long form, so that a missing file is an
+      # error: the short form has Docker make a root-owned folder with its name in the weights folder
+      - type: bind
+        source: "${MODEL_DIR:-../../../../../../models-cache}/hy4.1-flash-gguf/Hy4.1-flash-DFly2.1-Q8_0.gguf"
+        target: /companions/hy41-drafter-q8_0.gguf
+        read_only: true
+        bind:
+          create_host_path: false
+      - "${STRATA_DATA_DIR:-${CLUB3090_DATA_DIR:-../../../../../qwen3.8-flash-next/strata}/strata-data-v2}/single:/data"
+      - "${STRATA_DATA_DIR:-${CLUB3090_DATA_DIR:-../../../../../qwen3.8-flash-next/strata}/strata-data-v2}/Strata-data:/data/Strata-data"
+      - "../../../../../qwen3.8-flash-next/strata/launcher/strata-entrypoint.sh:/opt/club3090/strata-entrypoint.sh:ro"
+      - "../../../../../qwen3.8-flash-next/strata/launcher/strata_config.py:/opt/club3090/strata_config.py:ro"
+      - "../../../../../qwen3.8-flash-next/strata/launcher/hy4_flash_warmup.py:/opt/club3090/hy4_flash_warmup.py:ro"
+    deploy:
+      resources:
+        reservations:
+          devices:
+            - driver: nvidia
+              device_ids: ['${ESTATE_GPUS:-${CUDA_VISIBLE_DEVICES:-0}}']
+              capabilities: [gpu]

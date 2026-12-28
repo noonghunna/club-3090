@@ -140,7 +140,9 @@ MODEL_FAMILIES = [
     # because its server 400s the whole `reasoning` object the Responses bridge forwards;
     # probed through the gateway 2026-11-20, Hy4's route answered effort high with
     # summary auto (171 chars of reasoning) and effort none with summary auto (0).
-    {"models": ["hy4-flash"],
+    # Hy4.1-Flash runs on the same engine and server, with the same one thinking level. On Strata
+    # (strata/hy41-flash-iq2ch-single, 🐣) the route is hy4-flash-iq2_ch, with the same level.
+    {"models": ["hy4-flash", "hy4.1-flash"],
      "maxTokens": 32768,
      "compat": {"supportsReasoningEffort": True, "qwenTemplateReasoningEffort": True}},
     # Inkling-2-Mini on vllm-inkling: the template reads chat_template_kwargs.reasoning_effort (it ignores
@@ -165,7 +167,28 @@ MODEL_FAMILIES = [
     # {effort, summary} object as reasoning_effort. No
     # thinking_token_budget: llama.cpp's budget is the server flag --reasoning-budget, one cap
     # for every level, not a wire field.
-    {"models": ["qwen4-35b-a3b"],
+    # ThinkingCap-Qwen4-35B-A3B (qengine/thinkingcap-qwen4-35b-a3b-*, 🐣, 2026-12-23): the same template and server path.
+    {"models": ["qwen4-35b-a3b", "thinkingcap-qwen4-35b-a3b"],
+     "maxTokens": 32768,
+     "compat": {"supportsReasoningEffort": True, "qwenTemplateReasoningEffort": True,
+                "supportsReasoningSummary": False}},
+    # NemoChonk-Nano-95B-A7B on Strata's strata-nemochonk engine (strata/nemochonk-nano-95b-a7b-{compact-dual,iq3s-single,iq3s-dual}):
+    # its template reads chat_template_kwargs.reasoning_effort (low / high / max, none = thinking off), and
+    # the 0.2.36 server's own dialect maps the same names. supportsReasoningSummary false is the conservative
+    # side of an unprobed claim; no thinking_token_budget (the model has no Qwen budget hook).
+    {"models": ["nemochonk-nano-95b-a7b"],
+     "maxTokens": 32768,
+     "compat": {"supportsReasoningEffort": True, "qwenTemplateReasoningEffort": True,
+                "supportsReasoningSummary": False}},
+    # Meta Muse-Glimmer 1.5 30B on Strata's strata-glimmer engine (strata/muse-glimmer-1.5-30b-iq3s-single): its
+    # template reads reasoning_effort (low / medium / high / xhigh, default xhigh; no thinking off), and the 0.2.38
+    # server's Muse dialect maps the same names (none / minimal -> low, max -> xhigh). supportsReasoningSummary false
+    # is the conservative side of an unprobed claim; no thinking_token_budget (the model has no Qwen budget hook).
+    # QEngine's Glimmer engine (qengine/muse-glimmer-1.5-30b-{single,dual,multi3}, 🐣, 2026-12-24) serves the model id
+    # itself, renders the same template and folds the same names (server/formats/glimmer.py; engines/qengine.yml).
+    # llama.cpp (llamacpp/muse-glimmer-1.5-30b-dual-q8, 🐣, 2026-12-26) serves the same id; its template carries the folds
+    # (engines/llama-cpp-local.yml by_model).
+    {"models": ["muse-glimmer-1.5-30b"],
      "maxTokens": 32768,
      "compat": {"supportsReasoningEffort": True, "qwenTemplateReasoningEffort": True,
                 "supportsReasoningSummary": False}},

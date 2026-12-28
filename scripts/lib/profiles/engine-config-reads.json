@@ -3,7 +3,7 @@
  "engines": {
   "strata": {
    "engine_profile": "scripts/lib/profiles/engines/strata.yml",
-   "verified_image": "ghcr.io/niko1221/strata@sha256:a6a07436053436eda13ee8b6905b149ba6e466eb68a8a3180ee4f3238198cb8e",
+   "verified_image": "ghcr.io/niko1221/strata@sha256:c6a2b2c6eb7f17d853a7995134919591e33f4783f224986b9dd2ad866462cc47",
    "render": "strata_config",
    "programs": [
     "models/qwen3.8-flash-next/strata/launcher/strata_config.py"
@@ -109,7 +109,7 @@
   },
   "strata-maya": {
    "engine_profile": "scripts/lib/profiles/engines/strata-maya.yml",
-   "verified_image": "ghcr.io/noonghunna/strata-maya-club3090@sha256:0791e21489ec99b6d6172326da24e8eb59fe87480133f7767d7f4ffc5325089b",
+   "verified_image": "ghcr.io/noonghunna/strata-maya-club3090@sha256:8bffc219d227734bc47493e939d4e75030fac92c05532ce7bba7db005583efd3",
    "render": "maya_prepare",
    "programs": [
     "models/glm-5.3-flash/strata-maya/launcher/maya_settings.py",
@@ -162,7 +162,7 @@
   },
   "strata-maya:ds4": {
    "engine_profile": "scripts/lib/profiles/engines/strata-maya.yml",
-   "verified_image": "ghcr.io/noonghunna/strata-maya-club3090@sha256:0791e21489ec99b6d6172326da24e8eb59fe87480133f7767d7f4ffc5325089b",
+   "verified_image": "ghcr.io/noonghunna/strata-maya-club3090@sha256:8bffc219d227734bc47493e939d4e75030fac92c05532ce7bba7db005583efd3",
    "render": "maya_ds4_prepare",
    "programs": [
     "models/deepseek-v4.1-flash-1017/strata-maya/launcher/ds4_settings.py",
@@ -215,9 +215,64 @@
     "loop_guard": "loop_guard_setting(), from main(): svc.loop_guard (serve/loop_guard.py; MAYA_LOOP_GUARD in the environment wins, and no compose forwards it)"
    }
   },
+  "strata-maya:ds1214": {
+   "engine_profile": "scripts/lib/profiles/engines/strata-maya.yml",
+   "verified_image": "ghcr.io/noonghunna/strata-maya-club3090@sha256:8bffc219d227734bc47493e939d4e75030fac92c05532ce7bba7db005583efd3",
+   "render": "maya_ds1214_prepare",
+   "programs": [
+    "models/deepseek-v4.1-flash-1214/strata-maya/launcher/ds1214_settings.py",
+    "models/deepseek-v4.1-flash-1214/strata-maya/launcher/ds1214_prepare.py"
+   ],
+   "settings": {
+    "REASONING_EFFORT": "low",
+    "ENABLE_THINKING": "false",
+    "THINKING_BUDGET": "256",
+    "TEMP": "0.7",
+    "TOP_P": "0.9",
+    "TOP_K": "10",
+    "MIN_P": "0.05",
+    "PRESENCE_PENALTY": "0.5",
+    "REPEAT_PENALTY": "1.1",
+    "CONTEXT": "32768",
+    "SERVED_NAME": "llm",
+    "THREADS": "7",
+    "LOOP_GUARD": "false",
+    "MMAP_EXPERTS": "on"
+   },
+   "setup_only": {},
+   "server": "/opt/maya/serve/server.py",
+   "engine_help": [
+    "/opt/maya/build/maya-ds4",
+    "--help"
+   ],
+   "config_receivers": [
+    "cfg",
+    "cfg or {}"
+   ],
+   "config_scopes": [
+    "main",
+    "sampling_defaults_from_config",
+    "loop_guard_setting"
+   ],
+   "reads": {
+    "reasoning_effort": "main(): svc.default_effort (DeepSeek's template: deepseek_effort_kwargs, logged 'thinking level when a request names none: ...')",
+    "thinking_budget": "main(): svc.think_budget (logged 'thinking budget: N tokens')",
+    "sampling.temperature": "sampling_defaults_from_config(): a default for requests that leave the field out",
+    "sampling.top_p": "sampling_defaults_from_config()",
+    "sampling.top_k": "sampling_defaults_from_config()",
+    "sampling.min_p": "sampling_defaults_from_config()",
+    "sampling.presence_penalty": "sampling_defaults_from_config()",
+    "sampling.repetition_penalty": "sampling_defaults_from_config()",
+    "args:--max-context": "maya-ds4's own flag: KV capacity",
+    "args:--cpu-threads": "maya-ds4's own flag: the CPU lane's threads (the experts VRAM doesn't hold)",
+    "args:--mmap-experts": "maya-ds4's own flag (src/ds4/ds4_main.cpp, v1.1.61): on reads the CPU lane's experts in place, off copies them into RAM, anything else is auto",
+    "model_name": "main(): the served name (/v1/models, /props, every answer's model field)",
+    "loop_guard": "loop_guard_setting(), from main(): svc.loop_guard (serve/loop_guard.py; MAYA_LOOP_GUARD in the environment wins, and no compose forwards it)"
+   }
+  },
   "strata-maya:hy4": {
    "engine_profile": "scripts/lib/profiles/engines/strata-maya.yml",
-   "verified_image": "ghcr.io/noonghunna/strata-maya-club3090@sha256:0791e21489ec99b6d6172326da24e8eb59fe87480133f7767d7f4ffc5325089b",
+   "verified_image": "ghcr.io/noonghunna/strata-maya-club3090@sha256:8bffc219d227734bc47493e939d4e75030fac92c05532ce7bba7db005583efd3",
    "render": "maya_hy4_prepare",
    "programs": [
     "models/hy4-flash/strata-maya/launcher/hy4_settings.py",
@@ -240,9 +295,12 @@
     "DRAFTING": "off",
     "VISION": "off",
     "THREADS": "7",
-    "HY4_EG_POPULATE": "1"
+    "HY4_EG_POPULATE": "1",
+    "HY4_TP_LANE": "1"
    },
-   "setup_only": {},
+   "setup_only": {
+    "HY4_TP_DOWN": "three cards and more, which this two-card render does not reach: set, it goes to the engine as it is; unset, the launcher writes env.HY4_TP_DOWN=0 (card_layout(), tested in test-maya-hy4-config)"
+   },
    "server": "/opt/maya/serve/server.py",
    "engine_help": [
     "/bin/sh",
@@ -271,16 +329,88 @@
     "args:--max-context": "maya-hy4's own flag (its parser in src/hy4/hy4_main.cpp compares it; the engine has no --help): the cache's capacity (VRAM only in this engine)",
     "args:--kv": "maya-hy4's own flag: the latent cache's rows, auto | f16 | q8",
     "args:--mtp": "maya-hy4's own flag: draft with the pack's MTP block",
+    "args:--tp": "maya-hy4's own flag: tensor parallel over N cards, 0 = the layers split, unset = the engine tries in turn (src/hy4/hy4_main.cpp)",
     "args:--vision": "maya-hy4's own flag: --vision off leaves the pack's vision tower out",
     "args:--cpu-threads": "maya-hy4's own flag: the CPU lane's threads (the experts VRAM doesn't hold)",
     "model_name": "main(): the served name (/v1/models, /props, every answer's model field)",
     "loop_guard": "loop_guard_setting(), from main(): svc.loop_guard (serve/loop_guard.py)",
-    "env": "child_env(): the config's env is exported into the engine's environment (maya_names.export_env); maya-hy4 reads HY4_EG_POPULATE at load"
+    "env": "child_env(): the config's env is exported into the engine's environment (maya_names.export_env); maya-hy4 reads HY4_EG_POPULATE and HY4_TP_DOWN at load"
+   }
+  },
+  "strata-maya:hy41": {
+   "engine_profile": "scripts/lib/profiles/engines/strata-maya.yml",
+   "verified_image": "ghcr.io/noonghunna/strata-maya-club3090@sha256:8bffc219d227734bc47493e939d4e75030fac92c05532ce7bba7db005583efd3",
+   "render": "maya_hy41_prepare",
+   "programs": [
+    "models/hy4.1-flash/strata-maya/launcher/hy41_settings.py",
+    "models/hy4.1-flash/strata-maya/launcher/hy41_prepare.py"
+   ],
+   "settings": {
+    "REASONING_EFFORT": "none",
+    "ENABLE_THINKING": "false",
+    "THINKING_BUDGET": "256",
+    "TEMP": "0.7",
+    "TOP_P": "0.9",
+    "TOP_K": "10",
+    "MIN_P": "0.05",
+    "PRESENCE_PENALTY": "0.5",
+    "REPEAT_PENALTY": "1.1",
+    "CONTEXT": "16384",
+    "SERVED_NAME": "llm",
+    "LOOP_GUARD": "false",
+    "KV": "q8",
+    "DRAFTING": "off",
+    "VISION": "off",
+    "THREADS": "7",
+    "HY4_EG_POPULATE": "1",
+    "HY4_TP_LANE": "1",
+    "HY4_TP_GRAPH": "1",
+    "HY4_TP_P2P": "1",
+    "LAYER_SPLIT": "25"
+   },
+   "setup_only": {},
+   "server": "/opt/maya/serve/server.py",
+   "engine_help": [
+    "/bin/sh",
+    "-c",
+    "grep -o 'a == \"--[a-z][a-z0-9-]*\"' /opt/maya/src/hy4/hy4_main.cpp | cut -d'\"' -f2"
+   ],
+   "config_receivers": [
+    "cfg",
+    "cfg or {}"
+   ],
+   "config_scopes": [
+    "main",
+    "sampling_defaults_from_config",
+    "loop_guard_setting",
+    "child_env"
+   ],
+   "reads": {
+    "reasoning_effort": "main(): svc.default_effort (a Hy4 template: frontend.py renders none as no_think and every other level as high)",
+    "thinking_budget": "main(): svc.think_budget (logged 'thinking budget: N tokens')",
+    "sampling.temperature": "sampling_defaults_from_config(): a default for requests that leave the field out",
+    "sampling.top_p": "sampling_defaults_from_config()",
+    "sampling.top_k": "sampling_defaults_from_config()",
+    "sampling.min_p": "sampling_defaults_from_config()",
+    "sampling.presence_penalty": "sampling_defaults_from_config()",
+    "sampling.repetition_penalty": "sampling_defaults_from_config()",
+    "args:--max-context": "maya-hy4's own flag (its parser in src/hy4/hy4_main.cpp compares it; the engine has no --help): the cache's capacity (VRAM only in this engine)",
+    "args:--kv": "maya-hy4's own flag: the latent cache's rows, auto | f16 | q8",
+    "args:--dfly2": "maya-hy4's own flag: draft with the pack's DFly2 drafter",
+    "args:--main-gpu": "maya-hy4's own flag: the card (an index into the cards given) for the output head and the drafter",
+    "args:--chunk": "maya-hy4's own flag: the prompt tokens a forward takes at once (src/hy4/hy4_main.cpp; the engine logs the chunk)",
+    "args:--tp": "maya-hy4's own flag: tensor parallel over N cards, 0 = the layers split, unset = the engine tries in turn (src/hy4/hy4_main.cpp)",
+    "args:--layer-split": "maya-hy4's own flag: the first layer of each card after the first (src/hy4/hy4_main.cpp); serve/server.py adds its own (auto) only when the args have none",
+    "args:--vision": "maya-hy4's own flag: --vision off leaves the pack's vision tower out",
+    "args:--cpu-threads": "maya-hy4's own flag: the CPU lane's threads (the experts VRAM doesn't hold)",
+    "model_name": "main(): the served name (/v1/models, /props, every answer's model field)",
+    "loop_guard": "loop_guard_setting(), from main(): svc.loop_guard (serve/loop_guard.py)",
+    "env": "child_env(): the config's env is exported into the engine's environment (maya_names.export_env); maya-hy4 reads HY4_EG_POPULATE, HY4_ATTN_SUB, HY4_TP_DOWN, HY4_TP_GRAPH and HY4_TP_P2P at load"
    }
   },
   "strata-maya:mm3": {
    "engine_profile": "scripts/lib/profiles/engines/strata-maya.yml",
-   "verified_image": "ghcr.io/noonghunna/strata-maya-club3090@sha256:0791e21489ec99b6d6172326da24e8eb59fe87480133f7767d7f4ffc5325089b",
+   "verified_image": "ghcr.io/noonghunna/strata-maya-club3090@sha256:8bffc219d227734bc47493e939d4e75030fac92c05532ce7bba7db005583efd3",
    "render": "maya_mm3_prepare",
    "programs": [
     "models/minimax-m3.1-flash/strata-maya/launcher/mm3_settings.py",
@@ -337,7 +467,7 @@
   },
   "strata-maya:ik2": {
    "engine_profile": "scripts/lib/profiles/engines/strata-maya.yml",
-   "verified_image": "ghcr.io/noonghunna/strata-maya-club3090@sha256:0791e21489ec99b6d6172326da24e8eb59fe87480133f7767d7f4ffc5325089b",
+   "verified_image": "ghcr.io/noonghunna/strata-maya-club3090@sha256:8bffc219d227734bc47493e939d4e75030fac92c05532ce7bba7db005583efd3",
    "render": "maya_ik2_prepare",
    "programs": [
     "models/inkling-2-mini/strata-maya/launcher/ik2_settings.py",
@@ -394,7 +524,7 @@
   },
   "strata-maya:q4": {
    "engine_profile": "scripts/lib/profiles/engines/strata-maya.yml",
-   "verified_image": "ghcr.io/noonghunna/strata-maya-club3090@sha256:0791e21489ec99b6d6172326da24e8eb59fe87480133f7767d7f4ffc5325089b",
+   "verified_image": "ghcr.io/noonghunna/strata-maya-club3090@sha256:8bffc219d227734bc47493e939d4e75030fac92c05532ce7bba7db005583efd3",
    "render": "maya_q4_prepare",
    "programs": [
     "models/qwen4-35b-a3b/strata-maya/launcher/q4_settings.py",
@@ -449,6 +579,65 @@
     "model_name": "main(): the served name (/v1/models, /props, every answer's model field)",
     "loop_guard": "loop_guard_setting(), from main(): svc.loop_guard (serve/loop_guard.py)",
     "args:--reserve-gb": "maya-qwen4moe's own flag (its --help: --gpus L, --reserve-gb G, --layer-split V): GB of the card its placement leaves free"
+   }
+  },
+  "strata-maya:nc": {
+   "engine_profile": "scripts/lib/profiles/engines/strata-maya.yml",
+   "verified_image": "ghcr.io/noonghunna/strata-maya-club3090@sha256:8bffc219d227734bc47493e939d4e75030fac92c05532ce7bba7db005583efd3",
+   "render": "maya_nc_prepare",
+   "programs": [
+    "models/nemochonk-nano-95b-a7b/strata-maya/launcher/nc_settings.py",
+    "models/nemochonk-nano-95b-a7b/strata-maya/launcher/nc_prepare.py"
+   ],
+   "settings": {
+    "REASONING_EFFORT": "low",
+    "ENABLE_THINKING": "false",
+    "TEMP": "0.7",
+    "TOP_P": "0.9",
+    "TOP_K": "10",
+    "MIN_P": "0.05",
+    "PRESENCE_PENALTY": "0.5",
+    "REPEAT_PENALTY": "1.1",
+    "CONTEXT": "16384",
+    "SERVED_NAME": "llm",
+    "LOOP_GUARD": "false",
+    "KV": "f16",
+    "DRAFTING": "on",
+    "THREADS": "7",
+    "VRAM_RESERVE_GB": "3"
+   },
+   "setup_only": {},
+   "server": "/opt/maya/serve/server.py",
+   "engine_help": [
+    "/bin/sh",
+    "-c",
+    "/opt/maya/build/maya-nemochonk --help 2>&1 | sed 's/, --/\\n  --/g'"
+   ],
+   "config_receivers": [
+    "cfg",
+    "cfg or {}"
+   ],
+   "config_scopes": [
+    "main",
+    "sampling_defaults_from_config",
+    "loop_guard_setting",
+    "child_env"
+   ],
+   "reads": {
+    "reasoning_effort": "main(): svc.default_effort (NemoChonk's template takes it in its [MODEL_SETTINGS] block: low | high | max; frontend.py runs none / off at low)",
+    "sampling.temperature": "sampling_defaults_from_config(): a default for requests that leave the field out",
+    "sampling.top_p": "sampling_defaults_from_config()",
+    "sampling.top_k": "sampling_defaults_from_config()",
+    "sampling.min_p": "sampling_defaults_from_config()",
+    "sampling.presence_penalty": "sampling_defaults_from_config()",
+    "sampling.repetition_penalty": "sampling_defaults_from_config()",
+    "args:--max-context": "maya-nemochonk's own flag (listed by its --help): the cache's capacity",
+    "args:--kv": "maya-nemochonk's own flag: auto | f16 | q8 | f32, the cache's type",
+    "args:--drafting": "maya-nemochonk's own flag: auto | on | off | mtp | lookup | mtp+lookup (the MTP block is in the GGUF)",
+    "args:--cpu-threads": "maya-nemochonk's own flag: the CPU threads (the experts VRAM doesn't hold run there)",
+    "model_name": "main(): the served name (/v1/models, /props, every answer's model field)",
+    "loop_guard": "loop_guard_setting(), from main(): svc.loop_guard (serve/loop_guard.py)",
+    "args:--reserve-gb": "maya-nemochonk's own flag (its --help: --reserve-gb F, VRAM kept free on each card)"
    }
   }
  },

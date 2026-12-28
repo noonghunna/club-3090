@@ -12,9 +12,9 @@
 #              most-routed experts, the others are computed on the CPU from RAM (the file memory-mapped)
 #   Drafter:   MTP (Tencent's MTP block from its own file, rounded to Q8_0 in VRAM: about 4 GB) — ON (Maya's setup
 #              turns it on on cards from about 16 GB); DRAFTING=off turns it off
-#   KV:        maya-hy4's latent cache (KV=auto: F16 rows, 8-bit rows where F16 doesn't fit), all of it in VRAM: the
-#              engine's KV streaming (v1.1.69 on) is off and the launcher doesn't set it, so a longer context leaves
-#              fewer experts there
+#   KV:        maya-hy4's latent cache in 8-bit rows (the engine's default from Maya v1.2.41; KV=f16 keeps F16 rows,
+#              KV=auto takes F16 where it fits), all of it in VRAM: the engine's KV streaming (v1.1.69 on) is off and the
+#              launcher doesn't set it, so a longer context leaves fewer experts there
 #   Vision:    yes (the vision tower runs in the engine a picture at a time, in the prompt buffers from v1.1.69: no
 #              VRAM is kept for pictures, so VISION=off adds no experts)
 #   Max ctx:   262144 (Maya has run its quants end to end up to 32K; on the reference rig verify-stress recalled to
@@ -25,6 +25,10 @@
 #              passed, 0 failed, vision 4/4, at 32K: 13% of the routed experts in VRAM); at the 262144 default (Maya
 #              v1.1.69, 2026-11-20) the card keeps 7% (1,394 of 20,992). No bench, stress, soak or quality
 #              run yet.
+#              Prompts are read 1,008 tokens at a time (the launcher's --chunk): with the engine's own chunk, Maya
+#              v1.2.41 fails a prompt whose last chunk is 1,024-1,536 or 2,048-3,584 tokens on one or two 3090s
+#              ("a kernel failed"). Seen on Hy4.1-Flash, which has the same attention heads; neither the failure nor
+#              this workaround was booted on Hy4-Flash (its weights weren't on the rig).
 #              One request at a time (maya-hy4 has no --parallel yet). Quality per Maya's model card, against the
 #              full-precision model on held-out conversations (same top token / KL): 91.8% / 0.072; not measured here.
 #              ⚠️ The Tencent Hy License (LICENSE in the weights' repo, LICENSE.hy4-flash in Maya's). The n-gram
@@ -50,7 +54,7 @@
 # then up -d.
 services:
   strata-maya:
-    image: ${STRATA_MAYA_IMAGE:-ghcr.io/noonghunna/strata-maya-club3090@sha256:0791e21489ec99b6d6172326da24e8eb59fe87480133f7767d7f4ffc5325089b}
+    image: ${STRATA_MAYA_IMAGE:-ghcr.io/noonghunna/strata-maya-club3090@sha256:8bffc219d227734bc47493e939d4e75030fac92c05532ce7bba7db005583efd3}
     container_name: ${ESTATE_CONTAINER:-strata-maya-hy4-flash-single-maya-s}
     restart: ${CLUB3090_RESTART:-unless-stopped}
     # root, with the launcher's group: what Maya writes to the data volume stays removable by the user
@@ -69,7 +73,7 @@ services:
       MAYA_GPUS: "${MAYA_GPUS:-0}"
       # Maya's server defaults, written into maya-hy4.json at every boot by hy4_prepare.py
       # (launcher/hy4_settings.py maps each); unset = thinking high, sampling 0.9 / 1.0, the name hy4-flash,
-      # drafting on, pictures on, KV rows auto, a CPU lane of half the CPUs (nproc / 2), the loop guard on (Maya's own),
+      # drafting on, pictures on, KV rows 8-bit, a CPU lane of half the CPUs (nproc / 2), the loop guard on (Maya's own),
       # the n-gram table read from the disk (HY4_EG_POPULATE unset)
       REASONING_EFFORT:
       ENABLE_THINKING:

@@ -62,6 +62,7 @@ case "$1" in
            *"strata launch --help"*) cat "$STUB_DIR/launch-help.txt" ;;
            *"entrypoint.sh"*)        cat "$STUB_DIR/entrypoint.sh" ;;
            *"strata-inkling"*)       cat "$STUB_DIR/inkling-help.txt" ;;
+           *"glimmer_family"*)       cat "$STUB_DIR/glimmer-kv.txt" ;;
            *"--help 2>&1"*)          cat "$STUB_DIR/engine-help.txt" ;;
            *"maya.MODELS"*)          cat "$STUB_DIR/maya-models.json" ;;
            *) echo "stub docker: unexpected run $*" >&2; exit 97 ;;
@@ -120,6 +121,7 @@ strata-inkling 9.9.8 - Unified Inkling-2-Mini Shape Engine
   --selfcheck [--native PATH] [--kv auto|fp16|fp8|k8v8|k8v4]
   --serve --native PATH [--max-context N] [--parallel 1..64] [--kv auto|fp16|fp8|k8v8|k8v4] [--kv-offload auto|on|off] [--draft auto|dspark|off]
 TXT
+  echo 'KV: auto fp16 q8_0 q5_0 q4_1 nvfp4 q4_0' > "$STUB_DIR/glimmer-kv.txt"   # glimmer_family.KV_FORMATS, 0.2.38
   printf '%s\n' 'm="${MODEL:-}"' 'f="$FAMILY"' 'p="${MODEL_PATH:-}"' 'c="${CONTEXT:-}"' 'k="${KV:-}"' \
     'v="${VISION:-}"' 'g="${GPUS:-}"' 'r="${PRESET:-}"' 'a="${API_KEY:-}"' > "$STUB_DIR/entrypoint.sh"
   echo '["EXL3-3.05bpw", "Maya-L", "Maya-M", "Maya-S-v2-IQ2_XXS", "Maya-S24"]' > "$STUB_DIR/maya-models.json"
@@ -233,6 +235,8 @@ stubs strata 9.9.9; sed -i 's/k8v4, //' "$STUB_DIR/launch-help.txt"
 expect 1 "strata launch --kv lost a format" "$(fresh)" strata 9.9.9 --no-boot
 stubs strata 9.9.9; sed -i '/--serve/s/|fp8//' "$STUB_DIR/inkling-help.txt"
 expect 1 "strata-inkling --serve --kv lost fp8" "$(fresh)" strata 9.9.9 --no-boot
+stubs strata 9.9.9; sed -i 's/ q5_0//' "$STUB_DIR/glimmer-kv.txt"
+expect 1 "glimmer_family.KV_FORMATS lost q5_0" "$(fresh)" strata 9.9.9 --no-boot
 stubs strata 9.9.9; sed -i 's/writes 4/writes 3/' "$STUB_DIR/engine-help.txt"
 expect 1 "--spec help changed" "$(fresh)" strata 9.9.9 --no-boot
 # Strata 0.2.24's engine segfaults (139) partway through its own --help, AFTER the --spec paragraph:

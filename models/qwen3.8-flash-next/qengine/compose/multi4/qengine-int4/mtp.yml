@@ -20,8 +20,9 @@
 #   Status:    🐣 Incubating
 #   Caveats:   QEngine is MIT-licensed from 1.3.5.8; the rollback images (1.3.5.7 and older) are
 #              PolyForm Noncommercial 1.0.0. The weights keep their own licences.
-#              Not booted here: the reference rig has two cards, so this slug is community-validated
-#              by design. It is the four-card copy of qengine/qwen38-flash-next-dual and 🐣 like it: upstream has no
+#              Not booted here yet, community-validated: the reference rig had two cards when this slug
+#              was added and has had four since 2026-12-19. It is the four-card copy of
+#              qengine/qwen38-flash-next-dual and 🐣 like it: upstream has no
 #              four-card machine (docs/hardware.md: "I have no 4-card machine"; the 4-way split was tested as 4
 #              pipeline stages on its 3 cards). Its four-card rules rest on one community rig, four RTX 5080 16 GB
 #              behind one PCIe switch (sm_120, their own containers; #1942, #1952, #1966):
@@ -61,7 +62,7 @@
 #     against about 12 GB on three (upstream's host-memory table).
 #     Four cards hold at least as many expert groups as three, so this is an upper bound here;
 #     upstream gives no four-card figure.
-#   ⤷ The 51.8 GB INT8 n-gram table stays pinned either way. The archive (FLASH_KV_ARCHIVE_GB, 48 GB) and
+#   ⤷ The 51.8 GB INT8 n-gram table stays pinned either way. The archive (FLASH_KV_ARCHIVE_GB, at least 48 GB; from 2.6.0 a third of what the plan leaves) and
 #     the pinned system prompts (FLASH_PREFIX_GB, 8 GB) come on top as conversations arrive and give memory
 #     back when the host is short; QEngine plans all of it from MemTotal / MemAvailable at start.
 #     Upstream started at full speed (the table pinned) from about 85 GB free on three cards.
@@ -111,7 +112,8 @@
 #                        decode 162 / 181 / 175 narrative, 150 / 156 / 189 code; prefill @90K 2,583 / 3,338
 #                        / 3,212; decode at 90K depth 71 / 107 / 136; 8 streams at 4K 153 / 189 tok/s in all
 #                        (4 slots: a fifth request waits). 4 suits one user; 16 more than 8 streams at once
-#   FLASH_KV_ARCHIVE_GB  pinned host-RAM archive of conversations (48; 0 = off)
+#   FLASH_KV_ARCHIVE_GB  pinned host-RAM archive of conversations (from 2.6.0 a third of the host RAM the
+#                        engine's plan leaves, at least 48 where that fits; 0 = off)
 #   FLASH_NGRAM_PIN      0 = disk mode: the n-gram table read through the file mapping, not pinned
 #   FLASH_EC_MARGIN_MB   VRAM per card left free next to the expert cache (256); a list sets each card
 #                        (1024 was #1846's workaround for a CUDA-graph out-of-memory on 1.3; 1.3.1
@@ -247,7 +249,7 @@
 #   ordinary outputs slightly (upstream's own notes; every published number is with steering off).
 services:
   qengine-qwen38-flash-next-multi4:
-    image: ${QENGINE_IMAGE:-ghcr.io/bpx03/qengine@sha256:db4f3a45b5e419428afe0f1035e83a5f296a3484511351538463d44d78a5a39e}
+    image: ${QENGINE_IMAGE:-ghcr.io/bpx03/qengine@sha256:8998bcbc838f8ba531ea266a497b472029c49376839938840cd090ad219442a2}
     # qengine- is the container prefix our tooling discovers the engine by
     container_name: "${ESTATE_CONTAINER:-qengine-qwen38-flash-next-multi4}"
     user: "0:${DOCKER_GID:-1000}"
@@ -393,7 +395,7 @@ services:
         # send none (1.3.1 on). Unset, it is its template's own default, xhigh.
         _reff="$${REASONING_EFFORT:-low}"
         case "$$_reff" in low|medium|xhigh) : ;; *) echo "[reasoning] REASONING_EFFORT='$$_reff' must be low|medium|xhigh" >&2; exit 1 ;; esac
-        if ! grep -qF QE_REASONING_EFFORT /app/server/app.py; then
+        if ! grep -qrF QE_REASONING_EFFORT /app/server/; then
           echo "[reasoning] this image's server/app.py doesn't read QE_REASONING_EFFORT, so the default effort can't be set." >&2
           echo "[reasoning] Fix: QEngine 1.3.1 or later; see docs/engines/QENGINE.md." >&2
           exit 1
@@ -404,7 +406,7 @@ services:
         # thinking budget per effort (1.3.4.3 on: the server picks the entry from the effort the prompt is rendered
         # with). Unset = 4096 / 16384 / 32768; THINKING_BUDGETS=off = none; a hand-set QE_THINKING_BUDGET wins; a bad
         # value stops the boot. The boot log carries one [effort-budget] v1 readback line.
-        if ! grep -qF budget_from /app/server/think_budget.py; then
+        if ! grep -qrF budget_from /app/server/; then
           echo "[effort-budget] this image's server can't take a thinking budget per effort (QEngine 1.3.4.2 and older ignore the map)." >&2
           echo "[effort-budget] Fix: QEngine 1.3.4.3 or later; see docs/engines/QENGINE.md." >&2
           exit 1
@@ -457,7 +459,7 @@ services:
     healthcheck:
       # The image has no curl. The container's own hostname, not loopback, so a bad bind
       # address can't look healthy.
-      test: ["CMD-SHELL", "python3 -c \"import os, urllib.request; urllib.request.urlopen('http://' + os.environ['HOSTNAME'] + ':8080/health', timeout=4)\""]
+      test: ["CMD-SHELL", "python3 -c \"import os, socket, urllib.request; urllib.request.urlopen('http://' + (os.environ.get('HOSTNAME') or socket.gethostname()) + ':8080/health', timeout=4)\""]
       interval: 30s
       timeout: 5s
       retries: 3

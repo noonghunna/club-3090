@@ -2,6 +2,17 @@
 
 Dated history for Qwen3.8-27B configs in this repo. Append-only — add a new entry, don't rewrite past ones.
 
+## 2026-12-26 — llama.cpp pin v1.1.1 → release v1.2.0 (b13368)
+
+`llama-cpp-local` moves to release v1.2.0 (`ghcr.io/ggml-org/llama.cpp@sha256:e9f4537d…`, commit `7b923e60a`). This
+model's three llama.cpp composes (`dual-q8kxl`, `single-iq4xs`, `swift15-iq3s-mtp`) change only their image pin.
+
+`llamacpp/qwen38-27b-single-iq4xs` booted on it (MTP drafting) for the reasoning-effort claims: nothing changed since
+v1.1.0. A top-level `reasoning_effort: "none"` still renders as `xhigh`, and only `chat_template_kwargs
+{"enable_thinking": false}` turns thinking off. It was not benched. The other two were not booted: `dual-q8kxl`'s
+0.55 / 0.45 split was tuned before v1.2.0 made the draft context share its target's compute buffers
+(ggml-org/llama.cpp#34202), so check both cards' memory on its next boot. Notes: `docs/engines/changelogs/LLAMA_CPP.md`.
+
 ## 2026-12-06 — HyperQwen :sha-ecec722 (vLLM 0.34.0) for `vllm-hyperqwen/qwen38-27b-single-ultrafast`
 
 The `vllm-hyperqwen` pin moves from `:sha-3d6c954` (vLLM 0.33.0) to `:sha-ecec722` (`sha256:ba8e7ccc…`, commit
@@ -437,3 +448,37 @@ Qwen3.8-27B onboarded as 🐣 Incubating across llama.cpp + vLLM (1/2/4/8 cards)
 The `qengine` pin moves from 2.0.0 to 2.1.0 (`2.1.0-vision`, `sha256:db4f3a45…`). `QE_MAX_SEQS` becomes the most conversations at once, and a slot takes memory only while its conversation is active (`QE_SLOT_LAZY=0` gives the fixed slots back; greedy output unchanged). Upstream, on three cards: 4 at once +11 %, KV pool 1,229,824 → 1,374,208 tokens at the default 16. The composes change
 only their image pin and Engine line. Not booted on this bump (the one-slug rule boots
 `qengine/qwen4-35b-a3b-single-autoround`). Notes: `docs/engines/changelogs/QENGINE.md`.
+
+## 2026-12-19 — QEngine 2.5.0 for the `qengine/qwen38-27b-*` slugs
+
+The `qengine` pin jumps from 2.1.0 to 2.5.0 (`2.5.0-vision`, `sha256:f7c20574…`), four releases. For the 27B the visible change is 2.4.0's W4A8 batched-decode GEMM for 17-64-row passes (draft verification, several conversations): upstream two cards +4.9 % at 4 conversations, single stream +1.2 %; its greedy output can differ from 2.3.0 in the last digits (next-token KL 5-7e-4 against the 16-bit path; `QE_DEC_D8=0` reverts). 2.2.0 keys the 27B's GEMM-tune cache by kernel code so it survives updates. The composes change only their image pin and Engine line. Not booted on this bump (the one-slug rule boots `qengine/qwen4-35b-a3b-single-autoround`, which needs both GPUs). Notes: `docs/engines/changelogs/QENGINE.md`.
+
+## 2026-12-21 — QEngine 2.6.0 for the `qengine/qwen38-27b-*` slugs
+
+The `qengine` pin moves from 2.5.0 to 2.6.0 (`2.6.0-vision`, `sha256:038132e9…`, tag v2.6.0 `45a0b08b`). For the 27B upstream reports GPU code equal to 2.5.0's and the same speed. Two defaults change with no compose change: the thinking-loop and cross-turn loop guards are now **off** on the 27B (upstream keeps them on only for Qwen4-35B-A3B, the one model that looped; `QE_THINK_LOOP_GUARD=1` / `QE_LOOP_GUARD_TURNS=3` turn them on), and the archive of idle conversations is sized by host RAM, a third of what the engine's plan leaves and at least the old 32 GiB (upstream: 34 → 71 GB on a 251 GiB machine). The archive comes on top of the slugs' declared host RAM, as before. Not booted on a 27B slug (the bump's one boot was the Qwen4 AutoRound single); `docs/engines/changelogs/QENGINE.md` → 2.6.0.
+
+## 2026-12-22 — QEngine 2.6.1 for the `qengine/qwen38-27b-*` slugs
+
+The `qengine` pin moves from 2.6.0 to 2.6.1 (`2.6.1-vision`, `sha256:29620762…`, tag v2.6.1 `6696cefb`), a quick fix release for Mistral 5 Nano (a full K/V pool could stop the server; faster long conversations with `M5_KV=ram`). Upstream: "The other models are unchanged", so the 27B runs as on 2.6.0. The composes change only their image pin. Not booted on this bump (the one-slug rule boots `qengine/qwen4-35b-a3b-single-autoround`).
+
+## 2026-12-23 — QEngine 2.6.2 for the `qengine/qwen38-27b-*` slugs
+
+The `qengine` pin moves from 2.6.1 to 2.6.2 (`2.6.2-vision`, `sha256:bb737a03…`, tag v2.6.2 `ee290462`). The release is mostly about Mistral 5 Nano. Upstream says "The engines of the other models are unchanged", so the 27B runs on the same engine code as on 2.6.1.
+
+The shared server carries two tool-call fixes for the Qwen models:
+- a call whose opening tag lost its last character is now read, where before the agent stopped mid-task;
+- a command that only appears quoted, for example in a file about tool calls, is never handed to the client as a call.
+
+Upstream ran the 27B on the new server code: long prompt, second turn, tool call and four at once, 4 of 4. The composes change only their image pin. Not booted on this bump: the one-slug rule boots `qengine/qwen4-35b-a3b-single-autoround`.
+
+## 2026-12-24 — QEngine 2.7.0 for the `qengine/qwen38-27b-*` slugs
+
+The `qengine` pin moves from 2.6.2 to 2.7.0 (`2.7.0-vision`, `sha256:dc3fe7ef…`, tag v2.7.0 `844c0708`). The release adds Muse Glimmer 1.5 and Mistral 5 Nano on one card. Upstream says "The engines of the older models did not change, except for DeepSeek's opt-in switch and Flash-Next's two log lines", so the 27B runs on the same engine code as on 2.6.2.
+
+The shared server changes for every model with image input: it reads pictures only as JPEG, PNG, GIF, BMP, WebP or TIFF. In long conversations it prepares a new message without going through the whole history again. Upstream started, chatted with and ran a tool call on each older model on 2.7.0: right on all seven. The composes change only their image pin. Not booted on this bump: the one-slug rule boots `qengine/thinkingcap-qwen4-35b-a3b-single`.
+
+## 2026-12-26 — QEngine 2.7.1 for the `qengine/qwen38-27b-*` slugs
+
+The `qengine` pin moves from 2.7.0 to 2.7.1 (`2.7.1-vision`, `sha256:8998bcbc…`, tag v2.7.1 `6c62e6df`). The release fixes Muse Glimmer 1.5 and DeepSeek-V4.1-Flash and speeds up Flash-Next and Qwen4. Upstream says of the 27B, GLM-5.3-Flash and gpt-oss-120B: "their engines did not change, apart from how the file of a steering vector is found": a vector named in `QE_STEER` that also lies in `QE_STEER_DIR` was loaded twice and then not used, which is fixed.
+
+The composes change only their image pin. Not booted on this bump: the one-slug rule boots `qengine/muse-glimmer-1.5-30b-single`.

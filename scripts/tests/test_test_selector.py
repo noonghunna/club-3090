@@ -15,6 +15,7 @@ nothing here writes to the checkout.
 
 from __future__ import annotations
 
+import io
 import re
 import subprocess
 import sys
@@ -302,6 +303,34 @@ def test_cockpit_data_py_rides_with_the_facts_guard():
     sel = pick(ts.Change("tools/serve-cockpit/club3090_cockpit/data.py"))
     assert sel.tools == ["serve-cockpit"]
     assert ts.COCKPIT_FACTS_GUARD in sel.tests
+
+
+def test_no_tools_drops_the_tools_lane_and_keeps_its_bash_guards(monkeypatch):
+    # CI's scripts-only jobs pass --no-tools: a cockpit edit (here data.py, #2378's shape) selects
+    # the cockpit suite, which only tools-tests' venv can run.
+    monkeypatch.setattr(ts, "git_changes", lambda root, base: [
+        ts.Change("tools/serve-cockpit/club3090_cockpit/data.py")])
+    # emit() binds sys.stdout as a default at import, so capsys never sees it: hand it a buffer.
+    buf, emit = io.StringIO(), ts.emit
+    monkeypatch.setattr(ts, "emit", lambda *a, **k: emit(*a, **{**k, "out": buf}))
+
+    def lanes(*extra):
+        buf.seek(0)
+        buf.truncate()
+        assert ts.main(["--changed", "origin/master", *extra]) == 0
+        return [line.split("\t") for line in buf.getvalue().splitlines() if line]
+    full = lanes()
+    assert ["tools", "tools/serve-cockpit/tests"] in full           # positive control
+    without = lanes("--no-tools")
+    assert not [ln for ln in without if ln[0] == "tools"]
+    assert without == [ln for ln in full if ln[0] != "tools"]     # every bash test stays
+    assert ts.COCKPIT_FACTS_GUARD in {ln[1] for ln in without}
+
+
+def test_no_tools_contradicts_asking_for_the_tools_suites(capsys):
+    assert ts.main(["--tiers", "tree-wide", "--include-tools", "--no-tools"]) == 2
+    assert ts.main(["--tools-only", "--no-tools"]) == 2
+    assert "contradicts" in capsys.readouterr().err
 
 
 def test_unrelated_edits_never_pull_the_cockpit_suite():

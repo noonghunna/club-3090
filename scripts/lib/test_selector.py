@@ -840,6 +840,9 @@ def main(argv=None) -> int:
     g.add_argument("--check-headers", action="store_true",
                    help="print every header defect; exit 1 if any")
     ap.add_argument("--include-tools", action="store_true", help="add all tools/ suites")
+    ap.add_argument("--no-tools", action="store_true",
+                    help="leave the tools/ suites out, whatever the change selects (CI's scripts-only "
+                         "jobs: tools-tests runs them in the venv they need)")
     ap.add_argument("--exclude-tiers", default="", metavar="T,T",
                     help="drop tests of these tiers from the output (e.g. docker-image,network)")
     ap.add_argument("--explain", action="store_true", help="with --changed: path -> rule -> tests on stderr")
@@ -851,6 +854,9 @@ def main(argv=None) -> int:
     index = load_index(root)
     if not index:
         print(f"test_selector: no {TESTS_DIR}/test-*.sh under {root}", file=sys.stderr)
+        return 2
+    if a.no_tools and (a.include_tools or a.tools_only is not None):
+        print("test_selector: --no-tools contradicts --include-tools / --tools-only", file=sys.stderr)
         return 2
     exclude = tuple(t for t in a.exclude_tiers.split(",") if t)
     if [t for t in exclude if t not in TIERS]:
@@ -903,6 +909,9 @@ def main(argv=None) -> int:
     sel = select(changes, corpus)
     for p in tools:
         sel.add((), [p])
+    dropped_tools: list[str] = []
+    if a.no_tools:
+        dropped_tools, sel.tools = sel.tools, []
     if a.explain:
         for path, rule, picked in sel.explain:
             shown = ", ".join(Path(t).name if t.endswith(".sh") else t for t in picked) or "(none)"
@@ -912,7 +921,9 @@ def main(argv=None) -> int:
         dropped = [t for t in sel.tests if index[t].tier in exclude]
         print(f"  = {len(sel.tests) - len(dropped)} tests" + (f" + tools: {', '.join(sel.tools)}" if sel.tools else "")
               + (f" ({len(dropped)} {'/'.join(exclude)} tests left out: {', '.join(Path(t).name for t in dropped)})"
-                 if dropped else ""), file=sys.stderr)
+                 if dropped else "")
+              + (f" (--no-tools left out tools: {', '.join(dropped_tools)})" if dropped_tools else ""),
+              file=sys.stderr)
     emit(index, sel.tests, sel.tools, exclude, extra=extra)
     return 0
 

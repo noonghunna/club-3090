@@ -14,7 +14,11 @@
 #   1. a W4A8 gate — `{W4A8:-1}` / `{W4A8:-0}` (vLLM env line or SGLang entrypoint): 1 -> int8, 0 -> 16bit;
 #   2. a hardcoded humming int8 input config (`- 'VLLM_HUMMING_INPUT_QUANT_CONFIG={"dtype":"int8"}'`): int8;
 #   3. a bare `- VLLM_HUMMING_INPUT_QUANT_CONFIG` passthrough with no gate (opt-in, unset by default): 16bit;
-#   4. no activation knob at all: 16bit.
+#   4. no activation knob at all: 16bit;
+#   5. an engine that computes a checkpoint's activations in INT8 by design, with no 16-bit path and so no knob
+#      (FIXED_INT8 below: QEngine's Glimmer engine on Meta's quantization-aware-trained Muse-Glimmer 1.5 INT4,
+#      whose qat_quantization_spec.json fixes INT8 activations per token): int8, and the compose header must say
+#      "INT8 activations" so the claim stays tied to the compose.
 # and, for a gate that defaults ON, refuses the retired "OPT-IN / OFF by default" header wording.
 # It also fails any vllm-stable compose that still FORWARDS VLLM_MARLIN_INPUT_DTYPE: vLLM v0.34.0
 # removed Marlin's 8-bit activations (#65542) and refuses to start if that variable is set at all,
@@ -41,6 +45,7 @@ MARLIN = re.compile(r"(?m)^\s*-\s*VLLM_MARLIN_INPUT_DTYPE\b")
 assert HUM_INT8.search("      - \x27VLLM_HUMMING_INPUT_QUANT_CONFIG={\"dtype\":\"int8\"}\x27"), "humming int8 regex lost its shape"
 assert HUM_BARE.search("      - VLLM_HUMMING_INPUT_QUANT_CONFIG") and not HUM_BARE.search("      - VLLM_HUMMING_INPUT_QUANT_CONFIG=x"), "bare regex"
 assert MARLIN.search("      - VLLM_MARLIN_INPUT_DTYPE") and MARLIN.search("      - VLLM_MARLIN_INPUT_DTYPE=int8"), "marlin regex lost a form"
+FIXED_INT8 = {("qengine", "muse-glimmer-1.5-30b")}
 fails, n_gate, n = [], 0, 0
 for v in json.load(sys.stdin)["variants"]:
     p, slug, act = v["compose_path"], v["slug"], v.get("act_format")
@@ -66,6 +71,10 @@ for v in json.load(sys.stdin)["variants"]:
         want, why = "int8", "hardcoded humming int8 input config"
     elif HUM_BARE.search(code):
         want, why = "16bit", "bare VLLM_HUMMING_INPUT_QUANT_CONFIG passthrough (opt-in, unset by default)"
+    elif (v.get("engine"), v.get("model")) in FIXED_INT8:
+        want, why = "int8", "the engine computes this checkpoint in INT8 activations by design"
+        if "INT8 activations" not in s:
+            fails.append(f"{slug}: {p} is a fixed-INT8 engine/model pair but its header never says \"INT8 activations\"")
     else:
         want, why = "16bit", "no activation knob"
     if act != want:

@@ -28,6 +28,8 @@ Other W4A16 exports (auto_gptq v1 packing, 4 bit, no act-order g_idx; checked, a
 * dense GDN / QSA projections shipped as .qweight: GDN in/out with sym g128 INT4 are repacked onto their own grid
   (bf16 scales), otherwise dequantised and RTN-requantised (warning: prefer --int8); with --int8 / --keep-bf16 and for
   QSA q/k/v/o they are dequantised to BF16 and take the BF16 path.
+* 8-bit dense GDN / QSA projections (auto-round extra_config bits 8, auto_gptq v1: qweight [K/4, N]) are dequantised
+  and kept BF16 for the engine's INT8 g128 at load (club-3090 addition, 2026-12-10; not in bpx03/QEngine#76).
 * fused MTP experts (mtp.layers.0.mlp.experts.gate_up_proj [NE, 2I, H] / down_proj [NE, H, I]) are split per expert.
 * an FP8 n-gram table: convert it first with tools/convert_ngram_fp8.py --out DST/ngram_int8.safetensors, then run
   this converter with QE_NGRAM_EXTERNAL=1 (see the environment variables below).
@@ -174,6 +176,34 @@ def dequant_gptq(S, base):
         raise SystemExit(str(ex))
 
 
+def gptq_bits(S, base):
+    """bit width of an auto_gptq v1 module from its tensors (qzeros [K/g, N * bits / 32], scales [K/g, N])"""
+    N, Nz = S.q.shape(base + ".scales")[1], S.q.shape(base + ".qzeros")[1]
+    return Nz * 32 // N if N and Nz * 32 % N == 0 else None
+
+
+def dequant_gptq8(S, base):
+    """8-bit auto_gptq v1 (qweight [K/4, N] int32, byte j of word c = row k = 4c + j; qzeros [K/g, N/4] stored zero
+    minus 1; scales [K/g, N]) -> fp32 [N, K] (nn.Linear orientation); group size from the shapes, g_idx must be k // g"""
+    qw = torch.from_numpy(S.q.get(base + ".qweight").view(np.uint32).astype(np.int64))
+    qz = torch.from_numpy(S.q.get(base + ".qzeros").view(np.uint32).astype(np.int64))
+    sc = S.get(base + ".scales").float()
+    (Kp, N), (G, Nz) = qw.shape, qz.shape
+    K = Kp * 4
+    if Nz * 4 != N or sc.shape != (G, N) or G == 0 or K % G:
+        raise SystemExit(f"{base}: qweight {list(qw.shape)}, qzeros {list(qz.shape)}, scales {list(sc.shape)}: "
+                         "not 8-bit GPTQ shapes (qweight [K/4, N], qzeros [K/g, N/4], scales [K/g, N])")
+    g = K // G
+    check_gidx(S, base, K, g)
+    sh = torch.arange(4, dtype=torch.int64) * 8
+    q = ((qw.unsqueeze(1) >> sh.view(1, 4, 1)) & 255).reshape(K, N)
+    z = ((qz.unsqueeze(-1) >> sh) & 255).reshape(G, N) + 1
+    if (z == 129).all():  # zero 128 stored as is: GPTQ v2 packing under a v1 config, every weight one step off
+        raise SystemExit(f"{base}: qzeros 0x80808080 (zero 128 stored as is): GPTQ v2 packing under a v1 config")
+    w = (q - z.repeat_interleave(g, 0)).float() * sc.repeat_interleave(g, 0)
+    return w.T.contiguous()
+
+
 def gptq_v1_format(qc, names):
     """refuse a W4A16 dense source the dequant would read wrong: only 4-bit auto_gptq v1 packing (zero stored minus 1).
     qc: the source quantization_config; names: the dense tensors that arrive as .qweight"""
@@ -191,8 +221,14 @@ def gptq_v1_format(qc, names):
             pat = pat[2:] if pat.startswith("+:") else pat
             if any(re.search(pat, n) for n in names):
                 bits.add(o["bits"])
-    if bits != {4}:
-        raise SystemExit(f"dense .qweight tensors with bits {sorted(map(str, bits))} in quantization_config: only 4-bit")
+    if not bits <= {4, 8}:
+        raise SystemExit(f"dense .qweight tensors with bits {sorted(map(str, bits))} in quantization_config: only 4-bit "
+                         "(8-bit only for the GDN / QSA projections)")
+    if 8 in bits:  # 8-bit is read for the trunk's GDN / QSA projections only (dequantised, INT8 at load)
+        for pat, o in (qc.get("extra_config") or {}).items():
+            if isinstance(o, dict) and o.get("bits") == 8 and not (pat.startswith("model.") and
+                                                                    pat.split(".", 4)[-1] in GPTQ_DENSE):
+                raise SystemExit(f"{pat}: 8-bit outside the trunk's GDN / QSA projections is not supported")
 
 
 def repack_gptq_sym(S, base):
@@ -378,6 +414,13 @@ def conv_layer(args):
             # W4A16 exports (ukisai etc.): some dense projections arrive already INT4 (auto_gptq .qweight). Dequantise
             # to BF16 and take the same path as a BF16 source (INT8 g128 via the engine kernel, or BF16 kept).
             base = rest[:-len(".qweight")]
+            if gptq_bits(S, pre + base) == 8:
+                # INT8 source (e.g. AutoRound W4A16 with W8A16 GDN / QSA projections): dequantise and keep BF16, which
+                # the engine quantizes to INT8 g128 at load, so the source's 8-bit precision survives (an INT4 repack
+                # or RTN here would throw it away)
+                out[pre + base + ".weight"] = dequant_gptq8(S, pre + base).to(torch.bfloat16).contiguous()
+                stats[base] = "int8 source: bf16 (INT8 at load)"
+                continue
             check_gidx(S, pre + base, *gptq_group(S, pre + base))
             k = pre + base + ".weight"
             if base in RTN_BF16 and base not in keep:
@@ -701,6 +744,20 @@ def main():
     mtp_q = sorted(k[:-len(".qweight")] for k in S.where if k.startswith("mtp.") and k.endswith(".qweight"))
     if dense_q or mtp_q:
         gptq_v1_format(sources.load_qconfig(a.src), dense_q + mtp_q)
+    gdn8 = {n.rsplit(".", 1)[-1] for n in dense_q if ".linear_attn." in n and gptq_bits(S, n) == 8}
+    if gdn8:  # 8-bit GDN projections in the source: kept BF16 (INT8 at load), recorded like --keep-bf16
+        gdn_all = {n.rsplit(".", 1)[-1] for n in dense_q if ".linear_attn." in n}
+        mixed = [n for n in dense_q if ".linear_attn." in n and n.rsplit(".", 1)[-1] in gdn8 and gptq_bits(S, n) != 8]
+        if gdn8 != gdn_all or mixed:
+            raise SystemExit(f"8-bit GDN projections {sorted(gdn8)} but 4-bit {sorted(gdn_all - gdn8) or mixed[:3]}: "
+                             "the converter takes INT8 sources for in_proj_qkv, in_proj_z and out_proj together, every layer")
+        if set(int8) & gdn8:
+            raise SystemExit(f"--int8 {','.join(sorted(set(int8) & gdn8))}: the source is already 8-bit there (kept BF16, "
+                             "the engine quantizes INT8 g128 at load)")
+        add = tuple(sorted(gdn8 - set(keep16)))
+        keep16 = keep16 + add
+        a.keep_bf16 = ",".join(keep16)
+        print(f"8-bit GDN projections in the source: {','.join(sorted(gdn8))} kept BF16 (INT8 at load)", flush=True)
     if mtp_q and any(".mlp.experts." in k for k in mtp_q) and not (a.skip_mtp or a.mtp_int4 or a.config_only):
         raise SystemExit("the source's MTP experts are quantized (.qweight): pass --mtp-int4 (the engine reads them from "
                          "mtp-int4.safetensors) or --skip-mtp")

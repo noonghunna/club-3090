@@ -56,6 +56,7 @@ seed_stages() {
   report_stage_stub soak-test.sh      0 "[soak]   verdict              PASS"
   report_stage_stub bench.sh          0 "decode_TPS mean=200.00"
   report_stage_stub bench-agentic.sh  0 "turn 12 ok"
+  report_stage_stub concurrency-probe.sh 0 "concurrency 1 @ ~256 tok: PASS — sustained clean"
 }
 
 # ── 1. healthy --full: every stage runs, nothing is gated ───────────────────
@@ -63,7 +64,7 @@ seed_stages
 report_stub_start
 report_run --full --no-redact
 
-for s in verify-full.sh verify-stress.sh soak-test.sh bench.sh bench-agentic.sh; do
+for s in verify-full.sh verify-stress.sh soak-test.sh bench.sh bench-agentic.sh concurrency-probe.sh; do
   report_stage_ran "$s" || fail "healthy run should have executed $s"
 done
 assert_not_contains "$REPORT_OUT" "## Engine liveness"
@@ -81,6 +82,7 @@ report_stage_ran verify-stress.sh || fail "verify-stress should still have run"
 report_stage_ran soak-test.sh     || fail "soak should still have run"
 report_stage_ran bench.sh         && fail "bench must NOT run after the engine died"
 report_stage_ran bench-agentic.sh && fail "bench-agentic must NOT run after the engine died"
+report_stage_ran concurrency-probe.sh && fail "concurrency-probe must NOT run after the engine died"
 
 # The causal order is stated, and the pre-death report is intact.
 assert_contains "$REPORT_OUT" "stopped answering after **soak-test.sh**"
@@ -107,7 +109,7 @@ rm -f "$REPORT_ALIVE_FILE"
 report_stub_start
 report_run --full --no-redact
 
-for s in verify-full.sh verify-stress.sh soak-test.sh bench.sh bench-agentic.sh; do
+for s in verify-full.sh verify-stress.sh soak-test.sh bench.sh bench-agentic.sh concurrency-probe.sh; do
   report_stage_ran "$s" && fail "$s must not run when the endpoint was never reachable"
 done
 assert_contains "$REPORT_OUT" "The endpoint was never reachable"

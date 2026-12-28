@@ -38,6 +38,26 @@ its config (serve/server.py; engine_config_reads.py re-checks that on every bump
 A new setting here needs its key's evidence in scripts/lib/profiles/engine-config-reads.json (where the
 pinned server reads it): test-strata-config-knobs fails until it has some.
 
+NemoChonk-Nano-95B-A7B uses the same entrypoint with the `nemochonk` family argument. Its compose forwards
+only effort, thinking, sampler, context, KV and the other run-config settings; `SPEC_N`, `ROPE_*`,
+`PREFILL_CHUNK`, `PRESENCE_PENALTY` and `REPEAT_PENALTY` are deliberately not forwarded. Direct validation
+with `strata_config.py validate nemochonk` refuses those settings instead of writing keys the NemoChonk
+engine does not read.
+
+Meta Muse-Glimmer 1.5 30B uses it with the `glimmer` family argument (Strata's strata-glimmer engine, 0.2.38+). Its
+template has no thinking off: the effort is low, medium, high or xhigh (the template's default), and Strata's
+server runs none / off / false as low, so `REASONING_EFFORT=none` and `ENABLE_THINKING=false` write low (with a
+note). Its KV formats are strata-glimmer's (GLIMMER_KV_FORMATS), its sampling block starts as setup's model-card
+values, which a removed TEMP / TOP_P / TOP_K returns to, and penalties are read. `SPEC_N`, `ROPE_*` and
+`PREFILL_CHUNK` stop the boot: the DFlash-2 drafter has no depth option and the model is trained to 1048576 tokens.
+Unset, KV puts the run config's --kv back to auto (glimmer_kv_reset), as for Inkling: Strata's launch never runs
+setup again for a KV change alone for this family.
+
+Hy4.1-Flash uses it with the `hy4-flash` family argument (Strata's strata-hy4 engine, 0.2.44+), for `validate` only:
+Strata writes that model's run config anew at every start (strata_cli/launch/runner.py ensure_model), so a key written
+into it would be lost. CONTEXT and KV (HY4_FLASH_KV_FORMATS) are its settings here; every other one stops the boot, since
+effort, thinking and sampling are per request (Strata's defaults: thinking on at high, temperature 0.9, top_p 1.0).
+
 MAX_TOKENS is not one of them: Strata reads no default output cap from the run config (its max_tokens
 there is the vision encoder's); a default cap comes only from the Chat settings its web page saves.
 
@@ -94,6 +114,23 @@ QWEN4_KV_FORMATS = ("int8", "fp16", "k8v4", "fp8", "q4_0")  # Strata's Qwen4-35B
 QWEN4_FAMILY = "qwen4-35b-a3b"                 # the entrypoint's family argument for the Qwen4-35B-A3B composes
 QWEN4_ARCH = "qwen4exp_q4_lite"                # setup's "arch" for a Qwen4-35B-A3B run config, the .strata and the GGUF build alike
 QWEN4_REFUSED = ("REASONING_EFFORT", "ENABLE_THINKING", "THINKING_BUDGET", "SPEC_N", "ROPE_SCALING", "ROPE_SCALE")
+NEMOCHONK_FAMILY = "nemochonk"
+NEMOCHONK_ARCH = "nemochonk"                   # setup's "arch" for a NemoChonk-Nano-95B-A7B run config
+NEMOCHONK_KV_FORMATS = ("bf16", "q8_0", "q4_0")  # strata-nemochonk's formats (nemochonk_family.KV_FORMATS; bf16 is its default)
+NEMOCHONK_EFFORTS = {"none": "none", "minimal": "low", "low": "low", "medium": "high", "high": "high", "xhigh": "max", "max": "max"}
+NEMOCHONK_SAMPLING_DEFAULTS = {"temperature": 1.0, "top_p": 1.0, "min_p": 0.005}  # setup.py install_nemochonk writes these
+NEMOCHONK_REFUSED = ("SPEC_N", "ROPE_SCALING", "ROPE_SCALE", "PREFILL_CHUNK", "PRESENCE_PENALTY", "REPEAT_PENALTY")
+GLIMMER_FAMILY = "glimmer"
+GLIMMER_ARCH = "muse-glimmer"                  # setup's "arch" for a Muse-Glimmer 1.5 run config (glimmer_family.ARCH)
+GLIMMER_KV_FORMATS = ("auto", "fp16", "q8_0", "q5_0", "q4_1", "q4_0")  # glimmer_family.KV_FORMATS (auto is its default) less nvfp4, Blackwell's format, untested here
+GLIMMER_EFFORTS = {"none": "low", "minimal": "low", "low": "low", "medium": "medium", "high": "high",
+                   "xhigh": "xhigh", "max": "xhigh"}   # serve/muse_dialect.py EFFORT: the template's levels; no off (none runs as low)
+GLIMMER_SAMPLING_DEFAULTS = {"temperature": 1.0, "top_p": 0.95, "top_k": 64}  # glimmer_family.SAMPLING_DEFAULTS, which setup writes
+GLIMMER_REFUSED = ("SPEC_N", "ROPE_SCALING", "ROPE_SCALE", "PREFILL_CHUNK")
+HY4_FLASH_FAMILY = "hy4-flash"
+HY4_FLASH_KV_FORMATS = ("int8", "fp16")        # strata-hy4's latent cache formats (hy4_flash.KV_FORMATS)
+HY4_FLASH_REFUSED = ("REASONING_EFFORT", "ENABLE_THINKING", "THINKING_BUDGET", "SPEC_N", "ROPE_SCALING", "ROPE_SCALE", "PREFILL_CHUNK",
+                     "TEMP", "TOP_P", "TOP_K", "MIN_P", "PRESENCE_PENALTY", "REPEAT_PENALTY", "SERVED_NAME")
 ROPE_METHODS = ("none", "linear", "yarn")      # `strata --help`: --rope-scaling choices (setup.py's resolve_rope set)
 ROPE_FLAGS = ("--rope-scaling", "--rope-scale")
 CHUNK_FLAG = "--chunk"                         # strata-inkling's prefill chunk (PREFILL_CHUNK); setup never writes it
@@ -132,13 +169,22 @@ def as_float(name, v, ok, rule):
     return x
 
 
-def settings(inkling=False, qwen4=False):
+def settings(inkling=False, qwen4=False, nemochonk=False, glimmer=False, hy4flash=False):
     """The settings in the environment, checked: (config keys, sampling keys, spec, engine flags {flag: value} -- the rope
     pair and --chunk --, notes).
     `inkling`: the slug runs Inkling-2-Mini, whose KV formats are strata-inkling's, not the Qwen engine's.
     `qwen4`: the slug runs Qwen4-35B-A3B, whose KV formats are its own, and whose run config keeps effort and thinking in
     keys of its own (qwen4_family.effort_keys) and the draft window and rope in setup's arguments: none of the settings
-    that write those apply, so each one stops the boot instead of writing a key Strata would not read for this model."""
+    that write those apply, so each one stops the boot instead of writing a key Strata would not read for this model.
+    `nemochonk`: the slug runs NemoChonk-Nano-95B-A7B, whose KV formats (bf16, q8_0, q4_0) and effort levels
+    (none, minimal, low, medium, high, xhigh, max; minimal folds to low, medium to high, xhigh / max to max)
+    are its own, and whose engine rejects penalties: flags it has no setting for stop the boot instead of
+    writing a key it would ignore or refuse.
+    `glimmer`: the slug runs Meta Muse-Glimmer 1.5 30B, whose KV formats (GLIMMER_KV_FORMATS) and effort levels (low,
+    medium, high, xhigh; no off, so none runs as low) are its own; its drafter and context have no setting here, so
+    SPEC_N, ROPE_* and PREFILL_CHUNK stop the boot.
+    `hy4flash`: the slug runs Hy4.1-Flash, whose run config Strata rewrites at every start: only CONTEXT and KV
+    (HY4_FLASH_KV_FORMATS) are settings, and each of HY4_FLASH_REFUSED stops the boot."""
     keys, sampling, notes = {}, {}, []
     spec = None
     if qwen4:
@@ -147,17 +193,51 @@ def settings(inkling=False, qwen4=False):
                 raise Bad(f"{name}={env(name)!r}: not a setting of the Qwen4-35B-A3B slugs on Strata. Effort and thinking "
                           f"are per request (reasoning_effort, chat_template_kwargs.enable_thinking); the draft window and "
                           f"the context's rope are setup's")
+    if nemochonk:
+        for name in NEMOCHONK_REFUSED:
+            if env(name) is not None:
+                raise Bad(f"{name}={env(name)!r}: not a setting of the NemoChonk-Nano-95B-A7B slugs on Strata. Its DMTP5 "
+                          f"drafter and context planning are Strata's own, and the engine refuses penalty fields "
+                          f"(repetition, presence); set reasoning effort, the sampler and SERVED_NAME instead")
+    if glimmer:
+        for name in GLIMMER_REFUSED:
+            if env(name) is not None:
+                raise Bad(f"{name}={env(name)!r}: not a setting of the Muse-Glimmer 1.5 slugs on Strata. Its DFlash-2 "
+                          f"drafter has no depth option and the model is trained to 1048576 tokens (no rope scaling); "
+                          f"set reasoning effort, the sampler, the penalties and SERVED_NAME instead")
+    if hy4flash:
+        for name in HY4_FLASH_REFUSED:
+            if env(name) is not None:
+                raise Bad(f"{name}={env(name)!r}: not a setting of the Hy4.1-Flash slug on Strata, which rewrites this model's "
+                          f"run config at every start. Send effort (reasoning_effort: high or none), sampling and penalties "
+                          f"with the request; CONTEXT, KV and DRAFTING are the slug's settings")
     effort = env("REASONING_EFFORT")
     if effort is not None:
-        if effort not in EFFORTS:
-            raise Bad(f"REASONING_EFFORT={effort!r}: expected none, low, medium, high (or xhigh / max, "
-                      f"which Strata runs as high)")
-        keys["reasoning_effort"] = EFFORTS[effort]
+        efforts = NEMOCHONK_EFFORTS if nemochonk else GLIMMER_EFFORTS if glimmer else EFFORTS
+        if effort not in efforts:
+            if nemochonk:
+                raise Bad(f"REASONING_EFFORT={effort!r}: expected none, minimal, low, medium, high "
+                          f"(or xhigh / max, which Strata runs as max)")
+            elif glimmer:
+                raise Bad(f"REASONING_EFFORT={effort!r}: expected low, medium, high or xhigh (none / minimal run as "
+                          f"low, max as xhigh)")
+            else:
+                raise Bad(f"REASONING_EFFORT={effort!r}: expected none, low, medium, high (or xhigh / max, "
+                          f"which Strata runs as high)")
+        keys["reasoning_effort"] = efforts[effort]
+        if glimmer and effort == "none":
+            notes.append("REASONING_EFFORT=none: Muse-Glimmer 1.5 has no thinking off; it runs at low, the least thinking")
     thinking = env("ENABLE_THINKING")
     if thinking is not None:
         if thinking not in ("true", "false"):
             raise Bad(f"ENABLE_THINKING={thinking!r}: expected true or false")
-        if thinking == "false":
+        if thinking == "false" and glimmer:
+            if keys.get("reasoning_effort") not in (None, "low"):
+                notes.append(f"ENABLE_THINKING=false wins over REASONING_EFFORT={effort}: low")
+            notes.append("ENABLE_THINKING=false: Muse-Glimmer 1.5 has no thinking off; requests that name no effort "
+                         "run at low, the least thinking")
+            keys["reasoning_effort"] = "low"
+        elif thinking == "false":
             if keys.get("reasoning_effort") not in (None, "none"):
                 notes.append(f"ENABLE_THINKING=false wins over REASONING_EFFORT={effort}: thinking off")
             keys["reasoning_effort"] = "none"
@@ -186,6 +266,9 @@ def settings(inkling=False, qwen4=False):
         keys["aliases"] = [served]
     kv = env("KV")
     formats, model = ((INKLING_KV_FORMATS, "Inkling-2-Mini") if inkling else (QWEN4_KV_FORMATS, "Qwen4-35B-A3B") if qwen4
+                      else (NEMOCHONK_KV_FORMATS, "NemoChonk-Nano-95B-A7B") if nemochonk
+                      else (GLIMMER_KV_FORMATS, "Muse-Glimmer 1.5") if glimmer
+                      else (HY4_FLASH_KV_FORMATS, "Hy4.1-Flash") if hy4flash
                       else (KV_FORMATS, "Qwen3.8-Flash-Next"))
     if kv is not None and kv not in formats:
         raise Bad(f"KV={kv!r}: expected one of {', '.join(formats)} for {model}. The formats differ between models, and a "
@@ -306,7 +389,7 @@ def setup_rope(cfg):
     return {"--rope-scaling": "yarn", "--rope-scale": "%g" % max(1.0, ctx / TRAINED_CTX)}
 
 
-def strip_managed(cfg, args_too=True):
+def strip_managed(cfg, args_too=True, sampling_baseline=None):
     """Take out what an earlier apply wrote: the managed keys, --spec back to setup's own value, and the rope pair back
     to setup's own for the context. `args_too=False` (a Qwen4-35B-A3B run config) leaves the arguments alone: no setting
     writes one there, and setup's own --chunk and --spec are in them.
@@ -320,6 +403,10 @@ def strip_managed(cfg, args_too=True):
     for k in MANAGED:
         cfg.pop(k, None)
     sampling = {k: v for k, v in (cfg.get("sampling") or {}).items() if k not in MANAGED_SAMPLING}
+    if sampling_baseline is not None and isinstance(cfg.get("sampling"), dict):
+        # NemoChonk's setup writes the model card's sampling block; a removed TEMP/TOP_P/MIN_P
+        # returns to those values instead of deleting the block setup made.
+        sampling = {**sampling, **sampling_baseline}
     if sampling:
         cfg["sampling"] = sampling
     else:
@@ -365,8 +452,12 @@ def strip_managed(cfg, args_too=True):
 def apply(in_cfg):
     inkling = in_cfg.get("arch") == INKLING_ARCH
     qwen4 = in_cfg.get("arch") == QWEN4_ARCH
-    keys, sampling, spec, flags, notes = settings(inkling, qwen4)
-    cfg = strip_managed(json.loads(json.dumps(in_cfg)), args_too=not qwen4)   # a deep copy: the input is never touched
+    nemochonk = in_cfg.get("arch") == NEMOCHONK_ARCH
+    glimmer = in_cfg.get("arch") == GLIMMER_ARCH
+    keys, sampling, spec, flags, notes = settings(inkling, qwen4, nemochonk, glimmer)
+    cfg = strip_managed(json.loads(json.dumps(in_cfg)), args_too=not (qwen4 or glimmer),   # a deep copy: the input is never touched
+                        sampling_baseline=NEMOCHONK_SAMPLING_DEFAULTS if nemochonk
+                        else GLIMMER_SAMPLING_DEFAULTS if glimmer else None)
     cfg.update(keys)
     if sampling:
         cfg["sampling"] = {**(cfg.get("sampling") or {}), **sampling}
@@ -375,9 +466,9 @@ def apply(in_cfg):
     for flag, value in flags.items():                 # ours: setup keeps them as user_args at its next run
         cfg["args"] = set_arg(cfg.get("args") or [], flag, value)
     unblocked = drafter_unblocked(cfg)
-    kv_left = inkling_kv_reset(cfg) if inkling else None
+    kv_left = inkling_kv_reset(cfg) if inkling else glimmer_kv_reset(cfg) if glimmer else None
     context = env("CONTEXT")
-    if context is not None and int(context) > TRAINED_CTX and "--rope-scaling" not in (cfg.get("args") or []):
+    if not (nemochonk or glimmer) and context is not None and int(context) > TRAINED_CTX and "--rope-scaling" not in (cfg.get("args") or []):
         notes.append(f"CONTEXT={context} is past the trained {TRAINED_CTX} and the live args carry no rope scaling: "
                      f"a CONTEXT change re-runs setup, which derives yarn itself; until then this run extrapolates")
     shown = [f"{k}={v}" for k, v in keys.items()] + [f"sampling.{k}={v}" for k, v in sampling.items()]
@@ -386,7 +477,9 @@ def apply(in_cfg):
     shown += [f"{flag} {value}" for flag, value in flags.items()]
     if unblocked:
         shown.append(f"setup's --draft off left out (the DFlash 2 drafter is at {INKLING_DRAFTER_ENV})")
-    if kv_left:
+    if kv_left and glimmer:
+        shown.append(f"--kv {kv_left} back to auto (KV is unset: Strata's own pick for the card and context)")
+    elif kv_left:
         shown.append(f"--kv {kv_left} left out (KV is unset: the engine's own format)")
     return cfg, shown, notes
 
@@ -431,6 +524,25 @@ def inkling_kv_reset(cfg):
     for key in ("args", "args_written"):         # both: a flag left in args_written alone reads as a hand edit
         if isinstance(cfg.get(key), list):
             cfg[key] = del_arg(cfg[key], "--kv")
+    return old
+
+
+def glimmer_kv_reset(cfg):
+    """Put a Muse-Glimmer run config's `--kv` back to auto when KV is unset; returns the value replaced, or None.
+
+    Strata's setup always writes `--kv` into a Muse-Glimmer run config (glimmer_fit.launch_plan: the format it was
+    given, else auto, which the engine resolves for the card and context), and `strata launch` never runs setup again
+    for a KV change alone for this family (runner.py desc_matches leaves the KV out for glimmer), so a KV once set would
+    stay in the run config for good. With KV set, the launch writes it into the launch config at every start itself
+    (runner.py derive_config), so there is nothing to do."""
+    if env("KV") is not None:
+        return None
+    old = arg_value(cfg.get("args") or [], "--kv")
+    if old is None or old == "auto":
+        return None
+    for key in ("args", "args_written"):         # both: a flag left in args_written alone reads as a hand edit
+        if isinstance(cfg.get(key), list) and "--kv" in cfg[key][:-1]:
+            cfg[key] = set_arg(cfg[key], "--kv", "auto")
     return old
 
 
@@ -502,7 +614,10 @@ def main(argv):
     try:
         if cmd == "validate" and len(argv) <= 3:     # validate [<family>]: the entrypoint's family argument
             for n in settings(inkling=len(argv) == 3 and argv[2] == INKLING_FAMILY,
-                              qwen4=len(argv) == 3 and argv[2] == QWEN4_FAMILY)[4]:
+                              qwen4=len(argv) == 3 and argv[2] == QWEN4_FAMILY,
+                              nemochonk=len(argv) == 3 and argv[2] == NEMOCHONK_FAMILY,
+                              glimmer=len(argv) == 3 and argv[2] == GLIMMER_FAMILY,
+                              hy4flash=len(argv) == 3 and argv[2] == HY4_FLASH_FAMILY)[4]:
                 print(f"[strata-recipe] {n}")
             return 0
         if cmd == "effective" and len(argv) == 3:       # what the server runs of our settings

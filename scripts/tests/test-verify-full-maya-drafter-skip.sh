@@ -60,6 +60,8 @@ printf '{"engine": {"maya_version": "1.1.48", "dspark": true}}' > "${TMP}/ds4-dr
 printf '{"engine": {"version": "0.1.55"}}' > "${TMP}/strata.json"
 printf '{"engine": {"maya_version": "1.1.68", "engine_kind": "hy4", "dspark": 0, "mtp": 1, "speculation": ["MTP"]}}' > "${TMP}/hy4-mtp.json"
 printf '{"engine": {"maya_version": "1.1.68", "engine_kind": "hy4", "dspark": 0, "mtp": 0, "speculation": []}}' > "${TMP}/hy4-off.json"
+printf '{"engine": {"maya_version": "1.2.40", "engine_kind": "hy4", "dspark": 0, "mtp": 0, "dfly2": 1, "speculation": ["DFly2"]}}' > "${TMP}/hy41-dfly2.json"
+printf '{"engine": {"maya_version": "1.2.40", "engine_kind": "hy4", "dspark": 0, "mtp": 0, "dfly2": 0, "speculation": []}}' > "${TMP}/hy41-off.json"
 printf '{"engine": {"dspark": true}}' > "${TMP}/ds4-noversion.json"      # #2053: /metrics named no maya_version
 printf '{"choices": [], "timings": {"draft_n": 174, "draft_n_accepted": 143}}' > "${TMP}/resp-drafts.json"
 printf '{"choices": [], "timings": {"draft_n": 100, "draft_n_accepted": 10}}' > "${TMP}/resp-low.json"
@@ -112,6 +114,15 @@ got="$(REAL=1 RESP="${TMP}/resp-drafts.json" run "${TMP}/hy4-mtp.json")"
 got="$(REAL=1 run "${TMP}/hy4-off.json")"
 [[ "$got" == SKIP:*"no draft block"* ]] && ok "maya-hy4, DRAFTING=off (engine.mtp 0): skipped" \
   || bad "maya-hy4 mtp 0" "SKIP: …no draft block…" "$got"
+got="$(REAL=1 run "${TMP}/hy41-dfly2.json")"
+[[ "$got" == FAIL:*"acceptance-trigger request failed"* ]] && ok "maya-hy4, engine.mtp 0 and dspark 0 with engine.dfly2 1 (Hy4.1-Flash): not skipped" \
+  || bad "maya-hy4 dfly2 1" "FAIL: acceptance-trigger request failed" "$got"
+got="$(REAL=1 RESP="${TMP}/resp-drafts.json" run "${TMP}/hy41-dfly2.json")"
+[[ "$got" == PASS:*"timings"* ]] && ok "maya-hy4, DFly2 on: checked from the response's timings" \
+  || bad "maya-hy4 dfly2 on, timings" "PASS: … from the response's timings" "$got"
+got="$(REAL=1 run "${TMP}/hy41-off.json")"
+[[ "$got" == SKIP:*"no draft block"* ]] && ok "maya-hy4, DRAFTING=off on Hy4.1-Flash (engine.dfly2 0): skipped" \
+  || bad "maya-hy4 dfly2 0" "SKIP: …no draft block…" "$got"
 
 
 echo "the trigger response's timings (#2053)"

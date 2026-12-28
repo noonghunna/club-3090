@@ -283,12 +283,12 @@ weights:
     size_gb: 17.5
     format: autoround
     status: experimental
-    hf_repo: wasifb/Carnice_V2_27B_INT4_BF16MTP
-    hf_repos:
-      - wasifb/Carnice_V2_27B_INT4_BF16MTP
+    # No hf_repo: its owner took wasifb/Carnice_V2_27B_INT4_BF16MTP off Hugging Face (2026-12), so
+    # the HF API answers 401. The compose that read it is archived (#254), so nothing downloads it.
     engine: vllm
     kind: main
     verify_glob: "*.safetensors"
+    manual_note: "This archived compose expects a local Carnice-V2-27B Recipe-D INT4 + BF16 MTP artifact. Its Hugging Face repo, wasifb/Carnice_V2_27B_INT4_BF16MTP, was taken down by its owner in 2026-12 and there is no other download."
   qwopus-bf16mtp:
     path: qwopus3.6-27b-int4-recipe-d-bf16mtp
     local_subdir: qwopus3.6-27b-int4-recipe-d-bf16mtp

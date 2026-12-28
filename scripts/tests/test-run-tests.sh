@@ -14,7 +14,7 @@
 #      runner) stops every test the run started, which sit in process groups of their own;
 #   4. the fixed-port lane gets TEST_PORT, and the block's sentinel port is held while it runs;
 #   5. a tools interpreter that can't import the packages fails the tools suites and still runs
-#      the scripts/tests part.
+#      the scripts/tests part; --no-tools reaches the selector and conflicts with --include-tools.
 set -uo pipefail
 export CLUB3090_CONFIG_DIR=/nonexistent/club-3090-test-config   # tests never read your real settings (#1466)
 export PYTHONUTF8="${PYTHONUTF8:-1}"
@@ -174,9 +174,24 @@ C3_TOOLS_PYTHON=python3 run --tier0 --include-tools
   && ok "an interpreter without the tools packages fails the tools suites, and the bash tests still run" \
   || bad "tools fallback (rc=$RC): $(tail -n 5 "$T/out" | tr '\n' '|')"
 
+# --no-tools reaches the selector (a selector that refused it would exit 2 here), and the runner
+# refuses it beside --include-tools / --only-tools. The --changed drop is test_test_selector.py's.
+run --tier0 --list --no-tools
+[[ "$RC" == 0 ]] && command grep -q 'test-a-pass' "$T/out" && ! command grep -q '^tools' "$T/out" \
+  && ok "--no-tools reaches the selector and lists the bash tests" || bad "--no-tools --list (rc=$RC): $(tail -n 3 "$T/out" | tr '\n' '|')"
+run --tier0 --list --include-tools
+command grep -q '^tools' "$T/out" && ok "positive control: --include-tools --list lists the tools lane" \
+  || bad "--include-tools --list printed no tools lane (rc=$RC)"
+for conflict in "--tier0 --include-tools --no-tools" "--only-tools --no-tools"; do
+  # shellcheck disable=SC2086  # the words are the arguments
+  run $conflict
+  [[ "$RC" == 2 ]] && command grep -q 'contradicts' "$T/out" && ok "refused: $conflict" \
+    || bad "$conflict: want rc 2 and 'contradicts', got rc=$RC: $(tail -n 2 "$T/out" | tr '\n' '|')"
+done
+
 # refuse a vacuous pass: the runner and selector under test are this tree's
 cmp -s "$ROOT/scripts/run-tests.sh" "$F/scripts/run-tests.sh" || bad "the fixture is not running this tree's run-tests.sh"
 
 if (( FAILS )); then echo "test-run-tests: $FAILS failure(s)" >&2; exit 1; fi
 { _nested="$(ls "$TMPDIR")" && command grep -q . <<<"$_nested"; } && echo "  (nested runs' temp dirs, removed with \$T: $(ls "$TMPDIR" | wc -l))"
-echo "test-run-tests: ok (reused --log-dir both ways, statuses, stubborn leftovers, interrupts, port lane, tools fallback)"
+echo "test-run-tests: ok (reused --log-dir both ways, statuses, stubborn leftovers, interrupts, port lane, tools fallback, --no-tools)"

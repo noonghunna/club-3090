@@ -268,7 +268,7 @@
      ],
      "source": {
       "file": "models/qwen3.8-27b/qengine/compose/dual/redhat-int4/mtp.yml",
-      "what": "`case \"$${KV_OFFLOAD_DISK:-0}\" in 0|1) ;; *) exit 1`; 1 adds `--disk-cache /kv-offload/qengine-<model>` (qengine-qwen3.8-27b, and qengine-qwen3.8-flash-next from QEngine 1.3.5.3). QEngine's host-RAM archive (QE_KV_ARCHIVE_GB / FLASH_KV_ARCHIVE_GB) is on by default, so the disk tier needs no KV_OFFLOAD_GB"
+      "what": "`case \"$${KV_OFFLOAD_DISK:-0}\" in 0|1) ;; *) exit 1`; 1 adds `--disk-cache /kv-offload/qengine-<model>` (qengine-qwen3.8-27b, qwen3.8-flash-next from QEngine 1.3.5.3, qwen4-35b-a3b's four composes, booted on 2.6.1, and thinkingcap-qwen4-35b-a3b's two, the single booted on 2.6.2). QEngine's host-RAM archive (QE_KV_ARCHIVE_GB / FLASH_KV_ARCHIVE_GB) is on by default, so the disk tier needs no KV_OFFLOAD_GB"
      },
      "checks": [
       {
@@ -299,6 +299,156 @@
       {
        "kind": "shell",
        "compose": "models/qwen3.8-flash-next/qengine/compose/dual/qengine-int4/mtp.yml",
+       "from": "^\\s*_disk_args=\\(\\)\\s*$",
+       "to": "^\\s*_args\\+=\\( \"\\$\\$\\{_disk_args\\[@\\]\\}\" \\)\\s*$",
+       "accept": [
+        {
+         "KV_OFFLOAD_DISK": "0"
+        },
+        {
+         "KV_OFFLOAD_DISK": "1"
+        }
+       ],
+       "reject": [
+        {
+         "KV_OFFLOAD_DISK": "yes"
+        },
+        {
+         "KV_OFFLOAD_DISK": "true"
+        },
+        {
+         "KV_OFFLOAD_DISK": "2"
+        }
+       ]
+      },
+      {
+       "kind": "shell",
+       "compose": "models/qwen4-35b-a3b/qengine/compose/dual/qengine-int4-denseint8/mtp.yml",
+       "from": "^\\s*_disk_args=\\(\\)\\s*$",
+       "to": "^\\s*_args\\+=\\( \"\\$\\$\\{_disk_args\\[@\\]\\}\" \\)\\s*$",
+       "accept": [
+        {
+         "KV_OFFLOAD_DISK": "0"
+        },
+        {
+         "KV_OFFLOAD_DISK": "1"
+        }
+       ],
+       "reject": [
+        {
+         "KV_OFFLOAD_DISK": "yes"
+        },
+        {
+         "KV_OFFLOAD_DISK": "true"
+        },
+        {
+         "KV_OFFLOAD_DISK": "2"
+        }
+       ]
+      },
+      {
+       "kind": "shell",
+       "compose": "models/qwen4-35b-a3b/qengine/compose/dual/autoround-int4-fp8ple/mtp.yml",
+       "from": "^\\s*_disk_args=\\(\\)\\s*$",
+       "to": "^\\s*_args\\+=\\( \"\\$\\$\\{_disk_args\\[@\\]\\}\" \\)\\s*$",
+       "accept": [
+        {
+         "KV_OFFLOAD_DISK": "0"
+        },
+        {
+         "KV_OFFLOAD_DISK": "1"
+        }
+       ],
+       "reject": [
+        {
+         "KV_OFFLOAD_DISK": "yes"
+        },
+        {
+         "KV_OFFLOAD_DISK": "true"
+        },
+        {
+         "KV_OFFLOAD_DISK": "2"
+        }
+       ]
+      },
+      {
+       "kind": "shell",
+       "compose": "models/qwen4-35b-a3b/qengine/compose/single/qengine-int4-denseint8/mtp.yml",
+       "from": "^\\s*_disk_args=\\(\\)\\s*$",
+       "to": "^\\s*_args\\+=\\( \"\\$\\$\\{_disk_args\\[@\\]\\}\" \\)\\s*$",
+       "accept": [
+        {
+         "KV_OFFLOAD_DISK": "0"
+        },
+        {
+         "KV_OFFLOAD_DISK": "1"
+        }
+       ],
+       "reject": [
+        {
+         "KV_OFFLOAD_DISK": "yes"
+        },
+        {
+         "KV_OFFLOAD_DISK": "true"
+        },
+        {
+         "KV_OFFLOAD_DISK": "2"
+        }
+       ]
+      },
+      {
+       "kind": "shell",
+       "compose": "models/qwen4-35b-a3b/qengine/compose/single/autoround-int4-fp8ple/mtp.yml",
+       "from": "^\\s*_disk_args=\\(\\)\\s*$",
+       "to": "^\\s*_args\\+=\\( \"\\$\\$\\{_disk_args\\[@\\]\\}\" \\)\\s*$",
+       "accept": [
+        {
+         "KV_OFFLOAD_DISK": "0"
+        },
+        {
+         "KV_OFFLOAD_DISK": "1"
+        }
+       ],
+       "reject": [
+        {
+         "KV_OFFLOAD_DISK": "yes"
+        },
+        {
+         "KV_OFFLOAD_DISK": "true"
+        },
+        {
+         "KV_OFFLOAD_DISK": "2"
+        }
+       ]
+      },
+      {
+       "kind": "shell",
+       "compose": "models/thinkingcap-qwen4-35b-a3b/qengine/compose/dual/autoround-int4-i8proj-fp8ple/mtp.yml",
+       "from": "^\\s*_disk_args=\\(\\)\\s*$",
+       "to": "^\\s*_args\\+=\\( \"\\$\\$\\{_disk_args\\[@\\]\\}\" \\)\\s*$",
+       "accept": [
+        {
+         "KV_OFFLOAD_DISK": "0"
+        },
+        {
+         "KV_OFFLOAD_DISK": "1"
+        }
+       ],
+       "reject": [
+        {
+         "KV_OFFLOAD_DISK": "yes"
+        },
+        {
+         "KV_OFFLOAD_DISK": "true"
+        },
+        {
+         "KV_OFFLOAD_DISK": "2"
+        }
+       ]
+      },
+      {
+       "kind": "shell",
+       "compose": "models/thinkingcap-qwen4-35b-a3b/qengine/compose/single/autoround-int4-i8proj-fp8ple/mtp.yml",
        "from": "^\\s*_disk_args=\\(\\)\\s*$",
        "to": "^\\s*_args\\+=\\( \"\\$\\$\\{_disk_args\\[@\\]\\}\" \\)\\s*$",
        "accept": [
@@ -516,6 +666,162 @@
        "stricter": [
         "00"
        ]
+      },
+      {
+       "kind": "shell",
+       "compose": "models/qwen4-35b-a3b/qengine/compose/dual/qengine-int4-denseint8/mtp.yml",
+       "from": "^\\s*_disk_args=\\(\\)\\s*$",
+       "to": "^\\s*_args\\+=\\( \"\\$\\$\\{_disk_args\\[@\\]\\}\" \\)\\s*$",
+       "env": {
+        "KV_OFFLOAD_DISK": "1"
+       },
+       "accept": [
+        "3",
+        "100"
+       ],
+       "reject": [
+        "0",
+        "2.5",
+        "3G",
+        "-1",
+        {
+         "KV_OFFLOAD_DISK_GB": "3",
+         "KV_OFFLOAD_DISK": "0"
+        }
+       ],
+       "stricter": [
+        "00"
+       ]
+      },
+      {
+       "kind": "shell",
+       "compose": "models/qwen4-35b-a3b/qengine/compose/dual/autoround-int4-fp8ple/mtp.yml",
+       "from": "^\\s*_disk_args=\\(\\)\\s*$",
+       "to": "^\\s*_args\\+=\\( \"\\$\\$\\{_disk_args\\[@\\]\\}\" \\)\\s*$",
+       "env": {
+        "KV_OFFLOAD_DISK": "1"
+       },
+       "accept": [
+        "3",
+        "100"
+       ],
+       "reject": [
+        "0",
+        "2.5",
+        "3G",
+        "-1",
+        {
+         "KV_OFFLOAD_DISK_GB": "3",
+         "KV_OFFLOAD_DISK": "0"
+        }
+       ],
+       "stricter": [
+        "00"
+       ]
+      },
+      {
+       "kind": "shell",
+       "compose": "models/qwen4-35b-a3b/qengine/compose/single/qengine-int4-denseint8/mtp.yml",
+       "from": "^\\s*_disk_args=\\(\\)\\s*$",
+       "to": "^\\s*_args\\+=\\( \"\\$\\$\\{_disk_args\\[@\\]\\}\" \\)\\s*$",
+       "env": {
+        "KV_OFFLOAD_DISK": "1"
+       },
+       "accept": [
+        "3",
+        "100"
+       ],
+       "reject": [
+        "0",
+        "2.5",
+        "3G",
+        "-1",
+        {
+         "KV_OFFLOAD_DISK_GB": "3",
+         "KV_OFFLOAD_DISK": "0"
+        }
+       ],
+       "stricter": [
+        "00"
+       ]
+      },
+      {
+       "kind": "shell",
+       "compose": "models/qwen4-35b-a3b/qengine/compose/single/autoround-int4-fp8ple/mtp.yml",
+       "from": "^\\s*_disk_args=\\(\\)\\s*$",
+       "to": "^\\s*_args\\+=\\( \"\\$\\$\\{_disk_args\\[@\\]\\}\" \\)\\s*$",
+       "env": {
+        "KV_OFFLOAD_DISK": "1"
+       },
+       "accept": [
+        "3",
+        "100"
+       ],
+       "reject": [
+        "0",
+        "2.5",
+        "3G",
+        "-1",
+        {
+         "KV_OFFLOAD_DISK_GB": "3",
+         "KV_OFFLOAD_DISK": "0"
+        }
+       ],
+       "stricter": [
+        "00"
+       ]
+      },
+      {
+       "kind": "shell",
+       "compose": "models/thinkingcap-qwen4-35b-a3b/qengine/compose/dual/autoround-int4-i8proj-fp8ple/mtp.yml",
+       "from": "^\\s*_disk_args=\\(\\)\\s*$",
+       "to": "^\\s*_args\\+=\\( \"\\$\\$\\{_disk_args\\[@\\]\\}\" \\)\\s*$",
+       "env": {
+        "KV_OFFLOAD_DISK": "1"
+       },
+       "accept": [
+        "3",
+        "100"
+       ],
+       "reject": [
+        "0",
+        "2.5",
+        "3G",
+        "-1",
+        {
+         "KV_OFFLOAD_DISK_GB": "3",
+         "KV_OFFLOAD_DISK": "0"
+        }
+       ],
+       "stricter": [
+        "00"
+       ]
+      },
+      {
+       "kind": "shell",
+       "compose": "models/thinkingcap-qwen4-35b-a3b/qengine/compose/single/autoround-int4-i8proj-fp8ple/mtp.yml",
+       "from": "^\\s*_disk_args=\\(\\)\\s*$",
+       "to": "^\\s*_args\\+=\\( \"\\$\\$\\{_disk_args\\[@\\]\\}\" \\)\\s*$",
+       "env": {
+        "KV_OFFLOAD_DISK": "1"
+       },
+       "accept": [
+        "3",
+        "100"
+       ],
+       "reject": [
+        "0",
+        "2.5",
+        "3G",
+        "-1",
+        {
+         "KV_OFFLOAD_DISK_GB": "3",
+         "KV_OFFLOAD_DISK": "0"
+        }
+       ],
+       "stricter": [
+        "00"
+       ]
       }
      ]
     }
@@ -562,7 +868,7 @@
    "status": "candidate",
    "description": "The engine's context capacity (--max-context; Strata: setup's --context): the KV/state ceiling every request shares.",
    "type": "int",
-   "unset": "the launcher's default for the slug's compose: 131072 (Strata's Flash-Next and the GLM-5.3-Flash Maya composes), 262144 (Strata's Inkling-2-Mini), 65536 (DeepSeek-V4.1-Flash), 204800 (MiniMax-M3.1-Flash)",
+   "unset": "the launcher's default for the slug's compose: 131072 (Strata's Flash-Next and the GLM-5.3-Flash Maya composes), 262144 (Strata's NemoChonk and Inkling-2-Mini), 65536 (DeepSeek-V4.1-Flash), 204800 (MiniMax-M3.1-Flash)",
    "engines": [
     "strata"
    ],
@@ -766,6 +1072,44 @@
        "strata"
       ],
       "model": [
+       "deepseek-v4.1-flash-1214"
+      ]
+     },
+     "enforced": "boot",
+     "min": 4096,
+     "source": {
+      "file": "models/deepseek-v4.1-flash-1214/strata-maya/launcher/ds1214_settings.py",
+      "what": "context(): CONTEXT must be a whole number >= 4096 or the boot exits 2 (settings() calls it, so a bad value stops before the SHA-256 check); the prepare script writes it into the run config's engine args as --max-context"
+     },
+     "checks": [
+      {
+       "kind": "program",
+       "compose": "models/deepseek-v4.1-flash-1214/strata-maya/compose/dual/maya-xs/dspark.yml",
+       "program": "models/deepseek-v4.1-flash-1214/strata-maya/launcher/ds1214_settings.py",
+       "args": [
+        "validate"
+       ],
+       "accept": [
+        "4096",
+        "65536",
+        "131072"
+       ],
+       "reject": [
+        "0",
+        "4095",
+        "-1",
+        "x",
+        "64K"
+       ]
+      }
+     ]
+    },
+    {
+     "match": {
+      "engine": [
+       "strata"
+      ],
+      "model": [
        "minimax-m3.1-flash"
       ]
      },
@@ -819,6 +1163,46 @@
        "kind": "program",
        "compose": "models/hy4-flash/strata-maya/compose/dual/maya-l/mtp.yml",
        "program": "models/hy4-flash/strata-maya/launcher/hy4_settings.py",
+       "args": [
+        "validate"
+       ],
+       "accept": [
+        "4096",
+        "65536",
+        "131072",
+        "204800"
+       ],
+       "reject": [
+        "0",
+        "4095",
+        "-1",
+        "x",
+        "64K"
+       ]
+      }
+     ]
+    },
+    {
+     "match": {
+      "engine": [
+       "strata"
+      ],
+      "model": [
+       "hy4.1-flash"
+      ],
+      "compose_contains": "hy41-entrypoint.sh"
+     },
+     "enforced": "boot",
+     "min": 4096,
+     "source": {
+      "file": "models/hy4.1-flash/strata-maya/launcher/hy41_settings.py",
+      "what": "context(): CONTEXT must be a whole number >= 4096 or the boot exits 2 (settings() calls it, so a bad value stops before the SHA-256 check); the prepare script writes it into the run config's engine args as --max-context"
+     },
+     "checks": [
+      {
+       "kind": "program",
+       "compose": "models/hy4.1-flash/strata-maya/compose/dual/maya-xs/dfly2.yml",
+       "program": "models/hy4.1-flash/strata-maya/launcher/hy41_settings.py",
        "args": [
         "validate"
        ],
@@ -917,6 +1301,172 @@
        ]
       }
      ]
+    },
+    {
+     "match": {
+      "engine": [
+       "strata"
+      ],
+      "model": [
+       "nemochonk-nano-95b-a7b"
+      ],
+      "compose_contains": "strata-entrypoint.sh"
+     },
+     "enforced": "boot",
+     "min": 4096,
+     "source": {
+      "file": "models/qwen3.8-flash-next/strata/launcher/strata_config.py",
+      "what": "settings(): CONTEXT must be a whole number >= 4096 or the boot exits 2 (the same check for every family); for NemoChonk-Nano-95B-A7B, Strata's setup writes it into the strata-nemochonk run config as --ctx and re-runs when it changes"
+     },
+     "checks": [
+      {
+       "kind": "program",
+       "compose": "models/nemochonk-nano-95b-a7b/strata/compose/dual/strata-compact/mtp.yml",
+       "program": "models/qwen3.8-flash-next/strata/launcher/strata_config.py",
+       "args": [
+        "validate",
+        "nemochonk"
+       ],
+       "accept": [
+        "4096",
+        "65536",
+        "131072",
+        "262144",
+        "1048576"
+       ],
+       "reject": [
+        "0",
+        "4095",
+        "-1",
+        "x",
+        "64K"
+       ]
+      }
+     ]
+    },
+    {
+     "match": {
+      "engine": [
+       "strata"
+      ],
+      "model": [
+       "muse-glimmer-1.5-30b"
+      ],
+      "compose_contains": "strata-entrypoint.sh"
+     },
+     "enforced": "boot",
+     "min": 4096,
+     "source": {
+      "file": "models/qwen3.8-flash-next/strata/launcher/strata_config.py",
+      "what": "settings(): CONTEXT must be a whole number >= 4096 or the boot exits 2 (the same check for every family); for Muse-Glimmer 1.5 30B, Strata's setup writes it into the strata-glimmer run config as --ctx (clamped to the trained 1048576) and re-runs when it changes"
+     },
+     "checks": [
+      {
+       "kind": "program",
+       "compose": "models/muse-glimmer-1.5-30b/strata/compose/single/ista-iq3s/dflash2.yml",
+       "program": "models/qwen3.8-flash-next/strata/launcher/strata_config.py",
+       "args": [
+        "validate",
+        "glimmer"
+       ],
+       "accept": [
+        "4096",
+        "65536",
+        "131072",
+        "262144",
+        "1048576"
+       ],
+       "reject": [
+        "0",
+        "4095",
+        "-1",
+        "x",
+        "64K"
+       ]
+      }
+     ]
+    },
+    {
+     "match": {
+      "engine": [
+       "strata"
+      ],
+      "model": [
+       "hy4.1-flash"
+      ],
+      "compose_contains": "strata-entrypoint.sh"
+     },
+     "enforced": "boot",
+     "min": 4096,
+     "source": {
+      "file": "models/qwen3.8-flash-next/strata/launcher/strata_config.py",
+      "what": "settings(): CONTEXT must be a whole number >= 4096 or the boot exits 2 (the same check for every family); for Hy4.1-Flash, Strata's launcher passes it to strata-hy4, whose run config it writes anew at every start"
+     },
+     "checks": [
+      {
+       "kind": "program",
+       "compose": "models/hy4.1-flash/strata/compose/single/angelslim-iq2ch/dfly2.yml",
+       "program": "models/qwen3.8-flash-next/strata/launcher/strata_config.py",
+       "args": [
+        "validate",
+        "hy4-flash"
+       ],
+       "accept": [
+        "4096",
+        "65536",
+        "131072",
+        "262144",
+        "1048576"
+       ],
+       "reject": [
+        "0",
+        "4095",
+        "-1",
+        "x",
+        "64K"
+       ]
+      }
+     ]
+    },
+    {
+     "match": {
+      "engine": [
+       "strata"
+      ],
+      "model": [
+       "nemochonk-nano-95b-a7b"
+      ],
+      "compose_contains": "nc-entrypoint.sh"
+     },
+     "enforced": "boot",
+     "min": 4096,
+     "source": {
+      "file": "models/nemochonk-nano-95b-a7b/strata-maya/launcher/nc_settings.py",
+      "what": "context(): CONTEXT must be a whole number >= 4096 or the boot exits 2 (settings() calls it, so a bad value stops before the SHA-256 check); the prepare script writes it into the run config's engine args as --max-context"
+     },
+     "checks": [
+      {
+       "kind": "program",
+       "compose": "models/nemochonk-nano-95b-a7b/strata-maya/compose/dual/maya-s/mtp.yml",
+       "program": "models/nemochonk-nano-95b-a7b/strata-maya/launcher/nc_settings.py",
+       "args": [
+        "validate"
+       ],
+       "accept": [
+        "4096",
+        "65536",
+        "262144",
+        "1048576"
+       ],
+       "reject": [
+        "0",
+        "4095",
+        "-1",
+        "x",
+        "64K"
+       ]
+      }
+     ]
     }
    ],
    "interacts": [
@@ -934,7 +1484,7 @@
    "status": "first-batch",
    "description": "Server-default thinking mode for requests that don't set their own.",
    "type": "bool",
-   "unset": "the compose default: true on the Qwen3.8 family and Nemotron, false on vllm/thinkingcap-dual-w4a8; Strata: thinking on (the template's default); QEngine: true (--think 1); Project Maya: thinking on (effort max on GLM-5.3-Flash, high on DeepSeek-V4.1-Flash; auto on MiniMax-M3.1-Flash, where the model decides); llama.cpp: the compose's own default row (thinking on Qwen3.8-27B, MiMo and Qwen3.6-35B-A3B; instruct on Qwen3.8-Flash-Next and Gemma-4-12B)",
+   "unset": "the compose default: true on the Qwen3.8 family and Nemotron, false on vllm/thinkingcap-dual-w4a8; Strata: thinking on (the template's default); QEngine: true (--think 1); Project Maya: thinking on (effort max on GLM-5.3-Flash, high on DeepSeek-V4.1-Flash; auto on MiniMax-M3.1-Flash, where the model decides); llama.cpp: the compose's own default row (thinking on Qwen3.8-27B, MiMo, Qwen3.6-35B-A3B and Muse-Glimmer 1.5; instruct on Qwen3.8-Flash-Next and Gemma-4-12B)",
    "engines": [
     "llamacpp",
     "qengine",
@@ -1237,6 +1787,50 @@
        "kind": "program",
        "compose": "models/deepseek-v4.1-flash-1017/strata-maya/compose/dual/ista-iq2-xxs/dspark.yml",
        "program": "models/deepseek-v4.1-flash-1017/strata-maya/launcher/ds4_settings.py",
+       "args": [
+        "validate"
+       ],
+       "accept": [
+        "true",
+        "false"
+       ],
+       "reject": [
+        "off",
+        "no",
+        "1",
+        "TRUE"
+       ]
+      }
+     ]
+    },
+    {
+     "match": {
+      "engine": [
+       "strata"
+      ],
+      "model": [
+       "deepseek-v4.1-flash-1214"
+      ]
+     },
+     "enforced": "boot",
+     "values": [
+      "true",
+      "false"
+     ],
+     "spelling": {
+      "on": "true",
+      "off": "false"
+     },
+     "default": "",
+     "source": {
+      "file": "models/deepseek-v4.1-flash-1214/strata-maya/launcher/ds1214_settings.py",
+      "what": "false -> \"reasoning_effort\": \"none\" in maya-ds4.json (DeepSeek's template answers in chat mode; wins over REASONING_EFFORT with a note); true leaves the effort; anything else stops the boot"
+     },
+     "checks": [
+      {
+       "kind": "program",
+       "compose": "models/deepseek-v4.1-flash-1214/strata-maya/compose/dual/maya-xs/dspark.yml",
+       "program": "models/deepseek-v4.1-flash-1214/strata-maya/launcher/ds1214_settings.py",
        "args": [
         "validate"
        ],
@@ -1567,6 +2161,50 @@
        "strata"
       ],
       "model": [
+       "hy4.1-flash"
+      ]
+     },
+     "enforced": "boot",
+     "values": [
+      "true",
+      "false"
+     ],
+     "spelling": {
+      "on": "true",
+      "off": "false"
+     },
+     "default": "",
+     "source": {
+      "file": "models/hy4.1-flash/strata-maya/launcher/hy41_settings.py",
+      "what": "false -> \"reasoning_effort\": \"none\" in maya-hy4.json (thinking off; wins over REASONING_EFFORT with a note); true leaves the effort; anything else stops the boot"
+     },
+     "checks": [
+      {
+       "kind": "program",
+       "compose": "models/hy4.1-flash/strata-maya/compose/dual/maya-xs/dfly2.yml",
+       "program": "models/hy4.1-flash/strata-maya/launcher/hy41_settings.py",
+       "args": [
+        "validate"
+       ],
+       "accept": [
+        "true",
+        "false"
+       ],
+       "reject": [
+        "off",
+        "no",
+        "1",
+        "TRUE"
+       ]
+      }
+     ]
+    },
+    {
+     "match": {
+      "engine": [
+       "strata"
+      ],
+      "model": [
        "qwen4-35b-a3b"
       ],
       "compose_contains": "q4-entrypoint.sh"
@@ -1614,7 +2252,11 @@
       "model": [
        "qwen3.8-27b",
        "qwen3.8-flash-next",
-       "qwen4-35b-a3b"
+       "qwen4-35b-a3b",
+       "thinkingcap-qwen4-35b-a3b",
+       "nemochonk-nano-95b-a7b",
+       "deepseek-v4.1-flash-1214",
+       "muse-glimmer-1.5-30b"
       ]
      },
      "enforced": "boot",
@@ -1632,7 +2274,7 @@
      ],
      "source": {
       "file": "models/qwen3.8-27b/qengine/compose/dual/redhat-int4/mtp.yml",
-      "what": "`case \"$$_think\" in true) _args+=(--think 1) ;; false) _args+=(--think 0) ;; *) exit 1`, passed through QE_EXTRA_ARGS to QEngine's server/app.py, whose --think is the enable_thinking default for requests that set none (a request's chat_template_kwargs or Anthropic thinking.type wins); the Flash-Next compose carries the same lines; so do the Qwen4-35B-A3B composes (QEngine 1.7.0 on)"
+      "what": "`case \"$$_think\" in true) _args+=(--think 1) ;; false) _args+=(--think 0) ;; *) exit 1`, passed through QE_EXTRA_ARGS to QEngine's server/app.py, whose --think is the enable_thinking default for requests that set none (a request's chat_template_kwargs or Anthropic thinking.type wins); the Flash-Next compose carries the same lines; so do the Qwen4-35B-A3B composes (QEngine 1.7.0 on); the NemoChonk-Nano-95B-A7B composes carry the same lines (QEngine 2.6.0 on), where --think 0 is served as effort low: the model has no mode without reasoning; so do the Muse-Glimmer 1.5 30B composes (QEngine 2.7.0 on), where --think 0 is served as effort low too: the model always reasons"
      },
      "checks": [
       {
@@ -1702,6 +2344,125 @@
         "yes",
         "off"
        ]
+      },
+      {
+       "kind": "shell",
+       "compose": "models/nemochonk-nano-95b-a7b/qengine/compose/multi3/mxfp4-fp8/mtp.yml",
+       "from": "^\\s*_think=\"\\$\\$\\{ENABLE_THINKING",
+       "to": "^\\s*echo \"\\[thinking\\] default enable_thinking=",
+       "accept": [
+        "true",
+        "false"
+       ],
+       "reject": [
+        "on",
+        "True",
+        "1",
+        "yes",
+        "off"
+       ]
+      },
+      {
+       "kind": "shell",
+       "compose": "models/nemochonk-nano-95b-a7b/qengine/compose/dual/mxfp4-fp8/mtp.yml",
+       "from": "^\\s*_think=\"\\$\\$\\{ENABLE_THINKING",
+       "to": "^\\s*echo \"\\[thinking\\] default enable_thinking=",
+       "accept": [
+        "true",
+        "false"
+       ],
+       "reject": [
+        "on",
+        "True",
+        "1",
+        "yes",
+        "off"
+       ]
+      },
+      {
+       "kind": "shell",
+       "compose": "models/deepseek-v4.1-flash-1214/qengine/compose/multi3/qengine-ud-iq2xxs/dspark.yml",
+       "from": "^\\s*_think=\"\\$\\$\\{ENABLE_THINKING",
+       "to": "^\\s*echo \"\\[thinking\\] default enable_thinking=",
+       "accept": [
+        "true",
+        "false"
+       ],
+       "reject": [
+        "on",
+        "True",
+        "1",
+        "yes",
+        "off"
+       ]
+      },
+      {
+       "kind": "shell",
+       "compose": "models/deepseek-v4.1-flash-1214/qengine/compose/multi4/qengine-ud-iq2xxs/dspark.yml",
+       "from": "^\\s*_think=\"\\$\\$\\{ENABLE_THINKING",
+       "to": "^\\s*echo \"\\[thinking\\] default enable_thinking=",
+       "accept": [
+        "true",
+        "false"
+       ],
+       "reject": [
+        "on",
+        "True",
+        "1",
+        "yes",
+        "off"
+       ]
+      },
+      {
+       "kind": "shell",
+       "compose": "models/muse-glimmer-1.5-30b/qengine/compose/single/meta-qat-int4/dflash2.yml",
+       "from": "^\\s*_think=\"\\$\\$\\{ENABLE_THINKING",
+       "to": "^\\s*echo \"\\[thinking\\] default enable_thinking=",
+       "accept": [
+        "true",
+        "false"
+       ],
+       "reject": [
+        "on",
+        "True",
+        "1",
+        "yes",
+        "off"
+       ]
+      },
+      {
+       "kind": "shell",
+       "compose": "models/muse-glimmer-1.5-30b/qengine/compose/dual/meta-qat-int4/dflash2.yml",
+       "from": "^\\s*_think=\"\\$\\$\\{ENABLE_THINKING",
+       "to": "^\\s*echo \"\\[thinking\\] default enable_thinking=",
+       "accept": [
+        "true",
+        "false"
+       ],
+       "reject": [
+        "on",
+        "True",
+        "1",
+        "yes",
+        "off"
+       ]
+      },
+      {
+       "kind": "shell",
+       "compose": "models/muse-glimmer-1.5-30b/qengine/compose/multi3/meta-qat-int4/dflash2.yml",
+       "from": "^\\s*_think=\"\\$\\$\\{ENABLE_THINKING",
+       "to": "^\\s*echo \"\\[thinking\\] default enable_thinking=",
+       "accept": [
+        "true",
+        "false"
+       ],
+       "reject": [
+        "on",
+        "True",
+        "1",
+        "yes",
+        "off"
+       ]
       }
      ]
     },
@@ -1750,6 +2511,48 @@
     {
      "match": {
       "engine": [
+       "llamacpp"
+      ],
+      "model": [
+       "muse-glimmer-1.5-30b"
+      ]
+     },
+     "enforced": "boot",
+     "values": [
+      "true",
+      "false"
+     ],
+     "spelling": {
+      "on": "true",
+      "off": "false"
+     },
+     "default": "true",
+     "source": {
+      "file": "models/muse-glimmer-1.5-30b/llama-cpp/compose/dual/unsloth-q8/dflash2.yml",
+      "what": "the entrypoint picks the default effort from it: false -> low (Muse-Glimmer 1.5 has no thinking off), true (the default) -> xhigh, the template's default; anything else stops the boot. REASONING_EFFORT wins when set. A request's own effort, or enable_thinking false (served as low), wins over both"
+     },
+     "checks": [
+      {
+       "kind": "shell",
+       "compose": "models/muse-glimmer-1.5-30b/llama-cpp/compose/dual/unsloth-q8/dflash2.yml",
+       "from": "^\\s*case \"\\$\\$\\{ENABLE_THINKING",
+       "to": "^\\s*esac",
+       "accept": [
+        "true",
+        "false"
+       ],
+       "reject": [
+        "off",
+        "no",
+        "1",
+        "True"
+       ]
+      }
+     ]
+    },
+    {
+     "match": {
+      "engine": [
        "vllm"
       ],
       "model": [
@@ -1789,6 +2592,143 @@
         "1",
         "yes",
         "off"
+       ]
+      }
+     ]
+    },
+    {
+     "match": {
+      "engine": [
+       "strata"
+      ],
+      "model": [
+       "nemochonk-nano-95b-a7b"
+      ],
+      "compose_contains": "strata-entrypoint.sh"
+     },
+     "enforced": "boot",
+     "values": [
+      "true",
+      "false"
+     ],
+     "spelling": {
+      "on": "true",
+      "off": "false"
+     },
+     "default": "",
+     "source": {
+      "file": "models/qwen3.8-flash-next/strata/launcher/strata_config.py",
+      "what": "false -> \"reasoning_effort\": \"none\" in Strata's run config (thinking off for requests that don't ask for it); true leaves the template's default; anything else exits 2 before setup"
+     },
+     "checks": [
+      {
+       "kind": "program",
+       "compose": "models/nemochonk-nano-95b-a7b/strata/compose/dual/strata-compact/mtp.yml",
+       "program": "models/qwen3.8-flash-next/strata/launcher/strata_config.py",
+       "args": [
+        "validate",
+        "nemochonk"
+       ],
+       "accept": [
+        "true",
+        "false"
+       ],
+       "reject": [
+        "off",
+        "no",
+        "1",
+        "TRUE"
+       ]
+      }
+     ]
+    },
+    {
+     "match": {
+      "engine": [
+       "strata"
+      ],
+      "model": [
+       "muse-glimmer-1.5-30b"
+      ],
+      "compose_contains": "strata-entrypoint.sh"
+     },
+     "enforced": "boot",
+     "values": [
+      "true",
+      "false"
+     ],
+     "spelling": {
+      "on": "true",
+      "off": "false"
+     },
+     "default": "",
+     "source": {
+      "file": "models/qwen3.8-flash-next/strata/launcher/strata_config.py",
+      "what": "false -> \"reasoning_effort\": \"low\" in Strata's run config, with a note: Muse-Glimmer 1.5 has no thinking off (Strata's Muse dialect runs off as low, the least thinking); true leaves the template's default (xhigh); anything else exits 2 before setup"
+     },
+     "checks": [
+      {
+       "kind": "program",
+       "compose": "models/muse-glimmer-1.5-30b/strata/compose/single/ista-iq3s/dflash2.yml",
+       "program": "models/qwen3.8-flash-next/strata/launcher/strata_config.py",
+       "args": [
+        "validate",
+        "glimmer"
+       ],
+       "accept": [
+        "true",
+        "false"
+       ],
+       "reject": [
+        "off",
+        "no",
+        "1",
+        "TRUE"
+       ]
+      }
+     ]
+    },
+    {
+     "match": {
+      "engine": [
+       "strata"
+      ],
+      "model": [
+       "nemochonk-nano-95b-a7b"
+      ],
+      "compose_contains": "nc-entrypoint.sh"
+     },
+     "enforced": "boot",
+     "values": [
+      "true",
+      "false"
+     ],
+     "spelling": {
+      "on": "true",
+      "off": "false"
+     },
+     "default": "",
+     "source": {
+      "file": "models/nemochonk-nano-95b-a7b/strata-maya/launcher/nc_settings.py",
+      "what": "false -> \"reasoning_effort\": \"low\" in maya-nemochonk.json (NemoChonk always thinks on Maya: low is its lightest level; wins over REASONING_EFFORT with a note); true leaves the effort; anything else stops the boot"
+     },
+     "checks": [
+      {
+       "kind": "program",
+       "compose": "models/nemochonk-nano-95b-a7b/strata-maya/compose/dual/maya-s/mtp.yml",
+       "program": "models/nemochonk-nano-95b-a7b/strata-maya/launcher/nc_settings.py",
+       "args": [
+        "validate"
+       ],
+       "accept": [
+        "true",
+        "false"
+       ],
+       "reject": [
+        "off",
+        "no",
+        "1",
+        "TRUE"
        ]
       }
      ]
@@ -1849,7 +2789,7 @@
    "status": "first-batch",
    "description": "Server-default reasoning effort for requests that don't send their own.",
    "type": "enum",
-   "unset": "the compose default: low (Qwen3.8 vLLM/SGLang/QEngine, Inkling-Small), medium (Qwen3.8 llama.cpp), max (GLM-5.3-Flash); Strata: the template's own default (xhigh); Project Maya: max for GLM-5.3-Flash (the launcher's default, as the other GLM-5.3-Flash slugs), high for DeepSeek-V4.1-Flash (Maya's own), auto for MiniMax-M3.1-Flash (Maya's own: its adaptive thinking)",
+   "unset": "the compose default: low (Qwen3.8 vLLM/SGLang/QEngine, Inkling-Small), medium (Qwen3.8 llama.cpp), xhigh (Muse-Glimmer 1.5 on QEngine and llama.cpp), max (GLM-5.3-Flash); Strata: the model template's own default (high for Flash-Next, NemoChonk, Inkling-2-Mini and Qwen4; Maya varies); Project Maya: max for GLM-5.3-Flash (the launcher's default, as the other GLM-5.3-Flash slugs), high for DeepSeek-V4.1-Flash (Maya's own), auto for MiniMax-M3.1-Flash (Maya's own: its adaptive thinking)",
    "engines": [
     "llamacpp",
     "qengine",
@@ -2223,6 +3163,49 @@
     {
      "match": {
       "engine": [
+       "llamacpp"
+      ],
+      "model": [
+       "muse-glimmer-1.5-30b"
+      ]
+     },
+     "enforced": "boot",
+     "values": [
+      "low",
+      "medium",
+      "high",
+      "xhigh"
+     ],
+     "source": {
+      "file": "models/muse-glimmer-1.5-30b/llama-cpp/compose/dual/unsloth-q8/dflash2.yml",
+      "what": "`case \"$$_e\" in low|medium|high|xhigh) ;; *) exit 1`, the template's four levels, exported as the reasoning_effort in LLAMA_ARG_CHAT_TEMPLATE_KWARGS, llama-server's default for requests that send none; unset = xhigh (the template's default), or low with ENABLE_THINKING=false. A request may also send none / minimal (served as low) and max (as xhigh)"
+     },
+     "checks": [
+      {
+       "kind": "shell",
+       "compose": "models/muse-glimmer-1.5-30b/llama-cpp/compose/dual/unsloth-q8/dflash2.yml",
+       "from": "^\\s*case \"\\$\\$\\{ENABLE_THINKING",
+       "to": "^\\s*export LLAMA_ARG_CHAT_TEMPLATE_KWARGS",
+       "accept": [
+        "low",
+        "medium",
+        "high",
+        "xhigh"
+       ],
+       "reject": [
+        "max",
+        "minimal",
+        "none",
+        "off",
+        "XHIGH",
+        "x"
+       ]
+      }
+     ]
+    },
+    {
+     "match": {
+      "engine": [
        "strata"
       ],
       "model": [
@@ -2409,6 +3392,57 @@
        "strata"
       ],
       "model": [
+       "deepseek-v4.1-flash-1214"
+      ]
+     },
+     "enforced": "boot",
+     "values": [
+      "none",
+      "low",
+      "medium",
+      "high",
+      "xhigh",
+      "max"
+     ],
+     "aliases": {
+      "medium": "high",
+      "xhigh": "max"
+     },
+     "default": "",
+     "source": {
+      "file": "models/deepseek-v4.1-flash-1214/strata-maya/launcher/ds1214_settings.py",
+      "what": "written into maya-ds4.json as \"reasoning_effort\" at every boot (high when unset, Maya's own default for DeepSeek); Maya's frontend.py EFFORT maps medium to high and xhigh to max, and DeepSeek's template turns low / high / max into its 1-100 Reasoning Effort budget; anything else stops ds1214_prepare.py before the SHA-256 check"
+     },
+     "checks": [
+      {
+       "kind": "program",
+       "compose": "models/deepseek-v4.1-flash-1214/strata-maya/compose/dual/maya-xs/dspark.yml",
+       "program": "models/deepseek-v4.1-flash-1214/strata-maya/launcher/ds1214_settings.py",
+       "args": [
+        "validate"
+       ],
+       "accept": [
+        "none",
+        "low",
+        "medium",
+        "high",
+        "xhigh",
+        "max"
+       ],
+       "reject": [
+        "minimal",
+        "HIGH",
+        "75"
+       ]
+      }
+     ]
+    },
+    {
+     "match": {
+      "engine": [
+       "strata"
+      ],
+      "model": [
        "minimax-m3.1-flash"
       ]
      },
@@ -2480,6 +3514,54 @@
        "kind": "program",
        "compose": "models/hy4-flash/strata-maya/compose/dual/maya-l/mtp.yml",
        "program": "models/hy4-flash/strata-maya/launcher/hy4_settings.py",
+       "args": [
+        "validate"
+       ],
+       "accept": [
+        "none",
+        "low",
+        "medium",
+        "high",
+        "xhigh",
+        "max"
+       ],
+       "reject": [
+        "auto",
+        "minimal",
+        "HIGH",
+        "75"
+       ]
+      }
+     ]
+    },
+    {
+     "match": {
+      "engine": [
+       "strata"
+      ],
+      "model": [
+       "hy4.1-flash"
+      ]
+     },
+     "enforced": "boot",
+     "values": [
+      "none",
+      "low",
+      "medium",
+      "high",
+      "xhigh",
+      "max"
+     ],
+     "default": "",
+     "source": {
+      "file": "models/hy4.1-flash/strata-maya/launcher/hy41_settings.py",
+      "what": "settings(): REASONING_EFFORT must be one of none, low, medium, high, xhigh, max or the boot exits 2; Hy4.1-Flash thinks at high or not at all, so every level but none is written as high (the server's own fold) with a note in the boot log"
+     },
+     "checks": [
+      {
+       "kind": "program",
+       "compose": "models/hy4.1-flash/strata-maya/compose/dual/maya-xs/dfly2.yml",
+       "program": "models/hy4.1-flash/strata-maya/launcher/hy41_settings.py",
        "args": [
         "validate"
        ],
@@ -2623,12 +3705,12 @@
      "default": "low",
      "every_consumer_contains": [
       "case \"$$_reff\" in low|medium|xhigh) : ;;",
-      "grep -qF QE_REASONING_EFFORT /app/server/app.py",
+      "grep -qrF QE_REASONING_EFFORT /app/server/",
       "export QE_REASONING_EFFORT=\"$$_reff\""
      ],
      "source": {
       "file": "models/qwen3.8-27b/qengine/compose/dual/redhat-int4/mtp.yml",
-      "what": "`case \"$$_reff\" in low|medium|xhigh) : ;; *) exit 1`; the entrypoint exports the value as QE_REASONING_EFFORT, QEngine's own default effort for requests that send none (from 1.3.1; exit 1 when the image's server/app.py doesn't read it, so an older image can't quietly serve its template's xhigh). Stricter than the template on purpose, as on HyperQwen: the boot takes the three efforts it acts on. A request's own effort goes to QEngine's template, which maps high -> xhigh and anything else outside the three (minimal, max) -> medium; the Flash-Next compose carries the same lines"
+      "what": "`case \"$$_reff\" in low|medium|xhigh) : ;; *) exit 1`; the entrypoint exports the value as QE_REASONING_EFFORT, QEngine's own default effort for requests that send none (from 1.3.1; exit 1 when the image's server doesn't read it anywhere under /app/server, so an older image can't quietly serve its template's xhigh). Stricter than the template on purpose, as on HyperQwen: the boot takes the three efforts it acts on. A request's own effort goes to QEngine's template, which maps high -> xhigh and anything else outside the three (minimal, max) -> medium; the Flash-Next compose carries the same lines"
      },
      "checks": [
       {
@@ -2691,12 +3773,12 @@
      "default": "high",
      "every_consumer_contains": [
       "case \"$$_reff\" in none|minimal|low|medium|high|xhigh|max) : ;;",
-      "grep -qF QE_REASONING_EFFORT /app/server/app.py",
+      "grep -qrF QE_REASONING_EFFORT /app/server/",
       "export QE_REASONING_EFFORT=\"$$_reff\""
      ],
      "source": {
       "file": "models/inkling-2-mini/qengine/compose/single/nvfp4-mxfp8/dspark.yml",
-      "what": "`case \"$$_reff\" in none|minimal|low|medium|high|xhigh|max) : ;; *) exit 1`, the checkpoint template's effort names; the entrypoint exports the value as QE_REASONING_EFFORT, QEngine's default effort for requests that send none (exit 1 when the image's server/app.py doesn't read it). MEASURED read on Inkling 2026-11-27 (QEngine 1.6.2): with QE_REASONING_EFFORT=low a request without an effort reasoned exactly as one sending low (1,004 chars, 467 tokens), with high exactly as high. Unset = high, the template's own 0.9; a request's own effort wins, and the template refuses any other name (HTTP 400)"
+      "what": "`case \"$$_reff\" in none|minimal|low|medium|high|xhigh|max) : ;; *) exit 1`, the checkpoint template's effort names; the entrypoint exports the value as QE_REASONING_EFFORT, QEngine's default effort for requests that send none (exit 1 when the image's server doesn't read it anywhere under /app/server). MEASURED read on Inkling 2026-11-27 (QEngine 1.6.2): with QE_REASONING_EFFORT=low a request without an effort reasoned exactly as one sending low (1,004 chars, 467 tokens), with high exactly as high. Unset = high, the template's own 0.9; a request's own effort wins, and the template refuses any other name (HTTP 400)"
      },
      "checks": [
       {
@@ -2728,7 +3810,8 @@
        "qengine"
       ],
       "model": [
-       "qwen4-35b-a3b"
+       "qwen4-35b-a3b",
+       "thinkingcap-qwen4-35b-a3b"
       ]
      },
      "enforced": "boot",
@@ -2788,6 +3871,232 @@
     {
      "match": {
       "engine": [
+       "qengine"
+      ],
+      "model": [
+       "nemochonk-nano-95b-a7b"
+      ]
+     },
+     "enforced": "boot",
+     "values": [
+      "low",
+      "high",
+      "max"
+     ],
+     "default": "high",
+     "every_consumer_contains": [
+      "case \"$$_reff\" in low|high|max) : ;;",
+      "grep -qrF QE_REASONING_EFFORT /app/server/",
+      "export QE_REASONING_EFFORT=\"$$_reff\""
+     ],
+     "source": {
+      "file": "models/nemochonk-nano-95b-a7b/qengine/compose/multi3/mxfp4-fp8/mtp.yml",
+      "what": "`case \"$$_reff\" in low|high|max) : ;; *) exit 1`, the model card's efforts (it has no mode without reasoning: ENABLE_THINKING=false is served as low); the entrypoint exports the value as QE_REASONING_EFFORT, QEngine's default effort for requests that send none (exit 1 when the image's server doesn't read it anywhere under /app/server); unset = high, the model card's default; the dual compose carries the same lines"
+     },
+     "checks": [
+      {
+       "kind": "shell",
+       "compose": "models/nemochonk-nano-95b-a7b/qengine/compose/multi3/mxfp4-fp8/mtp.yml",
+       "from": "^\\s*_reff=\"\\$\\$\\{REASONING_EFFORT",
+       "to": "^\\s*case \"\\$\\$_reff\" in",
+       "accept": [
+        "low",
+        "high",
+        "max"
+       ],
+       "reject": [
+        "medium",
+        "xhigh",
+        "none",
+        "off",
+        "HIGH",
+        "x"
+       ]
+      },
+      {
+       "kind": "shell",
+       "compose": "models/nemochonk-nano-95b-a7b/qengine/compose/dual/mxfp4-fp8/mtp.yml",
+       "from": "^\\s*_reff=\"\\$\\$\\{REASONING_EFFORT",
+       "to": "^\\s*case \"\\$\\$_reff\" in",
+       "accept": [
+        "low",
+        "high",
+        "max"
+       ],
+       "reject": [
+        "medium",
+        "xhigh",
+        "none",
+        "off",
+        "HIGH",
+        "x"
+       ]
+      }
+     ]
+    },
+    {
+     "match": {
+      "engine": [
+       "qengine"
+      ],
+      "model": [
+       "muse-glimmer-1.5-30b"
+      ]
+     },
+     "enforced": "boot",
+     "values": [
+      "low",
+      "medium",
+      "high",
+      "xhigh"
+     ],
+     "default": "xhigh",
+     "every_consumer_contains": [
+      "case \"$$_reff\" in low|medium|high|xhigh) : ;;",
+      "export QE_REASONING_EFFORT=\"$$_reff\""
+     ],
+     "source": {
+      "file": "models/muse-glimmer-1.5-30b/qengine/compose/single/meta-qat-int4/dflash2.yml",
+      "what": "`case \"$$_reff\" in low|medium|high|xhigh) : ;; *) exit 1`, the template's efforts (the model always reasons: ENABLE_THINKING=false is served as low; QEngine also serves minimal as low and max as xhigh, server/formats/glimmer.py, but the knob takes the template's four); the entrypoint exports the value as QE_REASONING_EFFORT, QEngine's default effort for requests that send none (the compose refuses an image without the Glimmer engine, so a server that reads it is certain); unset = xhigh, the template's default; the dual and multi3 composes carry the same lines"
+     },
+     "checks": [
+      {
+       "kind": "shell",
+       "compose": "models/muse-glimmer-1.5-30b/qengine/compose/single/meta-qat-int4/dflash2.yml",
+       "from": "^\\s*_reff=\"\\$\\$\\{REASONING_EFFORT",
+       "to": "^\\s*case \"\\$\\$_reff\" in",
+       "accept": [
+        "low",
+        "medium",
+        "high",
+        "xhigh"
+       ],
+       "reject": [
+        "max",
+        "minimal",
+        "none",
+        "off",
+        "XHIGH",
+        "x"
+       ]
+      },
+      {
+       "kind": "shell",
+       "compose": "models/muse-glimmer-1.5-30b/qengine/compose/dual/meta-qat-int4/dflash2.yml",
+       "from": "^\\s*_reff=\"\\$\\$\\{REASONING_EFFORT",
+       "to": "^\\s*case \"\\$\\$_reff\" in",
+       "accept": [
+        "low",
+        "medium",
+        "high",
+        "xhigh"
+       ],
+       "reject": [
+        "max",
+        "minimal",
+        "none",
+        "off",
+        "XHIGH",
+        "x"
+       ]
+      },
+      {
+       "kind": "shell",
+       "compose": "models/muse-glimmer-1.5-30b/qengine/compose/multi3/meta-qat-int4/dflash2.yml",
+       "from": "^\\s*_reff=\"\\$\\$\\{REASONING_EFFORT",
+       "to": "^\\s*case \"\\$\\$_reff\" in",
+       "accept": [
+        "low",
+        "medium",
+        "high",
+        "xhigh"
+       ],
+       "reject": [
+        "max",
+        "minimal",
+        "none",
+        "off",
+        "XHIGH",
+        "x"
+       ]
+      }
+     ]
+    },
+    {
+     "match": {
+      "engine": [
+       "qengine"
+      ],
+      "model": [
+       "deepseek-v4.1-flash-1214"
+      ]
+     },
+     "enforced": "boot",
+     "values": [
+      "low",
+      "medium",
+      "high",
+      "xhigh",
+      "max"
+     ],
+     "default": "high",
+     "every_consumer_contains": [
+      "case \"$$_reff\" in low|medium|high|xhigh|max) : ;;",
+      "grep -qrF QE_REASONING_EFFORT /app/server/",
+      "export QE_REASONING_EFFORT=\"$$_reff\""
+     ],
+     "source": {
+      "file": "models/deepseek-v4.1-flash-1214/qengine/compose/multi3/qengine-ud-iq2xxs/dspark.yml",
+      "what": "`case \"$$_reff\" in low|medium|high|xhigh|max) : ;; *) exit 1`, the DSV4 path's effort names (server/dsv4_chat.py EFFORTS: low 50, medium and high 75, xhigh and max 100 of DeepSeek's 1-100), exported as QE_REASONING_EFFORT, QEngine's default effort for requests that send none; ENABLE_THINKING=false is the model's chat mode"
+     },
+     "checks": [
+      {
+       "kind": "shell",
+       "compose": "models/deepseek-v4.1-flash-1214/qengine/compose/multi3/qengine-ud-iq2xxs/dspark.yml",
+       "from": "^\\s*_reff=\"\\$\\$\\{REASONING_EFFORT",
+       "to": "^\\s*case \"\\$\\$_reff\" in",
+       "accept": [
+        "low",
+        "medium",
+        "high",
+        "xhigh",
+        "max"
+       ],
+       "reject": [
+        "none",
+        "off",
+        "minimal",
+        "HIGH",
+        "75",
+        "x"
+       ]
+      },
+      {
+       "kind": "shell",
+       "compose": "models/deepseek-v4.1-flash-1214/qengine/compose/multi4/qengine-ud-iq2xxs/dspark.yml",
+       "from": "^\\s*_reff=\"\\$\\$\\{REASONING_EFFORT",
+       "to": "^\\s*case \"\\$\\$_reff\" in",
+       "accept": [
+        "low",
+        "medium",
+        "high",
+        "xhigh",
+        "max"
+       ],
+       "reject": [
+        "none",
+        "off",
+        "minimal",
+        "HIGH",
+        "75",
+        "x"
+       ]
+      }
+     ]
+    },
+    {
+     "match": {
+      "engine": [
        "vllm"
       ],
       "model": [
@@ -2825,6 +4134,177 @@
         "off",
         "HIGH",
         "x"
+       ]
+      }
+     ]
+    },
+    {
+     "match": {
+      "engine": [
+       "strata"
+      ],
+      "model": [
+       "nemochonk-nano-95b-a7b"
+      ],
+      "compose_contains": "strata-entrypoint.sh"
+     },
+     "enforced": "boot",
+     "values": [
+      "none",
+      "minimal",
+      "low",
+      "medium",
+      "high",
+      "xhigh",
+      "max"
+     ],
+     "aliases": {
+      "minimal": "low",
+      "medium": "high",
+      "xhigh": "max"
+     },
+     "default": "",
+     "source": {
+      "file": "models/qwen3.8-flash-next/strata/launcher/strata_config.py",
+      "what": "written into the strata-nemochonk run config as \"reasoning_effort\": Strata's NemoChonk dialect takes low | high | max (high is the template's default), minimal folds to low, medium folds to high and xhigh / max to max, and none turns thinking off; anything else exits 2 before setup"
+     },
+     "checks": [
+      {
+       "kind": "program",
+       "compose": "models/nemochonk-nano-95b-a7b/strata/compose/dual/strata-compact/mtp.yml",
+       "program": "models/qwen3.8-flash-next/strata/launcher/strata_config.py",
+       "args": [
+        "validate",
+        "nemochonk"
+       ],
+       "accept": [
+        "none",
+        "minimal",
+        "low",
+        "medium",
+        "high",
+        "xhigh",
+        "max"
+       ],
+       "reject": [
+        "LOW",
+        "extreme"
+       ]
+      }
+     ]
+    },
+    {
+     "match": {
+      "engine": [
+       "strata"
+      ],
+      "model": [
+       "muse-glimmer-1.5-30b"
+      ],
+      "compose_contains": "strata-entrypoint.sh"
+     },
+     "enforced": "boot",
+     "values": [
+      "none",
+      "minimal",
+      "low",
+      "medium",
+      "high",
+      "xhigh",
+      "max"
+     ],
+     "aliases": {
+      "none": "low",
+      "minimal": "low",
+      "max": "xhigh"
+     },
+     "default": "",
+     "source": {
+      "file": "models/qwen3.8-flash-next/strata/launcher/strata_config.py",
+      "what": "written into the strata-glimmer run config as \"reasoning_effort\": the template takes low | medium | high | xhigh (xhigh is its default) and has no off, so none and minimal run as low (none with a note) and max as xhigh, as Strata's Muse dialect does; anything else exits 2 before setup"
+     },
+     "checks": [
+      {
+       "kind": "program",
+       "compose": "models/muse-glimmer-1.5-30b/strata/compose/single/ista-iq3s/dflash2.yml",
+       "program": "models/qwen3.8-flash-next/strata/launcher/strata_config.py",
+       "args": [
+        "validate",
+        "glimmer"
+       ],
+       "accept": [
+        "none",
+        "minimal",
+        "low",
+        "medium",
+        "high",
+        "xhigh",
+        "max"
+       ],
+       "reject": [
+        "LOW",
+        "extreme",
+        "off"
+       ]
+      }
+     ]
+    },
+    {
+     "match": {
+      "engine": [
+       "strata"
+      ],
+      "model": [
+       "nemochonk-nano-95b-a7b"
+      ],
+      "compose_contains": "nc-entrypoint.sh"
+     },
+     "enforced": "boot",
+     "values": [
+      "none",
+      "off",
+      "minimal",
+      "low",
+      "medium",
+      "high",
+      "xhigh",
+      "max"
+     ],
+     "aliases": {
+      "none": "low",
+      "off": "low",
+      "minimal": "low",
+      "medium": "high",
+      "xhigh": "max"
+     },
+     "default": "",
+     "source": {
+      "file": "models/nemochonk-nano-95b-a7b/strata-maya/launcher/nc_settings.py",
+      "what": "settings(): REASONING_EFFORT must be one of the words Maya's server takes for this model or the boot exits 2; written into maya-nemochonk.json as the level NemoChonk runs (low | high | max: serve/frontend.py ChatTemplate.effort_shown and EFFORT): none / off / minimal run at low (no off for this model on Maya, with a note), medium as high, xhigh as max; unset, the config's reasoning_effort is high (Maya's setup's default)"
+     },
+     "checks": [
+      {
+       "kind": "program",
+       "compose": "models/nemochonk-nano-95b-a7b/strata-maya/compose/dual/maya-s/mtp.yml",
+       "program": "models/nemochonk-nano-95b-a7b/strata-maya/launcher/nc_settings.py",
+       "args": [
+        "validate"
+       ],
+       "accept": [
+        "none",
+        "off",
+        "minimal",
+        "low",
+        "medium",
+        "high",
+        "xhigh",
+        "max"
+       ],
+       "reject": [
+        "auto",
+        "HIGH",
+        "0.5",
+        "think"
        ]
       }
      ]
@@ -3040,7 +4520,9 @@
       "model": [
        "qwen3.8-27b",
        "qwen3.8-flash-next",
-       "qwen4-35b-a3b"
+       "qwen4-35b-a3b",
+       "thinkingcap-qwen4-35b-a3b",
+       "nemochonk-nano-95b-a7b"
       ]
      },
      "enforced": "boot",
@@ -3051,7 +4533,7 @@
      ],
      "source": {
       "file": "models/qwen3.8-27b/qengine/compose/dual/redhat-int4/mtp.yml",
-      "what": "`case \"$$SPEC_N\" in *[!0-9]*) exit 1`, then --mtp-k <n> through QE_EXTRA_ARGS: QEngine's server/app.py --mtp-k, the most MTP drafts a step (the engine adapts below it; unset = the model's default, 7 on the 27B, 3 on Flash-Next and 2 on Qwen4-35B-A3B, server/model_profile.py); 0 = no MTP (server/qe_capi.h: `k: max MTP drafts per step (0 = no MTP; the server passes --mtp-k)`); the Flash-Next compose carries the same lines; so do the Qwen4-35B-A3B composes (QEngine 1.7.0 on)"
+      "what": "`case \"$$SPEC_N\" in *[!0-9]*) exit 1`, then --mtp-k <n> through QE_EXTRA_ARGS: QEngine's server/app.py --mtp-k, the most MTP drafts a step (the engine adapts below it; unset = the model's default, 7 on the 27B, 3 on Flash-Next, 2 on Qwen4-35B-A3B and 5 on NemoChonk-Nano-95B-A7B, server/model_profile.py); 0 = no MTP (server/qe_capi.h: `k: max MTP drafts per step (0 = no MTP; the server passes --mtp-k)`); the Flash-Next compose carries the same lines; so do the Qwen4-35B-A3B composes (QEngine 1.7.0 on); so do the NemoChonk-Nano-95B-A7B composes (QEngine 2.6.0 on)"
      },
      "checks": [
       {
@@ -3111,6 +4593,42 @@
       {
        "kind": "shell",
        "compose": "models/qwen4-35b-a3b/qengine/compose/dual/qengine-int4-denseint8/mtp.yml",
+       "from": "^\\s*if \\[ -n \"\\$\\$\\{SPEC_N:-\\}\" \\]; then",
+       "to": "^\\s*fi\\s*$",
+       "accept": [
+        "0",
+        "3",
+        "7"
+       ],
+       "reject": [
+        "x",
+        "-1",
+        "2.5",
+        "3x"
+       ],
+       "to_plus": 1
+      },
+      {
+       "kind": "shell",
+       "compose": "models/nemochonk-nano-95b-a7b/qengine/compose/multi3/mxfp4-fp8/mtp.yml",
+       "from": "^\\s*if \\[ -n \"\\$\\$\\{SPEC_N:-\\}\" \\]; then",
+       "to": "^\\s*fi\\s*$",
+       "accept": [
+        "0",
+        "3",
+        "7"
+       ],
+       "reject": [
+        "x",
+        "-1",
+        "2.5",
+        "3x"
+       ],
+       "to_plus": 1
+      },
+      {
+       "kind": "shell",
+       "compose": "models/nemochonk-nano-95b-a7b/qengine/compose/dual/mxfp4-fp8/mtp.yml",
        "from": "^\\s*if \\[ -n \"\\$\\$\\{SPEC_N:-\\}\" \\]; then",
        "to": "^\\s*fi\\s*$",
        "accept": [

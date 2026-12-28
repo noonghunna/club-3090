@@ -34,10 +34,33 @@
 # Strata's update feed in every new container (STRATA_OFFLINE=1 doesn't stop it), so an unreachable proxy
 # keeps the engine the pinned image ships: the one that was tested.
 # qwen4-35b-a3b is Qwen4-35B-A3B (models/qwen4-35b-a3b/strata/, Strata 0.2.28+): Balanced is Strata's own .strata
-# build on its one-card strata-q4-lite engine, mounted read-only in setup's models folder like Inkling's
-# (/data/Strata-data/models/qwen4-35b-a3b); UD-Q4_K_XL is Unsloth's GGUF on the Strata engine, which splits the
-# layers over the cards, read as the person's own files from /gguf. Vision is on and the update feed is blocked for
-# both; the GGUF set keeps Hugging Face reachable for the draft layer setup builds once (see below).
+# build on its one-card strata-q4-lite engine; UD-Q4_K_XL is Unsloth's GGUF on the Strata engine, which splits the
+# layers over the cards. Both are read as the person's own files from /gguf: 0.2.37's setup prepares a pack from
+# the .strata file and writes it beside files in its own models folder, which a read-only mount there refuses, but
+# into the data volume for the person's own files (until 0.2.36 Balanced sat in the models folder, like Inkling's).
+# Vision is on and the update feed is blocked for both; the GGUF set keeps Hugging Face reachable for the draft
+# layer setup builds once (see below).
+# nemochonk is NemoChonk-Nano-95B-A7B (models/nemochonk-nano-95b-a7b/strata/, Strata 0.2.35+): Strata's own .strata
+# pack (Compact or Ultra) or, from 0.2.42, ISTA-DASLab's GSQ-RCO GGUF (GSQ-RCO-IQ3_S) on its strata-nemochonk shape
+# engine, read as the person's own files from /gguf (the whole folder mounted there: the model, Strata's DMTP5 drafter
+# shard, its Vision shard and tokenizer/ beside it; the GGUF uses the same three). On one card the experts that don't
+# fit in video memory stay in RAM; on two
+# cards setup plans the CUDA peer path (--peer-device: all experts in video memory across the two); Vision is on
+# (the picture reader runs on the CPU on cards under 40 GB) and the update feed is blocked, so the engine is the one
+# the pinned image ships. It needs no network at all: every file setup reads is in the mounted folder.
+# For nemochonk, SPEC_N, ROPE_SCALING, ROPE_SCALE, PREFILL_CHUNK, PRESENCE_PENALTY and REPEAT_PENALTY are not
+# forwarded; direct `strata_config.py validate nemochonk` refuses them before setup.
+# glimmer is Meta Muse-Glimmer 1.5 30B (models/muse-glimmer-1.5-30b/strata/, Strata 0.2.38+): ISTA-DASLab's GSQ-RCO
+# GGUF (GSQ-RCO-IQ3_S, Strata's own pick for a 16-24 GB card) on its strata-glimmer engine, read as the person's own
+# files from /gguf, with Meta's DFlash-2 drafter (dflash-*.gguf) and the vision projector (mmproj-*.gguf) beside it,
+# where setup finds both. Setup exports the tokenizer and chat template from the GGUF into the data volume, so it
+# needs no network; Vision is on and the update feed is blocked, so the engine is the one the pinned image ships.
+# For glimmer, SPEC_N, ROPE_SCALING, ROPE_SCALE and PREFILL_CHUNK are not forwarded; direct `strata_config.py
+# validate glimmer` refuses them before setup.
+# hy4-flash is Hy4.1-Flash (models/hy4.1-flash/strata/, Strata 0.2.44+): Tencent's IQ2_CH GGUF on Strata's strata-hy4
+# engine, with Strata's DFly2.1 drafter beside it. It has no setup step: Strata builds a small pack once and writes the
+# run config anew at every start, so nothing can be written into it, and only CONTEXT, KV and DRAFTING are settings
+# (`strata_config.py validate hy4-flash` refuses the others). The hy4-flash block below starts it.
 #
 # The first start for a model in a topology (its own folder on the data volume) runs setup before there
 # is a run config to write the settings into, so it serves on a port nothing outside reaches
@@ -64,7 +87,12 @@ case "$FAMILY/$SET" in
   inkling-2-mini/SQ-20) tag="inkling-2-mini-sq-20" ;;   # setup's tag for Inkling's .strata builds (inkling_family.TAG)
   qwen4-35b-a3b/Balanced|qwen4-35b-a3b/UD-Q4_K_XL)
     tag="qwen4-35b-a3b-$(printf '%s' "$SET" | tr '[:upper:]' '[:lower:]')" ;;   # setup's run_tag (qwen4_family.TAG + build), lower case
-  *) echo "[strata-recipe] the family and set must be qwen or swift with IQ3_S, unsloth with UD-IQ4_XS-v31 or UD-IQ3_XXS, inkling-2-mini with SQ-20, or qwen4-35b-a3b with Balanced or UD-Q4_K_XL, not '$FAMILY $SET'" >&2; exit 1 ;;
+  nemochonk/Compact|nemochonk/Ultra|nemochonk/GSQ-RCO-IQ3_S)
+    tag="nemochonk-$(printf '%s' "$SET" | tr '[:upper:]' '[:lower:]')" ;;   # setup's run_tag (nemochonk_family.TAG + build), lower case
+  glimmer/GSQ-RCO-IQ3_S)
+    tag="glimmer-$(printf '%s' "$SET" | tr '[:upper:]' '[:lower:]')" ;;   # setup's run_tag (glimmer_family.TAG "glimmer-" + build), lower case
+  hy4-flash/IQ2_CH) tag="hy4-flash-iq2_ch" ;;   # names our launch preset only (see the hy4-flash block)
+  *) echo "[strata-recipe] the family and set must be qwen or swift with IQ3_S, unsloth with UD-IQ4_XS-v31 or UD-IQ3_XXS, inkling-2-mini with SQ-20, qwen4-35b-a3b with Balanced or UD-Q4_K_XL, nemochonk with Compact, Ultra or GSQ-RCO-IQ3_S, glimmer with GSQ-RCO-IQ3_S, or hy4-flash with IQ2_CH, not '$FAMILY $SET'" >&2; exit 1 ;;
 esac
 PY=/opt/strata/terminal/python/bin/python3   # the image's python (it has no other)
 knobs=/opt/club3090/strata_config.py
@@ -79,7 +107,7 @@ mkdir -p /data/club3090
 export MODEL="$SET" FAMILY MODEL_PATH=/gguf VISION=off
 no_proxy_list=127.0.0.1,localhost
 case "$FAMILY/$SET" in
-  inkling-2-mini/*|qwen4-35b-a3b/Balanced)
+  inkling-2-mini/*)
     unset MODEL_PATH ;;                      # the .strata files sit in setup's own models folder (see above)
   qwen4-35b-a3b/UD-Q4_K_XL)
     # the person's own GGUF files (MODEL_PATH=/gguf, the default above): setup writes the trunk view and the
@@ -90,8 +118,8 @@ case "$FAMILY/$SET" in
     export STRATA_SOURCE=huggingface ;;
 esac
 case "$FAMILY" in
-  inkling-2-mini|qwen4-35b-a3b)
-    export VISION=on
+  inkling-2-mini|qwen4-35b-a3b|nemochonk|glimmer|hy4-flash)
+    if [ "$FAMILY" != hy4-flash ]; then export VISION=on; fi   # 0.2.44's server refuses pictures for hy4-flash
     # Strata's update feed unreachable: setup and every start keep the engine and Control the pinned image ships
     # (0.2.28: "the next start of a model takes the new Control first, and the new Control installs the new engine")
     export HTTPS_PROXY=http://127.0.0.1:9 HTTP_PROXY=http://127.0.0.1:9 https_proxy=http://127.0.0.1:9 \
@@ -112,7 +140,7 @@ case "$FAMILY/$GPUS" in
 esac
 export CONTEXT="${CONTEXT:-131072}"
 case "$FAMILY" in
-  unsloth|qwen4-35b-a3b) export PRESET="club-$tag" ;;   # one preset per set: two sets of a family can share a data volume
+  unsloth|qwen4-35b-a3b|nemochonk|glimmer|hy4-flash) export PRESET="club-$tag" ;;   # one preset per set: two sets of a family can share a data volume
   *)       export PRESET="club-$FAMILY" ;;   # unchanged, so existing volumes keep their launch configs
 esac
 launch="${XDG_STATE_HOME:-/data/state}/strata/launch/$PRESET.json"   # what the server starts from (Strata 0.2.11+)
@@ -145,6 +173,40 @@ stop() {
   wait "$child" || true
   trap - TERM INT
 }
+
+if [ "$FAMILY" = hy4-flash ]; then
+  # Strata 0.2.44's launcher, server and strata-hy4 engine have five faults here on a 24 GB card. Each workaround goes
+  # when upstream's fix is in the pinned image (docs/UPSTREAM.md, the two Hy4.1-Flash rows):
+  #  1. the launcher sets STRATA_HY4_FLASH_CPU_WORKERS=0 for "auto", which the engine refuses: the engine's own rule for
+  #     a 3090 instead (half the CPU threads, 4 to 12);
+  #  2. it passes `--draft dfly2.1` when the drafter's real file name says so, and the engine only takes `dfly`: the
+  #     drafter is mounted a second time under a plain name, and the link Strata looks for points there;
+  #  3. its memory-borrowing prompt mode (STRATA_HY4_FLASH_PREFILL_BORROW, on by itself on a 24 GB card, from
+  #     1,024 tokens) fails long prompts with "invalid device ordinal": off;
+  #  4. the server refuses every picture for this engine, so the vision file isn't loaded (VISION=off, above);
+  #  5. the engine's first pass can compute garbage: the warm-up below.
+  view=/data/club3090/hy4-flash-iq2_ch
+  rm -rf "$view"
+  mkdir -p "$view"
+  for f in Hy4.1-flash-IQ2_CH-00001-of-00002.gguf Hy4.1-flash-IQ2_CH-00002-of-00002.gguf; do
+    [ -f "/gguf/$f" ] || { echo "[strata-recipe] missing $f in the mounted model folder: bash scripts/setup.sh strata/hy41-flash-iq2ch-single fetches it" >&2; exit 1; }
+    ln -s "/gguf/$f" "$view/$f"
+  done
+  [ -f /companions/hy41-drafter-q8_0.gguf ] || { echo "[strata-recipe] the drafter file isn't mounted: bash scripts/setup.sh strata/hy41-flash-iq2ch-single fetches it" >&2; exit 1; }
+  ln -s /companions/hy41-drafter-q8_0.gguf "$view/Hy4.1-flash-DFly2.1-Q8_0.gguf"
+  workers=$(( $(nproc) / 2 ))
+  [ "$workers" -le 12 ] || workers=12
+  [ "$workers" -ge 4 ] || workers=4
+  export MODEL_PATH="$view/Hy4.1-flash-IQ2_CH-00001-of-00002.gguf"
+  export STRATA_SET="STRATA_HY4_FLASH_CPU_WORKERS=$workers STRATA_HY4_FLASH_PREFILL_BORROW=0"
+  # Strata's saved choices would win over a setting that is no longer given (its expert budget and drafter path are
+  # among them), so every start begins without them
+  rm -f "$preset" "$launch"
+  start "${PORT:-8080}"
+  "$PY" /opt/club3090/hy4_flash_warmup.py "${PORT:-8080}" || true   # it reports its own failure; the server stays up
+  wait "$child"
+  exit $?
+fi
 
 if [ ! -f "$inst" ]; then
   echo "[strata-recipe] first start for this model in this topology: setup first, on port $SETUP_PORT (not published)"

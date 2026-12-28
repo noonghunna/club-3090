@@ -264,6 +264,16 @@ if (( TOK_SCALE > 1 )); then
 else
   TMO_BASIC=30;  TMO_STREAM=45
 fi
+# [6] streaming tool-call and [11] vision have fixed caps of their own (512 / 400). An
+# always-reasoning model spends them on the preamble before it calls the tool or answers:
+# Muse-Glimmer 1.5 returned finish=length on [6] at 256 and empty content on [11] at 400
+# (llama.cpp b13597 and Strata 0.2.41, one 3090; #2353). Widen both on the TOK_SCALE rule,
+# with the time to match. A model with a real switch keeps 512 / 400 and 120 s / 180 s.
+if (( TOK_SCALE > 1 )); then
+  MT_TOOLSTREAM=4096; TMO_TOOLSTREAM=300; MT_VISION=4096; TMO_VISION="${VERIFY_LONG_TIMEOUT:-300}"
+else
+  MT_TOOLSTREAM=512;  TMO_TOOLSTREAM=120; MT_VISION=400;  TMO_VISION="${VERIFY_LONG_TIMEOUT:-180}"
+fi
 
 FAILED=0
 run_check() {
@@ -274,6 +284,7 @@ run_check() {
 echo "Running FULL functional test against ${URL}"
 echo "  model=${MODEL}  container=${CONTAINER}  engine=${ENGINE_KIND}"
 echo "  thinking-control=${THINK_CONTROL}  off=${THINK_OFF_KW}  on=${THINK_ON_KW}"
+(( TOK_SCALE > 1 )) && echo "  always-reasoning: budgets ×${TOK_SCALE} for [3]/[5]; [6] ${MT_TOOLSTREAM} tokens, [11] ${MT_VISION}"
 echo ""
 
 # --------------------------------------------------------------------
@@ -539,6 +550,13 @@ run_check "streaming" check_streaming
 #    (no delta.tool_calls; <tool_call> XML leaks into delta.content;
 #    finish_reason=stop). Uses tool_choice=auto (the clean path on v0.22.0);
 #    tool_choice=required + MTP is a known-open drop — vLLM#39598, see UPSTREAM.md.
+#    The cap is 512 tokens because the reasoning comes first: Muse-Glimmer 1.5
+#    on Strata 0.2.41 answers this request in about 120 or about 287 tokens,
+#    and 256 cut the long reply off before the call (1 pass in 10 at 256, 10 in
+#    10 at 512). The timeout grows with the cap, so the curl limit doesn't fire
+#    first. A model that makes the call early stops there and takes no longer.
+#    An always-reasoning model (TOK_SCALE > 1) gets 4096 and 300 s: on llama.cpp
+#    Glimmer's reply ran past 256 at reasoning_effort=high (#2353).
 # --------------------------------------------------------------------
 check_streaming_tools() {
   echo "[6/11] Streaming tool-calls (thinking-on) ..."
@@ -546,14 +564,14 @@ check_streaming_tools() {
     skip "SKIP_TOOLS=1 (expected for default config — see README Known issue)"
     return 0
   fi
-  local stream_out
-  stream_out="$(curl -sf -m 60 --no-buffer "${URL}/v1/chat/completions" \
+  local stream_out tools_cap="${MT_TOOLSTREAM}"
+  stream_out="$(curl -sf -m "${TMO_TOOLSTREAM}" --no-buffer "${URL}/v1/chat/completions" \
     -H "Content-Type: application/json" \
     -d "{
       \"model\": \"${MODEL}\",
       \"messages\": [{\"role\": \"user\", \"content\": \"What is the weather in San Francisco? Use the get_weather tool.\"}],
       \"tools\": [{\"type\":\"function\",\"function\":{\"name\":\"get_weather\",\"description\":\"Get weather for a city.\",\"parameters\":{\"type\":\"object\",\"properties\":{\"city\":{\"type\":\"string\"}},\"required\":[\"city\"]}}}],
-      \"tool_choice\": \"auto\", \"max_tokens\": 256, \"temperature\": 0.3,
+      \"tool_choice\": \"auto\", \"max_tokens\": ${tools_cap}, \"temperature\": 0.3,
       \"stream\": true,
       ${THINK_ON_STD}\"chat_template_kwargs\": ${THINK_ON_KW}
     }" 2>/dev/null)" || { fail "streaming tool-call request failed" "Check docker logs"; return 1; }
@@ -587,6 +605,9 @@ else:
   elif [[ "$verdict" == "INLINED" ]]; then
     fail "tool-call DROPPED over streaming — <tool_call> leaked into delta.content" \
          "club-3090#145 / vLLM#39056 streaming class. (tool_choice=required+MTP is a separate known drop — #39598.)"
+  elif [[ "$verdict" == "NONE:finish=length" ]]; then
+    fail "no streamed tool-call: the reply used all ${tools_cap} tokens before making the call" \
+         "The model reasoned past the cap; a reply cut off here says nothing about the parser. Raw head: $(echo "$stream_out" | head -c 200)"
   else
     fail "no streamed tool-call ($verdict)" "Raw head: $(echo "$stream_out" | head -c 200)"
   fi
@@ -1025,18 +1046,21 @@ check_mtp_acceptance() {
       if ! python3 "${ROOT_DIR}/scripts/lib/strata_metrics.py" snapshot "${URL}" "${sm_c[@]}" > "${sm_dir}/before.json" 2> "${sm_dir}/err"; then
         fail "could not read ${URL}/metrics before the request" "$(cat "${sm_dir}/err")"; rm -rf "${sm_dir}"; return 1
       fi
+      local sm_dfly2
+      sm_dfly2="$(python3 -c 'import json,sys; print(int(float(json.load(open(sys.argv[1]))["engine"].get("dfly2") or 0) > 0))' "${sm_dir}/before.json" 2>/dev/null)"
       # Project Maya reports whether a draft block is loaded (engine.mtp): GLM's none on one GPU, where its MTP
-      # block can't run, Hy4-Flash's none with DRAFTING=off, so there is nothing to check. Strata's document has no
-      # such field: no skip there.
-      if [[ "$(python3 -c 'import json,sys; print(json.load(open(sys.argv[1]))["engine"].get("mtp", ""))' "${sm_dir}/before.json" 2>/dev/null)" == 0 ]]; then
+      # block can't run, Hy4-Flash's none with DRAFTING=off, so there is nothing to check. Hy4.1-Flash has no MTP block
+      # and drafts with a DFly2 drafter: engine.mtp 0 beside engine.dfly2 1. Strata's document has no such field: no
+      # skip there.
+      if [[ "$(python3 -c 'import json,sys; print(json.load(open(sys.argv[1]))["engine"].get("mtp", ""))' "${sm_dir}/before.json" 2>/dev/null)" == 0 && "$sm_dfly2" != 1 ]]; then
         skip "the engine loaded no draft block (engine.mtp 0: Project Maya drafts only on two or more GPUs)"
         rm -rf "${sm_dir}"; return 0
       fi
       # Maya reports its DSpark drafter as engine.dspark: MiniMax's maya-mm3 writes 0 when DSPARK=off (Maya's own
       # default for it), DeepSeek's maya-ds4 false when the pack holds no drafter (the UD-IQ3_S slug). Either is off;
       # a missing field is not (Strata's document has none). Hy4-Flash's maya-hy4 writes dspark 0 beside its MTP
-      # block (engine.mtp 1), which drafts: off only when no MTP block runs either
-      if [[ "$(python3 -c 'import json,sys; e=json.load(open(sys.argv[1]))["engine"]; v=e.get("dspark"); print("off" if v is not None and v == 0 and not e.get("mtp") else "")' "${sm_dir}/before.json" 2>/dev/null)" == off ]]; then
+      # block (engine.mtp 1) or DFly2 drafter (engine.dfly2 1), which draft: off only when neither runs
+      if [[ "$(python3 -c 'import json,sys; e=json.load(open(sys.argv[1]))["engine"]; v=e.get("dspark"); print("off" if v is not None and v == 0 and not e.get("mtp") else "")' "${sm_dir}/before.json" 2>/dev/null)" == off && "$sm_dfly2" != 1 ]]; then
         skip "the engine runs no drafter (engine.dspark off: DSPARK=off on MiniMax, no drafter in the pack on DeepSeek)"
         rm -rf "${sm_dir}"; return 0
       fi
@@ -1279,11 +1303,11 @@ check_vision() {
   if [[ -z "$b64" ]]; then skip "could not base64-encode ${asset}"; return 0; fi
 
   local resp
-  resp="$(curl -s -m "${VERIFY_LONG_TIMEOUT:-180}" "${URL}/v1/chat/completions" \
+  resp="$(curl -s -m "${TMO_VISION}" "${URL}/v1/chat/completions" \
     -H "Content-Type: application/json" \
     -d "{
       \"model\": \"${MODEL}\",
-      \"max_tokens\": 400,
+      \"max_tokens\": ${MT_VISION},
       \"temperature\": 0.0,
       \"messages\": [{\"role\": \"user\", \"content\": [
         {\"type\": \"text\", \"text\": \"List every shape in this image with its colour, and read any number shown. Be literal and brief.\"},

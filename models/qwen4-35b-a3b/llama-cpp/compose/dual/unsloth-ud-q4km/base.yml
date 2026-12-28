@@ -3,8 +3,8 @@
 #   Model:     Qwen4-35B-A3B (unsloth/Qwen4-35B-A3B-GGUF — UD-Q4_K_M, TWO files:
 #              23.66 GB main + 11.52 GB IQ4_NL n-gram table + mmproj-BF16 0.90 GB)
 #   Engine:    llama.cpp mainline — the shared `llama-cpp-local` pin
-#              (build = engines/llama-cpp-local.yml install.spec = release v1.1.1 = b12977,
-#              which carries this arch; the arch needs ≥ b12969). See Caveats.
+#              (build = engines/llama-cpp-local.yml install.spec; every release from
+#              v1.1.1 on carries this arch, which needs ≥ b12969). See Caveats.
 #   Topology:  Dual 3090 (layer-split -sm layer -ts 1,1; no NVLink needed)
 #   Drafter:   MTP n=3 — EMBEDDED head, no sidecar:
 #              `--spec-type draft-mtp --spec-draft-n-max 3`. unsloth bakes the head
@@ -172,7 +172,7 @@ services:
     # ⚠️ If the pin ever falls back below b12969 the boot fails at load with
     # `unknown model architecture: 'qwen4exp'` — a pin regression, not a compose
     # bug; the compose is registered so a bump is a one-line change.
-    image: ${LLAMACPP_IMAGE:-ghcr.io/ggml-org/llama.cpp@sha256:e401af28fa80f68225d6190cec7e7d4c2743bb14cbfa0ec201a36abf12a4a620}
+    image: ${LLAMACPP_IMAGE:-ghcr.io/ggml-org/llama.cpp@sha256:e9f4537d3414ae273e082ca8c75fef8f317d741d4e81a86dc43316c1b2110e33}
     container_name: "${ESTATE_CONTAINER:-llama-cpp-qwen4-35b-a3b}"
     restart: ${CLUB3090_RESTART:-unless-stopped}
     # Reap orphaned llama-server children: a wedged server is a zombie PID 1 that

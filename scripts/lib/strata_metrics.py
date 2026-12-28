@@ -92,9 +92,10 @@ def parse(body, where):
 
 # GLM: "glm spec: 15 of 16 drafts accepted (93.8%)"; DeepSeek (maya-ds4): "maya ds4 serve: drafts 40 of 44 kept; ...";
 # MiniMax (maya-mm3): "maya mm3 serve: DSpark kept 40 of 44 drafts"; Hy4-Flash (maya-hy4): "maya hy4 serve: MTP kept 40
-# of 44 drafts" (accepted first, then offered, in all four; one line a request that drafted)
+# of 44 drafts", "DFly2 kept" with Hy4.1-Flash's drafter (accepted first, then offered, in all; one line a request that
+# drafted)
 MAYA_SPEC = re.compile(r"glm spec: (\d+) of (\d+) drafts accepted|maya ds4 serve: drafts (\d+) of (\d+) kept"
-                       r"|maya mm3 serve: DSpark kept (\d+) of (\d+) drafts|maya hy4 serve: MTP kept (\d+) of (\d+) drafts")
+                       r"|maya mm3 serve: DSpark kept (\d+) of (\d+) drafts|maya hy4 serve: (?:MTP|DFly2) kept (\d+) of (\d+) drafts")
 # "glm fast: CUDA0 RAM tier 52.66 GB pinned, 4737 slots" — once per card at each start
 MAYA_RAM_TIER = re.compile(r"\b(CUDA\d+) RAM tier ([0-9]+(?:\.[0-9]+)?) GB pinned")
 # maya-ds4: "ds4: 11665 routed experts on the CPU lane (100.4 GB): 11665 copied into RAM ..." — once at each start

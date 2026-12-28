@@ -30,6 +30,8 @@
 #                        select; repeatable. CI's rig-verified selection is --changed BASE --tier0 plus
 #                        scripts/ci/rig-verified-guards.txt
 #   --include-tools      also run the three tools/ pytest suites (alias --include-c3)
+#   --no-tools           leave the tools/ suites out even when --changed selects them: CI's
+#                        scripts-only jobs pass it, since tools-tests runs them in their venv
 #   --list               print the selection and exit without running (`--list tier0` works too)
 #   -j N                 parallel jobs (default 4). Tests tagged `# c3-test-lane: serial-net`
 #                        (they bind a fixed port) run one at a time in a lane of their own beside
@@ -183,7 +185,7 @@ fi
 usage() { sed -n '2,/^set -uo pipefail/p' "$SELF" | sed '$d; s/^# \{0,1\}//'; }
 die() { echo "run-tests: $*" >&2; exit 2; }
 
-MODE=""; TIER_MODE=""; BASE=""; JOBS=4; EXPLAIN=0; LIST=0; INCLUDE_TOOLS=0; ONLY_TOOLS=""; WITH=""
+MODE=""; TIER_MODE=""; BASE=""; JOBS=4; EXPLAIN=0; LIST=0; INCLUDE_TOOLS=0; NO_TOOLS=0; ONLY_TOOLS=""; WITH=""
 TIMEOUT=900; TOOLS_TIMEOUT=2400; LOG_DIR=""; EXCLUDE=""
 set_mode() { [[ -z "$MODE" || "$MODE" == "$1" ]] || die "pick one mode (got --$MODE and --$1)"; MODE="$1"; }
 set_tier_mode() { [[ -z "$TIER_MODE" || "$TIER_MODE" == "$1" ]] || die "pick one of --tier0/--catalog/--offline/--all"; TIER_MODE="$1"; }
@@ -200,6 +202,7 @@ while (( $# )); do
         ONLY_TOOLS="$2"; shift
       fi ;;
     --include-tools|--include-c3) INCLUDE_TOOLS=1 ;;
+    --no-tools) NO_TOOLS=1 ;;
     --exclude-tier) [[ -n "${2:-}" ]] || die "--exclude-tier needs a tier list"; EXCLUDE="${EXCLUDE:+$EXCLUDE,}$2"; shift ;;
     --explain) EXPLAIN=1 ;;
     --with) [[ -n "${2:-}" && "${2:-}" != -* ]] || die "--with needs test names (test-a,test-b)"; WITH="${WITH:+$WITH,}$2"; shift ;;
@@ -228,6 +231,7 @@ if [[ -n "$TIER_MODE" ]]; then
 fi
 [[ -n "$MODE" ]] || { usage >&2; die "pick a mode: --changed BASE, --tier0, --catalog, --offline, --all or --only-tools"; }
 (( EXPLAIN )) && [[ "$MODE" != changed ]] && die "--explain goes with --changed"
+(( NO_TOOLS )) && { (( INCLUDE_TOOLS )) || [[ "$MODE" == tools ]]; } && die "--no-tools contradicts --include-tools / --only-tools"
 
 # ── the selection ───────────────────────────────────────────────────────────
 sel_args=()
@@ -242,6 +246,7 @@ case "$MODE" in
   tools)   sel_args=(--tools-only "$ONLY_TOOLS") ;;
 esac
 (( INCLUDE_TOOLS )) && [[ "$MODE" != tools ]] && sel_args+=(--include-tools)
+(( NO_TOOLS )) && sel_args+=(--no-tools)
 [[ -n "$EXCLUDE" ]] && sel_args+=(--exclude-tiers "$EXCLUDE")
 [[ -n "$WITH" ]] && sel_args+=(--with "$WITH")
 selection="$(python3 "$SELECTOR" "${sel_args[@]}")" || die "test selection failed (above)"

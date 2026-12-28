@@ -142,6 +142,10 @@ PER_ID = {
     # hy4-flash: one thinking level (Tencent's card: high or no_think); every other name
     # folds to high on Maya, the only engine serving the id, so the fold sources are listed.
     "hy4-flash": (["high", "low", "max", "medium", "xhigh"], "high", "hy4"),
+    "hy4.1-flash": (["high", "low", "max", "medium", "xhigh"], "high", "hy4"),   # the same server and fold
+    # Hy4.1-Flash on Strata (strata/hy41-flash-iq2ch-single, 🐣, 2026-12-26): Strata names the route after the build,
+    # and its dialect folds minimal onto high too.
+    "hy4-flash-iq2_ch": (["high", "low", "max", "medium", "minimal", "xhigh"], "high", "hy4"),
     # inkling-2-mini: the probed ladder plus max, which every route (vllm-inkling and strata-maya, the same template) folds onto xhigh;
     # the default is the composes' REASONING_EFFORT high, the template's own.
     "inkling-2-mini": (["minimal", "low", "medium", "high", "xhigh", "max"], "high", "inkling"),
@@ -156,11 +160,37 @@ PER_ID = {
     # composes' REASONING_EFFORT; `off` is an engine spelling, not a rung. vLLM's day-0 Qwen4 image
     # (vllm/qwen4-35b-a3b-single-fast, engine vllm-qwen4, 2026-12-06) serves the same id with REASONING_EFFORT high.
     "qwen4-35b-a3b": (["low", "high", "xhigh"], "high", "llamacpp"),
+    # thinkingcap-qwen4-35b-a3b: QEngine only (qengine/thinkingcap-qwen4-35b-a3b-*, 🐣, 2026-12-23): the model's
+    # ladder plus the fold sources QEngine's Qwen4 path takes (medium -> high, minimal -> low, max -> xhigh; the engine
+    # pair's `maps`), and the composes' REASONING_EFFORT high when a request names none.
+    "thinkingcap-qwen4-35b-a3b": (["low", "high", "xhigh", "max", "medium", "minimal"], "high", "llamacpp"),
     # Strata's own ids for Qwen4 (strata/qwen4-35b-a3b-balanced-single, -ud-q4kxl-dual, 🐣, 2026-12-06): the model's
     # ladder plus the fold sources Strata's Qwen4 dialect takes (medium -> high, max -> xhigh, the engine pair's
     # `maps`), and the run config's high when a request names none (wire-probed on both).
     "qwen4-35b-a3b-balanced": (["low", "high", "xhigh", "max", "medium"], "high", "llamacpp"),
     "qwen4-35b-a3b-ud-q4_k_xl": (["low", "high", "xhigh", "max", "medium"], "high", "llamacpp"),
+    # NemoChonk-Nano-95B-A7B on Strata's strata-nemochonk engine (strata/nemochonk-nano-95b-a7b-compact-dual,
+    # 🐣, 2026-12-20): model card levels low / high / max, default high, with the fold sources Strata's
+    # NemoChonk dialect takes that litellm names (minimal -> low, medium -> high, xhigh -> max; engines/strata.yml).
+    "nemochonk-compact": (["low", "high", "max", "medium", "minimal", "xhigh"], "high", "nemochonk"),
+    # The same engine and dialect on ISTA-DASLab's GSQ-RCO GGUF (strata/nemochonk-nano-95b-a7b-iq3s-{single,dual}, 🐣,
+    # 2026-12-25): Strata names the route after the build.
+    "nemochonk-gsq-rco-iq3_s": (["low", "high", "max", "medium", "minimal", "xhigh"], "high", "nemochonk"),
+    # NemoChonk-Nano-95B-A7B on Project Maya's maya-nemochonk (strata-maya/nemochonk-nano-95b-a7b-*-maya-{s,m,l}, 🐣,
+    # served under the model id): the same ladder and default; Maya's frontend.py takes every name (minimal -> low,
+    # medium -> high, xhigh -> max; engines/strata-maya.yml), and has no off for this model. QEngine's Mistral 5
+    # engine (qengine/nemochonk-nano-95b-a7b-{dual,multi3}, 🐣, 2026-12-21) serves the same id with the same ladder and
+    # folds (server/formats/mistral.py ALIASES; engines/qengine.yml by_model), and no off either.
+    "nemochonk-nano-95b-a7b": (["low", "high", "max", "medium", "minimal", "xhigh"], "high", "nemochonk"),
+    # Meta Muse-Glimmer 1.5 30B on Strata's strata-glimmer engine (strata/muse-glimmer-1.5-30b-iq3s-single, 🐣,
+    # 2026-12-22): the template's levels low / medium / high / xhigh, default xhigh, with the fold sources Strata's
+    # Muse dialect takes that litellm names (minimal -> low, max -> xhigh; engines/strata.yml). No off.
+    "glimmer-gsq-rco-iq3_s": (["low", "medium", "high", "xhigh", "max", "minimal"], "xhigh", "glimmer"),
+    # The same model on QEngine's Glimmer engine (qengine/muse-glimmer-1.5-30b-{single,dual,multi3}, 🐣, 2026-12-24),
+    # served under the model id: the template's levels, the fold sources QEngine's server takes that litellm names
+    # (minimal -> low, max -> xhigh; the engine pair's `maps`), and the composes' REASONING_EFFORT xhigh. No off.
+    # llama.cpp (llamacpp/muse-glimmer-1.5-30b-dual-q8, 🐣, 2026-12-26) serves the same id with the same folds.
+    "muse-glimmer-1.5-30b": (["low", "medium", "high", "xhigh", "max", "minimal"], "xhigh", "glimmer"),
 }
 # The client families, not the routes: which sit behind LiteLLM's Responses -> chat
 # bridge (omp adds `summary: "auto"` to the reasoning object and the bridge forwards the
@@ -169,7 +199,7 @@ PER_ID = {
 # 2026-12-04: "llamacpp" joins for Qwen4-35B-A3B — mainline llama.cpp ships no /v1/responses, so
 # the same bridge would forward omp's whole {effort, summary} object as reasoning_effort. Same
 # reason class as flashnext/glm; unprobed on this slug.
-SUMMARY_FALSE = {"flashnext", "glm", "llamacpp"}
+SUMMARY_FALSE = {"flashnext", "glm", "llamacpp", "nemochonk", "glimmer"}
 BUDGET = {"qwen38", "flashnext"}
 
 # Which engines' rows answer to each route id. The ladder and the default can stay equal
@@ -197,11 +227,19 @@ PER_ID_ENGINES = {
     "swift-1.5-iq3_s": {"strata"},
     "glm-5.3-flash": {"llamacpp-club3090-v1.6", "strata-maya"},
     "hy4-flash": {"strata-maya"},
+    "hy4.1-flash": {"strata-maya"},
+    "hy4-flash-iq2_ch": {"strata"},
     "inkling-2-mini": {"qengine", "strata-maya", "vllm-inkling"},
     "inkling-2-mini-sq-20": {"strata"},
     "qwen4-35b-a3b": {"llama-cpp-local", "qengine", "strata-maya", "vllm-qwen4"},
+    "thinkingcap-qwen4-35b-a3b": {"qengine"},
     "qwen4-35b-a3b-balanced": {"strata"},
     "qwen4-35b-a3b-ud-q4_k_xl": {"strata"},
+    "nemochonk-compact": {"strata"},
+    "nemochonk-gsq-rco-iq3_s": {"strata"},
+    "glimmer-gsq-rco-iq3_s": {"strata"},
+    "muse-glimmer-1.5-30b": {"llama-cpp-local", "qengine"},
+    "nemochonk-nano-95b-a7b": {"qengine", "strata-maya"},
 }
 
 def group(name):
@@ -228,7 +266,7 @@ root, printed = sys.argv[1], sys.argv[2]
 FLAGS = {"--served-model-name", "--served-name", "--alias", "--model-name"}
 STRATA = {"qwen": "qwen3.8-flash-next", "swift": "swift-1.5",
           "unsloth": "qwen3.8-flash-next-unsloth", "inkling-2-mini": "inkling-2-mini",
-          "qwen4-35b-a3b": "qwen4-35b-a3b"}
+          "qwen4-35b-a3b": "qwen4-35b-a3b", "nemochonk": "nemochonk", "glimmer": "glimmer", "hy4-flash": "hy4-flash"}
 NAME = re.compile(r"[A-Za-z0-9][\w.\-]*")
 def resolved(tok):
     m = re.fullmatch(r"\$\{\w+:-([^}]+)\}", tok)      # ${SERVED_NAME:-x} -> its default
@@ -253,7 +291,8 @@ def after_flags(tokens):
 served = set()
 by_file = {}
 for model_dir in ("qwen3.8-27b", "thinkingcap-qwen3.8-27b", "qwen3.8-flash-next",
-                  "glm-5.3-flash", "hy4-flash", "inkling-2-mini", "qwen4-35b-a3b"):
+                  "glm-5.3-flash", "hy4-flash", "hy4.1-flash", "inkling-2-mini", "qwen4-35b-a3b",
+                  "thinkingcap-qwen4-35b-a3b", "nemochonk-nano-95b-a7b", "muse-glimmer-1.5-30b"):
     for f in sorted(glob.glob(os.path.join(root, "models", model_dir, "*", "compose",
                                            "*", "*", "*.yml"))):
         doc = yaml.safe_load(open(f, encoding="utf-8")) or {}
@@ -300,7 +339,8 @@ for model_dir in ("qwen3.8-27b", "thinkingcap-qwen3.8-27b", "qwen3.8-flash-next"
 # generator's rule is "the compose's names, or the registry name when it declares none",
 # so the expected set here needs the same fallback.
 COVERED = {"qwen3.8-27b", "thinkingcap-qwen3.8-27b", "qwen3.8-flash-next", "glm-5.3-flash",
-           "hy4-flash", "inkling-2-mini", "qwen4-35b-a3b"}
+           "hy4-flash", "hy4.1-flash", "inkling-2-mini", "qwen4-35b-a3b", "thinkingcap-qwen4-35b-a3b",
+           "nemochonk-nano-95b-a7b", "muse-glimmer-1.5-30b"}
 sys.path.insert(0, os.path.join(root, "scripts", "lib"))     # the registry reader only
 from litellm_sync import registry_variants
 for _v in registry_variants(root):

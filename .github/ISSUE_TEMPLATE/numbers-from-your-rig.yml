@@ -19,7 +19,8 @@ body:
         That captures rig hardware (GPUs, power caps, NVLink, driver, OS), stack
         version (commit, Genesis pin, vLLM image SHA), boot log highlights (engine
         config, KV pool sizing, patches applied), runs **verify-full + verify-stress +
-        SOAK_MODE=continuous + canonical bench** — all in one ~35-min pass.
+        SOAK_MODE=continuous + canonical bench + the agentic curve + concurrency at
+        N=1/2/4** (up to the slots your server has) — all in one ~48-min pass.
         Paste the file contents below, and **attach `my-rig.md` as well** (drag it
         into the box): GitHub takes at most 65,536 characters in an issue, and a
         `--full` report can run past that. `report.sh` says how long the file is.
@@ -29,8 +30,8 @@ body:
         we ask for it on every cross-rig contribution. See
         [docs/CLIFFS.md](https://github.com/noonghunna/club-3090/blob/master/docs/CLIFFS.md).
 
-        If 35 min is too long, swap `--full` for `--bench` to skip verify/stress/soak
-        — the bench numbers alone are still useful, but flag in Notes that you
+        If 48 min is too long, swap `--full` for `--bench` to skip the other
+        stages — the bench numbers alone are still useful, but flag in Notes that you
         haven't run soak-continuous so we don't assume Cliff 2b is clean on your rig.
 
         The bench prompts are pinned so your numbers are directly comparable to

@@ -125,6 +125,15 @@ list, and a top-level `none` still renders as the template's own `xhigh`, above 
 `medium`. So `none` still does not turn thinking off on this engine;
 `chat_template_kwargs: {"enable_thinking": false}` does.
 
+## Re-measured on v1.2.0 (b13368), 2026-12-26
+
+`llamacpp/qwen38-27b-single-iq4xs` again, image `ghcr.io/ggml-org/llama.cpp@sha256:e9f4537d…`
+(`llama-server --version`: `1.2.0-dev (build 13368, commit 7b923e60a)`), booted with `switch.sh --force`.
+The v1.1.0 table above holds row for row, both endpoints: a top-level `none` still renders byte for byte as
+`xhigh` and reasons, `none` in `chat_template_kwargs` and an unknown name still get the template's 500, and
+`{"enable_thinking": false}` closes the think block with no `reasoning_content`. `GET /props` lists the same
+`reasoning_effort_levels`.
+
 ## Why not reuse the vLLM template
 
 It is built from Qwen's safetensors `chat_template.jinja`, which differs from the GGUF's:

@@ -34,6 +34,11 @@
 #  11. PREFILL_CHUNK: Inkling-2-Mini's --chunk, 64..4096, refused for a Qwen family; apply writes it into args, a removed
 #      one leaves args, args_written and user_args (setup never writes it); effective reports it; forget moves a folded
 #      one out of the launch config's user_args.
+#  12. Qwen4-35B-A3B: its own KV formats and refused settings;
+#  13. NemoChonk-Nano-95B-A7B: its own KV formats, effort aliases, sampler defaults and refused settings.
+#  14. Muse-Glimmer 1.5 30B: its own KV formats, effort ladder with no off (none / thinking off -> low), sampler
+#      defaults a removed setting returns to, penalties read, refused settings, args left alone, and an unset KV putting
+#      the run config's --kv back to auto.
 set -uo pipefail
 export CLUB3090_CONFIG_DIR=/nonexistent/club-3090-test-config   # tests never read your real settings (#1466)
 export PYTHONUTF8="${PYTHONUTF8:-1}"
@@ -534,5 +539,175 @@ CMD=(apply "$work/q4g.json" "$work/q4g-t.json"); run TOP_P=0.9 >/dev/null
 python3 -c "import json,sys; a,b=json.load(open(sys.argv[1])),json.load(open(sys.argv[2])); b.pop('sampling'); sys.exit(0 if a==b else 1)" "$work/q4g.json" "$work/q4g-t.json" \
   && ok "TOP_P on the GGUF build: only the sampler block is added" || bad "TOP_P changed more: $(cat "$work/q4g-t.json")"
 
+echo "== 13. NemoChonk-Nano-95B-A7B: its own KV formats, effort aliases, sampler defaults and refused settings"
+CMD=(validate nemochonk)
+for kv in bf16 q8_0 q4_0; do
+  run KV=$kv >/dev/null && ok "NemoChonk KV=$kv passes" || bad "NemoChonk KV=$kv refused"
+done
+for kv in fp16 int8 k8v4 fp8; do
+  err="$(run KV=$kv 2>&1)"; r=$?
+  [[ $r -eq 2 && "$err" == *NemoChonk-Nano-95B-A7B* ]] && ok "NemoChonk KV=$kv refused, naming the model" || bad "NemoChonk KV=$kv: rc=$r $err"
+done
+for probe in REASONING_EFFORT=extreme REASONING_EFFORT=LOW ENABLE_THINKING=off SPEC_N=3 ROPE_SCALING=yarn ROPE_SCALE=2 PREFILL_CHUNK=1024 PRESENCE_PENALTY=1.5 REPEAT_PENALTY=1.05; do
+  err="$(run "$probe" 2>&1)"; r=$?
+  [[ $r -eq 2 && "$err" == *"${probe%%=*}"* ]] && ok "NemoChonk refuses $probe" || bad "NemoChonk $probe: rc=$r $err"
+done
+run REASONING_EFFORT=minimal >/dev/null && ok "NemoChonk validate accepts minimal" || bad "NemoChonk validate rejects minimal"
+run CONTEXT=262144 >/dev/null && ok "NemoChonk validate accepts 262144" || bad "NemoChonk validate rejects 262144"
+
+cat > "$work/nemo.json" <<'JSON'
+{"exe": "component:strata-nemochonk", "arch": "nemochonk", "model_name": "nemochonk-nano-95b-a7b-compact",
+ "args": ["--pack", "/data/Strata-data/packs/nemochonk", "--spec", "4", "--max-context", "262144", "--kv", "bf16"],
+ "args_written": ["--pack", "/data/Strata-data/packs/nemochonk", "--spec", "4", "--max-context", "262144", "--kv", "bf16"],
+ "sampling": {"temperature": 1.0, "top_p": 1.0, "min_p": 0.005}}
+JSON
+nemo_effort() {
+  python3 -c 'import json,sys; print(json.load(open(sys.argv[1])).get("reasoning_effort"))' "$1"
+}
+CMD=(apply "$work/nemo.json" "$work/nemo-same.json")
+out="$(run)" || bad "NemoChonk apply with no settings failed: $out"
+same "$work/nemo.json" "$work/nemo-same.json" && ok "NemoChonk no-settings apply leaves the run config unchanged" || bad "NemoChonk no-settings apply changed the config"
+command grep -q "settings: none" <<<"$out" && ok "NemoChonk summary says settings: none" || bad "NemoChonk summary: $out"
+
+for pair in none:none minimal:low low:low medium:high high:high xhigh:max max:max; do
+  effort="${pair%%:*}"; expected="${pair##*:}"
+  CMD=(apply "$work/nemo.json" "$work/nemo-effort.json")
+  run REASONING_EFFORT="$effort" >/dev/null || bad "NemoChonk REASONING_EFFORT=$effort failed"
+  actual="$(nemo_effort "$work/nemo-effort.json")"
+  [[ "$actual" == "$expected" ]] && ok "NemoChonk REASONING_EFFORT=$effort -> $expected" || bad "NemoChonk effort $effort -> $actual (expected $expected)"
+done
+
+CMD=(apply "$work/nemo.json" "$work/nemo-thinking.json")
+out="$(run ENABLE_THINKING=false REASONING_EFFORT=minimal)" || bad "NemoChonk thinking-off apply failed: $out"
+[[ "$(nemo_effort "$work/nemo-thinking.json")" == none ]] && command grep -q "ENABLE_THINKING=false wins" <<<"$out" && ok "NemoChonk ENABLE_THINKING=false overrides minimal" || bad "NemoChonk thinking-off result: $out"
+
+CMD=(apply "$work/nemo.json" "$work/nemo-sampler.json")
+run TEMP=0.7 TOP_P=0.9 TOP_K=20 MIN_P=0.1 >/dev/null || bad "NemoChonk sampler apply failed"
+python3 -c 'import json,sys; c=json.load(open(sys.argv[1])); s=c["sampling"]; sys.exit(0 if s.get("temperature")==0.7 and s.get("top_p")==0.9 and s.get("top_k")==20 and s.get("min_p")==0.1 else 1)' "$work/nemo-sampler.json" && ok "NemoChonk sampler overrides land" || bad "NemoChonk sampler overrides did not land"
+CMD=(apply "$work/nemo-sampler.json" "$work/nemo-restored.json")
+run >/dev/null || bad "NemoChonk sampler removal failed"
+python3 -c 'import json,sys; c=json.load(open(sys.argv[1])); sys.exit(0 if c.get("sampling")=={"temperature":1.0,"top_p":1.0,"min_p":0.005} else 1)' "$work/nemo-restored.json" && ok "NemoChonk sampler removal restores 1.0/1.0/0.005 and drops top_k" || bad "NemoChonk restored sampling did not match the defaults"
+
+CMD=(apply "$work/nemo.json" "$work/nemo-refused.json")
+err="$(run PRESENCE_PENALTY=1.5 2>&1)"; r=$?
+[[ $r -eq 2 && "$err" == *PRESENCE_PENALTY* ]] && ok "NemoChonk apply refuses PRESENCE_PENALTY" || bad "NemoChonk apply refusal: rc=$r $err"
+
+echo "== 14. Muse-Glimmer 1.5 30B: its own KV formats, effort ladder with no off, sampler defaults and refused settings"
+CMD=(validate glimmer)
+for kv in auto fp16 q8_0 q5_0 q4_1 q4_0; do
+  run KV=$kv >/dev/null && ok "Glimmer KV=$kv passes" || bad "Glimmer KV=$kv refused"
+done
+for kv in int8 bf16 k8v4 fp8 nvfp4; do
+  err="$(run KV=$kv 2>&1)"; r=$?
+  [[ $r -eq 2 && "$err" == *Muse-Glimmer* ]] && ok "Glimmer KV=$kv refused, naming the model" || bad "Glimmer KV=$kv: rc=$r $err"
+done
+for probe in REASONING_EFFORT=extreme REASONING_EFFORT=off REASONING_EFFORT=LOW ENABLE_THINKING=off SPEC_N=3 ROPE_SCALING=yarn ROPE_SCALE=2 PREFILL_CHUNK=1024; do
+  err="$(run "$probe" 2>&1)"; r=$?
+  [[ $r -eq 2 && "$err" == *"${probe%%=*}"* ]] && ok "Glimmer refuses $probe" || bad "Glimmer $probe: rc=$r $err"
+done
+for probe in REASONING_EFFORT=max REASONING_EFFORT=none PRESENCE_PENALTY=1.5 REPEAT_PENALTY=1.05 CONTEXT=1048576; do
+  run "$probe" >/dev/null && ok "Glimmer validate accepts $probe" || bad "Glimmer validate rejects $probe"
+done
+
+cat > "$work/glim.json" <<'JSON'
+{"exe": "/opt/strata/engines/glimmer/strata-glimmer", "arch": "muse-glimmer", "model_name": "glimmer-gsq-rco-iq3_s",
+ "args": ["--model", "/gguf/Muse-Glimmer-1.5-30B-GSQ-RCO-IQ3_S.gguf", "--ctx", "262144", "--parallel", "1", "--kv", "q8_0", "--draft", "/gguf/dflash-Muse-Glimmer-1.5-30B-Q4_K.gguf"],
+ "args_written": ["--model", "/gguf/Muse-Glimmer-1.5-30B-GSQ-RCO-IQ3_S.gguf", "--ctx", "262144", "--parallel", "1", "--kv", "q8_0", "--draft", "/gguf/dflash-Muse-Glimmer-1.5-30B-Q4_K.gguf"],
+ "sampling": {"temperature": 1.0, "top_p": 0.95, "top_k": 64}}
+JSON
+glim_effort() {
+  python3 -c 'import json,sys; print(json.load(open(sys.argv[1])).get("reasoning_effort"))' "$1"
+}
+glim_kv() {
+  python3 -c 'import json,sys; c=json.load(open(sys.argv[1])); a,w=c["args"],c["args_written"]; print(a[a.index("--kv")+1], w[w.index("--kv")+1])' "$1"
+}
+CMD=(apply "$work/glim.json" "$work/glim-same.json")
+out="$(run KV=q8_0)" || bad "Glimmer apply with no settings failed: $out"
+same "$work/glim.json" "$work/glim-same.json" && ok "Glimmer no-settings apply (KV set) leaves the run config unchanged" || bad "Glimmer no-settings apply changed the config"
+command grep -q "settings: none" <<<"$out" && ok "Glimmer summary says settings: none" || bad "Glimmer summary: $out"
+
+for pair in none:low minimal:low low:low medium:medium high:high xhigh:xhigh max:xhigh; do
+  effort="${pair%%:*}"; expected="${pair##*:}"
+  CMD=(apply "$work/glim.json" "$work/glim-effort.json")
+  out="$(run KV=q8_0 REASONING_EFFORT="$effort")" || bad "Glimmer REASONING_EFFORT=$effort failed"
+  actual="$(glim_effort "$work/glim-effort.json")"
+  [[ "$actual" == "$expected" ]] && ok "Glimmer REASONING_EFFORT=$effort -> $expected" || bad "Glimmer effort $effort -> $actual (expected $expected)"
+  if [[ "$effort" == none ]]; then
+    command grep -q "no thinking off" <<<"$out" && ok "Glimmer REASONING_EFFORT=none says the model has no off" || bad "Glimmer none note: $out"
+  fi
+done
+
+CMD=(apply "$work/glim.json" "$work/glim-thinking.json")
+out="$(run KV=q8_0 ENABLE_THINKING=false REASONING_EFFORT=high)" || bad "Glimmer thinking-off apply failed: $out"
+[[ "$(glim_effort "$work/glim-thinking.json")" == low ]] && command grep -q "ENABLE_THINKING=false wins" <<<"$out" \
+  && command grep -q "no thinking off" <<<"$out" && ok "Glimmer ENABLE_THINKING=false writes low over high, with notes" || bad "Glimmer thinking-off result: $out"
+
+CMD=(apply "$work/glim.json" "$work/glim-sampler.json")
+run KV=q8_0 TEMP=0.7 TOP_P=0.9 TOP_K=20 MIN_P=0.1 PRESENCE_PENALTY=1.5 REPEAT_PENALTY=1.05 >/dev/null || bad "Glimmer sampler apply failed"
+python3 -c 'import json,sys; c=json.load(open(sys.argv[1])); s=c["sampling"]; sys.exit(0 if s=={"temperature":0.7,"top_p":0.9,"top_k":20,"min_p":0.1,"presence_penalty":1.5,"repetition_penalty":1.05} else 1)' "$work/glim-sampler.json" \
+  && ok "Glimmer sampler and penalty settings land" || bad "Glimmer sampler settings: $(cat "$work/glim-sampler.json")"
+python3 -c 'import json,sys; a,b=json.load(open(sys.argv[1])),json.load(open(sys.argv[2])); sys.exit(0 if a["args"]==b["args"] and a["args_written"]==b["args_written"] else 1)' "$work/glim.json" "$work/glim-sampler.json" \
+  && ok "Glimmer settings leave the engine args alone" || bad "Glimmer settings changed the args"
+CMD=(apply "$work/glim-sampler.json" "$work/glim-restored.json")
+run KV=q8_0 >/dev/null || bad "Glimmer sampler removal failed"
+python3 -c 'import json,sys; c=json.load(open(sys.argv[1])); sys.exit(0 if c.get("sampling")=={"temperature":1.0,"top_p":0.95,"top_k":64} else 1)' "$work/glim-restored.json" \
+  && ok "Glimmer sampler removal restores 1.0 / 0.95 / 64 and drops min_p and the penalties" || bad "Glimmer restored sampling: $(cat "$work/glim-restored.json")"
+
+CMD=(apply "$work/glim.json" "$work/glim-kv.json")
+out="$(run)" || bad "Glimmer KV-unset apply failed: $out"
+[[ "$(glim_kv "$work/glim-kv.json")" == "auto auto" ]] && command grep -q -- "--kv q8_0 back to auto" <<<"$out" \
+  && ok "Glimmer KV unset puts --kv back to auto in args and args_written" || bad "Glimmer KV unset: $(glim_kv "$work/glim-kv.json") $out"
+CMD=(apply "$work/glim-kv.json" "$work/glim-kv2.json")
+run >/dev/null || bad "Glimmer second KV-unset apply failed"
+same "$work/glim-kv.json" "$work/glim-kv2.json" && ok "Glimmer --kv auto stays as it is" || bad "Glimmer --kv auto changed"
+
+CMD=(apply "$work/glim.json" "$work/glim-ctx.json")
+out="$(run KV=q8_0 CONTEXT=1048576)" || bad "Glimmer CONTEXT=1048576 apply failed: $out"
+command grep -q "trained" <<<"$out" && bad "Glimmer CONTEXT past 262144 got the Flash-Next rope note: $out" || ok "Glimmer CONTEXT=1048576: no rope note (trained to 1M)"
+
+echo "== 15. Hy4.1-Flash: only CONTEXT and KV, because Strata writes its run config anew at every start"
+CMD=(validate hy4-flash)
+for probe in KV=int8 KV=fp16 CONTEXT=262144 CONTEXT=1048576; do
+  run "$probe" >/dev/null && ok "Hy4.1-Flash accepts $probe" || bad "Hy4.1-Flash refuses $probe"
+done
+for kv in q8_0 q4_0 bf16 fp8 auto; do
+  err="$(run KV=$kv 2>&1)"; r=$?
+  [[ $r -eq 2 && "$err" == *Hy4.1-Flash* ]] && ok "Hy4.1-Flash KV=$kv refused, naming the model" || bad "Hy4.1-Flash KV=$kv: rc=$r $err"
+done
+for probe in CONTEXT=4095 REASONING_EFFORT=high ENABLE_THINKING=false THINKING_BUDGET=1024 SPEC_N=3 ROPE_SCALING=yarn ROPE_SCALE=2 \
+             PREFILL_CHUNK=1024 TEMP=0.7 TOP_P=0.9 TOP_K=20 MIN_P=0.1 PRESENCE_PENALTY=1.5 REPEAT_PENALTY=1.05 SERVED_NAME=x; do
+  err="$(run "$probe" 2>&1)"; r=$?
+  [[ $r -eq 2 && "$err" == *"${probe%%=*}"* ]] && ok "Hy4.1-Flash refuses $probe" || bad "Hy4.1-Flash $probe: rc=$r $err"
+done
+
+echo "== 16. Hy4.1-Flash's warm-up (hy4_flash_warmup.py): the request it sends, and a server that never answers"
+out="$(python3 - "$(dirname "$H")/hy4_flash_warmup.py" <<'PY'
+import contextlib, http.server, importlib.util, io, json, os, sys, threading
+sys.dont_write_bytecode = True
+spec = importlib.util.spec_from_file_location("warmup", sys.argv[1]); w = importlib.util.module_from_spec(spec); spec.loader.exec_module(w)
+seen = []
+class H(http.server.BaseHTTPRequestHandler):
+    def log_message(self, *a): pass
+    def reply(self, d):
+        b = json.dumps(d).encode(); self.send_response(200); self.send_header("Content-Length", str(len(b))); self.end_headers(); self.wfile.write(b)
+    def do_GET(self): self.reply({"data": [{"id": "m"}]})
+    def do_POST(self):
+        seen.append((self.path, self.headers["Authorization"], json.loads(self.rfile.read(int(self.headers["Content-Length"])))))
+        self.reply({"usage": {"prompt_tokens": 2501}})
+srv = http.server.HTTPServer(("127.0.0.1", 0), H); threading.Thread(target=srv.serve_forever, daemon=True).start()
+os.environ["API_KEY"] = "k" * 16
+with contextlib.redirect_stdout(io.StringIO()) as o: rc = w.main(["w", str(srv.server_port)])
+srv.shutdown(); srv.server_close()
+path, auth, body = seen[0]
+print("sent", rc == 0 and len(seen) == 1 and path == "/v1/completions" and auth == "Bearer " + "k" * 16 and "warm-up done" in o.getvalue())
+print("long", body["model"] == "m" and body["prompt"].startswith("0") and len(body["prompt"].split()) > 2048)
+w.TRIES = 1; w.time.sleep = lambda s: None
+with contextlib.redirect_stderr(io.StringIO()) as e: rc = w.main(["w", str(srv.server_port)])
+print("dead", rc == 1 and "WARNING" in e.getvalue())
+PY
+)"
+command grep -qx "sent True" <<<"$out" && ok "one completion, with the server's key" || bad "warm-up request: $out"
+command grep -qx "long True" <<<"$out" && ok "its prompt is longer than two read steps and starts unlike a chat" || bad "warm-up prompt: $out"
+command grep -qx "dead True" <<<"$out" && ok "a server that never answers: a warning and exit 1" || bad "warm-up without a server: $out"
 if [[ "$rc" -eq 0 ]]; then echo "test-strata-config-knobs: ok"; else echo "test-strata-config-knobs: FAILED" >&2; fi
 exit "$rc"

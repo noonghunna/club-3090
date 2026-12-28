@@ -16,7 +16,7 @@ default**, so it's safe to paste into a public issue.
 
 ```bash
 bash scripts/report.sh                     # ~2 s: hardware + stack + boot-log highlights
-bash scripts/report.sh --full > my-rig.md  # ~43 min: the full cross-rig pass (see below)
+bash scripts/report.sh --full > my-rig.md  # ~48 min: the full cross-rig pass (see below)
 ```
 
 Add live test output for what the thread needs:
@@ -28,7 +28,8 @@ Add live test output for what the thread needs:
 | `--soak` | continuous soak: the only test that catches the multi-turn Cliff 2b | ~25 min |
 | `--bench` | `bench.sh` throughput | ~3 min |
 | `--agentic` | `bench-agentic.sh` curve | ~8 min |
-| `--full` | all five | ~43 min |
+| `--concurrency` | `concurrency-probe.sh` at N=1/2/4, capped at the served slots | ~5 min |
+| `--full` | all six | ~48 min |
 | `--studio` | AI Studio container logs (image / video / audio bugs) | ~2 s |
 | `--engine-args` | the engine's full startup dump | ~2 s |
 | `--no-redact` | turns redaction off (internal sharing only) | |

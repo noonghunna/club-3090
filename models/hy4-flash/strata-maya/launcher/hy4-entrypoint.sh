@@ -23,7 +23,7 @@
 #
 # The server's defaults for requests that name none, with nothing set: thinking high (Hy4-Flash thinks at high or not
 # at all) and sampling 0.9 / 1.0 (Tencent's), the name hy4-flash, drafting with the MTP block on, pictures on, the
-# engine's own KV rows (auto) and a CPU lane of half the CPUs (nproc / 2). A request's own reasoning_effort /
+# engine's own KV rows (8-bit) and a CPU lane of half the CPUs (nproc / 2). A request's own reasoning_effort /
 # chat_template_kwargs win, and so do the Chat settings saved from Maya's web page. One request at a time.
 #
 # Its one argument is the quant (hy4-maya-l, ...), fixed by the compose, never a setting, so a saved value can't point
