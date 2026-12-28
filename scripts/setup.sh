@@ -221,6 +221,7 @@ load_weight_recipe() {
   MODEL_SUBDIR="${WEIGHT_SUBDIR}"
   GGUF_FILES="${WEIGHT_FILES}"
   VERIFY_GLOB="${WEIGHT_VERIFY_GLOB:-*.safetensors}"
+  MODEL_EXTRA_FETCH="${WEIGHT_EXTRA_FETCH:-}"
   echo "[model]   ${WEIGHT_KEY} -> ${MODEL_REPO} ${WEIGHT_FILES} -> ${MODEL_SUBDIR}"
 }
 
@@ -1239,12 +1240,25 @@ print(h.hexdigest())' "$f" 2>/dev/null || true)"
   fi
 }
 
+# A weights entry's `extra_fetch:`: a script in scripts/lib/profiles/ that adds a file no
+# repo holds (DeepSeek-1214's image encoder, cut out of DeepSeek's checkpoint) to the
+# folder just downloaded. The model runs without it, so a failure only warns: it must not
+# throw away the hundreds of GB before it.
+run_extra_fetch() {   # run_extra_fetch <script> <subdir>
+  [[ -n "$1" ]] || return 0
+  local cmd=(python3 "${ROOT_DIR}/scripts/lib/profiles/$1" "${MODEL_DIR}/$2")
+  "${cmd[@]}" && return 0
+  echo "[model]   ⚠ An optional file is missing; the model itself is complete. To try again:"
+  printf '           '; printf '%q ' "${cmd[@]}"; echo
+}
+
 download_weight_key() {
   local key="$1"
   load_weight_recipe "$key"
   echo "[model]   Downloading ${WEIGHT_LABEL:-$key} ..."
   _hf_download_repo "$WEIGHT_REPO" "$WEIGHT_SUBDIR" "$WEIGHT_FILES" "${WEIGHT_REVISION:-}"
   _verify_downloaded_files "$WEIGHT_REPO" "$WEIGHT_SUBDIR" "$WEIGHT_VERIFY_GLOB" "${WEIGHT_REVISION:-main}"
+  run_extra_fetch "${WEIGHT_EXTRA_FETCH:-}" "$WEIGHT_SUBDIR"
 }
 
 # #634 — honour the PRIMARY recipe's verify_glob (set by load_weight_recipe →
@@ -1254,6 +1268,7 @@ download_weight_key() {
 VERIFY_GLOB="${VERIFY_GLOB_OVERRIDE:-${VERIFY_GLOB}}"
 _hf_download_repo "${MODEL_REPO}" "${MODEL_SUBDIR}" "${GGUF_FILES}" "${MODEL_REVISION:-}"
 _verify_downloaded_files "${MODEL_REPO}" "${MODEL_SUBDIR}" "${VERIFY_GLOB}" "${MODEL_REVISION:-main}"
+run_extra_fetch "${MODEL_EXTRA_FETCH:-}" "${MODEL_SUBDIR}"
 
 for extra_key in "${EXTRA_WEIGHT_KEYS[@]}"; do
   download_weight_key "$extra_key"

@@ -472,6 +472,7 @@ WEIGHTS_VARIANT_KEYS = {
     "setup_env",
     "act8_capable",
     "quant_label",
+    "extra_fetch",   # a script in this folder, run by setup.sh on the downloaded folder
 }
 
 # The model-facts check (scripts/check-model-facts.py → model_facts.py) compares
