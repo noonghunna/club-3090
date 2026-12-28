@@ -793,7 +793,14 @@ def render_block(live: list[Live], facts: "dict[int, dict] | None" = None,
     first: "list[str] | None" = None
     facts = facts or {}
     warnings = warnings if warnings is not None else []
-    for r in sorted(live, key=lambda t: (t.model, t.port)):
+    # Primary-first ordering: switch.sh names the engine it is loading via
+    # LITELLM_BOOTING_PORT; render THAT route first so the alias mirror, the
+    # omp extension's first-route read, and any list-order consumer resolve to
+    # the current engine — not whatever model name sorts alphabetically first
+    # (qwen3-4b used to beat qwen4-35b-a3b, pointing `live` at the voice model
+    # while QEngine served on :8233). Empty/unset env = alphabetical as before.
+    _boot_port = os.environ.get("LITELLM_BOOTING_PORT", "").strip()
+    for r in sorted(live, key=lambda t: (str(t.port) != _boot_port, t.model, t.port)):
         if r.model in seen:
             lines.append(f"  # ⚠️ '{r.model}' is also served on :{r.port}; keeping the first route only")
             continue
