@@ -89,7 +89,9 @@
 #   QE_METRICS_PORT   its dashboard, /metrics and qetop's /api/stats, on 9393 in the container and not published:
 #                     <port> publishes them on 127.0.0.1:<port> (switch.sh adds the mapping); 0 turns it off
 #   QE_EXTRA_ARGS     more server flags, after ours: --max-ctx 1048576, --no-dspark, --route-margin 0.05,
-#                     --tier-reset, --engine-args "--cpu-threads N" (24 by default, pinned to CPUs 0..N-1)
+#                     --tier-reset (split on whitespace, quotes are not processed)
+#   QE_ENGINE_ARGS    DSV4 engine flags, passed as one --engine-args value: "--cpu-threads N" (24 by default,
+#                     pinned to CPUs 0..N-1)
 # Activation steering (upstream docs/advanced.md → Activation steering; off unless set): a control vector is added to,
 # or projected out of, the residual stream at chosen layers, per request ("steering": "<name>" | {"vector", "mode",
 # "scale", "layers"} | false). Vectors load at start:
@@ -163,6 +165,7 @@ services:
       - QE_STEER_META
       - QE_STEER_MODEL_CHECK
       - QE_EXTRA_ARGS
+      - QE_ENGINE_ARGS
       # our launch knobs, mapped onto QEngine's flags by the entrypoint below
       - ENABLE_THINKING
       - REASONING_EFFORT
@@ -200,7 +203,7 @@ services:
         mkdir -p /root/.cache/qengine/locks && chmod g+w /root/.cache/qengine/locks
         # Ours first, so a flag in QE_EXTRA_ARGS wins (the server takes the last one).
         export QE_EXTRA_ARGS="$${_args[*]} $${QE_EXTRA_ARGS:-}"
-        exec /usr/local/bin/qengine-entrypoint
+        exec /usr/local/bin/qengine-entrypoint $${QE_ENGINE_ARGS:+--engine-args "$$QE_ENGINE_ARGS"}
     healthcheck:
       # The image has no curl. The container's own hostname, not loopback, so a bad bind
       # address can't look healthy.
