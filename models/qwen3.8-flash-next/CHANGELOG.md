@@ -287,3 +287,15 @@ The `strata` pin moves from 0.2.42 to 0.2.44 (`ghcr.io/niko1221/strata@sha256:c6
 The `qengine` pin moves from 2.7.0 to 2.7.1 (`2.7.1-vision`, `sha256:8998bcbc…`, tag v2.7.1 `6c62e6df`). Flash-Next now also copies drafts from the last replies it wrote when a new conversation asks for something similar (`FLASH_CORPUS`, on, kept in memory only). Upstream on three cards, the same code asked for again: 763 tok/s instead of 484, with one change in the request 499 instead of 491, other texts the same. Greedy texts can differ from 2.7.0 where two tokens are almost equally likely; `FLASH_CORPUS=0` gives 2.7.0's, but our composes don't forward it. On cards that share only part of their memory, a start on three cards no longer runs out of memory (upstream imitated such a card; it has none).
 
 The composes change only their image pin. Not booted on this bump: the one-slug rule boots `qengine/muse-glimmer-1.5-30b-single`.
+
+## 2026-12-28 — exllamav3 1.7.6 (TabbyAPI 263a7408) for the `exllamav3/qwen38-flash-next-*` slugs
+
+The `exllamav3` pin moves from exllamav3 1.7.0 to 1.7.6: TabbyAPI's `:cu13` image built from 263a7408 (`sha256:c195d124…`, torch 2.11.0+cu130, unchanged). The composes change only their image pin. For these two slugs:
+
+- **Prompts:** with a Q4 cache, which both slugs use, prompt chunks now take the grouped sparse-attention path that only FP16 caches took before (1.7.2, tuned for the RTX 3090 in 1.7.3). Since 1.7.5 it unpacks the cache once per chunk, which can use up to about 256 MiB more VRAM per card while a prompt is read; `EXL3_QSA_DEQUANT_TOKENS` sets that budget, but our composes don't forward it. 1.7.1 also cut the VRAM that large prompt chunks need.
+- **Experts on the CPU:** new CPU kernels, and a test of under a second at start picks the fastest for the machine (1.7.1). Expert weights sent to the GPU for a prompt now overlap with the compute.
+- **Drafting:** two fixes to the built-in MTP drafter's own cache (1.7.5, 1.7.6). exllamav3 also lowered its default draft cut-off for MTP from 0.4 to 0.25, but TabbyAPI passes its own 0.4, so that doesn't change here.
+- **Replies:** a tool call cut off by the token limit now ends with `length` instead of `tool_calls`, and non-streaming chat reply ids start with `chatcmpl-`.
+- **New and not used here:** `--sparse-kv-sysmem-layers` keeps part of this model's cache in system RAM.
+
+Outputs can differ slightly from 1.7.0. Not booted: neither slug's EXL3 weights are on the reference rig, so speeds and the expert split calibrated on 1.6.5 are unchecked on this pin. If a card runs out of memory, raise `MOE_SPLIT`.
