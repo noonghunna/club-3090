@@ -168,7 +168,7 @@ llama_compose() {   # <path under models/> <model file> [drafter file]
   entry llamacpp/fx-up            up       "$(llama_compose up/base.yml fx-up/outside-up/victim.gguf)"
   entry llamacpp/fx-swift         swift    "$(llama_compose swift/base.yml fx-swift-gguf/IQ3_S/fx-swift-00001-of-00002.gguf)"
   mkdir -p "$R/models/fx/vllm/compose/single/awq"
-  printf 'services:\n  fx:\n    image: vllm/vllm-openai:v0.34.0\n    command: >\n      --model /root/.cache/huggingface/fx-awq\n' \
+  printf 'services:\n  fx:\n    image: vllm/vllm-openai:v0.36.0\n    command: >\n      --model /root/.cache/huggingface/fx-awq\n' \
     > "$R/models/fx/vllm/compose/single/awq/base.yml"
   entry vllm/fx-awq               awq      models/fx/vllm/compose/single/awq/base.yml
   echo

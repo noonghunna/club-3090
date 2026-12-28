@@ -2,6 +2,11 @@
 
 Dated history for ThinkingCap-Qwen3.8-27B configs in this repo. Append-only — add a new entry, don't rewrite past ones.
 
+## 2026-12-28 — vLLM slugs move to v0.36.0
+
+Same change as the Qwen3.8-27B slugs (see that model's CHANGELOG): the image moves to Python 3.14 and CUDA 13.2, the FA2 FP8-KV
+kernels of the DFlash2 composes are rebuilt for it, and no setting changed. No ThinkingCap slug was booted on v0.36.0.
+
 ## 2026-12-28 — SGLang slugs move to v1.0.1
 
 Same bump as Qwen3.8-27B (see its CHANGELOG): the `sgl/thinkingcap38-*` slugs now run `lmsysorg/sglang:v1.0.1` with the same two

@@ -1,4 +1,4 @@
-# vllm-humming-w4a8 — W4A8 on vLLM v0.34.0's humming backend
+# vllm-humming-w4a8 — W4A8 on vLLM's humming backend (v0.34.0 and later)
 
 v0.34.0 removed Marlin's 8-bit activations (vllm#65542), and with them the
 `VLLM_MARLIN_INPUT_DTYPE=int8` toggle our AutoRound INT4 tiers ran on.

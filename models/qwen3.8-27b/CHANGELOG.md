@@ -2,6 +2,18 @@
 
 Dated history for Qwen3.8-27B configs in this repo. Append-only — add a new entry, don't rewrite past ones.
 
+## 2026-12-28 — vLLM slugs move to v0.36.0
+
+`vllm-stable` moves from v0.34.0 to v0.36.0 (v0.35.0 skipped). Its image is Python 3.14 and CUDA 13.2, so the FA2 FP8-KV
+kernels of the DFlash2 slugs are rebuilt in our fork (`ghcr.io/noonghunna/fa2-fp8kv-sm86@sha256:8ca0bfe2…`, artifact
+`e943257b…`), and two patch installers no longer assume `python3.12`. The prefix-cache fix `vllm-pr48375` is no longer needed:
+vLLM replaced the mechanism (vllm#66234), and the installer says so and changes nothing. No setting changed.
+
+Booted on two RTX 3090s with NVLink (230 W a card), each its own start, `verify-full` all pass with vision 4/4:
+`-dual-ultrafast` 142.8 / 254.4 tok/s narrative / code, prefill 3,721 / 2,362 tok/s at 10K / 90K; `-dual-fast` 103.2 / 142.2 and
+3,602 / 2,191. Neither has a v0.34.0 bench on these cards to compare with. The other slugs were not booted on this pin.
+Release notes: `docs/engines/changelogs/VLLM.md`.
+
 ## 2026-12-28 — SGLang slugs move to v1.0.1
 
 The `sgl/qwen38-27b-*` slugs now run `lmsysorg/sglang:v1.0.1` (from v0.5.23) with the same two patches and the same settings.

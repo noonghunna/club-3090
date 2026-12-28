@@ -4,9 +4,9 @@
 
 ## What it is
 
-[Qwen4-35B-A3B](https://huggingface.co/Qwen/Qwen4-35B-A3B) needs vLLM's Qwen4 support (`Qwen4MoeForConditionalGeneration`: hyper-connections, the QSA sparse-attention indexer, the PLE n-gram table, the MTP head). That support is vllm-project/vllm#71659, which merged to vLLM's main on 2026-12-04 and is in no vLLM release yet, so `vllm-stable` (v0.34.0) can't load the model. vLLM published a day-0 image built from that PR, `vllm/vllm-openai:qwen4`, and this engine pins it by digest.
+[Qwen4-35B-A3B](https://huggingface.co/Qwen/Qwen4-35B-A3B) needs vLLM's Qwen4 support (`Qwen4MoeForConditionalGeneration`: hyper-connections, the QSA sparse-attention indexer, the PLE n-gram table, the MTP head). That support is vllm-project/vllm#71659, which merged to vLLM's main on 2026-12-04 and is first released in v0.36.0, the `vllm-stable` pin from 2026-12-28. The slug has not been booted there yet. vLLM published a day-0 image built from that PR, `vllm/vllm-openai:qwen4`, and this engine pins it by digest.
 
-It is temporary by design (maintainer, 2026-12-06): when a vLLM release carries Qwen4, the slug moves to `vllm-stable` and this engine retires.
+It is temporary by design (maintainer, 2026-12-06): now that a vLLM release carries Qwen4, the next step is to move the slug to `vllm-stable` and retire this engine.
 
 ## Image
 

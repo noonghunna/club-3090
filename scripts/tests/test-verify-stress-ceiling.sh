@@ -194,7 +194,7 @@ assert_eq "get_n_ctx: one invalid UTF-8 byte in the log does not drop the source
 assert_eq "get_n_ctx: the half of 'docker logs' written on stderr is read too" "131072" \
   "$(QE_LOG_ERR='[qflash] ready, context 131072\n' qe_ctx "$QE_IMG" '' qengine-qwen38-flash-next-dual)"
 assert_eq "get_n_ctx: the same words in a non-QEngine container's log are not read" "0" \
-  "$(qe_ctx "vllm/vllm-openai:v0.34.0" 'ready, context 131072\n' some-vllm)"
+  "$(qe_ctx "vllm/vllm-openai:v0.36.0" 'ready, context 131072\n' some-vllm)"
 assert_eq "get_n_ctx: CONTAINER=none reads no container log" "0" \
   "$(qe_ctx "$QE_IMG" '[qflash 46s] ready, context 262144\n' none)"
 rm -rf "$qe_dir"

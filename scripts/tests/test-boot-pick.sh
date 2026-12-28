@@ -203,7 +203,7 @@ command grep -q -- "--model-draft /models/fxp-dr/dr.gguf" "$R/${COMPOSE[llamacpp
 printf 'services:\n  fx:\n    image: ghcr.io/ggml-org/llama.cpp@sha256:%s\n    command: >\n      --hf-repo fixture/remote --hf-file remote.gguf\n      --port 8080\n' \
   "$(printf '0%.0s' {1..64})" > "$R/${COMPOSE[llamacpp/fxp-s-remote]}"
 mkdir -p "$R/models/fxp/vllm/compose/single/vv"
-printf 'services:\n  fx:\n    image: vllm/vllm-openai:v0.34.0\n    command: >\n      --model /root/.cache/huggingface/fxp-v\n' \
+printf 'services:\n  fx:\n    image: vllm/vllm-openai:v0.36.0\n    command: >\n      --model /root/.cache/huggingface/fxp-v\n' \
   > "$R/models/fxp/vllm/compose/single/vv/base.yml"
 # A LOCAL slug: newest of all, single, complete — and never a candidate (core only).
 LOC="scripts/lib/profiles-local"

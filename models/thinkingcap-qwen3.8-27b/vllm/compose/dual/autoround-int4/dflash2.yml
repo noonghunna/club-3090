@@ -112,7 +112,7 @@
 # ===========================================================================
 services:
   vllm-thinkingcap38-27b-dual-ultrafast:
-    image: ${VLLM_IMAGE:-vllm/vllm-openai:v0.34.0}
+    image: ${VLLM_IMAGE:-vllm/vllm-openai:v0.36.0}
     container_name: "${ESTATE_CONTAINER:-vllm-thinkingcap38-27b-dual-ultrafast}"
     user: "0:${DOCKER_GID:-1000}"
     # The kernel job must finish before serving starts; a failed extraction has to
@@ -211,7 +211,7 @@ services:
       - HF_HUB_OFFLINE=${HF_HUB_OFFLINE:-${OFFLINE:-0}}
       - TRANSFORMERS_OFFLINE=${TRANSFORMERS_OFFLINE:-${OFFLINE:-0}}
       - VLLM_WORKER_MULTIPROC_METHOD=spawn
-      - FA2_ARTIFACT_ID=${FA2_ARTIFACT_ID:-30f761b1c2a54edbb182be234e0ccb7071db9dae06d4827679e00aed1653e41f}
+      - FA2_ARTIFACT_ID=${FA2_ARTIFACT_ID:-e943257be7de3a524f54f781fa35cc900b883f395e9dbb4a588a24742837a61f}
       - NVLINK_MODE=${NVLINK_MODE:-auto}
       # Orthogonal to NVLINK_MODE: keep the peer TRANSPORT, drop vLLM's custom
       # all-reduce kernel (#922 mitigation, #1332). Interpolated rather than bare
@@ -476,7 +476,7 @@ services:
       - "8000"
 
   vllm-thinkingcap38-27b-dual-ultrafast-kernels:
-    image: ${FA2_KERNEL_IMAGE:-ghcr.io/noonghunna/fa2-fp8kv-sm86@sha256:ff2971a4824f86374b4cb05d3726251b12fbef529b887c5fbab1d923518d6cb8}
+    image: ${FA2_KERNEL_IMAGE:-ghcr.io/noonghunna/fa2-fp8kv-sm86@sha256:8ca0bfe2e97323029db1c32a85ffac3d5a0076065a24b817b1839f127a5c26d2}
     restart: "no"
     volumes:
       - fa2-kernels:/export

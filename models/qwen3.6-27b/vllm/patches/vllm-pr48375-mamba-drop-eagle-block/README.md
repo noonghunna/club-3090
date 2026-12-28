@@ -26,5 +26,12 @@ tool-calls clean 12/12 post-agent probes per arm (probe-validity asserted via
 `vllm:prefix_cache_hits_total`); MTP accept-len 3.2–3.9 intact. Full arm matrix
 + the non-repro bounds discussion: club-3090 #710.
 
-**Drop trigger:** vllm#48375 merges upstream AND the `vllm-stable` pin moves past
-it → remove the mounts + entrypoint call + this dir; `patches.yml` row retires.
+**From vLLM v0.35.0 it does nothing (2026-12-28).** vllm#66234 removed `drop_eagle_block`:
+each block hash now also covers the next token, so a hit already proves the boundary. The
+installer prints `[pr48375] not needed` and leaves the file alone. It must not be applied
+there: the anchor line still exists, and the inserted code raises `NameError` on the first
+prefix-cache lookup.
+
+**Drop trigger:** the v0.34.0 rollback and the slug held on v0.33.0
+(`vllm/qwen38-flash-next-dual`) are both gone → remove the mounts + entrypoint call + this
+dir; `patches.yml` row retires.
