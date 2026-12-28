@@ -2,8 +2,8 @@
 # c3-test-tier: unit
 # test-gpu-mode-service-upgrade — `gpu-mode status` reports support-service image
 # drift, and `gpu-mode upgrade` recreates ONLY the running services behind their
-# pin, backing up Qdrant's volume first. And every start of Open WebUI on a
-# different version, by `upgrade` or by a mode, backs its data up first.
+# pin. And every start of Open WebUI or Qdrant on a different version, by `upgrade`
+# or by a mode, backs its data up first.
 #
 # WHY THIS TEST EXISTS
 # --------------------
@@ -35,10 +35,11 @@ done
 pin() { printf '{"name":"%s","services":{"%s":{"image":"%s","container_name":"%s"}}}\n' "$1" "$2" "$3" "$4" > "$T/stub/config/$1.json"; }
 pin openwebui       open-webui      ghcr.io/open-webui/open-webui:v0.14.3       open-webui
 pin litellm         litellm         ghcr.io/berriai/litellm:v1.100.3            litellm
-pin qdrant          qdrant          qdrant/qdrant:v1.19.1                       qdrant
 pin searxng         searxng         searxng/searxng:2026.9.25-12f8b6515         searxng
 pin spark-dashboard spark-dashboard ghcr.io/niklasfrick/spark-dashboard:v0.14.0 spark-dashboard
-# Containers: <image>\n<running>\n<volume mounted at /qdrant/storage>
+qdrant_cfg() { printf '%s\n' '{"name":"qdrant","services":{"qdrant":{"image":"'"$1"'","container_name":"qdrant","volumes":[{"type":"volume","source":"qdrant-data","target":"/qdrant/storage"}]}},"volumes":{"qdrant-data":{"name":"qdrant_qdrant-data"}}}' > "$T/stub/config/qdrant.json"; }
+qdrant_cfg qdrant/qdrant:v1.19.1
+# Containers: <image>\n<running>\n<unused>
 ctr() { printf '%s\n%s\n%s\n%s\n' "$2" "$3" "${4:-}" "${5:-}" > "$T/stub/containers/$1"; }   # line 4: an env line
 ctr litellm         ghcr.io/berriai/litellm:v1.100.3            true            # current
 ctr qdrant          qdrant/qdrant:v1.18.0                       true qdrant_qdrant-data   # DRIFT
@@ -64,7 +65,6 @@ case "$1" in
     case "$4" in
       *Config.Image*)   sed -n 1p "$f" ;;
       *State.Running*)  sed -n 2p "$f" ;;
-      *Mounts*)         sed -n 3p "$f" ;;
       *Config.Env*)     sed -n 4p "$f" ;;
     esac ;;
   volume) [ -z "${STUB_NO_VOLUME:-}" ] ;;
@@ -96,7 +96,7 @@ for s in litellm searxng openwebui spark-dashboard; do
   command grep -qE "^\[$s\] docker compose .* up -d" "$STUB_LOG" && bad "upgrade must NOT recreate $s (current, stopped or missing)"
 done
 stop_ln=$(command grep -n 'docker stop qdrant' "$STUB_LOG" | head -1 | cut -d: -f1)
-run_ln=$(command grep -n 'docker run .*qdrant_qdrant-data:/data:ro' "$STUB_LOG" | head -1 | cut -d: -f1)
+run_ln=$(command grep -n 'docker run .*--entrypoint tar .*qdrant_qdrant-data:/data:ro' "$STUB_LOG" | head -1 | cut -d: -f1)
 up_ln=$(command grep -n '^\[qdrant\] docker compose .* up -d' "$STUB_LOG" | head -1 | cut -d: -f1)
 if [ -z "$stop_ln" ] || [ -z "$run_ln" ] || [ -z "$up_ln" ] || [ "$stop_ln" -gt "$run_ln" ] || [ "$run_ln" -gt "$up_ln" ]; then
   bad "qdrant must be stopped, backed up, THEN recreated (stop=$stop_ln backup=$run_ln up=$up_ln)"
@@ -157,10 +157,12 @@ mkdir -p "$T/cut/scripts"; ln -s "$ROOT/scripts/lib" "$T/cut/scripts/lib"
 sed '/^# #1466 — settings still in this checkout: say once/,$d' "$ROOT/scripts/gpu-mode.sh" > "$T/cut/scripts/gpu-mode.sh"
 command grep -q '^start_service() {' "$T/cut/scripts/gpu-mode.sh" && ! command grep -q '^case "\${1:-}" in' "$T/cut/scripts/gpu-mode.sh" \
   || { echo "✗ could not cut gpu-mode.sh before its dispatch" >&2; exit 1; }
-start_owui() {   # start_owui [VAR=val ...]; sets out, STUB_LOG is fresh
+start_svc() {   # start_svc <service> [VAR=val ...]; sets out, STUB_LOG is fresh
+  local svc="$1"; shift
   export STUB_LOG="$T/log7"; : > "$STUB_LOG"
-  out="$(env PATH="$T/bin:$PATH" "$@" bash -c 'source "$0"; start_service openwebui; echo "failed=${FAILED_SERVICES[*]:-}"' "$T/cut/scripts/gpu-mode.sh" 2>&1)"
+  out="$(env PATH="$T/bin:$PATH" "$@" bash -c 'source "$0"; start_service "$1"; echo "failed=${FAILED_SERVICES[*]:-}"' "$T/cut/scripts/gpu-mode.sh" "$svc" 2>&1)"
 }
+start_owui() { start_svc openwebui "$@"; }
 baks()   { ls "$T/club/backups/"open-webui-data-*.tar.gz 2>/dev/null | wc -l; }
 upped()  { command grep -qE '^\[openwebui\] docker compose .* up -d' "$STUB_LOG"; }
 line()   { command grep -nE "$1" "$STUB_LOG" | head -1 | cut -d: -f1; }
@@ -221,5 +223,39 @@ export STUB_LOG="$T/log8"; : > "$STUB_LOG"
 STUB_TAR_RC=2 PATH="$T/bin:$PATH" bash "$ROOT/scripts/gpu-mode.sh" upgrade >/dev/null 2>&1 && bad "8: upgrade must exit non-zero when the backup failed"
 command grep -qE '^\[qdrant\] docker compose .* up -d' "$STUB_LOG" && bad "8: a failed backup must leave Qdrant on its old version"
 
-[ "$fail" -eq 0 ] && echo "test-gpu-mode-service-upgrade: ok (drift detection, upgrade scope, backup-before-recreate, --no-backup, status, update.sh contract, request-logging warning, Open WebUI backed up before a version change)"
+# ── 9. Qdrant: a mode that starts a different version backs it up too ───────────
+# Only `upgrade` did. Every mode starts Qdrant on the pinned image, so the first scene
+# after a `git pull` that bumped it converted the storage with no copy to go back to.
+QOLD=qdrant/qdrant:v1.18.0
+qbaks()  { ls "$T/club/backups/"qdrant-data-*.tar.gz 2>/dev/null | wc -l; }
+qupped() { command grep -qE '^\[qdrant\] docker compose .* up -d' "$STUB_LOG"; }
+qfresh() { rm -rf "$T/club/backups" "$T/stub/containers/qdrant"; }
+# 9a. the old version runs: stop, back up with the old image, start.
+qfresh; ctr qdrant "$QOLD" true; start_svc qdrant
+s9=$(line 'docker stop qdrant'); b9=$(line "docker run .*--entrypoint tar .*qdrant_qdrant-data:/data:ro $QOLD "); u9=$(line '^\[qdrant\] docker compose .* up -d')
+{ [ "$(qbaks)" -eq 1 ] && [ -n "$s9" ] && [ -n "$b9" ] && [ -n "$u9" ] && [ "$s9" -lt "$b9" ] && [ "$b9" -lt "$u9" ]; } \
+  || bad "9a: a mode must stop Qdrant, back it up, THEN start the new version (stop=$s9 backup=$b9 up=$u9): $out"
+# 9b. `gpu-mode off` deletes the container: the same version again is not backed up again …
+rm -f "$T/stub/containers/qdrant"; start_svc qdrant
+{ qupped && [ "$(qbaks)" -eq 1 ]; } || bad "9b: the same Qdrant version starting again must not back up again: $out"
+# 9c. … and an older last version still is.
+qfresh; mkdir -p "$T/club/backups"; echo "$QOLD" > "$T/club/backups/.qdrant-image"; start_svc qdrant
+{ qupped && [ "$(qbaks)" -eq 1 ] && [[ "$out" == *"Qdrant moves from $QOLD to"* ]]; } || bad "9c: a deleted container must not hide Qdrant's version change: $out"
+# 9d. nothing in the volume yet: started with no backup.
+qfresh; start_svc qdrant STUB_DB_RC=1
+{ qupped && [ "$(qbaks)" -eq 0 ] && [[ "$out" == *"failed=" ]]; } || bad "9d: an empty Qdrant must start with no backup: $out"
+# 9e. the backup fails: the old version comes back, the new one does not start.
+qfresh; ctr qdrant "$QOLD" true; start_svc qdrant STUB_TAR_RC=2
+{ ! qupped && [ "$(qbaks)" -eq 0 ] && command grep -q 'docker start qdrant' "$STUB_LOG" && [[ "$out" == *"failed=qdrant (backup)"* ]]; } \
+  || bad "9e: a failed backup must put the old Qdrant back and report it: $out"
+# 9f. `upgrade` backs up once, not once itself and once more in the start.
+qfresh; ctr qdrant "$QOLD" true; export STUB_LOG="$T/log9f"; : > "$STUB_LOG"
+PATH="$T/bin:$PATH" bash "$ROOT/scripts/gpu-mode.sh" upgrade >/dev/null 2>&1
+[ "$(command grep -c 'docker run .*--entrypoint tar .*qdrant_qdrant-data' "$STUB_LOG")" -eq 1 ] || bad "9f: upgrade must back Qdrant up exactly once"
+# 9g. a service with no such data is just started, and leaves no record.
+qfresh; start_svc searxng
+{ command grep -qE '^\[searxng\] docker compose .* up -d' "$STUB_LOG" && ! command grep -q 'docker run' "$STUB_LOG" && [ -z "$(ls -A "$T/club/backups" 2>/dev/null)" ]; } \
+  || bad "9g: a service without a backup must just start: $out"
+
+[ "$fail" -eq 0 ] && echo "test-gpu-mode-service-upgrade: ok (drift detection, upgrade scope, backup-before-recreate, --no-backup, status, update.sh contract, request-logging warning, Open WebUI and Qdrant backed up before a version change)"
 exit "$fail"
