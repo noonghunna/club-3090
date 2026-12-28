@@ -168,12 +168,19 @@ class StubChat:
     """The serving object around the REAL _convert_to_internal_request (no tokenizer, no GPU)."""
     reasoning_parser = "qwen3"; is_gpt_oss = False; chat_encoding_spec = None
     default_sampling_params = {}
+    # v1.0+: the request's own effort is settled in _prepare_reasoning_effort, before the hook. Run the
+    # REAL method (and the real answer-frame / open-reasoning steps), so a change there shows up here.
+    uses_qwen4_thinking_kwargs = False; _uses_mistral_common_tokenizer = False
+    _encoding_adapter = None; _answer_frame_off = False
+    for _name in ("_prepare_reasoning_effort", "_set_answer_frame_off", "_continues_open_reasoning"):
+        if hasattr(OpenAIServingChat, _name):
+            locals()[_name] = getattr(OpenAIServingChat, _name)
     def __init__(self, defaults):
         self.default_chat_template_kwargs = defaults
-        self.template_manager = types.SimpleNamespace(reasoning_config=None)
+        self.template_manager = types.SimpleNamespace(reasoning_config=None, chat_template_name=None)
         self.tokenizer_manager = types.SimpleNamespace(model_config=types.SimpleNamespace(is_multimodal=False))
     def _process_messages(self, request, is_multimodal):
-        # replicates v0.5.21-v0.5.22 _process_messages' server-default merge (setdefault) ...
+        # replicates _process_messages' server-default merge (setdefault; v1.0+: _apply_request_defaults) ...
         if self.default_chat_template_kwargs:
             ctk = dict(request.chat_template_kwargs or {})
             for k, v in self.default_chat_template_kwargs.items():
@@ -196,6 +203,7 @@ class StubChat:
     def apply_reasoning_enabled(self, request, enabled):          # stub of the qwen3 toggle path
         request.chat_template_kwargs = {**(request.chat_template_kwargs or {}), "enable_thinking": enabled}
     def supports_native_reasoning_history(self): return True
+    native_tool_loading = False                                   # v1.0+: property, False without an encoding adapter
     def wrap_reasoning_history(self, *a, **k): return None
 
 def chat(defaults=SERVER, **body):
