@@ -1,6 +1,6 @@
 schema_version: 1
 id: sglang-stable
-display_name: SGLang stable v0.5.23
+display_name: SGLang stable v1.0.1
 type: sglang
 # #1365: the compose env var this engine's image is injected as.
 image_env: SGLANG_IMAGE
@@ -9,9 +9,9 @@ stability: stable
 lineage:
   relation: "stock"
   base: "sglang"
-  base_version: "0.5.23"
+  base_version: "1.0.1"
   source: "https://github.com/sgl-project/sglang"
-  source_ref: "297e54fd105e974cdf401e5b4d20253a22c16f90"
+  source_ref: "48602b700b00aab999a28a1925c8012bec4c604a"
   chain: []
   delta: null
 # ⚠️ IMAGE PINNING: `install.spec` below IS the effective image as of #1365.
@@ -65,13 +65,18 @@ install:
   # dual-fast boots, verify-full all pass, probe-effort-budget 15/15 + positive control. dual-superfast
   # booted the same day once its z-lab DFlash2 drafter (deleted 2026-11-01) was fetched again: verify-full
   # all pass, acceptance length 4.20, probe-effort-budget 15/15. docs/UPSTREAM.md pin row.
-  spec: lmsysorg/sglang:v0.5.23
+  # BUMPED v0.5.23 -> v1.0.1 on 2026-12-28: both install-script patches apply unchanged (effort budget selftest
+  # 64/64; the W4A8 kernel checked against exact math on a 3090). Every sgl compose's real command line resolves
+  # on the new image as before. Boot and bench: pin-current below, docs/engines/changelogs/SGLANG.md.
+  # pin-current: v1.0.1 · sglang 48602b700 (the image's org.opencontainers.image.revision label = tag v1.0.1) · torch 2.15.0+cu134 · pinned 2026-12-28 · booted sgl/qwen38-27b-single-fast (bench.sh, then verify-full; its 24 GB lean tier: one card, no drafter)
+  # pin-earlier: v0.5.23 (sglang 297e54fd, 2026-11-03, the rollback); v0.5.22 (2026-10-19); v0.5.21 (2026-10-02); v0.5.20 (2026-09-19); v0.5.19
+  spec: lmsysorg/sglang:v1.0.1
 min_sm: 8.0
 supported_drafters:            # ⚠️ keys on spec_method, NOT drafter id.
   - mtp                       # ⭐ native in-checkpoint MTP head — RIG-VALIDATED
                               # 2026-09-10, accept len 2.86 (sgl/…-dual-fast).
   - dflash                    # ⭐ DFlash2 external block drafter — RIG-VALIDATED
-                              # 2026-09-10, accept len 3.71 (sgl/…-dual-superfast); 4.20 on the v0.5.23 boot (2026-11-03, pin note above).
+                              # 2026-09-10, accept len 3.71 (sgl/…-dual-superfast); 4.20 on the v0.5.23 boot (2026-11-03).
                               # ⚠️ REQUIRES an UNQUANTIZED drafter: the
                               # compressed-tensors variant silently collapses to
                               # ~0% acceptance. See drafters/zlab-qwen38-dflash2.yml.
@@ -121,7 +126,7 @@ supported_model_families:
 # ⛔ glm5-next is NOT a supported family here, and no SGLang GLM slug ships. The model code
 #    is no longer what blocks it: glm5_next shipped in release v0.5.20 (sglang#36507, with
 #    #38621 and the GLM-5.3-Flash kernels #37477), so this pin has it (srt/models/glm5_next.py
-#    in v0.5.23, checked 2026-11-03). What still blocks it is Ampere: see LEARNINGS.md
+#    in v0.5.23, checked 2026-11-03, and in v1.0.1). What still blocks it is Ampere: see LEARNINGS.md
 #    2026-09-09 (sparse-MLA/DSA is SM90-gated; SGLang's Triton DSA path is the only
 #    Ampere-plausible route and is UNVALIDATED on sm_86).
 #    History: until v0.5.20 it was in sglang main only, absent from v0.5.18 / v0.5.19, whose
@@ -217,8 +222,9 @@ effort:
 notes: >-
   SGLang stable. WIRED: the qwen3.8-27b and thinkingcap-qwen3.8-27b SGLang composes target
   this engine (23 registered sgl/ slugs); first booted on the reference rig 2026-09-10
-  (v0.5.19) and re-booted on v0.5.21 (dual-fast + dual-superfast, 2026-10-09) and v0.5.22
-  (the same two, 2026-10-19). STILL ABSENT
+  (v0.5.19) and re-booted on v0.5.21 (dual-fast + dual-superfast, 2026-10-09), v0.5.22
+  (the same two, 2026-10-19), v0.5.23 (the same two, 2026-11-03) and v1.0.1 (single-fast only,
+  2026-12-28). STILL ABSENT
   from arch_patches.yml, so generate_compose/pull-gate REFUSE an sglang pin ("engine pin
   has no loads:true match"): the arch/pin row this note asked to add with the first
   working compose has not been added yet.

@@ -9,7 +9,7 @@
 
 **Current state (2026-10-20): SGLang IS shipped** — 23 registered `sgl/` slugs, all `🧪 experimental`:
 12 for Qwen3.8-27B (single/dual/multi4/multi8) and 11 for ThinkingCap-Qwen3.8-27B (dual/multi4/multi8).
-Stock `lmsysorg/sglang` at the `sglang-stable.yml` pin (v0.5.23 since 2026-11-03) plus two install-script patches of ours on every SGLang compose
+Stock `lmsysorg/sglang` at the `sglang-stable.yml` pin (v1.0.1 since 2026-12-28) plus two install-script patches of ours on every SGLang compose
 (`scripts/lib/profiles/patches.yml`): the AutoRound W4A8 kernel, ON by default since 2026-09-19 (`W4A8=0`
 reverts to W4A16), and the effort thinking budget (#1603, 2026-10-10).
 
@@ -21,7 +21,7 @@ described the 2026-05 Qwen3.6-27B investigation. That is now [archived below](#a
 | What | State |
 |---|---|
 | Shipped composes | 24: Qwen3.8-27B 13 (11 registered) + ThinkingCap-Qwen3.8-27B 11 (replicas, all registered); all experimental |
-| Engine | stock image at the `sglang-stable.yml` pin (v0.5.23) plus our two install-script patches (W4A8, effort budget) |
+| Engine | stock image at the `sglang-stable.yml` pin (v1.0.1) plus our two install-script patches (W4A8, effort budget) |
 | Tiers | `fast` (MTP n=4) · `superfast` (DFlash2) · `max`/`supermax` (fp8 weights) |
 | cuda-graph on Ampere | ✅ **works** — captures decode to bs=24 (the 2026-05 hang is gone) |
 | Concurrency | `MAX_RUNNING_REQUESTS` 2 on dual-fast and multi4/multi8, 1 on dual-max and dual-superfast; the engine also clamps to `K // r` (r=5 with MTP + extra_buffer) |
@@ -104,7 +104,30 @@ caches grow with it.
 
 ---
 
+## Things to know on v1.0
+
+Release notes per pin, with the boot: [changelogs/SGLANG.md](changelogs/SGLANG.md).
+
+- **Unsupported settings now stop the start** instead of being ignored: a removed flag or `SGLANG_*` variable, or DFlash with
+  `--speculative-num-steps` other than 1. Nothing our composes pass is affected. An extra flag of your own might be.
+- **Image URLs on a private address are refused** (LAN, loopback, link-local) unless the server runs with
+  `--allow-private-media-hosts`. Images sent as base64 (`data:` URLs) work as before.
+- **Admin routes need their own key** (`--admin-api-key`): profiling, weight updates and the HiCache storage controls. Our
+  scripts only read `/server_info`, `/model_info` and `/metrics`.
+- **A client's top-level `reasoning_effort` is still overridden** by a server default of the same name
+  (sgl-project/sglang#38104, closed without a fix), so the composes keep setting `default_reasoning_effort`.
+- **Models larger than the card:** Paged Experts (`--enable-paged-experts`) keeps part of an MoE model's experts on the GPU and
+  the rest in host RAM or, new in 1.0, on disk. One GPU only, no GGUF. No slug uses it, and we haven't tried it.
+
+---
+
 ## HiCache — works on v0.5.20; the trap is host SSM-pool capacity
+
+> **From v1.0 this trap is off by default.** A hybrid model now keeps recurrent state only at fork points and at the end of
+> each request, about one state per path (`--hybrid-cache-checkpoints-level 2`). That is what `--mamba-max-states-per-path 1`
+> did for us, and upstream has deprecated that flag for it. The four `KV_OFFLOAD_GB` composes still pass the old flag, and
+> v1.0.1 still applies it (checked in the server's resolved settings, not with an offload run). The measurements below are
+> from v0.5.20.
 
 On the v0.5.20 pin, stock `--enable-hierarchical-cache` serves prefix hits back from host RAM on hybrid
 GDN. 2026-09-25, `sgl/qwen38-27b-dual-fast`: a 40K prompt evicted from the GPU came back in 0.19 s vs
@@ -181,9 +204,9 @@ ship the flag nowhere; do not add it.
 this engine.
 
 ### ✅ cuda-graph on Ampere — the 2026-05 hang is GONE
-The archived section below says capture hangs and mandates `--disable-cuda-graph`. On v0.5.19 the  ⚠️ RE-CHECK: verified on v0.5.19; pin moved to v0.5.20 2026-09-19 and this was NOT re-tested.
-shipped composes run `cuda graph: True` and capture decode graphs for bs `[1..24]`. Do not carry
-that advice forward.
+The archived section below says capture hangs and mandates `--disable-cuda-graph`. On v0.5.19 the shipped composes ran
+`cuda graph: True` and captured decode graphs for bs `[1..24]`, and v1.0.1 captures both prefill and decode graphs on a 3090
+(2026-12-28, `sgl/qwen38-27b-single-fast`). Do not carry that advice forward; v1.0 removed the flag.
 
 ### `--speculative-draft-model-quantization unquant`
 Still correct: a BF16 external drafter otherwise inherits the target's `--quantization auto-round`
@@ -199,9 +222,10 @@ A,B,A,B repeat-boot found ~+8% code decode; prefill ~−1%.
 the composes no longer set it. From v0.5.23 the flag needs the unified radix cache: a model that selects another
 tree cache stops at startup with "--enable-session-radix-cache requires UnifiedRadixCache". It is inert unless
 clients send a `session_id` — no OpenAI-compatible client does by default.
-`RADIX_EVICTION_POLICY` accepts `lru` (default) / `lfu` / `slru` / `priority`.
-⛔ `--radix-eviction-policy-config` is documented upstream but **does not exist in v0.5.19** —  ⚠️ RE-CHECK: verified on v0.5.19; pin moved to v0.5.20 2026-09-19 and this was NOT re-tested.
-passing it hard-fails the boot.
+`RADIX_EVICTION_POLICY` accepts `lru` (default) / `lfu` / `slru` / `priority`, and on v1.0.1 also `tlru` / `joint_lru` /
+`state_cost` (the last two are for hybrid models; not tried here).
+`--radix-eviction-policy-config` did not exist in v0.5.19 and stopped the boot there; it exists in v0.5.23 and v1.0.1
+(checked in each image's `--help`). No compose passes it.
 
 ---
 

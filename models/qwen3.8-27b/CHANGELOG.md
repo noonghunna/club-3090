@@ -2,6 +2,14 @@
 
 Dated history for Qwen3.8-27B configs in this repo. Append-only — add a new entry, don't rewrite past ones.
 
+## 2026-12-28 — SGLang slugs move to v1.0.1
+
+The `sgl/qwen38-27b-*` slugs now run `lmsysorg/sglang:v1.0.1` (from v0.5.23) with the same two patches and the same settings.
+`-single-fast` booted on one RTX 3090 at 230 W, where it runs without a drafter: 33.1 / 33.1 tok/s narrative / code, prefill
+about 1,470 tok/s at 10K, `verify-full` all pass with vision 4/4. The dual and multi-card slugs, and the drafters, were not booted
+on this pin; their command lines were checked against the new image. v1.0 refuses image URLs on a private network address
+(base64 images are fine). Release notes: `docs/engines/changelogs/SGLANG.md`.
+
 ## 2026-12-28 — QEngine 27B slugs: the two start-up files come from release v2.4.0
 
 QEngine is faster on this model with two files from its GitHub releases, `model_mtp_ft.safetensors` (a tuned MTP head)

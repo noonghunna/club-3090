@@ -2,6 +2,11 @@
 
 Dated history for ThinkingCap-Qwen3.8-27B configs in this repo. Append-only — add a new entry, don't rewrite past ones.
 
+## 2026-12-28 — SGLang slugs move to v1.0.1
+
+Same bump as Qwen3.8-27B (see its CHANGELOG): the `sgl/thinkingcap38-*` slugs now run `lmsysorg/sglang:v1.0.1` with the same two
+patches. Not booted on this model; their command lines were checked against the new image.
+
 ## 2026-11-17 — vLLM v0.34.0: W4A8 moves to humming, KV sized the v0.33.0 way
 
 Same change as the Qwen3.8-27B tiers (see that model's CHANGELOG): `W4A8=1`, the default, now serves

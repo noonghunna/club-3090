@@ -134,7 +134,7 @@ echo "(APIServer pid=1) INFO 11-03 17:08:01 [api_utils.py:286] non-default args:
 printf '%s\n' "non-default args: {'max_num_seqs': 16}" "non-default args: {'max_num_seqs': 4, 'port': 8000}" > "$STUB_CMDS_DIR/c-hq-restart.log"
 echo "non-default args: {'model_tag': '/app/models/x', 'port': 8000}" > "$STUB_CMDS_DIR/c-vllm-default.log"
 # Not vLLM: the same words in another engine's log must not be read as its slot count
-: > "$STUB_CMDS_DIR/c-sgl-words"; echo "lmsysorg/sglang:v0.5.23" > "$STUB_CMDS_DIR/c-sgl-words.image"
+: > "$STUB_CMDS_DIR/c-sgl-words"; echo "lmsysorg/sglang:v1.0.1" > "$STUB_CMDS_DIR/c-sgl-words.image"
 echo "a prompt quoting non-default args: {'max_num_seqs': 9}" > "$STUB_CMDS_DIR/c-sgl-words.log"
 export PATH="$SHIMDIR:$PATH"
 
