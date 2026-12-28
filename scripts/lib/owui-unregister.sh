@@ -38,7 +38,7 @@ SECRET="$($DOCKER exec "$OWUI" cat /app/backend/.webui_secret_key 2>/dev/null ||
 if [[ -z "$SECRET" ]]; then log "couldn't read OWUI secret key — skipping."; exit 0; fi
 
 $DOCKER exec -i "$OWUI" python3 - "$SECRET" "$PORT" <<'PY'
-import sys, sqlite3, hmac, hashlib, base64, json, urllib.request
+import sys, sqlite3, hmac, hashlib, base64, json, urllib.request, time
 secret = sys.argv[1].encode(); port = sys.argv[2]
 db = "/app/backend/data/webui.db"
 try:
@@ -50,7 +50,13 @@ if not admins:
     print("[owui-unregister] no admin user yet — skipping."); sys.exit(0)
 b64 = lambda b: base64.urlsafe_b64encode(b).rstrip(b"=")
 hdr = b64(json.dumps({"alg": "HS256", "typ": "JWT"}).encode())
-pl  = b64(json.dumps({"id": admins[0]}).encode())
+claims = {"id": admins[0], "typ": "automation", "exp": int(time.time()) + 300}
+try:
+    _stamp = sqlite3.connect(db).execute("select session_stamp from auth where id=?", (admins[0],)).fetchone()
+    if _stamp and _stamp[0]: claims["session_stamp"] = _stamp[0]
+except sqlite3.OperationalError:
+    pass
+pl  = b64(json.dumps(claims).encode())
 jwt = (hdr + b"." + pl + b"." + b64(hmac.new(secret, hdr + b"." + pl, hashlib.sha256).digest())).decode()
 H = {"Authorization": "Bearer " + jwt, "Content-Type": "application/json"}
 def call(path, data=None):

@@ -33,7 +33,7 @@ for s in openwebui litellm qdrant searxng spark-dashboard; do
 done
 # Pins, as `docker compose config --format json` would report them.
 pin() { printf '{"name":"%s","services":{"%s":{"image":"%s","container_name":"%s"}}}\n' "$1" "$2" "$3" "$4" > "$T/stub/config/$1.json"; }
-pin openwebui       open-webui      ghcr.io/open-webui/open-webui:v0.11.4       open-webui
+pin openwebui       open-webui      ghcr.io/open-webui/open-webui:v0.14.3       open-webui
 pin litellm         litellm         ghcr.io/berriai/litellm:v1.100.3            litellm
 pin qdrant          qdrant          qdrant/qdrant:v1.19.1                       qdrant
 pin searxng         searxng         searxng/searxng:2026.9.25-12f8b6515         searxng

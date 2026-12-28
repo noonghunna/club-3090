@@ -198,7 +198,7 @@ doesn't know.
 **Open WebUI.** Its connection to the gateway (`http://host.docker.internal:4000/v1`)
 uses the gateway's key: `services/openwebui/docker-compose.yml` sets it to
 `${LITELLM_MASTER_KEY:-sk-litellm-master-key}`, which gpu-mode passes to compose with
-your other settings. Open WebUI (v0.11.4) copies that variable into its database
+your other settings. Open WebUI copies that variable into its database
 only when the database has no value yet, which in practice means a new
 `open-webui-data` volume. After that the stored value is used. So on an existing
 volume, after a rotate, set it yourself: **Admin → Settings → Connections →** the
