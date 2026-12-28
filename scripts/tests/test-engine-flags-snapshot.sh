@@ -29,7 +29,7 @@ ROOT_DIR="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")/../.." && pwd)"
 cd "$ROOT_DIR"
 T="scripts/lib/profiles/engine_flags.py"
 TMP="$(mktemp -d)"; trap 'rm -rf "$TMP"' EXIT
-SNAPSHOT_ENGINES=(vllm-stable vllm-inkling)   # the engines recorded as snapshots
+SNAPSHOT_ENGINES=(vllm-stable)   # the engines recorded as snapshots
 
 rc=0
 bad() { echo "  ✗ $1" >&2; rc=1; }

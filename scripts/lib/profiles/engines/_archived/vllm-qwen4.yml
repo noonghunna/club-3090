@@ -16,9 +16,9 @@ lineage:
 install:
   method: docker_image
   # vLLM's own day-0 image for Qwen4 (`vllm/vllm-openai:qwen4`, built from vllm-project/vllm#71659), pinned by
-  # digest because the tag can be re-pushed; it pulls without credentials. The slug's whole-file overlays are
-  # copies of files in THIS digest (models/qwen4-35b-a3b/vllm-qwen4/patches/README.md): re-derive them on any re-pin.
-  # v0.36.0 is the first release with #71659: retire this engine once the slug has moved to vllm-stable (maintainer 2026-12-06).
+  # digest because the tag can be re-pushed; it pulls without credentials. ARCHIVED 2026-12-28: v0.36.0 is the first
+  # release with #71659, and the slug moved to vllm-stable. Its whole-file overlays, copies of files in this digest,
+  # are in the git history (models/qwen4-35b-a3b/vllm-qwen4/patches/, last at a896a6b7).
   # pin-current: :qwen4 · vLLM 0.1.dev26393+gf247de72b (#71659 head 90d317c0) · Python 3.14, transformers 5.24.1 · pinned 2026-12-04 (local), catalogued 2026-12-06 · booted vllm/qwen4-35b-a3b-single-fast
   # pin-earlier: none
   spec: vllm/vllm-openai@sha256:63a160daa7b2c7eac713d2097c6d84d52d4ccf9a935788acdd610a563d39d286
@@ -38,30 +38,15 @@ vendored_overlays: []   # the patched compose's whole-file overlays are compose-
 required_genesis: false
 effort:
   supports_none: true
-  by_model:
-    qwen4-35b-a3b:
-      default_when_unset: high
-      supports_none: true
-      maps: {medium: high, minimal: low, max: xhigh}
-      evidence: >-
-        The image's native Qwen4 renderer (rust/src/chat/src/renderer/qwen4/encoding.rs at
-        vllm-project/vllm#71659 head 90d317c0): reasoning_effort is read from the request's
-        top-level field and chat_template_kwargs, falling back to --default-chat-template-kwargs;
-        only xhigh | high | low | off are accepted (none = off), anything else is an error; an
-        unset effort is high; enable_thinking / thinking contradicting the effort is rejected.
-        The composes pass exactly one control per mode ({"reasoning_effort": "<level>"} or
-        {"reasoning_effort": "off"}) and --reasoning-effort-map {"medium":"high","minimal":"low",
-        "max":"xhigh"} for the top-level field (the map does not rewrite chat_template_kwargs).
   evidence: >-
     The image's Rust frontend (rust/src/cmd/src/cli.rs at vllm-project/vllm#71659 head 90d317c0)
     takes --default-chat-template-kwargs (merged under request kwargs, request wins) and
     --reasoning-effort-map (rewrites the request's top-level reasoning_effort only); the Qwen4
     renderer accepts none as off (encoding.rs off_as_none).
 notes: >
-  vLLM's day-0 Qwen4 image. vLLM v0.36.0, the vllm-stable pin from 2026-12-28, is the first release with
-  Qwen4MoeForConditionalGeneration (vllm-project/vllm#71659); the slug has not been booted there yet. The maintainer's call (2026-12-06): one patched slug here, vllm/qwen4-35b-a3b-single-fast, and a
-  move to vllm-stable when a release has Qwen4. Its compose (models/qwen4-35b-a3b/vllm-qwen4/) mounts
-  whole-file overlays tied to this digest (patches.yml: vllm-qwen4-humming-w4a8, vllm-qwen4-club3090-w8):
+  ARCHIVED 2026-12-28, no slug uses it. vLLM's day-0 Qwen4 image, which vllm/qwen4-35b-a3b-single-fast ran on from
+  2026-12-06 until vLLM v0.36.0, the first release with Qwen4MoeForConditionalGeneration (vllm-project/vllm#71659),
+  was pinned as vllm-stable. Its compose mounted whole-file overlays tied to this digest:
   our vllm-humming-w4a8 fixes (vllm#68194 via PR vllm#68202, vllm#68195 ours) on this image's humming.py, and
   club3090-w8 (lulakien's W8 kernel, as vllm-inkling bakes it in, plus our hooks: int8 LM head /
   hyper-connections / shared experts, input embedding in pinned host memory). FP8 KV on sm_86: the image

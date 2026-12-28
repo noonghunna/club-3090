@@ -2573,13 +2573,13 @@
       "case \"$${ENABLE_THINKING:-true}\" in"
      ],
      "source": {
-      "file": "models/qwen4-35b-a3b/vllm-qwen4/compose/single/autoround-int4-fp8ple/humming-w8-mtp.yml",
+      "file": "models/qwen4-35b-a3b/vllm/compose/single/autoround-int4-fp8ple/humming-mtp.yml",
       "what": "`case \"$${ENABLE_THINKING:-true}\" in true) ... false) ... *) exit 1`: true sends REASONING_EFFORT as the default effort and the model card's thinking sampler row, false sends reasoning_effort off and the instruct row (--override-generation-config); a request's own reasoning_effort / chat_template_kwargs win."
      },
      "checks": [
       {
        "kind": "shell",
-       "compose": "models/qwen4-35b-a3b/vllm-qwen4/compose/single/autoround-int4-fp8ple/humming-w8-mtp.yml",
+       "compose": "models/qwen4-35b-a3b/vllm/compose/single/autoround-int4-fp8ple/humming-mtp.yml",
        "from": "^\\s*case \"\\$\\$\\{ENABLE_THINKING",
        "to": "^\\s*esac\\s*$",
        "accept": [
@@ -2985,13 +2985,13 @@
       "case \"$$_reff\" in none|minimal|low|medium|high|xhigh|max) : ;;"
      ],
      "source": {
-      "file": "models/inkling-2-mini/vllm-inkling/compose/dual/nvfp4-mxfp8/dspark.yml",
+      "file": "models/inkling-2-mini/vllm/compose/dual/nvfp4-mxfp8/dspark.yml",
       "what": "`case \"$$_reff\" in none|minimal|low|medium|high|xhigh|max) : ;; *) exit 1`, then passed as --default-chat-template-kwargs {\"reasoning_effort\": ...}, which a request's own effort overrides. The checkpoint's template maps these names to its float dial (none 0.0, minimal 0.1, low 0.2, medium 0.7, high 0.9 = its own default, xhigh and max 0.99) and raises on any other name, so the boot takes exactly the names the template does; none is a legal name, not off"
      },
      "checks": [
       {
        "kind": "shell",
-       "compose": "models/inkling-2-mini/vllm-inkling/compose/dual/nvfp4-mxfp8/dspark.yml",
+       "compose": "models/inkling-2-mini/vllm/compose/dual/nvfp4-mxfp8/dspark.yml",
        "from": "^\\s*_reff=\"\\$\\{REASONING_EFFORT",
        "to": "^\\s*case \"\\$\\$_reff\" in",
        "accept": [
@@ -3009,7 +3009,7 @@
       },
       {
        "kind": "shell",
-       "compose": "models/inkling-2-mini/vllm-inkling/compose/single/nvfp4-mxfp8/fp8.yml",
+       "compose": "models/inkling-2-mini/vllm/compose/single/nvfp4-mxfp8/fp8.yml",
        "from": "^\\s*_reff=\"\\$\\{REASONING_EFFORT",
        "to": "^\\s*case \"\\$\\$_reff\" in",
        "accept": [
@@ -4114,13 +4114,13 @@
       "case \"$$_eff\" in xhigh|high|low) : ;;"
      ],
      "source": {
-      "file": "models/qwen4-35b-a3b/vllm-qwen4/compose/single/autoround-int4-fp8ple/humming-w8-mtp.yml",
+      "file": "models/qwen4-35b-a3b/vllm/compose/single/autoround-int4-fp8ple/humming-mtp.yml",
       "what": "with ENABLE_THINKING=true (the default), `case \"$$_eff\" in xhigh|high|low) : ;; *) exit 1`, then passed as --default-chat-template-kwargs {\"reasoning_effort\": ...}, which a request's own effort overrides; the image's Qwen4 renderer takes xhigh | high | low | off, and off is ENABLE_THINKING=false here (the renderer rejects a contradictory enable_thinking + effort pair). Ignored with ENABLE_THINKING=false."
      },
      "checks": [
       {
        "kind": "shell",
-       "compose": "models/qwen4-35b-a3b/vllm-qwen4/compose/single/autoround-int4-fp8ple/humming-w8-mtp.yml",
+       "compose": "models/qwen4-35b-a3b/vllm/compose/single/autoround-int4-fp8ple/humming-mtp.yml",
        "from": "^\\s*_eff=\"\\$\\$\\{REASONING_EFFORT",
        "to": "^\\s*case \"\\$\\$_eff\" in xhigh",
        "accept": [
@@ -5009,13 +5009,13 @@
       "python3 /etc/club3090/effort_budget.py shell-env --engine vllm"
      ],
      "source": {
-      "file": "models/qwen4-35b-a3b/vllm-qwen4/compose/single/autoround-int4-fp8ple/humming-w8-mtp.yml",
+      "file": "models/qwen4-35b-a3b/vllm/compose/single/autoround-int4-fp8ple/humming-mtp.yml",
       "what": "entrypoint: `_eb=\"$$(python3 /etc/club3090/effort_budget.py shell-env --engine vllm --default-effort \"$${REASONING_EFFORT:-high}\" --low 8192 --medium 16384 --high 16384 --xhigh 32768)\" || exit 1; eval \"$$_eb\"`. shell-env reads the knob from the environment (empty = unset, so the --low/--medium/--xhigh default applies), exits 1 on a non-integer or negative value (boot refused), and exports the JSON map patch vllm-effort-budget reads per request plus the floor patch vllm-default-thinking-budget applies"
      },
      "checks": [
       {
        "kind": "shell",
-       "compose": "models/qwen4-35b-a3b/vllm-qwen4/compose/single/autoround-int4-fp8ple/humming-w8-mtp.yml",
+       "compose": "models/qwen4-35b-a3b/vllm/compose/single/autoround-int4-fp8ple/humming-mtp.yml",
        "from": "^\\s*_eb=\"\\$\\$\\(python3 /etc/club3090/effort_budget\\.py shell-env",
        "to": "^\\s*_eb=\"\\$\\$\\(python3 /etc/club3090/effort_budget\\.py shell-env",
        "mounts": {
@@ -5231,13 +5231,13 @@
       "python3 /etc/club3090/effort_budget.py shell-env --engine vllm"
      ],
      "source": {
-      "file": "models/qwen4-35b-a3b/vllm-qwen4/compose/single/autoround-int4-fp8ple/humming-w8-mtp.yml",
+      "file": "models/qwen4-35b-a3b/vllm/compose/single/autoround-int4-fp8ple/humming-mtp.yml",
       "what": "entrypoint: `_eb=\"$$(python3 /etc/club3090/effort_budget.py shell-env --engine vllm --default-effort \"$${REASONING_EFFORT:-high}\" --low 8192 --medium 16384 --high 16384 --xhigh 32768)\" || exit 1; eval \"$$_eb\"`. shell-env reads the knob from the environment (empty = unset, so the --low/--medium/--xhigh default applies), exits 1 on a non-integer or negative value (boot refused), and exports the JSON map patch vllm-effort-budget reads per request plus the floor patch vllm-default-thinking-budget applies"
      },
      "checks": [
       {
        "kind": "shell",
-       "compose": "models/qwen4-35b-a3b/vllm-qwen4/compose/single/autoround-int4-fp8ple/humming-w8-mtp.yml",
+       "compose": "models/qwen4-35b-a3b/vllm/compose/single/autoround-int4-fp8ple/humming-mtp.yml",
        "from": "^\\s*_eb=\"\\$\\$\\(python3 /etc/club3090/effort_budget\\.py shell-env",
        "to": "^\\s*_eb=\"\\$\\$\\(python3 /etc/club3090/effort_budget\\.py shell-env",
        "mounts": {
@@ -5318,13 +5318,13 @@
       "python3 /etc/club3090/effort_budget.py shell-env --engine vllm"
      ],
      "source": {
-      "file": "models/qwen4-35b-a3b/vllm-qwen4/compose/single/autoround-int4-fp8ple/humming-w8-mtp.yml",
+      "file": "models/qwen4-35b-a3b/vllm/compose/single/autoround-int4-fp8ple/humming-mtp.yml",
       "what": "entrypoint: `_eb=\"$$(python3 /etc/club3090/effort_budget.py shell-env --engine vllm --default-effort \"$${REASONING_EFFORT:-high}\" --low 8192 --medium 16384 --high 16384 --xhigh 32768)\" || exit 1; eval \"$$_eb\"`. shell-env reads the knob from the environment (empty = unset, so the --low/--medium/--xhigh default applies), exits 1 on a non-integer or negative value (boot refused), and exports the JSON map patch vllm-effort-budget reads per request plus the floor patch vllm-default-thinking-budget applies"
      },
      "checks": [
       {
        "kind": "shell",
-       "compose": "models/qwen4-35b-a3b/vllm-qwen4/compose/single/autoround-int4-fp8ple/humming-w8-mtp.yml",
+       "compose": "models/qwen4-35b-a3b/vllm/compose/single/autoround-int4-fp8ple/humming-mtp.yml",
        "from": "^\\s*_eb=\"\\$\\$\\(python3 /etc/club3090/effort_budget\\.py shell-env",
        "to": "^\\s*_eb=\"\\$\\$\\(python3 /etc/club3090/effort_budget\\.py shell-env",
        "mounts": {
@@ -5540,13 +5540,13 @@
       "python3 /etc/club3090/effort_budget.py shell-env --engine vllm"
      ],
      "source": {
-      "file": "models/qwen4-35b-a3b/vllm-qwen4/compose/single/autoround-int4-fp8ple/humming-w8-mtp.yml",
+      "file": "models/qwen4-35b-a3b/vllm/compose/single/autoround-int4-fp8ple/humming-mtp.yml",
       "what": "entrypoint: `_eb=\"$$(python3 /etc/club3090/effort_budget.py shell-env --engine vllm --default-effort \"$${REASONING_EFFORT:-high}\" --low 8192 --medium 16384 --high 16384 --xhigh 32768)\" || exit 1; eval \"$$_eb\"`. shell-env reads the knob from the environment (empty = unset, so the --low/--medium/--xhigh default applies), exits 1 on a non-integer or negative value (boot refused), and exports the JSON map patch vllm-effort-budget reads per request plus the floor patch vllm-default-thinking-budget applies"
      },
      "checks": [
       {
        "kind": "shell",
-       "compose": "models/qwen4-35b-a3b/vllm-qwen4/compose/single/autoround-int4-fp8ple/humming-w8-mtp.yml",
+       "compose": "models/qwen4-35b-a3b/vllm/compose/single/autoround-int4-fp8ple/humming-mtp.yml",
        "from": "^\\s*_eb=\"\\$\\$\\(python3 /etc/club3090/effort_budget\\.py shell-env",
        "to": "^\\s*_eb=\"\\$\\$\\(python3 /etc/club3090/effort_budget\\.py shell-env",
        "mounts": {
@@ -5785,13 +5785,13 @@
       "python3 /etc/club3090/effort_budget.py shell-env --engine vllm"
      ],
      "source": {
-      "file": "models/qwen4-35b-a3b/vllm-qwen4/compose/single/autoround-int4-fp8ple/humming-w8-mtp.yml",
+      "file": "models/qwen4-35b-a3b/vllm/compose/single/autoround-int4-fp8ple/humming-mtp.yml",
       "what": "entrypoint: `_eb=\"$$(python3 /etc/club3090/effort_budget.py shell-env --engine vllm --default-effort \"$${REASONING_EFFORT:-high}\" --low 8192 --medium 16384 --high 16384 --xhigh 32768)\" || exit 1; eval \"$$_eb\"`. shell-env reads THINKING_BUDGETS (off/0/false/no/none/disabled = off, on/1/true/yes = on, any case; empty = on), exits 1 on anything else (boot refused), and exports the JSON map patch vllm-effort-budget reads per request plus the floor patch vllm-default-thinking-budget applies"
      },
      "checks": [
       {
        "kind": "shell",
-       "compose": "models/qwen4-35b-a3b/vllm-qwen4/compose/single/autoround-int4-fp8ple/humming-w8-mtp.yml",
+       "compose": "models/qwen4-35b-a3b/vllm/compose/single/autoround-int4-fp8ple/humming-mtp.yml",
        "from": "^\\s*_eb=\"\\$\\$\\(python3 /etc/club3090/effort_budget\\.py shell-env",
        "to": "^\\s*_eb=\"\\$\\$\\(python3 /etc/club3090/effort_budget\\.py shell-env",
        "mounts": {

@@ -123,7 +123,7 @@ done
 
 # Scope: the knob belongs to the dual MTP composes only. DFlash is measured write-only on v0.30.0.
 # Engine-wide: every vLLM-family compose in the registry, picked by engine kind, not by the vllm/
-# directory, so one under vllm-inkling, vllm-lmcache, bucko-vllm, ... is held to it as well.
+# directory, so one under vllm-lmcache, bucko-vllm, ... is held to it as well.
 vscope="$(python3 scripts/tests/lib_registry_composes.py --kind vllm)" || fail "lib_registry_composes.py --kind vllm failed (cannot check the knob's scope)"
 mapfile -t VSCOPE <<< "$vscope"
 [[ ${#VSCOPE[@]} -gt 0 && -n "${VSCOPE[0]}" ]] || fail "no vLLM-family compose in the registry — the scope check would pass over nothing"

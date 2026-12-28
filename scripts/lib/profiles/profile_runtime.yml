@@ -778,6 +778,16 @@ arch_model_xref:
     model_slugs: [qwen3.6-35b-a3b]
     trust_remote_code: false
     trust_remote_code_evidence: "qwen3.6-35b-a3b weights config.json (qwen3.6-35b-a3b-autoround-int4) has architectures=[Qwen3_5MoeForConditionalGeneration], auto_map absent, no *modeling*.py shipped -> built-in class"
+  Qwen4MoeForConditionalGeneration:
+    family: qwen4-moe
+    model_slugs: [qwen4-35b-a3b]
+    trust_remote_code: false
+    trust_remote_code_evidence: "qwen4-35b-a3b weights config.json (qwen4-35b-a3b-autoround-int4-fp8ple) has architectures=[Qwen4MoeForConditionalGeneration], auto_map absent -> built-in class; vllm/qwen4-35b-a3b-single-fast serves it without --trust-remote-code"
+  Inkling2LoopForConditionalGeneration:
+    family: inkling2-loop-moe
+    model_slugs: [inkling-2-mini]
+    trust_remote_code: false
+    trust_remote_code_evidence: "Inkling-2-Mini weights config.json has architectures=[Inkling2LoopForConditionalGeneration], auto_map absent -> built-in class; the vllm/inkling-2-mini-* slugs serve it without --trust-remote-code"
   Gemma4ForConditionalGeneration:
     family: gemma4-swa-dense
     model_slugs: [gemma-4-31b]

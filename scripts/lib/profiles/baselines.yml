@@ -1774,21 +1774,20 @@ baselines:
     tier: local
 
   vllm/qwen4-35b-a3b-single-fast:
-    # 2026-12-07 — bench.sh then verify-full.sh on a fresh boot through switch.sh with Qwen's updated MTP (the weights at
-    # @94890df0, whose only weights change is model_extra_tensors.safetensors), the compose's defaults (MTP n=2, GPU0,
-    # 390 W). Decode-class means; wall 202.65 / 244.16; MTP acceptance length 2.38. Before, on @5c860bf0 (2026-12-06):
-    # 200.77 / 239.92 decode, wall 192.78 / 227.09, prefill 9,731 / 9,324, acceptance length 2.18; verify-stress then:
-    # every probe passes, recall to 183,535, but 722 MB free at the ceiling (< 1,024 MB agent-safety threshold), not
-    # re-run on the new MTP (same context, same weights otherwise).
-    narr_tps: 210.82
-    code_tps: 258.25
-    ttft_ms: 182
-    prefill_tps: { 10k: 9898, 90k: 9308 }
-    ctx_validated: { tokens: 183535, niah: "clean@183K" }
-    date: 2026-12-07
-    engine_pin: "vllm/vllm-openai@sha256:63a160daa7b2c7eac713d2097c6d84d52d4ccf9a935788acdd610a563d39d286"
+    # 2026-12-28 — bench.sh, verify-full.sh and verify-stress.sh on one fresh boot through switch.sh on vllm-stable v0.36.0,
+    # the compose's defaults (MTP n=2), GPU2 at 230 W. Decode-class means; wall 174.70 / 217.55; MTP acceptance length 2.36.
+    # verify-stress: every probe passes, recall to 183,536, 699 MB free at the ceiling (< 1,024 MB agent-safety threshold).
+    # Before, on vLLM's day-0 Qwen4 image (sha256:63a160da…, 2026-12-07, GPU0 at 390 W): 210.82 / 258.25 decode, prefill
+    # 9,898 / 9,308. The power limits differ, so the drop is not the engine's alone.
+    narr_tps: 180.04
+    code_tps: 228.15
+    ttft_ms: 164
+    prefill_tps: { 10k: 7416, 90k: 7254 }
+    ctx_validated: { tokens: 183536, niah: "clean@183K" }
+    date: 2026-12-28
+    engine_pin: "vllm/vllm-openai:v0.36.0"
     rig: "1x3090-pcie"
-    power_cap_w: [390]
+    power_cap_w: [230]
     submitted_by: "noonghunna"
     tier: local
     # Owed before a promotion gate: soak-continuous, quality-test.sh, and a VRAM margin >= 1,024 MB for agent load.

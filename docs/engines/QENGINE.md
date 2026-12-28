@@ -162,7 +162,7 @@ The shutdown saved the conversation (1.89 GB) in 11.8 s. The next start listed 1
 |---|---|---|---|
 | `qengine/qwen38-27b-dual` | Qwen3.8-27B, `RedHatAI/Qwen3.8-27B-INT4` (`redhat-int4`) | 8197 | 16 slots (QEngine's default and, from 1.5, the README's two-card setting; `QE_MAX_SEQS=32` seats 32 on a smaller KV pool), 262K context, MTP up to 7 drafts a step |
 | `qengine/qwen38-flash-next-dual` | Qwen3.8-Flash-Next, `bpx03/Qwen3.8-Flash-Next-QEngine` (`qengine-int4`, 129 GB) | 8198 | 8 slots (QEngine's default is 16; fewer leave VRAM to the expert cache, which measured faster here, see the compose's `FLASH_MAX_SEQS` line), 262K context, MTP up to 3 drafts a step; about half the expert groups in pinned host RAM, ~130 GB of host RAM at the defaults (upstream's figure) |
-| `qengine/inkling-2-mini-single` | Inkling-2-Mini, `thinkingmachines/Inkling-2-Mini` (`nvfp4-mxfp8`, shared with the vllm-inkling slugs) + `bpx03/Inkling-2-Mini-QEngine` (`qengine-int8-dspark`, 1.29 GB) | 8231 | one card, up to 8 slots at 122,848 tokens each (QEngine 2.1.0's one-card default), DSpark drafts, bf16 KV, text only; 🐣 Incubating, QEngine 1.6.0+ |
+| `qengine/inkling-2-mini-single` | Inkling-2-Mini, `thinkingmachines/Inkling-2-Mini` (`nvfp4-mxfp8`, shared with the vLLM slugs) + `bpx03/Inkling-2-Mini-QEngine` (`qengine-int8-dspark`, 1.29 GB) | 8231 | one card, up to 8 slots at 122,848 tokens each (QEngine 2.1.0's one-card default), DSpark drafts, bf16 KV, text only; 🐣 Incubating, QEngine 1.6.0+ |
 | `qengine/qwen4-35b-a3b-single` | Qwen4-35B-A3B, `bpx03/Qwen4-35B-A3B-INT4-DenseINT8-QEngine` (`qengine-int4-denseint8`, 45.9 GB) | 8232 | one card, 16 slots over one 262K window, MTP up to 2 drafts a step |
 | `qengine/qwen4-35b-a3b-dual` | the same weights | 8233 | two cards: TP2 decode and D3 prefill, 16 slots over a pool of 831,488 tokens with the DFlash2 drafter, MTP up to 2 drafts a step |
 | `qengine/qwen4-35b-a3b-single-autoround` | Qwen4-35B-A3B, our `wasifb/Qwen4-35B-A3B-AutoRound-W4A16` (`autoround-int4-fp8ple`, 42.4 GB, the vLLM slug's download), converted at the first start into `qwen4-35b-a3b-autoround-int4-fp8ple-qengine/` (about 40 GB) | 8237 | as `qengine/qwen4-35b-a3b-single`; 🐣 Incubating |
@@ -206,7 +206,7 @@ QEngine itself starts on smaller cards, fitting fewer slots or a smaller context
 QEngine runs Inkling-2-Mini from 1.6.0 with an engine of its own (`build_srv/libqinkling.so`, sm_86 only), labelled an upstream preview until 1.7.1 dropped the label ([docs/models/inkling-2-mini.md](https://github.com/bpx03/QEngine/blob/v1.7.2/docs/models/inkling-2-mini.md)). The limits below are still upstream's.
 
 **Weights: two folders, both read-only.**
-- `Inkling-2-Mini/` is Thinking Machines' official checkpoint as shipped (NVFP4 / MXFP8 experts), the folder the vllm-inkling slugs read. Upstream tested revision `b85c3cfa`; our pinned `ed40e7da` differs from it only in `README.md`.
+- `Inkling-2-Mini/` is Thinking Machines' official checkpoint as shipped (NVFP4 / MXFP8 experts), the folder the vLLM slugs read. Upstream tested revision `b85c3cfa`; our pinned `ed40e7da` differs from it only in `README.md`.
 - `inkling-2-mini-qengine/` holds the author's two files from `bpx03/Inkling-2-Mini-QEngine`:
   - `dense8.safetensors`: the dense attention weights in GPTQ INT8, one scale per 128 inputs;
   - `mtp_qe.safetensors`: the DSpark drafter fine-tuned on the model's own outputs.

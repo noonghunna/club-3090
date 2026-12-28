@@ -33,7 +33,7 @@
 #   Best for:  Inkling-2-Mini on ONE 3090 at the full 262K context, with reasoning effort as a setting
 # ---------------------------------------------------------------------------
 # Project Maya (github.com/mw00/project-maya) runs Inkling-2-Mini on its own maya-ik2 engine: see
-# docs/engines/STRATA_MAYA.md. The other Inkling-2-Mini slugs are on vllm-inkling (../../../../vllm-inkling/) and Strata
+# docs/engines/STRATA_MAYA.md. The other Inkling-2-Mini slugs are on vLLM (../../../../vllm/) and Strata
 # (../../../../strata/).
 #   bash scripts/switch.sh --force strata-maya/inkling-2-mini-single-ud-q4kxl
 # The launcher checks the files' SHA-256 once, exports the tokenizer (thinkingmachines' own chat template) on the data

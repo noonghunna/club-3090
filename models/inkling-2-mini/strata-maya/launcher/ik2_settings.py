@@ -11,7 +11,7 @@ gone at the next boot. Maya's serve/server.py (the strata-maya-club3090 image, v
                                                a name onto its effort dial (effort_map: none 0.0, minimal 0.1, low 0.2,
                                                medium 0.7, high 0.9, xhigh / max 0.99) and writes it as "Thinking
                                                effort level: X"; none turns thinking off here (measured 2026-11-24:
-                                               no reasoning at none, as on vllm-inkling it isn't). club default high,
+                                               no reasoning at none, as on vLLM it isn't). club default high,
                                                as Maya's own setup writes it
                                                (maya_quants.MODEL_DEFAULTS["ik2-mini"])
   TEMP TOP_P             sampling.temperature  >= 0 / 0 < x <= 1; club defaults 1.0 / 1.0 (Maya's, its author's values)
@@ -19,7 +19,7 @@ gone at the next boot. Maya's serve/server.py (the strata-maya-club3090 image, v
   PRESENCE_PENALTY       sampling.presence_penalty   >= 0
   REPEAT_PENALTY         sampling.repetition_penalty > 0 (1 = off)
   SERVED_NAME            model_name            the name /v1/models reports; unset = inkling-2-mini (the name the
-                                               vllm-inkling slugs serve too). One name, no spaces
+                                               vLLM slugs serve too). One name, no spaces
   LOOP_GUARD             loop_guard            true | false: the server's loop guard; unset = Maya's own (on)
   KV                     env.IK2_KV            fp8 (E4M3, half the bytes: Maya's default, tools/ik2_fit.py) | f16
   DRAFTING               args: --drafting      auto (the default: maya-ik2 measures once which of no drafting, the

@@ -34,18 +34,25 @@ drafter patches apply as before. The upstream fixes behind the remaining patches
 **Flags:** the command lines of 61 composes, 1,694 flags, parse on the new image. Gone upstream: `--mamba-cache-mode`,
 `--disable-cascade-attn` and `--log-config-file`; no compose passes them. `--no-enable-extensible-kv-cache` stays.
 
-**Newly in a release, not moved here:** Qwen4 (`#71659`) and Inkling 2 Mini on RTX 3090s, with opt-in FP8 KV (`#69028`, `#69165`,
-`#70581`). Their slugs stay on `vllm-qwen4` and `vllm-inkling` until they have been booted on this image.
+**Newly in a release:** Qwen4 (`#71659`) and Inkling 2 Mini on RTX 3090s, with opt-in FP8 KV (`#69028`, `#69165`, `#70581`).
+`vllm/qwen4-35b-a3b-single-fast` moved to this image on 2026-12-28 ([VLLM_QWEN4.md](../VLLM_QWEN4.md)) and its engine
+`vllm-qwen4` is archived. The three `vllm/inkling-2-mini-*` slugs moved the same day from the image club-3090 built for them,
+and `vllm-inkling` is archived; [VLLM_INKLING.md](../VLLM_INKLING.md) has the comparison.
 
 **Boots** (2026-12-28; two RTX 3090s with NVLink, 230 W a card, custom all-reduce off; each its own start through `switch.sh`,
-`bench.sh` first, then `verify-full`: all pass, vision 4/4, no error lines, no restarts):
+`bench.sh` first, then `verify-full`: all pass, vision 4/4 on the 27B slugs, no error lines, no restarts):
 
 | Slug | Narrative / code, tok/s | Prefill at 10K / 90K, tok/s | KV pool | Draft acceptance length |
 |---|---|---|---|---|
 | `vllm/qwen38-27b-dual-ultrafast` (DFlash2, the rebuilt kernels) | 142.8 / 254.4 | 3,721 / 2,362 | 546,981 tokens | 3.89 in the bench, 3.71 in verify-full |
 | `vllm/qwen38-27b-dual-fast` (MTP) | 103.2 / 142.2 | 3,602 / 2,191 | 598,589 tokens (602,678 on v0.34.0) | 3.50 in the bench, 2.93 in verify-full |
+| `vllm/qwen38-27b-dual-max` (FP8 weights, MTP) | 84.2 / 107.0 | 1,746 / 1,318 | 281,765 tokens | 3.07 in the bench, 2.90 in verify-full |
+| `vllm/qwen4-35b-a3b-single-fast` (one card, MTP; vision off) | 180.0 / 228.2 | 7,416 / 7,254 | 205,506 tokens | 2.36 in the bench, 2.28 in verify-full |
+| `vllm/inkling-2-mini-dual-fast` (BF16 KV, DSpark) | 125.5 / 187.9 | 5,855 / 4,630 | 312,246 tokens | 2.63 in the bench, 2.75 in verify-full |
+| `vllm/inkling-2-mini-single-max` (one card, FP8 KV, no drafter) | 78.0 / 78.1 | 2,954 / 2,197 | 245,900 tokens | — |
+| `vllm/inkling-2-mini-single-fast` (one card, FP8 KV, DSpark) | 87.9 / 138.6 | 2,878 / 2,235 | 147,742 tokens | 2.67 in the bench, 2.95 in verify-full |
 
-There is no v0.34.0 bench of either slug on these cards, so this is not a before and after.
+There is no v0.34.0 bench of these slugs on these cards, so this is not a before and after.
 
 On `dual-fast`, with MTP and the prefix cache both on, questions about an 18,000-token list were asked with and without a cache
 hit: 16 of 16 right each way, tool calls included, in 1.4 s from the cache against 5.8 s without.
@@ -53,6 +60,6 @@ A temperature-0 answer can still be worded differently when it comes from the ca
 slug the first token's probabilities move more when the same prompt is prefilled in other chunks with no cache at all (0.20 mean
 total variation over four prompts) than on a full cache hit (0.08), while two identical cold runs agree exactly.
 
-**Not booted on this pin:** the one-card, multi-card and FP8-weights slugs, ThinkingCap, Qwen3.6, Gemma, Nanbeige and Nemotron.
+**Not booted on this pin:** the one-card and multi-card 27B slugs, ThinkingCap, Qwen3.6, Gemma, Nanbeige and Nemotron.
 On a 24 GB card `vllm/qwen38-27b-single-fast`, the one-slug rule's pick, runs without a drafter, so it would not have shown the
 prefix-cache change; `dual-fast` was booted instead.

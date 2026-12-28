@@ -1,48 +1,42 @@
 # ===========================================================================
 # Profile (at-a-glance):
 #   Model:     Inkling-2-Mini (thinkingmachines' own NVFP4 + MXFP8 ModelOpt checkpoint, 20.2 GB with its drafter)
-#   Engine:    vllm-inkling — vLLM's Inkling image with its op libraries rebuilt for sm_86 and an sm_8x diff
-#              baked in (ghcr.io/noonghunna/vllm-inkling-club3090, club-3090's image)
+#   Engine:    vllm-stable (stock vLLM; it runs Inkling-2-Mini on sm_86 since v0.35.0, vllm#69028 + #69165, and with
+#              FP8 KV since #70581). Until 2026-12-28 the slug ran on club-3090's own image, vllm-inkling (archived)
 #   Topology:  Single card (TP=1)
 #   Drafter:   DSpark, the checkpoint's own block drafter (mtp.safetensors), 7 tokens, probabilistic
 #              (SPEC_N sets the depth; SPEC_N=0 or SPEC=off disables)
 #   KV:        fp8 (E4M3, converted in software on sm_8x: Triton has no fp8e4nv below sm_89); the draft's own
 #              KV stays BF16
 #   Vision:    yes (the checkpoint's vision encoder; image input)
-#   Max ctx:   150000 (the most that fits at util 0.94 on image r2, 2026-11-28; the maintainer's cap is 262K);
-#              KV pool 155,935 tokens
+#   Max ctx:   142000 (vLLM's estimate of what fits at util 0.94 is 145,920; the maintainer's cap is 262K);
+#              KV pool 147,742 tokens
 #   Genesis:   N/A — Genesis is Qwen3-Next-specific
 #   Status:    🐣 Incubating
-#   Caveats:   sm_86 only: the image has no code for sm_90+ or a 5090 (its FA2 vision library is sm_80
-#              cubins). A club-built image. This slug stays on it for FP8 KV after a vLLM release runs
-#              Inkling-2-Mini on sm_86 (stock vLLM gates Inkling's FP8 KV to SM12x; maintainer decision
-#              2026-11-22; models/inkling-2-mini/vllm-inkling/image/README.md).
-#              The drafter costs 90K of the one-card window (vllm/inkling-2-mini-single-max has 240K without
-#              it): its own KV is BF16, so one 262K request needs 5.54 GiB of KV against 3.48 GiB at util 0.94
-#              (vLLM's estimate: 154,240 tokens). Util 0.95 fits 160K but left 954 MB free at the ceiling, under
-#              verify-stress's 1,024 MB margin. Int8 weights (VLLM_INKLING_W8, on by default): quality not
-#              measured here; lulakien/inkling2-mini-3090-recipe reports MMLU 911 vs 908 in bf16. The model card
-#              documents long reasoning loops "particularly when debugging code" and recommends output-token
-#              caps: cap max_tokens on agent traffic. ALWAYS REASONS (default effort high); `none` is not off.
-#              Quality not measured (no 8-pack); no soak.
+#   Caveats:   Only tested on sm_86. The drafter costs part of the one-card window (vllm/inkling-2-mini-single-max has
+#              240K without it): its own KV is BF16. The window needs FP8 KV, --max-num-batched-tokens 512
+#              --max-num-seqs 2 --no-async-scheduling (the sliding-window and conv-state caches reserve window +
+#              in-flight tokens per request) and the input embedding in host memory (--cpu-offload-params embed_tokens,
+#              0.86 GiB). The model card documents long reasoning loops "particularly when
+#              debugging code" and recommends output-token caps: cap max_tokens on agent traffic. ALWAYS REASONS
+#              (default effort high); `none` is not off. Quality not measured (no 8-pack); no soak.
 #   Best for:  Inkling-2-Mini's fastest decode on one 24 GB card (code above all)
 # ---------------------------------------------------------------------------
 # Requires-min-vram-gb: 24
 # Requires-min-gpu-count: 1
 # Tensor-parallel: 1
+# CPU-Offload-Host-RAM-GB: 8
 #
-# Measured 2026-11-27 through switch.sh on a local build of image r2 (int8 weights on), one RTX 3090 (GPU0) at 230 W
-# (bench.sh 3 warm + 5 on its own boot at a 100K window, temperature 0.6 / top_p 0.95 / top_k 20): narrative 91.67
-# / code 138.72 wall tok/s (no drafter, vllm/inkling-2-mini-single-max: 88.03 / 87.55), TTFT 65 / 69 ms, prefill
-# 2,692 tok/s at 10K and 1,660 at 90K, peak VRAM 23,160 MiB, DSpark acceptance 2.69 over the bench. At 150K / util
-# 0.94 (2026-11-28, same build): KV pool 155,935 tokens (1.04x); verify-full all pass (vision 4/4, DSpark acceptance
-# length 3.06); verify-stress all pass, the ceiling ladder recalled to 137,700 tokens (91% of 150K) with 1,196 MB
-# free throughout. The pushed build (80afbe99, built from master)
-# booted through switch.sh, verify-full all pass, 2026-11-28.
-# On image r1 (bf16 weights; 2026-11-22, the old GPU1, 100K / util 0.95): 90.85 / 135.31, prefill 2,837 / 1,806,
-# pool 112,381 tokens. The overlay the image bakes (2026-11-21): 87.39 / 129.16. DSpark's gain was measured at
-# temperature 0.6; the checkpoint's own default is 1.0, and the vLLM recipe says acceptance depends on the sampling
-# temperature, so treat +58% on code over single-max as an upper bound.
+# Measured 2026-12-28 on vllm-stable v0.36.0 through switch.sh, one RTX 3090 at 230 W (bench.sh 3 warm + 5 on its own
+# boot, temperature 0.6 / top_p 0.95 / top_k 20): 87.40 / 136.95 wall tok/s narrative /
+# code (decode 87.92 / 138.63), TTFT 68 / 70 ms, prefill 2,878 / 2,235 at 10K / 90K (10K:
+# the median of three, one read 2,029), peak 22,936 MiB. DSpark
+# acceptance length 2.67 in the bench, 2.95 in verify-full.
+# verify-full all pass (vision 4/4); verify-stress all pass, recall to 130,343 tokens with 1,182 MB of VRAM free.
+# On our old image, same card and settings, at a 100K window (2026-11-27): r2, with some layers stored as int8, 91.67 /
+# 138.72 wall, prefill 2,692 / 1,660, pool 155,935 tokens at 150K. DSpark's gain is measured at temperature 0.6; the
+# checkpoint's own default is 1.0, and the vLLM recipe says acceptance depends on the sampling temperature, so treat
+# it as an upper bound.
 #
 #   bash scripts/setup.sh vllm/inkling-2-mini-single-fast
 #   bash scripts/switch.sh --force vllm/inkling-2-mini-single-fast
@@ -53,16 +47,12 @@
 #   REASONING_EFFORT      server-default effort for requests that send none: minimal | low | medium | high
 #                         (default, the template's own) | xhigh | max (= xhigh) | none (0.0: NOT off). A request's
 #                         own chat_template_kwargs.reasoning_effort or top-level reasoning_effort wins.
-#   MAX_MODEL_LEN         default 150000 (vLLM's estimate of what fits at util 0.94: 154,240 tokens)
-#   GPU_MEMORY_UTILIZATION  default 0.94 (1,196 MB free at the ceiling; 0.95 left 954 MB, under verify-stress's
-#                         1,024 MB margin)
-#   VLLM_INKLING_W8       layers stored as int8 per output channel, quantized at load: attn (attention qkvr), head
-#                         (the LM head), markov (DSpark's Markov fold), draft (the draft layers); default all four.
-#                         Empty keeps them bf16, as image r1 ran: then the window has to come down to 100000
+#   MAX_MODEL_LEN         default 142000 (vLLM's estimate of what fits at util 0.94: 145,920 tokens)
+#   GPU_MEMORY_UTILIZATION  default 0.94 (0.95 left 954 MB free on our old image, under verify-stress's 1,024 MB)
 # Sampling: the checkpoint's generation_config (temperature 1.0), what a request that names none gets.
 services:
   vllm-inkling-2-mini-single-fast:
-    image: ${VLLM_IMAGE:-ghcr.io/noonghunna/vllm-inkling-club3090@sha256:80afbe992065e8d1e6e91079c23e72e9cd1ffe15a0e005731aac97bc0c9fe275}
+    image: ${VLLM_IMAGE:-vllm/vllm-openai:v0.36.0}
     container_name: "${ESTATE_CONTAINER:-vllm-inkling-2-mini-single-fast}"
     user: "0:${DOCKER_GID:-1000}"
     restart: ${CLUB3090_RESTART:-unless-stopped}
@@ -87,9 +77,6 @@ services:
       - SPEC
       - DRAFT_SAMPLE_METHOD
       - REASONING_EFFORT
-      # int8 per-channel weights, quantized at load (r2 image; from lulakien/inkling2-mini-3090-recipe):
-      # attention qkvr, the LM head, DSpark's Markov fold and draft layers. VLLM_INKLING_W8= (empty) keeps bf16.
-      - VLLM_INKLING_W8=${VLLM_INKLING_W8-attn,head,markov,draft}
       - NVIDIA_VISIBLE_DEVICES=${ESTATE_GPUS:-${NVIDIA_VISIBLE_DEVICES:-all}}
       # CUDA-level GPU mask (#610): launch.sh --gpus exports GPU UUIDs here. Unset -> absent.
       - CUDA_VISIBLE_DEVICES
@@ -149,7 +136,7 @@ services:
       - --tensor-parallel-size
       - "1"
       - --max-model-len
-      - "${MAX_MODEL_LEN:-150000}"
+      - "${MAX_MODEL_LEN:-142000}"
       - --gpu-memory-utilization
       - "${GPU_MEMORY_UTILIZATION:-0.94}"
       # vLLM v0.34's extensible KV cache holds back ~2.9 GiB a card on this model (vllm#68184, docs/UPSTREAM.md).
@@ -160,6 +147,12 @@ services:
       - --max-num-seqs
       - "2"
       - --no-async-scheduling
+      # The 0.86 GiB input embedding lives in pinned host memory, read over PCIe (vLLM's UVA offload); the freed VRAM
+      # is KV.
+      - --cpu-offload-gb
+      - "1"
+      - --cpu-offload-params
+      - embed_tokens
       - --kv-cache-dtype
       - fp8
       - --enable-auto-tool-choice

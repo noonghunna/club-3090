@@ -74,7 +74,7 @@ assert env_default("      - QE_MAX_SEQS=${QE_MAX_SEQS:-4}\n      - INK_SLOTS=${I
                    QENGINE_SEAT_ENVS).startswith("AMBIGUOUS")
 
 reg = cr.COMPOSE_REGISTRY  # the curated catalog: a rig's gitignored local layer must not decide this test
-# By engine kind, not by the compose's directory: vllm-inkling, vllm-lmcache, ... pass the same flags.
+# By engine kind, not by the compose's directory: vllm-hyperqwen, vllm-lmcache, ... pass the same flags.
 kinds = engine_kinds(Path("."), ((e if isinstance(e, dict) else vars(e)).get("engine") or "" for e in reg.values()))
 bad, checked, unparsed, qengine_checked = [], 0, [], 0
 for slug, e in sorted(reg.items()):

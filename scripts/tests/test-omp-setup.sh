@@ -146,7 +146,7 @@ PER_ID = {
     # Hy4.1-Flash on Strata (strata/hy41-flash-iq2ch-single, 🐣, 2026-12-26): Strata names the route after the build,
     # and its dialect folds minimal onto high too.
     "hy4-flash-iq2_ch": (["high", "low", "max", "medium", "minimal", "xhigh"], "high", "hy4"),
-    # inkling-2-mini: the probed ladder plus max, which every route (vllm-inkling and strata-maya, the same template) folds onto xhigh;
+    # inkling-2-mini: the probed ladder plus max, which every route (vLLM and strata-maya, the same template) folds onto xhigh;
     # the default is the composes' REASONING_EFFORT high, the template's own.
     "inkling-2-mini": (["minimal", "low", "medium", "high", "xhigh", "max"], "high", "inkling"),
     # inkling-2-mini-sq-20: Strata's own id for its SQ-20 build. The emit renders the model's ladder and the
@@ -157,8 +157,8 @@ PER_ID = {
     # QEngine 1.7.0 (qengine/qwen4-35b-a3b-single / -dual, 🐣, 2026-12-05). The ladder is the model
     # profile's evidenced levels; the default is high on both: llama.cpp's engine pair
     # `by_model.default_when_unset` (that compose carries no effort knob by design) and the QEngine
-    # composes' REASONING_EFFORT; `off` is an engine spelling, not a rung. vLLM's day-0 Qwen4 image
-    # (vllm/qwen4-35b-a3b-single-fast, engine vllm-qwen4, 2026-12-06) serves the same id with REASONING_EFFORT high.
+    # composes' REASONING_EFFORT; `off` is an engine spelling, not a rung. vLLM
+    # (vllm/qwen4-35b-a3b-single-fast, engine vllm-stable since 2026-12-28) serves the same id with REASONING_EFFORT high.
     "qwen4-35b-a3b": (["low", "high", "xhigh"], "high", "llamacpp"),
     # thinkingcap-qwen4-35b-a3b: QEngine only (qengine/thinkingcap-qwen4-35b-a3b-*, 🐣, 2026-12-23): the model's
     # ladder plus the fold sources QEngine's Qwen4 path takes (medium -> high, minimal -> low, max -> xhigh; the engine
@@ -229,9 +229,9 @@ PER_ID_ENGINES = {
     "hy4-flash": {"strata-maya"},
     "hy4.1-flash": {"strata-maya"},
     "hy4-flash-iq2_ch": {"strata"},
-    "inkling-2-mini": {"qengine", "strata-maya", "vllm-inkling"},
+    "inkling-2-mini": {"qengine", "strata-maya", "vllm-stable"},
     "inkling-2-mini-sq-20": {"strata"},
-    "qwen4-35b-a3b": {"llama-cpp-local", "qengine", "strata-maya", "vllm-qwen4"},
+    "qwen4-35b-a3b": {"llama-cpp-local", "qengine", "strata-maya", "vllm-stable"},
     "thinkingcap-qwen4-35b-a3b": {"qengine"},
     "qwen4-35b-a3b-balanced": {"strata"},
     "qwen4-35b-a3b-ud-q4_k_xl": {"strata"},

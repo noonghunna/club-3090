@@ -19,7 +19,7 @@ install:
   # The pin's record: pin-current is what spec pins now; pin-earlier lists earlier pins, newest first (the first
   # is the rollback). docs/UPSTREAM.md's Pinned images table holds why it's pinned, not these.
   # Each bump's validation is its dated row in docs/UPSTREAM.md (Active follow-ups).
-  # pin-current: v0.36.0 · overlay-free · pinned 2026-12-28 (v0.35.0 skipped; torch 2.14.0+cu132, Python 3.14, so the FA2 FP8-KV sidecar is rebuilt in our fork; vllm-pr48375 steps aside, vllm#66234) · booted vllm/qwen38-27b-dual-ultrafast, vllm/qwen38-27b-dual-fast
+  # pin-current: v0.36.0 · overlay-free · pinned 2026-12-28 (v0.35.0 skipped; torch 2.14.0+cu132, Python 3.14, so the FA2 FP8-KV sidecar is rebuilt in our fork; vllm-pr48375 steps aside, vllm#66234) · booted vllm/qwen38-27b-dual-ultrafast, vllm/qwen38-27b-dual-fast, vllm/qwen38-27b-dual-max, vllm/qwen4-35b-a3b-single-fast, vllm/inkling-2-mini-dual-fast, vllm/inkling-2-mini-single-max, vllm/inkling-2-mini-single-fast
   # pin-earlier: v0.34.0 (2026-11-17); v0.33.0 (2026-11-10); v0.32.0 (2026-10-18, #1738); v0.31.0 (2026-10-06, #1570); v0.30.0 (2026-09-23); v0.29.0 (2026-09-12); v0.27.1 (2026-08-16); v0.25.1 (2026-07-16, #682)
   spec: vllm/vllm-openai:v0.36.0
 min_sm: 7.5
@@ -40,6 +40,12 @@ supported_model_families:
                           # overlays refuse v0.34.0) and held on v0.33.0 by a literal image line; it ran
                           # PP=2 on 64 GB cards with model-specific overlays from its compose (patches.yml,
                           # qwen4exp-* rows); the engine stays overlay-free (#1736).
+  - qwen4-moe             # Qwen4-35B-A3B (Qwen4MoeForConditionalGeneration, vllm-project/vllm#71659), native since
+                          # v0.36.0; vllm/qwen4-35b-a3b-single-fast moved here from the day-0 image's engine
+                          # (vllm-qwen4, archived) on 2026-12-28.
+  - inkling2-loop-moe     # Inkling-2-Mini (Inkling2LoopForConditionalGeneration; vllm-project/vllm#69028, on sm_8x
+                          # #69165 and #70581), native since v0.35.0; the vllm/inkling-2-mini-* slugs moved here from
+                          # club-3090's own image (vllm-inkling, archived) on 2026-12-28.
   - nemotron-h-puzzle-moe   # Nemotron-3 Puzzle 75B-A9B (NemotronHPuzzleForCausalLM, hybrid
                             # Mamba2+attn MoE) — arch aliases to the NemotronH loader (registered
                             # in v0.24.0 + v0.25.0; NVIDIA card tested v0.20.0). UNVERIFIED on-rig
@@ -71,6 +77,7 @@ supported_drafters:
   # stock vLLM since v0.28.0 (vllm#52816; in this pin since v0.29.0, when the
   # vendored vllm-dflash2-backport row was retired); used by the qwen3.8 DFlash2 composes.
   - dflash
+  - dspark                # Inkling-2-Mini's own DSpark block drafter (mtp.safetensors), vLLM's dspark method
 supported_weight_formats:
   - bf16
   - fp16
@@ -149,9 +156,40 @@ effort:
         claim: the same template's thinking-off rendering, probed through that
         twin (chat_template_kwargs enable_thinking:false turns thinking off);
         the engine feeds it enable_thinking=false (the engine evidence below).
+    qwen4-35b-a3b:
+      default_when_unset: high
+      supports_none: true
+      maps: {medium: high, minimal: low, max: xhigh}
+      evidence: >-
+        vLLM's native Qwen4 renderer (rust/src/chat/src/renderer/qwen4/encoding.rs
+        at v0.36.0): only xhigh | high | low | off are accepted (none = off),
+        anything else is an error, an unset effort is high, and an
+        enable_thinking that contradicts the effort is rejected. The compose
+        passes one control per mode ({"reasoning_effort": "<level>"} or "off")
+        and --reasoning-effort-map {"medium":"high","minimal":"low","max":"xhigh"},
+        which rewrites a request's top-level reasoning_effort but not its
+        chat_template_kwargs. Its frontend is the Rust one
+        (VLLM_USE_RUST_FRONTEND=1), so the engine evidence below, on the Python
+        path, doesn't apply to it.
+    inkling-2-mini:
+      default_when_unset: high
+      # `none` reaches the template as 0.0, which is not off: it reasoned more than minimal (450 against 116
+      # tokens on the code probe). Nothing switches reasoning off.
+      supports_none: false
+      maps: {max: xhigh}
+      evidence: >-
+        The checkpoint's chat_template.jinja: an unset reasoning_effort is 0.9
+        (high), and max and xhigh are both 0.99; none is 0.0, which the
+        2026-11-21 wire probe measured reasoning more than minimal and low
+        (models/inkling-2-mini.yml effort.evidence). The composes pass
+        REASONING_EFFORT (default high) as --default-chat-template-kwargs,
+        which a request's own chat_template_kwargs or top-level
+        reasoning_effort overrides (vLLM renderers/params.py with_defaults:
+        merge_kwargs(defaults, request), request wins).
   evidence: >-
-    The three listed models are exactly the ones whose model profile cites that
-    template contract. The engine's other models are NOT listed: their
+    The first three listed models are the ones whose model profile cites the
+    Qwen3.8 template contract; qwen4-35b-a3b has vLLM's own renderer and
+    inkling-2-mini its checkpoint's template. The engine's other models are NOT listed: their
     template's default and clamps were never read, so they get no fold facts
     rather than Qwen's.
     Engine-wide (off_switch / supports_none): the wire accepts a top-level
