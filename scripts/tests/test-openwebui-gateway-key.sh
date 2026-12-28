@@ -11,6 +11,8 @@
 # `${LITELLM_MASTER_KEY:-sk-litellm-master-key}` — the gateway's key from the settings,
 # else its public default — and must reach compose the way the gateway's own does:
 # through gpu-mode's per-call settings file (sudo strips the environment).
+#   0. `owui-register.sh 4000`, which setup-ai-studio.sh runs on an existing volume,
+#      hands Open WebUI that key too, and only for the gateway's port.
 #   1. `docker compose config` renders the stored key into OPENAI_API_KEYS, paired with
 #      the gateway URL; nothing stored → the public default; OWUI_OPENAI_API_KEYS
 #      still overrides the whole list.
@@ -33,13 +35,47 @@ bad() { echo "  ✗ $1" >&2; fail=1; }
 DEFAULT="sk-litellm-master-key"
 KEY="test-key-$(printf '%s' "$$-$RANDOM" | md5sum | cut -c1-24)"
 unset LITELLM_MASTER_KEY HF_TOKEN OWUI_OPENAI_API_KEYS OWUI_OPENAI_API_BASE_URLS   # a real token in this shell stays out of anything resolved here
+CFG="$T/cfg"; mkdir -p "$CFG"; printf 'LITELLM_MASTER_KEY=%s\n' "$KEY" > "$CFG/secrets.env"; chmod 600 "$CFG/secrets.env"
+
+# ── 0. owui-register.sh 4000 (setup-ai-studio.sh, or by hand) ─────────────────
+# It writes the connection's key into Open WebUI's database, replacing a different one,
+# so a placeholder here disconnected a gateway that worked. Needs no docker: a shim
+# answers as a running Open WebUI and records the key the script hands to it.
+echo "0. scripts/lib/owui-register.sh"
+mkdir -p "$T/regbin"
+cat > "$T/regbin/docker" <<'EOF'
+#!/usr/bin/env bash
+case "$*" in
+  "ps --format {{.Names}}") echo open-webui ;;
+  *".webui_secret_key"*)    echo test-secret ;;
+  "exec -i -e CLUB_ENGINE_API_KEY open-webui python3 - "*) cat >/dev/null; printf '%s' "${CLUB_ENGINE_API_KEY-<unset>}" > "$REG_OUT" ;;
+  *) echo "unexpected: docker $*" >&2; exit 1 ;;
+esac
+EOF
+chmod +x "$T/regbin/docker"
+# registered <config dir> <port> [VAR=val] → the key owui-register.sh hands to Open WebUI
+registered() {
+  local cfg="$1" port="$2"; shift 2; rm -f "$T/reg-key"
+  env -u CLUB_ENGINE_API_KEY CLUB3090_CONFIG_DIR="$cfg" REG_OUT="$T/reg-key" PATH="$T/regbin:$PATH" "$@" \
+    bash "$ROOT/scripts/lib/owui-register.sh" "$port" > "$T/reg.log" 2>&1
+  cat "$T/reg-key" 2>/dev/null || echo "<not called>"
+}
+got="$(registered "$CFG" 4000)"
+[[ "$got" == "$KEY" ]] && ok "the gateway is registered with its stored key" || bad "gateway registered with '${got//$KEY/<key>}': $(tail -2 "$T/reg.log")"
+command grep -qF "$KEY" "$T/reg.log" && bad "owui-register.sh printed the key"
+got="$(registered /nonexistent/club-3090-test-config 4000)"
+[[ "$got" == "$DEFAULT" ]] && ok "nothing stored → the gateway's public default" || bad "nothing stored, but registered with '$got'"
+got="$(registered "$CFG" 4000 CLUB_ENGINE_API_KEY=given-by-the-caller)"
+[[ "$got" == given-by-the-caller ]] && ok "a key the caller passes wins" || bad "the caller's key was replaced"
+got="$(registered "$CFG" 8090)"
+[[ "$got" == "<unset>" ]] && ok "no other port gets the gateway's key" || bad "port 8090 was handed '${got//$KEY/<key>}'"
+
 if ! docker compose version >/dev/null 2>&1; then
-  echo "test-openwebui-gateway-key: SKIP (docker compose not available)"; exit 0
+  echo "test-openwebui-gateway-key: legs 1-2 SKIPPED (docker compose not available)"; exit "$fail"
 fi
 REAL_DOCKER="$(command -v docker)"
 PROJECT="c3test-owui-$$-$RANDOM"
 
-CFG="$T/cfg"; mkdir -p "$CFG"; printf 'LITELLM_MASTER_KEY=%s\n' "$KEY" > "$CFG/secrets.env"; chmod 600 "$CFG/secrets.env"
 # render <dir> <env file> → "<OPENAI_API_BASE_URLS>\n<OPENAI_API_KEYS>"
 render() {
   (cd "$1" && env -u LITELLM_MASTER_KEY docker compose -p "$PROJECT" --env-file "$2" -f docker-compose.yml config --format json 2>/dev/null) \
@@ -106,5 +142,5 @@ out="$(CLUB3090_CONFIG_DIR="$CFG" CLUB3090_DIR="$C" STUB_OUT="$T/owui-keys" PATH
   || bad "gpu-mode's open-webui start rendered OPENAI_API_KEYS='$(sed "s/$KEY/<key>/" "$T/owui-keys" 2>/dev/null)' — $(tail -3 <<<"$out")"
 [[ "$out" != *"$KEY"* ]] || bad "gpu-mode printed the key"
 
-[ "$fail" -eq 0 ] && echo "test-openwebui-gateway-key: ok (OPENAI_API_KEYS = the stored gateway key, else its default; override wins; delivered through gpu-mode's settings file)"
+[ "$fail" -eq 0 ] && echo "test-openwebui-gateway-key: ok (OPENAI_API_KEYS = the stored gateway key, else its default; override wins; delivered through gpu-mode's settings file; owui-register.sh 4000 writes the same key)"
 exit "$fail"

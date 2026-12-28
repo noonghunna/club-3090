@@ -70,6 +70,20 @@ fi
 SECRET="$(docker exec "$OWUI" cat /app/backend/.webui_secret_key 2>/dev/null || true)"
 if [[ -z "$SECRET" ]]; then log "couldn't read OWUI secret key — skipping."; exit 0; fi
 
+# The LiteLLM gateway (:4000) wants its own key, and no caller has it at hand. Without
+# this it was registered with the placeholder below, which the gateway refuses, and a
+# connection that already had the right key was overwritten with it. Same value as
+# gpu-mode's _gateway_key: the stored key, else the public default. A key the caller
+# passes still wins.
+if [[ "$PORT" == 4000 && -z "${CLUB_ENGINE_API_KEY:-}" ]]; then
+  # shellcheck source=club-config.sh
+  . "$(dirname "$0")/club-config.sh"
+  while IFS=$'\t' read -r _name _ _value; do
+    [[ "$_name" != LITELLM_MASTER_KEY ]] || CLUB_ENGINE_API_KEY="$_value"
+  done < <(club_config_resolve "$(cd "$(dirname "$0")/../.." && pwd)" 2>/dev/null)
+  export CLUB_ENGINE_API_KEY="${CLUB_ENGINE_API_KEY:-sk-litellm-master-key}"
+fi
+
 # -e NAME (no value) copies the variable from this environment without putting it on a command line
 docker exec -i -e CLUB_ENGINE_API_KEY "$OWUI" python3 - "$SECRET" "$PORT" "$_OWNED_PORTS" <<'PY'
 import os, sys, sqlite3, hmac, hashlib, base64, json, urllib.request, urllib.error, time
@@ -132,7 +146,7 @@ for u, k in zip(urls, keys):
     kept_u.append(u); kept_k.append(k)
 
 # The launched engine's API key (Strata 0.2+ requires one), which switch.sh's wait_ready found
-# (scripts/lib/engine-auth.sh); engines without one keep the placeholder.
+# (scripts/lib/engine-auth.sh), or the gateway's (above); engines without one keep the placeholder.
 url_key = os.environ.get("CLUB_ENGINE_API_KEY") or "sk-noauth"
 added = rekeyed = False
 if url and url not in kept_u:
