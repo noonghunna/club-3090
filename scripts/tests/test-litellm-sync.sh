@@ -1124,8 +1124,8 @@ fi
 # so the gateway points at the model being loaded (a retryable 500 while it boots)
 # instead of going routeless (a terminal 400 on `live`). The name is a registry
 # placeholder (served_name → model id → booting-<port>) that the accurate render
-# at ready corrects. The route is PREPENDED so the `live` alias (which mirrors the
-# first route) points at the model being loaded.
+# at ready corrects. It renders first, so the `live` alias (which mirrors the first
+# route) points at the model being loaded (section 24).
 C3_LITELLM_FAKE_LIVE="" LITELLM_BOOTING_PORT=9999 bash "$SYNC" --no-restart --quiet
 got="$(routes)"
 live_count="$(tr ' ' '\n' <<< "$got" | command grep -cx live || true)"
@@ -1230,22 +1230,41 @@ else
   bad "optimistic route without the hint (got: $got)"
 fi
 
-# --- 22: primary-first ordering — BOOTING_PORT beats alphabetical --------------
-# switch.sh renders with LITELLM_BOOTING_PORT naming the engine being loaded;
-# that route must render FIRST so the alias mirror, the omp extension's
-# first-route read, and list-order consumers resolve to the current engine.
-# Regression: qwen3-4b@8092 sorted ahead of qwen4-35b-a3b@8233 by NAME, so
-# `live` silently served the voice model while QEngine was the live engine.
-LITELLM_BOOTING_PORT=8233 C3_LITELLM_FAKE_LIVE="8092=qwen3-4b,8233=qwen4-35b-a3b" bash "$SYNC" --no-restart --quiet
-[[ "$(route_field live litellm_params.api_base)" == "http://host.docker.internal:8233/v1" ]] \
-  && ok "BOOTING_PORT route renders first — the alias mirrors the live engine" \
-  || bad "primary-first: live -> $(route_field live litellm_params.api_base)"
+# --- 24: the model launched last renders first, so `live` names it ----------------
+# Routes used to render by model name alone, so with two models serving `live` went to
+# whichever sorts first: qwen3-4b on :8092 beat the qwen4-35b-a3b just launched on :8233.
+# Each step below renders over the previous step's file, like the real syncs do.
+two="8092=qwen3-4b,8233=qwen4-35b-a3b"
+want_live() { local got; got="$(route_field live litellm_params.api_base)"
+  [[ "$got" == "http://host.docker.internal:$1/v1" ]] && ok "$2" || bad "$2 (live -> ${got:-none}, want :$1)"; }
 
-# Without the env var the alphabetical order stands — no behaviour change.
-render "8092=qwen3-4b,8233=qwen4-35b-a3b"
-[[ "$(route_field live litellm_params.api_base)" == "http://host.docker.internal:8092/v1" ]] \
-  && ok "no BOOTING_PORT: alphabetical order unchanged (alias mirrors qwen3-4b)" \
-  || bad "no-env fallback: live -> $(route_field live litellm_params.api_base)"
+rm -f "$RUNTIME"; render "$two"
+want_live 8092 "nothing launched yet, no file to follow: ordered by name"
+LITELLM_BOOTING_PORT=8233 C3_LITELLM_FAKE_LIVE="8092=qwen3-4b" bash "$SYNC" --no-restart --quiet
+want_live 8233 "while :8233 loads beside a serving model, live names :8233"
+LITELLM_PRIMARY_PORT=8233 render "$two"
+want_live 8233 "once :8233 answers, live still names it"
+render "$two"
+want_live 8233 "a later sync that names no model (a key rotate, gpu-mode gateway) keeps it"
+if C3_LITELLM_FAKE_LIVE="$two" bash "$SYNC" --check --quiet; then
+  ok "--check agrees with the file the last launch rendered"
+else
+  bad "--check calls the file stale right after a render"
+fi
+render "8092=qwen3-4b"
+want_live 8092 "when :8233 stops, live moves to what still serves"
+# A boot that outlasts READY_TIMEOUT is rendered back to :8092 first, and the
+# post-ready waiter names :8233 when it finally answers.
+LITELLM_PRIMARY_PORT=8233 render "$two"
+want_live 8233 "a slow boot that comes up later gets live back"
+# LITELLM_PRIMARY_PORT only orders: a port the probe did not find gets no route.
+LITELLM_PRIMARY_PORT=8233 render "8092=qwen3-4b"
+if [[ "$(routes)" != *8233* && "$(routes)" != *qwen4-35b-a3b* ]]; then
+  ok "LITELLM_PRIMARY_PORT adds no route for a port that is not serving"
+else
+  bad "LITELLM_PRIMARY_PORT invented a route: $(routes)"
+fi
+want_live 8092 "and live stays on what serves"
 
 [[ $fail -eq 0 ]] && echo "test-litellm-sync: ok" || echo "test-litellm-sync: FAIL"
 exit $fail

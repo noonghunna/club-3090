@@ -23,7 +23,8 @@
 #      command instead of starting anything.
 #   4. switch.sh's REAL wait_ready() timeout branch, on a container that is still
 #      running, schedules the waiter and still exits 1.
-#   5. The --no-wait path calls schedule_post_ready_sync.
+#   5. The --no-wait path calls schedule_post_ready_sync, and the sync after a waited
+#      launch passes that model's port (so `live` keeps naming it).
 #   6. switch.sh's EXIT trap renders the gateway back to what serves on ANY
 #      failed exit — a crash or a boot that outlasts READY_TIMEOUT — and not on
 #      success; the timeout case prunes at the timeout, not deferred to the
@@ -68,8 +69,9 @@ case "$*" in
 esac
 EOF
 cp scripts/lib/post-ready-sync.sh "$tmp/lib/"
+# Each stub logs its arguments, and the port it was told is the model that just came up.
 for s in owui-register litellm-sync; do
-  printf '#!/usr/bin/env bash\necho "%s $*" >> "$STUB_DIR/calls"\n' "$s" > "$tmp/lib/$s.sh"
+  printf '#!/usr/bin/env bash\necho "%s $*${LITELLM_PRIMARY_PORT:+ primary=$LITELLM_PRIMARY_PORT}" >> "$STUB_DIR/calls"\n' "$s" > "$tmp/lib/$s.sh"
 done
 chmod +x "$tmp/bin/"* "$tmp/lib/"*
 export STUB_DIR="$tmp"
@@ -88,11 +90,11 @@ run_waiter() {   # run_waiter <args…>; sets RC and CALLS
 CURL_OK_AFTER=3 run_waiter --url http://localhost:8122/v1/models --container c1 --port 8122 --owui --interval 0
 check "1a: exit 0 once ready (got $RC)" test "$RC" -eq 0
 check "1b: OWUI registered on the port" test "$(sed -n 1p <<<"$CALLS")" = "owui-register 8122"
-check "1c: gateway synced, quietly" test "$(sed -n 2p <<<"$CALLS")" = "litellm-sync --quiet"
+check "1c: gateway synced, quietly, with this model's route first" test "$(sed -n 2p <<<"$CALLS")" = "litellm-sync --quiet primary=8122"
 check "1d: waited for the 3rd poll" test "$(cat "$tmp/curl.count")" -eq 3
 
 CURL_OK_AFTER=1 run_waiter --url http://localhost:8122/v1/models --container c1 --port 8122 --interval 0
-check "1e: without --owui only the gateway is synced" test "$CALLS" = "litellm-sync --quiet"
+check "1e: without --owui only the gateway is synced" test "$CALLS" = "litellm-sync --quiet primary=8122"
 
 # --- 2. failure paths: prune on stopped/timeout, leave-alone on gone -----------
 DOCKER_STATE=exited run_waiter --url http://localhost:8122/v1/models --container c1 --port 8122 --owui --interval 0
@@ -171,6 +173,17 @@ check "4d: waiter scheduled from the timeout branch (no --owui when off)" \
 # --- 5. the --no-wait path ---------------------------------------------------------
 check "5: --no-wait schedules the waiter after the launch" \
   command grep -qE '^\[\[ \$WAIT -eq 0 \]\] && schedule_post_ready_sync "\$\{VARIANT_CONTAINER\[\$VARIANT\]:-\}"' scripts/switch.sh
+
+# --- 5b. the sync after a waited launch names the model that just came up -----------
+# Run switch.sh's own block (extracted), so dropping the port there fails here: without
+# it, `live` goes back to whichever serving model sorts first by name.
+ready_block="$tmp/ready-sync.sh"
+awk '/^# LITELLM_PRIMARY_PORT keeps this model/ {on=1} on {print} on && /^fi$/ {exit}' scripts/switch.sh > "$ready_block"
+check "5b: switch.sh's ready sync was extracted" command grep -q 'litellm-sync.sh' "$ready_block"
+mkdir -p "$tmp/sw/lib"; cp "$tmp/lib/litellm-sync.sh" "$tmp/sw/lib/"
+rm -f "$tmp/calls"
+WAIT=1 READY_URL="http://localhost:8122/v1/models" bash -c "$(cat "$ready_block")" "$tmp/sw/switch.sh" >/dev/null 2>&1
+check "5c: it passes the port of the model that is up" test "$(cat "$tmp/calls" 2>/dev/null)" = "litellm-sync --quiet primary=8122"
 
 # --- 6. the EXIT trap prunes on a failed exit — crash OR timeout -----------------
 # The trap is defined in the main switch path (not an exported function), so

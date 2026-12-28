@@ -457,9 +457,10 @@ modelRoles:
   *notice* a switch.sh within ~2 seconds (the session move lands at the turn
   boundary). If the rig is down, the alias keeps its last registration and
   requests fail honestly at the gateway until a scene is back. With SEVERAL
-  different local models serving at once, the first route in the rendered
-  block wins — an arbitrary pick; point roles at `club/<id>` explicitly if you
-  care which one answers.
+  different local models serving at once, `live` names the one `switch.sh`
+  launched last (its route renders first), and keeps naming it until that one
+  stops or you launch another. Started some other way, they are ordered by
+  name; point roles at `club/<id>` explicitly if you care which one answers.
 
 - The rendered block also carries a `live` alias route mirroring the first
   serving route: omp's compaction and skill-compression dispatch bypass the

@@ -2224,8 +2224,11 @@ fi
 # the OWUI picker above. Independent of OWUI — API clients (aider/opencode/
 # agents) and the AI Studio path reach models through :4000, not the picker.
 # Never fails a launch: the model is already up and serving by this point.
+# LITELLM_PRIMARY_PORT keeps this model's route first, so `live` still names it when
+# another model is serving too.
 if [[ "$WAIT" -eq 1 ]]; then
-  bash "$(dirname "$0")/lib/litellm-sync.sh" --quiet || true
+  _primary_port="${READY_URL##*:}"; _primary_port="${_primary_port%%/*}"
+  LITELLM_PRIMARY_PORT="$_primary_port" bash "$(dirname "$0")/lib/litellm-sync.sh" --quiet || true
 fi
 if [[ -n "${CLUB_ENGINE_API_KEY:-}" ]]; then   # the engine wants its key (engine-auth.sh, in wait_ready)
   echo "[switch] done. Try:  curl -s -H \"Authorization: Bearer \$(docker inspect -f '{{range .Config.Env}}{{println .}}{{end}}' ${VARIANT_CONTAINER[$VARIANT]:-<container>} | sed -n 's/^API_KEY=//p')\" ${READY_URL%/v1/models}/v1/models | jq ."
