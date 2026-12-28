@@ -170,8 +170,8 @@ The shutdown saved the conversation (1.89 GB) in 11.8 s. The next start listed 1
 | `qengine/thinkingcap-qwen4-35b-a3b-dual` | the same weights | 8266 | as `qengine/qwen4-35b-a3b-dual-autoround`; 🐣 Incubating |
 | `qengine/nemochonk-nano-95b-a7b-multi3` | NemoChonk-Nano-95B-A7B (Mistral 5 Nano), Mistral's own `mistralai/NemoChonk-Nano-95B-A7B-Preview` as published (`mxfp4-fp8`, 63.3 GB) | 8261 | three cards, tensor parallel, every expert in VRAM; 32 slots, 262K context, MTP up to 5 drafts a step plus lookup drafts, vision; 🐣 Incubating |
 | `qengine/nemochonk-nano-95b-a7b-dual` | the same weights | 8260 | two cards with QEngine's two-card build: the least-used experts of each layer in host RAM (upstream 38 %); otherwise as the three-card slug; 🐣 Incubating |
-| `qengine/deepseek41-flash-1214-multi3` | DeepSeek-V4.1-Flash-1214, QEngine's own GGUF set `bpx03/DeepSeek-V4.1-Flash-1214-UD-IQ2_XXS-QEngine` (`qengine-ud-iq2xxs`, 343.7 GB with its DSpark drafter): Unsloth's UD-IQ2_XXS experts, the author's Q8_0 dense weights and Q6_K Engram tables | 8263 | three cards, the busiest experts in VRAM and the rest in pinned host RAM and on the CPU; 8 conversations taking turns, 262K context, DSpark drafts, bf16 K/V, text only; ~170 GB of host RAM; 75 / 91 tok/s narrative / code here; 🐣 Incubating, QEngine 2.5.0+ |
-| `qengine/deepseek41-flash-1214-multi4` | the same weights | 8264 | four cards (`DSV4_NC=4`, opt-in upstream; booted here on four real cards); more experts in VRAM, 76 / 102 tok/s narrative / code here; otherwise as the three-card slug; 🐣 Incubating |
+| `qengine/deepseek41-flash-1214-multi3` | DeepSeek-V4.1-Flash-1214, QEngine's own GGUF set `bpx03/DeepSeek-V4.1-Flash-1214-UD-IQ2_XXS-QEngine` (`qengine-ud-iq2xxs`, 343.7 GB with its DSpark drafter): Unsloth's UD-IQ2_XXS experts, the author's Q8_0 dense weights and Q6_K Engram tables | 8263 | three cards, the busiest experts in VRAM and the rest in pinned host RAM and on the CPU; 8 conversations taking turns, 262K context, DSpark drafts, bf16 K/V, images (QEngine 2.7.1+, with [one more file](#deepseek-1214-images)); ~170 GB of host RAM; 74 / 94 tok/s narrative / code here; 🐣 Incubating, QEngine 2.5.0+ |
+| `qengine/deepseek41-flash-1214-multi4` | the same weights | 8264 | four cards (`DSV4_NC=4`, opt-in upstream; booted here on four real cards); more experts in VRAM, 76 / 99 tok/s narrative / code here; ~172 GB of host RAM; otherwise as the three-card slug; 🐣 Incubating |
 | `qengine/muse-glimmer-1.5-30b-single` | Muse-Glimmer 1.5 30B, Meta's own `meta-models/Muse-Glimmer-1.5-30B-INT4` as published (`meta-qat-int4`, 16.05 GB) with its assistant `meta-models/Muse-Glimmer-1.5-30B-INT4-assistant` (`meta-qat-int4-assistant`, 1.75 GB) | 8267 | one card, everything in VRAM; 16 slots, 262K context, the assistant's DFlash2 drafts, images and video; 🐣 Incubating, QEngine 2.7.0+; 109 / 192 tok/s narrative / code here |
 | `qengine/muse-glimmer-1.5-30b-dual` | the same weights | 8268 | two cards, every layer shared over both; otherwise as the one-card slug; 207 / 366 tok/s narrative / code here; 🐣 Incubating |
 | `qengine/muse-glimmer-1.5-30b-multi3` | the same weights | 8269 | three cards, the most this engine uses; otherwise as the one-card slug; 285 / 489 tok/s here on 2.7.1 (145 / 237 on 2.7.0); 🐣 Incubating |
@@ -403,7 +403,16 @@ QEngine 2.5.0 adds DeepSeek-V4.1-Flash on an engine of its own (`src/models/dsv4
 - **Effort:** DeepSeek's 1 to 100: `low` 50, `high` 75 (the default), `max` 100, `medium` = high, `xhigh` = max (`server/dsv4_chat.py`); a request may send an integer. `ENABLE_THINKING=false` is the model's chat mode, without reasoning.
 - **Drafts:** the DSpark drafter has no depth setting: it verifies drafts while the product of their confidences stays at or above 0.5 (`--engine-args "--dspark-tau X"`), so `SPEC_N` isn't wired; `QE_EXTRA_ARGS=--no-dspark` turns drafting off. The DSV4 library has no draft counters (`qe_draft_stats`), so the server prints no `[stats] SpecDecoding metrics` line and verify-full's acceptance check skips on these slugs; `DSV4_STATS=1` prints the decode passes and tokens instead (here 3.2-3.5 tokens a pass on three cards, 3.1-3.3 on four).
 - **K/V:** bf16, the engine's compressed latent (`src/models/dsv4/load_cards.cuh`).
-- **Not on this model:** images, presence and frequency penalties, logprobs. Activation steering is passed through (your own vectors: hidden size 5120, layers 0..39; none included). Not wired here: `DSV4_EGMIRROR` (reflink copies of the Engram files; btrfs or XFS only).
+- <a id="deepseek-1214-images"></a>**Images (QEngine 2.7.1+):** the GGUF set holds the text model only, and `setup.sh` doesn't fetch the image encoder's weights: they are 0.97 GB inside DeepSeek's own 300 GB checkpoint, and no repo holds them as a file. QEngine's script, which the image ships, cuts them out (2.5 minutes here) and puts them beside `UD-IQ2_XXS/`, where both slugs find them. Once, with your own `MODEL_DIR`:
+
+  ```bash
+  SET=<MODEL_DIR>/deepseek-v4.1-flash-1214-qengine-gguf
+  docker run --rm -u "$(id -u):$(id -g)" -v "$SET:/set" --entrypoint python3 \
+    ghcr.io/bpx03/qengine:2.7.1-vision /app/tools/dsv4/get_vision.py /set/vision
+  ```
+
+  If it stops with an HTTP error (Hugging Face's CDN returns a 502 now and then), run it again: it writes nothing before it has everything. The file we tested is 970,634,280 bytes, SHA-256 `bbf2bf3fbd21bb03c9f80939252cd243bc0bd67412c898e61304279258d7705a`. With it in place the slugs start with images on; without it they start text only and the log says so (`[vision] image input off, text only: …`). `VISION=1` refuses to start without the file, `VISION=0` turns images off. An image takes up to 1,024 tokens of the prompt, and the encoder keeps about 0.7 GB of the first card.
+- **Not on this model:** presence and frequency penalties, logprobs. Activation steering is passed through (your own vectors: hidden size 5120, layers 0..39; none included). Not wired here: `DSV4_EGMIRROR` (reflink copies of the Engram files; btrfs or XFS only).
 - **Upstream on three RTX 3090s with P2P** (2.5.0 candidate build, `bench.sh`): 96 / 123 tok/s narrative / code, prefill 4,136 / 4,886 tok/s at 10K / 90K; 1M context found 2 of 2 facts; the club-3090 8-pack 128 / 150 thinking off, 135 thinking on.
 - **Here (2026-12-22, 230 W a card, the second start, `bench.sh` then verify-full on the same boot):**
 
@@ -413,6 +422,14 @@ QEngine 2.5.0 adds DeepSeek-V4.1-Flash on an engine of its own (`src/models/dsv4
   | `-multi4` | 76.12 / 101.90 tok/s | 2,484 / 3,135 tok/s | 7,783 of 15,360 | 8 pass, 0 fail, 4 n/a |
 
   A second boot of each: 74.42 / 91.48 and 77.92 / 98.93. Below upstream's 96 / 123: this rig's CPU has no AVX-512 (the CPU lane runs AVX2), and the engine warns that DSpark with this set's pack is not measured upstream; which one costs what is not isolated. The `REASONING_EFFORT` default reaches requests (the effort line opens the prompt: a request at the default effort reuses the cached prompt of one that sends none). Greedy output is not reproducible, from boot to boot or between two requests in one boot; the cause is not isolated. In chat mode the model got a two-step time sum wrong on 14 of 21 tries over seven boots, on three and four cards alike; with thinking on, every try was right.
+- **Here with images on (2026-12-28, QEngine 2.7.1, 230 W a card, the composes' defaults, `bench.sh` then verify-full):**
+
+  | Slug | Decode narrative / code | Prefill 10K / 90K | Experts in VRAM | verify-full |
+  |---|---|---|---|---|
+  | `-multi3` (GPUs 0-2) | 74.01 / 94.09 tok/s | 2,572 / 3,199 tok/s | 5,370 of 15,360 | 9 pass, 0 fail, 3 n/a, vision 4/4 |
+  | `-multi4` | 75.64 / 98.95 tok/s | 2,700 / 3,100 tok/s | 7,694 of 15,360 | 9 pass, 0 fail, 3 n/a, vision 4/4 |
+
+  Text speed is within the spread of the 2.6.1 boots above. A probe of our own (small text, a full-HD screenshot, a chart, counting, tall and wide pictures, photos, several pictures in order, pictures in earlier turns and in tool results, the Anthropic API, six requests at once, controls without a picture) got 23 of 23 on each slug. `MemAvailable` fell 168-169 GB on three cards and 169-171 GB on four over five boots.
 
 ### Muse-Glimmer 1.5 30B on one, two or three cards (`qengine/muse-glimmer-1.5-30b-single`, `-dual`, `-multi3`)
 

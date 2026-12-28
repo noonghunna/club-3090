@@ -5,9 +5,9 @@
 #              weight, 165.3 GB) with only header bytes changed (the set's file count, and the names of the tensors file
 #              1 holds in QEngine's types), the author's own conversion of the dense weights (Q8_0, 9.2 GB), the two
 #              Engram tables (Q6_K, 161.3 GB) and the DSpark drafter (8.0 GB)
-#   Engine:    QEngine 2.6.1 (bpx03), its DeepSeek-V4.1 engine (src/models/dsv4, build_dsv4/libqdsv4.so) in the
-#              author's own image ghcr.io/bpx03/qengine (the :vision image the engine profile pins; this model
-#              doesn't use its PyTorch)
+#   Engine:    QEngine 2.7.1 (bpx03), its DeepSeek-V4.1 engine (src/models/dsv4, build_dsv4/libqdsv4.so) in the
+#              author's own image ghcr.io/bpx03/qengine (the :vision image the engine profile pins: PyTorch for the
+#              image encoder). The model needs 2.5.0 or later, images 2.7.1
 #   Topology:  Four 3090s (DSV4_NC=4, opt-in upstream since 2.5): attention, the experts and the output head split over
 #              the cards, the busiest routed experts in each card's VRAM pool, every expert in pinned host RAM, the rest
 #              run by the CPU lane; the Engram rows are read from the GGUF files on disk while a prompt runs. GPU-to-GPU
@@ -16,7 +16,9 @@
 #   Drafter:   DSpark, the set's own draft model (dspark/, in VRAM); drafts are verified while the product of
 #              their confidences stays at or above 0.5 (--dspark-tau); QE_EXTRA_ARGS=--no-dspark turns it off
 #   KV:        bf16: the DSV4 engine's compressed K/V pool (src/models/dsv4/load_cards.cuh:184 at v2.6.1)
-#   Vision:    no — QEngine serves this model text only
+#   Vision:    yes, images, once their weights are on the disk (vision/vision.safetensors, 0.97 GB, one command below:
+#              setup.sh doesn't fetch it); without the file the slug starts text only and says so. DeepSeek's encoder
+#              runs on the first card (about 0.7 GB); VISION=0 turns it off
 #   Max ctx:   262144 (QE_EXTRA_ARGS="--max-ctx 1048576" up to 1M)
 #   Genesis:   none
 #   Status:    🐣 Incubating
@@ -31,24 +33,29 @@
 #              Upstream on three RTX 3090s with P2P (2.5.0 candidate build): 96 / 123, prefill 4,136 / 4,886. This
 #              rig's EPYC 7543 has no AVX-512, so the CPU lane runs its AVX2 kernels (same output, slower decode).
 #              Docker's default seccomp profile blocks io_uring, so the Engram rows are read with plain reads
-#              (upstream: barely slower on prose, ~10 % on prompts that read many rows). Text only; no presence or
-#              frequency penalty on this engine. One conversation decodes at a time (up to 8 take turns). The DSV4
+#              (upstream: barely slower on prose, ~10 % on prompts that read many rows). No presence or frequency
+#              penalty on this engine. One conversation decodes at a time (up to 8 take turns). The DSV4
 #              library reports no draft counters, so the server prints no SpecDecoding line and verify-full's drafter
 #              check skips; DSV4_STATS=1 prints the decode passes and tokens instead (here 3.1-3.3 tokens a pass).
 #              Greedy output is not reproducible, from boot to boot or between two requests in one boot (cause not
 #              isolated): in chat mode the model got a two-step time sum wrong on 14 of 21 tries over seven boots,
 #              three and four cards alike (164 / 170 / 173 / 185 / 193 for 191); with thinking on, every try was
 #              right. Not run here: verify-stress, soak, the 8-pack.
-#   Best for:  DeepSeek-V4.1-Flash-1214 on four cards (more experts in VRAM, ~10 % faster code), text only, with
-#              ~170 GB of free RAM
+#              With images on, on QEngine 2.7.1 (2026-12-28, 230 W, these defaults): 75.64 / 98.95 tok/s, prefill
+#              2,700 / 3,100, 7,694 experts in VRAM (7,783 on 2.6.1 without images), verify-full 9 pass / 0 fail with
+#              vision 4/4, and a probe of our own (small text, a screenshot, a chart, several pictures, earlier turns,
+#              tool results, six requests at once) 23 of 23.
+#   Best for:  DeepSeek-V4.1-Flash-1214 on four cards with images (more experts in VRAM, a bit faster code) and
+#              ~172 GB of free RAM
 # ---------------------------------------------------------------------------
-# CPU-Offload-Host-RAM-GB: 170
+# CPU-Offload-Host-RAM-GB: 172
 #   ⤷ MEASURED 2026-12-22 on four cards (decimal GB): MemAvailable fell 164 GB at ready (RSS 157.0 GiB: every
 #     routed expert pinned, 146.1 GiB in the engine's plan) and 165 GB at the lowest through bench.sh and
 #     verify-full (prompts to 90K tokens). The archive of idle conversations (QE_KV_ARCHIVE_GB, 32 GiB by
 #     default, lowered to what MemAvailable allows) held under 0.2 GB in those runs, so a busy server takes
 #     more. With less RAM the engine keeps fewer host copies of the experts and reads the rarest from the GGUF
-#     files: slower, not an out-of-memory kill.
+#     files: slower, not an out-of-memory kill. With images on (2.7.1, two boots, 2026-12-27/28): 168.6 and 171.2 GB
+#     at the lowest, hence 172.
 # Requires-min-vram-gb: 24
 # Requires-min-gpu-count: 4
 # Tensor-parallel: 4
@@ -63,12 +70,23 @@
 #   bash scripts/setup.sh qengine/deepseek41-flash-1214-multi4          # 343.7 GB, the set as published
 #   READY_TIMEOUT=1800 bash scripts/switch.sh --force qengine/deepseek41-flash-1214-multi4
 #
+# Images need one more file, once: vision/vision.safetensors, which no repo holds as a file. QEngine's script in the
+# image cuts its 0.97 GB out of DeepSeek's own checkpoint (deepseek-ai/DeepSeek-V4.1-Flash-1214, MIT) and puts it
+# beside UD-IQ2_XXS/, where both slugs find it. SET is the weights folder in your MODEL_DIR:
+#   SET=<MODEL_DIR>/deepseek-v4.1-flash-1214-qengine-gguf
+#   docker run --rm -u "$(id -u):$(id -g)" -v "$SET:/set" --entrypoint python3 \
+#     ghcr.io/bpx03/qengine:2.7.1-vision /app/tools/dsv4/get_vision.py /set/vision
+# If it stops with an HTTP error, run it again: it writes nothing before it has everything.
+#
 # Knobs (ours, mapped onto QEngine's flags and variables by the entrypoint below):
 #   ENABLE_THINKING   true (default) | false: --think 1 | 0, the default for requests that set none; false is
 #                     DeepSeek's chat mode (no reasoning)
 #   REASONING_EFFORT  high (default, 75 of DeepSeek's 1-100) | low (50) | medium (= high) | xhigh (= max) | max
 #                     (100): QE_REASONING_EFFORT, the default effort for requests that send none; a request's own
 #                     effort (a name, or an integer 1-100) wins
+#   VISION            auto (default) | 1 | 0: image input (OpenAI image_url, Anthropic image blocks). auto: --vision 1 when
+#                     vision/vision.safetensors is there, else text only with a line in the log; 1: refuse to start
+#                     without it; 0: --vision 0
 # The DSV4 engine's own settings, passed through when set (upstream docs/advanced.md → DeepSeek-V4.1-Flash):
 #   DSV4_NOP2P        set: never enable peer access (host-memory exchanges, static context reservation)
 #   DSV4_XRING        vram (default) | host: four cards with P2P only; host sends the decode exchanges through pinned
@@ -107,7 +125,7 @@
 #   This model: supported (hidden size 5120, layers 0..39, or one shared direction), no vector included: your own
 #                           only.
 # Sampling: the GGUF's defaults, temperature 1.0, top_p 1.0, for requests that send none. Not on this model:
-# images, logprobs, presence / frequency penalties.
+# logprobs, presence / frequency penalties.
 services:
   qengine-deepseek41-flash-1214-multi4:
     image: ${QENGINE_IMAGE:-ghcr.io/bpx03/qengine@sha256:8998bcbc838f8ba531ea266a497b472029c49376839938840cd090ad219442a2}
@@ -175,6 +193,7 @@ services:
       # our launch knobs, mapped onto QEngine's flags by the entrypoint below
       - ENABLE_THINKING
       - REASONING_EFFORT
+      - VISION
     entrypoint:
       - bash
       - -c
@@ -204,6 +223,30 @@ services:
         fi
         export QE_REASONING_EFFORT="$$_reff"
         echo "[reasoning] default reasoning_effort=$$_reff (QE_REASONING_EFFORT; a request's own effort wins)" >&2
+        # VISION (our knob) -> --vision 1|0: image input. The encoder's weights are a file of their own that setup.sh
+        # doesn't fetch, and the server refuses --vision 1 without it. So the default (auto) turns images on when the
+        # file is there and starts text only when it isn't; VISION=1 asks for images and stops without them.
+        _vis="$${VISION:-auto}"
+        case "$$_vis" in auto|1|0) : ;; *) echo "[vision] VISION='$$_vis' must be auto, 1 or 0" >&2; exit 1 ;; esac
+        _no=""
+        if [ "$$_vis" = 0 ]; then
+          _no="VISION=0"
+        elif [ ! -f /app/models/dsv4/vision/vision.safetensors ]; then
+          _no="no vision/vision.safetensors beside UD-IQ2_XXS/ (0.97 GB; one command fetches it: docs/engines/QENGINE.md, DeepSeek-V4.1-Flash-1214, Images)"
+        elif ! python3 -c 'import importlib.util, sys; sys.exit(importlib.util.find_spec("torch") is None)'; then
+          _no="this image has no PyTorch for the image encoder (engines/qengine.yml pins QEngine's :<release>-vision image, which has it)"
+        fi
+        if [ -z "$$_no" ]; then
+          _args+=(--vision 1)
+          echo "[vision] image input on (VISION=$$_vis)" >&2
+        elif [ "$$_vis" = 1 ]; then
+          echo "[vision] VISION=1, but $$_no." >&2
+          echo "[vision] Fix: the above, or VISION=0 for text only." >&2
+          exit 1
+        else
+          _args+=(--vision 0)
+          echo "[vision] image input off, text only: $$_no" >&2
+        fi
         # The engine library makes ~/.cache/qengine/locks 0755 whatever the umask; group-writable, the
         # lock files it leaves in the shared engine cache stay removable by the user.
         mkdir -p /root/.cache/qengine/locks && chmod g+w /root/.cache/qengine/locks

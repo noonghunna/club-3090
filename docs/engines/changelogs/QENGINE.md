@@ -362,7 +362,7 @@ Sections named here as "above" or "below" (Thinking and effort, Disk cache, Sett
   - three cards where one link is slow: the start measures each card's stores into two cards at once and into one, and a slow card sends to one card, which passes the data on (`GLIMMER_ROUTE`: 1, the default; 0 off; 2 always). Ours, [bpx03/QEngine#199](https://github.com/bpx03/QEngine/pull/199) and [#203](https://github.com/bpx03/QEngine/pull/203); where no card is slow, nothing changes;
   - cards of different size no longer stop with `unspecified launch failure` at prompts of about 200 tokens or more (upstream #201).
 - **DeepSeek-V4.1-Flash:**
-  - reads images with `--vision 1`: the encoder's weights are a separate 0.97 GB download, and it needs the `-vision` image, which we pin. Not wired in our slugs yet;
+  - reads images with `--vision 1`: the encoder's weights are a separate 0.97 GB download, and it needs the `-vision` image, which we pin. On by default in both our slugs from 2026-12-28, once the file is there ([QENGINE.md](../QENGINE.md#deepseek-1214-images));
   - runs on two cards as an experiment (`DSV4_NC=2`, about 170 GB of host RAM, the same as three cards; upstream on two RTX 3090s 98 / 65 tok/s code / prose). No slug here;
   - could stop right after a start with `unspecified launch failure`; fixed, and the cause was in 2.7.0 too. The fix leaves room for three experts fewer on the first card, so the same greedy request can give another text than on 2.7.0.
 - **Flash-Next and Qwen4:**
