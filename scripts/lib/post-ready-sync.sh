@@ -77,6 +77,6 @@ say "${URL} answers after $((SECONDS - start))s: syncing"
 if [[ "$OWUI" -eq 1 ]]; then
   bash "${LIB_DIR}/owui-register.sh" "$PORT" || say "owui-register failed (exit $?)"
 fi
-bash "${LIB_DIR}/litellm-sync.sh" --quiet || say "litellm-sync failed (exit $?)"
+LITELLM_PRIMARY_PORT="$PORT" bash "${LIB_DIR}/litellm-sync.sh" --quiet || say "litellm-sync failed (exit $?)"
 say "done"
 exit 0

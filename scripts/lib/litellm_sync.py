@@ -495,10 +495,10 @@ def add_booting_route(live: list[Live], variants: list[dict]) -> list[Live]:
     `booting-<port>`. A port can host several slugs (:8030 serves both
     gemma-4-31b and deepseek-v4-flash-0731), and naming it after either would
     advertise a model that is not the one loading — the same rule port_facts
-    follows: a fact the rows disagree on is not guessed. The route is PREPENDED
-    so the `live` alias (which mirrors the first route) points at the model
-    being loaded even when another deployment answers; it is a no-op once the
-    port answers (it is already in `live`)."""
+    follows: a fact the rows disagree on is not guessed. primary_port puts the
+    route first, so the `live` alias (which mirrors the first route) points at
+    the model being loaded even when another deployment answers; it is a no-op
+    once the port answers (it is already in `live`)."""
     port_s = os.environ.get("LITELLM_BOOTING_PORT", "").strip()
     if not (port_s.isascii() and port_s.isdigit()):
         return live
@@ -777,9 +777,35 @@ def route_api_key(key: str, root: str, port: int, warnings: list) -> "str | None
     return None
 
 
+def primary_port(live: list[Live], current: "str | None") -> "int | None":
+    """The port whose route renders first, which is the one `live` names.
+
+    LITELLM_PRIMARY_PORT is the model that has just come up (switch.sh and
+    post-ready-sync.sh set it once the port answers); LITELLM_BOOTING_PORT is the one
+    still loading (add_booting_route). It is a separate variable because it only
+    orders: it never adds a route for a port the probe did not find.
+
+    Every other render (a key rotate, `gpu-mode gateway`, a mode start, a sync run by
+    hand) names nobody, so it keeps the route that `current`, the file being replaced,
+    has first. Without that, the first such render would hand `live` back to whichever
+    model name sorts first. None when no candidate is serving: order by name."""
+    serving = {r.port for r in live}
+    for var in ("LITELLM_PRIMARY_PORT", "LITELLM_BOOTING_PORT"):
+        val = os.environ.get(var, "").strip()
+        if val.isascii() and val.isdigit() and int(val) in serving:
+            return int(val)
+    b = (current or "").find(BEGIN)
+    e = (current or "").find(END, b)
+    if b < 0 or e < 0:
+        return None
+    m = re.search(r"^\s+api_base:\s*http://host\.docker\.internal:(\d+)/", current[b:e], re.M)
+    return int(m.group(1)) if m and int(m.group(1)) in serving else None
+
+
 def render_block(live: list[Live], facts: "dict[int, dict] | None" = None,
                  root: str = "", warnings: "list | None" = None,
-                 taken: "set[str] | None" = None) -> tuple[str, int]:
+                 taken: "set[str] | None" = None,
+                 primary: "int | None" = None) -> tuple[str, int]:
     lines = [
         BEGIN.rstrip() + " — " + RUNTIME_MARKER + " ===",
         "  # Routes for endpoints that answered /v1/models at render time, plus the",
@@ -793,7 +819,10 @@ def render_block(live: list[Live], facts: "dict[int, dict] | None" = None,
     first: "list[str] | None" = None
     facts = facts or {}
     warnings = warnings if warnings is not None else []
-    for r in sorted(live, key=lambda t: (t.model, t.port)):
+    # The primary route first (primary_port), the rest by name: the alias mirror below,
+    # the omp extension and any other first-route reader then get the model that was
+    # launched last, not the one whose name sorts first.
+    for r in sorted(live, key=lambda t: (t.port != primary, t.model, t.port)):
         if r.model in seen:
             lines.append(f"  # ⚠️ '{r.model}' is also served on :{r.port}; keeping the first route only")
             continue
@@ -1108,9 +1137,11 @@ def main() -> int:
     reg_ports = {str(p) for p in ports}
     live_ports = {str(r[0]) for r in live}
 
+    cur = io.open(runtime, encoding="utf-8").read() if os.path.exists(runtime) else None
     warnings: list = []
     block, n_routes = render_block(live, port_facts(variants), a.root, warnings,
-                                   taken=local_route_names(a.root))
+                                   taken=local_route_names(a.root),
+                                   primary=primary_port(live, cur))
     for w in warnings:
         print(f"[litellm-sync] WARN: {w}", file=sys.stderr)
     out = (prune(src[:b], reg_ports, live_ports)
@@ -1118,7 +1149,6 @@ def main() -> int:
            + local_routes(a.root)
            + prune(src[e + len(END):], reg_ports, live_ports))
 
-    cur = io.open(runtime, encoding="utf-8").read() if os.path.exists(runtime) else None
     if a.check:
         if cur == out:
             log("runtime config is up to date")
