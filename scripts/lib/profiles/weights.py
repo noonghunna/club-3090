@@ -191,6 +191,8 @@ def _recipe(model_id: str, variant: str,
         "WEIGHT_SETUP_MODEL": model_id,
         "WEIGHT_SETUP_ENV": setup_env,
         "WEIGHT_MANUAL_NOTE": str(meta.get("manual_note") or ""),
+        # A script beside this one that setup.sh runs on the downloaded folder.
+        "WEIGHT_EXTRA_FETCH": str(meta.get("extra_fetch") or ""),
     }
 
 

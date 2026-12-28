@@ -16,8 +16,8 @@
 #   Drafter:   DSpark, the set's own draft model (dspark/, in VRAM); drafts are verified while the product of
 #              their confidences stays at or above 0.5 (--dspark-tau); QE_EXTRA_ARGS=--no-dspark turns it off
 #   KV:        bf16: the DSV4 engine's compressed K/V pool (src/models/dsv4/load_cards.cuh:184 at v2.6.1)
-#   Vision:    yes, images, once their weights are on the disk (vision/vision.safetensors, 0.97 GB, one command below:
-#              setup.sh doesn't fetch it); without the file the slug starts text only and says so. DeepSeek's encoder
+#   Vision:    yes, images, once their weights are on the disk (vision/vision.safetensors, 0.97 GB: setup.sh fetches
+#              it with the set); without the file the slug starts text only and says so. DeepSeek's encoder
 #              runs on the first card (about 0.7 GB); VISION=0 turns it off
 #   Max ctx:   262144 (QE_EXTRA_ARGS="--max-ctx 1048576" up to 1M)
 #   Genesis:   none
@@ -70,13 +70,10 @@
 #   bash scripts/setup.sh qengine/deepseek41-flash-1214-multi4          # 343.7 GB, the set as published
 #   READY_TIMEOUT=1800 bash scripts/switch.sh --force qengine/deepseek41-flash-1214-multi4
 #
-# Images need one more file, once: vision/vision.safetensors, which no repo holds as a file. QEngine's script in the
-# image cuts its 0.97 GB out of DeepSeek's own checkpoint (deepseek-ai/DeepSeek-V4.1-Flash-1214, MIT) and puts it
-# beside UD-IQ2_XXS/, where both slugs find it. SET is the weights folder in your MODEL_DIR:
-#   SET=<MODEL_DIR>/deepseek-v4.1-flash-1214-qengine-gguf
-#   docker run --rm -u "$(id -u):$(id -g)" -v "$SET:/set" --entrypoint python3 \
-#     ghcr.io/bpx03/qengine:2.7.1-vision /app/tools/dsv4/get_vision.py /set/vision
-# If it stops with an HTTP error, run it again: it writes nothing before it has everything.
+# Images need one more file, vision/vision.safetensors, which no repo holds: setup.sh cuts its 0.97 GB out of
+# DeepSeek's own checkpoint (deepseek-ai/DeepSeek-V4.1-Flash-1214, MIT) after the set and puts it beside UD-IQ2_XXS/,
+# where both slugs find it. For a set downloaded before that, or after a failed fetch, from the repo root:
+#   python3 scripts/lib/profiles/fetch_ds1214_vision.py <MODEL_DIR>/deepseek-v4.1-flash-1214-qengine-gguf
 #
 # Knobs (ours, mapped onto QEngine's flags and variables by the entrypoint below):
 #   ENABLE_THINKING   true (default) | false: --think 1 | 0, the default for requests that set none; false is
@@ -226,8 +223,8 @@ services:
         fi
         export QE_REASONING_EFFORT="$$_reff"
         echo "[reasoning] default reasoning_effort=$$_reff (QE_REASONING_EFFORT; a request's own effort wins)" >&2
-        # VISION (our knob) -> --vision 1|0: image input. The encoder's weights are a file of their own that setup.sh
-        # doesn't fetch, and the server refuses --vision 1 without it. So the default (auto) turns images on when the
+        # VISION (our knob) -> --vision 1|0: image input. The encoder's weights are a file of their own, which an
+        # older or interrupted download lacks, and the server refuses --vision 1 without it. So the default (auto) turns images on when the
         # file is there and starts text only when it isn't; VISION=1 asks for images and stops without them.
         _vis="$${VISION:-auto}"
         case "$$_vis" in auto|1|0) : ;; *) echo "[vision] VISION='$$_vis' must be auto, 1 or 0" >&2; exit 1 ;; esac
@@ -235,7 +232,7 @@ services:
         if [ "$$_vis" = 0 ]; then
           _no="VISION=0"
         elif [ ! -f /app/models/dsv4/vision/vision.safetensors ]; then
-          _no="no vision/vision.safetensors beside UD-IQ2_XXS/ (0.97 GB; one command fetches it: docs/engines/QENGINE.md, DeepSeek-V4.1-Flash-1214, Images)"
+          _no="no vision/vision.safetensors beside UD-IQ2_XXS/ (0.97 GB; to fetch it: python3 scripts/lib/profiles/fetch_ds1214_vision.py <MODEL_DIR>/deepseek-v4.1-flash-1214-qengine-gguf)"
         elif ! python3 -c 'import importlib.util, sys; sys.exit(importlib.util.find_spec("torch") is None)'; then
           _no="this image has no PyTorch for the image encoder (engines/qengine.yml pins QEngine's :<release>-vision image, which has it)"
         fi
