@@ -18,4 +18,4 @@ The slug's engine patches are the shared ones in `models/qwen3.8-27b/vllm/patche
 **Gone with the move to vLLM v0.36.0 (2026-12-28):** the four whole-file overlays of the retired `vllm-qwen4` engine. vLLM now has the
 int8 LM head (`--quantization-config` with a target on the head) and the input embedding in host memory (`--cpu-offload-params
 embed_tokens`) as options, and its own 3090 kernels for the hyper-connection mixers, which read the BF16 weights our int8 copy used
-to replace. The int8 kernel by lulakien that the overlays carried is still baked into the `vllm-inkling` image.
+to replace. 

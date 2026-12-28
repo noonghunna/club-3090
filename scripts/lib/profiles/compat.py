@@ -1882,13 +1882,11 @@ def fits(
     # overlay also targets sm_86, hence the sm_80 floor here.
     _fp8_ampere_floor = 8.0 if (effective_kv == "fp8_e4m3" and model.family == "qwen4exp") else 8.6
     _fp8w_ampere_kv = _fp8w_ampere_kv or _fp8_ampere_floor == 8.0
-    # vllm-inkling added 2026-11-21: its image (models/inkling-2-mini/vllm-inkling/image/) converts E4M3 in
-    # software on sm_8x (Triton has no fp8e4nv below SM89), validated on a 3090 through switch.sh on the pinned
-    # image 2026-11-22 (one card at 180K, FP8 KV pool 187,450 tokens, verify-full + verify-stress all pass).
-    # Keyed on the ENGINE, not the family: the image is what makes it work, and stock vLLM gates Inkling's FP8
-    # KV to SM12x. (Its weights key, nvfp4-mxfp8, also matches the nvfp4 prefix above, whose FlashInfer
-    # rationale doesn't apply to this model.)
-    _fp8w_ampere_kv = _fp8w_ampere_kv or (effective_kv == "fp8_e4m3" and engine.id == "vllm-inkling")
+    # vLLM's Inkling-2-Mini converts E4M3 in software on sm_8x (Triton has no fp8e4nv below SM89): club-3090's own
+    # image did from 2026-11-21 (engine vllm-inkling, archived), stock vLLM since vllm-project/vllm#70581, validated
+    # on a 3090 on vllm-stable v0.36.0 (2026-12-28). Keyed on the engine AND the family. (The model's weights key,
+    # nvfp4-mxfp8, also matches the nvfp4 prefix above, whose FlashInfer rationale doesn't apply to it.)
+    _fp8w_ampere_kv = _fp8w_ampere_kv or (effective_kv == "fp8_e4m3" and engine.id == "vllm-stable" and model.family == "inkling2-loop-moe")
     # strata-maya's maya-ik2 (Inkling-2-Mini, Project Maya v1.1.72 on) added 2026-11-23: its own CUDA kernels keep the
     # cache in E4M3 bytes on every card (IK2_KV=fp8, Maya's default: src/ik2/ik2_main.cu), validated on a 3090 through
     # switch.sh. Keyed on the engine AND the family: Maya's other engines (maya, maya-ds4, maya-mm3, maya-hy4) keep

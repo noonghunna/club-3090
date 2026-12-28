@@ -1,4 +1,8 @@
-# vllm-inkling-club3090 image
+# vllm-inkling-club3090 image (retired 2026-12-28)
+
+> **Retired.** Stock vLLM v0.36.0 runs Inkling-2-Mini on RTX 3090s, FP8 KV included, so the slugs moved to `vllm-stable` and the
+> engine `vllm-inkling` is archived ([VLLM_INKLING.md](../../../../docs/engines/VLLM_INKLING.md)). The recipe and the published
+> image stay for reference; the text below describes them as they were.
 
 `ghcr.io/noonghunna/vllm-inkling-club3090` runs [Inkling-2-Mini](https://huggingface.co/thinkingmachines/Inkling-2-Mini)
 on RTX 3090s (sm_86). It is vLLM's own Inkling image, `vllm/vllm-openai:inkling-2-mini`, with two changes. The

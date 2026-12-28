@@ -2,7 +2,7 @@
 
 A helper, not a test module (test-pytest-modules.sh runs only test_*.py). Guards that globbed
 models/*/vllm/compose/ skipped every vLLM-family compose kept under a derivative engine directory
-(vllm-inkling, vllm-lmcache, vllm-hyperqwen, bucko-vllm): the directory names the engine profile,
+(vllm-lmcache, vllm-hyperqwen, bucko-vllm): the directory names the engine profile,
 while scripts/lib/engine-kind.sh, the one classifier, names the family.
 
 The curated registry, not the local layer: a rig's gitignored profiles-local must not decide whether

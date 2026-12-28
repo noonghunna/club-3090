@@ -6,7 +6,7 @@
 # own images, 2026-10-20), and a rig build from a dirty or unpublished tree was seen labelled with the
 # wrong commit.
 #
-# For EVERY image recipe (models/*/*/image/build.sh: Project Maya, vllm-inkling, and whichever
+# For EVERY image recipe (models/*/*/image/build.sh: Project Maya, the retired vllm-inkling, and whichever
 # comes next), in a throwaway repo with its own bare "origin":
 #   0. the recipe has the IMAGE_PUSH_GUARD_ONLY seam (a recipe without it is a failure here,
 #      and is never run: it would really build) and at least two recipes are found; an image

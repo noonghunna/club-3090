@@ -19,7 +19,7 @@ status: incubating
 # The draft keeps a BF16 KV cache whatever the target's KV dtype.
 #
 # MEASURED 2026-11-21 on 2x RTX 3090 at 230 W (bench.sh, temperature 0.6 / top_p 0.95 / top_k 20), on the overlay
-# the vllm-inkling image bakes: two cards, 262K, BF16 KV: 113.98 / 164.07 wall tok/s narrative / code against 98.35 /
+# the retired vllm-inkling image baked: two cards, 262K, BF16 KV: 113.98 / 164.07 wall tok/s narrative / code against 98.35 /
 # 97.26 without it (+15.9% / +68.7%), acceptance length 2.83 over the bench. One card, 100K, FP8 KV: 87.39 / 129.16
 # (acceptance length 2.63). Two cards with DSpark need --max-num-seqs 8 (the sampler warm-up runs out of memory with
 # the default). The vLLM recipe: acceptance "depends on the prompts and the sampling temperature", and these were at

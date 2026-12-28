@@ -119,7 +119,7 @@ services:
               device_ids: ['${ESTATE_GPUS:-${CUDA_VISIBLE_DEVICES:-0}}']
               capabilities: [gpu]
     volumes:
-      # the official checkpoint, as the vllm-inkling slugs read it
+      # the official checkpoint, as the vLLM slugs read it
       - ${MODEL_DIR:-../../../../../../models-cache}/Inkling-2-Mini:/app/models/Inkling-2-Mini:ro
       # QEngine's INT8 dense weights and trained drafter, in a folder of their own
       - ${MODEL_DIR:-../../../../../../models-cache}/inkling-2-mini-qengine:/app/models/inkling-2-mini-qengine:ro

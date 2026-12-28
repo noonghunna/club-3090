@@ -1,62 +1,17 @@
-# vllm-inkling — vLLM's Inkling image, rebuilt to run Inkling-2-Mini on RTX 3090s
+# Inkling-2-Mini on vLLM
 
-**Engine id:** `vllm-inkling` · **Slug prefix:** `vllm/` · **Status of its slugs:** 🐣 Incubating · **Requires:** compute capability 8.6 exactly (RTX 3090 / 3090 Ti, A5000 class), one or two 24 GB cards
+**Engine id:** `vllm-stable` · **Slug prefix:** `vllm/` · **Status of its slugs:** 🐣 Incubating · **Requires:** compute capability 8.6 (RTX 3090 class; nothing else is tested), one or two 24 GB cards
 
 ## What it is
 
 [Inkling-2-Mini](https://huggingface.co/thinkingmachines/Inkling-2-Mini) is Thinking Machines' looped MoE with
 vision, shipped as one mixed NVFP4 + MXFP8 ModelOpt checkpoint (19.5 GB of weights plus its 0.64 GB DSpark
-drafter). vLLM published a launch image for it, `vllm/vllm-openai:inkling-2-mini`, which refuses anything below
-Hopper. Lowering that gate isn't enough: the image's compiled ops carry sm_100 code (plus Marlin's sm_80) only, so on
-a 3090 `moe_align_block_size` returns its buffers unwritten, with no error, and other ops fail at warm-up.
+drafter). Stock vLLM runs it on RTX 3090s since v0.35.0 (vllm#69028 and #69165), with FP8 KV since #70581, so the slugs run
+on the image the other vLLM slugs use; [VLLM.md](VLLM.md) is that engine's page, and this page holds what is specific
+to Inkling-2-Mini.
 
-This engine's image is that launch image (by digest) with two changes:
-- **`_C_stable_libtorch` and `_moe_C_stable_libtorch` rebuilt for sm_86**, from the vLLM source the image's Python
-  was built from (the Inkling PR head, `fc144315`);
-- **our `inkling2-sm86.diff` to `vllm/models/inkling2`**: sm_8x takes the existing SM12x and Hopper paths (no TMA,
-  the Triton conv/mix fallback, the Humming experts with BF16 activations), PDL is off below sm_90, the vision
-  encoder uses FlashAttention 2, and the FP8 (E4M3) KV cache is converted in software, because Triton has no
-  `fp8e4nv` below sm_89. From image r2 the diff also stores a few layers as int8 per output channel, quantized at
-  load (attention `qkvr`, the LM head, DSpark's Markov fold and draft layers): the code is from
-  lulakien/inkling2-mini-3090-recipe, and the freed memory goes to the KV pool.
-
-The recipe, the file-by-file diff table and the build checks are in
-[`models/inkling-2-mini/vllm-inkling/image/README.md`](../../models/inkling-2-mini/vllm-inkling/image/README.md).
-
-## Why we build it
-
-It is an exception to two rules, by maintainer decision (2026-11-21):
-- **Image provenance** ([ADDING_ENGINES.md](../ADDING_ENGINES.md), "CONTRACT — image provenance"): the image is ours,
-  and the diff is baked in rather than mounted, because the op libraries have to be rebuilt.
-- **Upstream first** for engine patches: the diff is ours.
-  [vllm#69165](https://github.com/vllm-project/vllm/pull/69165) does the same job on vLLM's `main`, which the launch
-  image predates ([UPSTREAM.md](../UPSTREAM.md) has both rows). From image r2 the diff also carries community code,
-  the int8 weights from lulakien/inkling2-mini-3090-recipe: a capacity and speed change, not a critical fix
-  (maintainer decisions 2026-11-27 to port it, 2026-11-28 to turn it on by default).
-
-**When the slugs leave it.** The two-card slug (BF16 KV) moves to `vllm-stable` once a release carries Inkling-2-Mini
-with sm_86 ops and vllm#69165. vLLM 0.35.0 is the first candidate: `main` has the model (vllm#69028) and builds its ops
-for 8.6 and 12.0. **The one-card slugs stay here, on FP8 KV, for now** (maintainer decision, 2026-11-22), rather than
-moving to BF16 at about half the context. Stock vLLM gates Inkling's FP8 KV to SM12x, and #69165's own software E4M3
-decode made prefill 3.6–8× slower than ours when we opened that gate (2026-11-21). So this engine outlives v0.35
-unless a release fixes both.
-
-## Image
-
-`ghcr.io/noonghunna/vllm-inkling-club3090`, tagged `:r<N>` (the recipe revision) and `:sha-<7>` (the recipe commit).
-The profile pins a digest. The maintainer builds it on the reference rig from master
-(`bash models/inkling-2-mini/vllm-inkling/image/build.sh`), boots one slug on that local image through `switch.sh`
-by the [one-slug rule](../NIGHTLY_BUMP_RUNBOOK.md#3-boot-one-slug-on-the-new-pin) (`bench.sh`, then `verify-full`),
-then pushes that same image with `build.sh --push`, because a build isn't reproducible bit for bit.
-`--push` refuses unless the image was built from the commit checked out, that commit is on `origin/master` and the
-recipe folder is clean, and it won't move a published tag. sm_86 cubins also run on sm_89 (RTX 40xx), but the
-slugs pin `supported_sm: [8.6]` because nothing on that architecture has been tested. A 5090 can't run it: the
-launch image's FlashAttention 2 library (used for vision) has sm_80 cubins only.
-
-**Bumping:** there's no upstream stream to follow. The image changes only when the recipe does (a fix to the diff,
-or a new launch image): bump `REV` in `build.sh`, merge, build from master, boot one slug by the
-[one-slug rule](../NIGHTLY_BUMP_RUNBOOK.md#3-boot-one-slug-on-the-new-pin) and run `bench.sh`, then `verify-full`, on it,
-push, and pin the new digest ([NIGHTLY_BUMP_RUNBOOK.md](../NIGHTLY_BUMP_RUNBOOK.md), "vllm-inkling").
+From 2026-11-21 to 2026-12-28 the slugs ran on an image club-3090 built, `vllm-inkling`, because vLLM's launch image
+refused anything below Hopper. "The retired image" below says what it did and what changed.
 
 ## Slugs
 
@@ -64,48 +19,66 @@ push, and pin the new digest ([NIGHTLY_BUMP_RUNBOOK.md](../NIGHTLY_BUMP_RUNBOOK.
 |---|---|---|---|
 | `vllm/inkling-2-mini-dual-fast` | 2 | 8226 | TP=2, 262K (the maintainer's cap), BF16 KV, DSpark 7 tokens, `--max-num-seqs 8` |
 | `vllm/inkling-2-mini-single-max` | 1 | 8227 | 240K, FP8 KV, no drafter, util 0.94 |
-| `vllm/inkling-2-mini-single-fast` | 1 | 8228 | 150K, FP8 KV, DSpark 7 tokens, util 0.94 |
+| `vllm/inkling-2-mini-single-fast` | 1 | 8228 | 142K, FP8 KV, DSpark 7 tokens, util 0.94 |
 
-The one-card slugs run `--max-num-batched-tokens 512 --max-num-seqs 2 --no-async-scheduling`: the sliding-window and
-conv-state caches reserve window plus in-flight tokens per request, so small batches are what leave room for the
-window. BF16 KV topped out at about 97K on one card on image r1. Every slug passes `--no-enable-extensible-kv-cache`,
-because vLLM 0.34's extensible KV cache holds back about 2.9 GiB a card on this model.
+**How the one-card windows fit.**
+- `--max-num-batched-tokens 512 --max-num-seqs 2 --no-async-scheduling`: the sliding-window and conv-state caches
+  reserve window plus in-flight tokens per request, so small batches are what leave room for the window.
+- FP8 KV: BF16 KV topped out at about 97K on one card.
+- The input embedding (0.86 GiB) stays in pinned host memory (`--cpu-offload-gb 1 --cpu-offload-params embed_tokens`).
+  On `single-max` that raises the memory for KV from 3.41 to 4.27 GiB, and speed doesn't change.
+- Every slug passes `--no-enable-extensible-kv-cache`, because vLLM's extensible KV cache held back about 2.9 GiB a card
+  on this model (vLLM 0.34).
 
-**Why not 262K on one card.** The one-card windows are the most that fits at util 0.94 on image r2 (2026-11-28):
-one 262K request needs 4.51 GiB of KV on `single-max` against 4.24 GiB there (vLLM's estimate: 244,480 tokens), and
-5.54 GiB on `single-fast`, whose drafter keeps its own KV in BF16, against 3.48 GiB (154,240 tokens). Util 0.95 would
-leave less than verify-stress's 1,024 MB of free VRAM (954 MB on `single-fast` at 160K). With the int8 weights off
-(`VLLM_INKLING_W8=`), the windows have to come back down to image r1's 180K and 100K.
+**Why not 262K on one card.** One 262K request needs 4.51 GiB of KV on `single-max` against 4.27 GiB there (vLLM's
+estimate: 246,656 tokens). `single-fast` has less room, because the drafter keeps its own KV in BF16. Util 0.95 left less
+than verify-stress's 1,024 MB of free VRAM on the old image.
 
-**Why BF16 on two cards:** with FP8 KV the same config was slower (105.80 / 158.25 against 113.98 / 164.07 on
-2026-11-21), and one verify-full request looped on both boots tried, token for token, because vLLM's default seed
-hands it the same sample. BF16 passes.
+**Why BF16 on two cards:** with FP8 KV the same config was slower on the old image's overlay (105.80 / 158.25 against
+113.98 / 164.07 on 2026-11-21), and one verify-full request looped on both boots tried. It hasn't been tried on stock vLLM.
 
 Measurements, with dates and settings, are in the compose headers and in [BENCHMARKS.md](../../BENCHMARKS.md)
 (Inkling-2-Mini).
 
 ## What club-3090 adds
 
+No engine patches. The composes add:
 - **Our launch knobs:** `SPEC_N` sets the DSpark depth (0, or `SPEC=off`, turns the drafter off) and
   `DRAFT_SAMPLE_METHOD` picks `probabilistic` (the default, vLLM's recipe) or `greedy`. `REASONING_EFFORT` becomes
   `--default-chat-template-kwargs`, the effort a request that sends none gets (`high` by default, the template's own).
   A request's own `chat_template_kwargs.reasoning_effort` or top-level `reasoning_effort` wins.
-  `VLLM_INKLING_W8` (image r2 on) picks the layers stored as int8 per output channel, quantized at load: `attn` (the
-  attention `qkvr` projection), `head` (the LM head, shared by the drafter), `markov` (DSpark's folded Markov head) and
-  `draft` (the draft layers). The composes default to all four; `VLLM_INKLING_W8=` keeps them bf16. The experts are
-  untouched. The code is from lulakien/inkling2-mini-3090-recipe (Apache-2.0), credited in the image README.
-  With it empty the one-card windows don't fit: set `MAX_MODEL_LEN` back to 180000 / 100000 as well.
 - **Our compose conventions** on vLLM's flags: internal port 8000, `BIND_HOST` / `ESTATE_PORT` / `ESTATE_CONTAINER`,
   the launcher's GPU choice, the restart knob, the cache mounts with the host GID and `umask 0002`, and on two cards
-  `detect_nvlink.sh` for the peer transport (it turned PCIe P2P on for the measured boots).
-- **The tooling contract:** it's a `type: vllm` profile, so `engine-kind.sh`, `verify-full`, `bench.sh` and
-  `health.sh` read it as vLLM. This vLLM returns reasoning in the `reasoning` field, which the harness reads since
-  #2132.
+  `detect_nvlink.sh` for the peer transport.
+
+## The retired image
+
+`ghcr.io/noonghunna/vllm-inkling-club3090` (engine `vllm-inkling`, archived; recipe in
+[`models/inkling-2-mini/vllm-inkling/image/`](../../models/inkling-2-mini/vllm-inkling/image/README.md)) was vLLM's launch
+image with its two op libraries rebuilt for sm_86 and a diff baked in. The launch image's compiled ops carried sm_100
+code (plus Marlin's sm_80) only, so on a 3090 `moe_align_block_size` returned its buffers unwritten, with no error. The
+one-card slugs were to stay on it until a release ran FP8 KV on sm_86 at full speed; v0.36.0 does.
+
+**What the move costs: about 10–12% decode on `dual-fast` and `single-max`, and 8,000 tokens of window on `single-fast`** (150,000 → 142,000),
+whose decode is within its run-to-run spread of the old image's.
+What it brings: faster prefill, most of all on one card, and no image of ours to maintain.
+
+The numbers, on the same RTX 3090s at 230 W (`bench.sh`, wall tok/s narrative / code; prefill at 10K / 90K, one-card 10K figures leave out one slow
+run in three, which both images show):
+
+| Slug | Old image r2 (2026-11-27) | Stock v0.36.0 (2026-12-28) |
+|---|---|---|
+| `dual-fast` | 138.2 / 207.1 · 5,817 / 4,454 · pool 327,414 | 124.6 / 185.3 · 5,855 / 4,630 · pool 312,246 |
+| `single-max` | 88.0 / 87.6 · 2,737 / 1,643 · pool 243,989 | 77.3 / 77.2 · 2,954 / 2,197 · pool 245,900 |
+| `single-fast` | 91.7 / 138.7 · 2,692 / 1,660 · pool 155,935 | 87.4 / 136.9 · 2,878 / 2,235 · pool 147,742 |
+
+The decode difference is the old image's int8 weights (`VLLM_INKLING_W8`: attention, the LM head and the drafter, on a
+community kernel from lulakien/inkling2-mini-3090-recipe). Stock vLLM reads those weights as BF16 and has no option for them on
+this model; the same image without them measured 76.7 / 76.4 on `single-max`. `VLLM_INKLING_W8` does nothing now.
 
 ## Known gaps
 
-- **Quality:** not measured (no 8-pack), and no soak. The int8 weights (on by default from image r2) rest on
-  lulakien's own check, MMLU 911 vs 908 in bf16, not on a measurement of ours.
+- **Quality:** not measured (no 8-pack), and no soak.
 - **Reasoning loops:** the model card warns of long reasoning loops, "particularly when debugging code", and
   recommends output-token and agent-turn limits. Cap `max_tokens` on agent traffic.
 - **Always reasons:** the template reads `reasoning_effort` (minimal … xhigh), not `enable_thinking`, and its

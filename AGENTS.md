@@ -99,7 +99,7 @@ If you're considering enabling a new Genesis env var by default in a shipped com
 ### Engine image pinning
 Pin an engine image when we vendor patches into the running container, or when its rolling tag has broken a release we had validated (llama.cpp, #187); otherwise track upstream's tag. Stock vLLM and SGLang pin a **release tag** (never `nightly-*`/`latest`: upstream purges them); everything else pins a **digest**.
 
-Bump a pin via a PR, never silently: `scripts/engine-pin-bump.sh <engine-id> <tag> --check` does the mechanical half and prints the judgment-half checklist, and [`docs/NIGHTLY_BUMP_RUNBOOK.md`](docs/NIGHTLY_BUMP_RUNBOOK.md) boots one slug (`bench.sh`, then `verify-full.sh`). Pin with the first vendored patch, unpin with the last (a stability pin outlives its patches). vLLM patches are volume-mounted into the pinned stock image, not baked (one exception: `vllm-inkling`).
+Bump a pin via a PR, never silently: `scripts/engine-pin-bump.sh <engine-id> <tag> --check` does the mechanical half and prints the judgment-half checklist, and [`docs/NIGHTLY_BUMP_RUNBOOK.md`](docs/NIGHTLY_BUMP_RUNBOOK.md) boots one slug (`bench.sh`, then `verify-full.sh`). Pin with the first vendored patch, unpin with the last (a stability pin outlives its patches). vLLM patches are volume-mounted into the pinned stock image, not baked.
 
 Why, the per-engine table (tag or digest, and which patches each carries) and the delivery model → [`docs/ADDING_ENGINES.md` → "CONTRACT — image pinning"](docs/ADDING_ENGINES.md#contract--image-pinning).
 

@@ -36,7 +36,8 @@ drafter patches apply as before. The upstream fixes behind the remaining patches
 
 **Newly in a release:** Qwen4 (`#71659`) and Inkling 2 Mini on RTX 3090s, with opt-in FP8 KV (`#69028`, `#69165`, `#70581`).
 `vllm/qwen4-35b-a3b-single-fast` moved to this image on 2026-12-28 ([VLLM_QWEN4.md](../VLLM_QWEN4.md)) and its engine
-`vllm-qwen4` is archived. The Inkling slugs stay on `vllm-inkling`.
+`vllm-qwen4` is archived. The three `vllm/inkling-2-mini-*` slugs moved the same day from the image club-3090 built for them,
+and `vllm-inkling` is archived; [VLLM_INKLING.md](../VLLM_INKLING.md) has the comparison.
 
 **Boots** (2026-12-28; two RTX 3090s with NVLink, 230 W a card, custom all-reduce off; each its own start through `switch.sh`,
 `bench.sh` first, then `verify-full`: all pass, vision 4/4 on the 27B slugs, no error lines, no restarts):
@@ -47,6 +48,9 @@ drafter patches apply as before. The upstream fixes behind the remaining patches
 | `vllm/qwen38-27b-dual-fast` (MTP) | 103.2 / 142.2 | 3,602 / 2,191 | 598,589 tokens (602,678 on v0.34.0) | 3.50 in the bench, 2.93 in verify-full |
 | `vllm/qwen38-27b-dual-max` (FP8 weights, MTP) | 84.2 / 107.0 | 1,746 / 1,318 | 281,765 tokens | 3.07 in the bench, 2.90 in verify-full |
 | `vllm/qwen4-35b-a3b-single-fast` (one card, MTP; vision off) | 180.0 / 228.2 | 7,416 / 7,254 | 205,506 tokens | 2.36 in the bench, 2.28 in verify-full |
+| `vllm/inkling-2-mini-dual-fast` (BF16 KV, DSpark) | 125.5 / 187.9 | 5,855 / 4,630 | 312,246 tokens | 2.63 in the bench, 2.75 in verify-full |
+| `vllm/inkling-2-mini-single-max` (one card, FP8 KV, no drafter) | 78.0 / 78.1 | 2,954 / 2,197 | 245,900 tokens | — |
+| `vllm/inkling-2-mini-single-fast` (one card, FP8 KV, DSpark) | 87.9 / 138.6 | 2,878 / 2,235 | 147,742 tokens | 2.67 in the bench, 2.95 in verify-full |
 
 There is no v0.34.0 bench of these slugs on these cards, so this is not a before and after.
 

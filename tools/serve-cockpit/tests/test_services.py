@@ -4855,11 +4855,11 @@ class TestServeOverrides:
     def test_engine_drafters_and_options(self):
         repo_root = Path(__file__).resolve().parents[3]
         cd = CockpitData(repo_root, runner=full_runner())
-        assert cd.engine_drafters("vllm-stable") == ["mtp", "mtp_assistant", "dflash"]
+        assert cd.engine_drafters("vllm-stable") == ["mtp", "mtp_assistant", "dflash", "dspark"]
         # beellama-local is retired (engines/_archived/): its deprecated slugs still read it
         assert "dflash" in cd.engine_drafters("beellama-local")
         d = cd.serve_override_defaults("vllm/dual", "org/Foo")
-        assert d["DRAFTER_OPTIONS"] == ["mtp", "mtp_assistant", "dflash"]   # engine-driven
+        assert d["DRAFTER_OPTIONS"] == ["mtp", "mtp_assistant", "dflash", "dspark"]   # engine-driven
         assert d["SPEC_METHOD"] == "mtp" and d["SPEC_N"] == "3"
 
 

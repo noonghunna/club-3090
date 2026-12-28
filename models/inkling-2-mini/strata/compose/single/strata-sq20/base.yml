@@ -14,7 +14,7 @@
 #              04ecd36f: Inkling-2-Mini-DFlash2-mix.safetensors 0.55 GB), its own weights folder, named to the engine
 #              with STRATA_INK_DFLASH2 (--draft dflash2). Without the file Strata starts with no drafter.
 #   KV:        FP8 by default (KV=fp8, kv_fmt 1: 8-bit, lossy; maintainer 2026-11-29, as on the one-card
-#              vllm-inkling slugs), the global layers' KV partly in mapped host RAM at this context (--kv-offload
+#              vLLM slugs), the global layers' KV partly in mapped host RAM at this context (--kv-offload
 #              auto). Against FP16 it keeps 107,008 tokens on the card instead of 57,600 and decodes 91.7 against
 #              81.5 tok/s on code and 42.3 against 19.1 at 90K deep, narrative 1-2% lower (2026-11-28, chunk 1024).
 #              Strata's own pick for Inkling with host KV offload is lossless FP16 (kv_fmt 0): KV=fp16 (or k8v8,
@@ -65,7 +65,7 @@
 #   Best for:  Inkling-2-Mini on ONE 3090 at the full 262K context, with vision
 # ---------------------------------------------------------------------------
 # Strata (github.com/Niko1221/Strata) runs Inkling-2-Mini on its own strata-inkling engine: see
-# docs/engines/STRATA.md. The other Inkling-2-Mini slugs are on vllm-inkling (../../../../vllm-inkling/).
+# docs/engines/STRATA.md. The other Inkling-2-Mini slugs are on vLLM (../../../../vllm/).
 #   bash scripts/switch.sh --force strata/inkling-2-mini-sq20-single
 # The SQ-20 folder is mounted read-only where Strata's setup looks for Inkling's files
 # (/data/Strata-data/models/inkling-2-mini): setup accepts files of the pinned size there and downloads

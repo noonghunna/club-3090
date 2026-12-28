@@ -146,7 +146,7 @@ PER_ID = {
     # Hy4.1-Flash on Strata (strata/hy41-flash-iq2ch-single, 🐣, 2026-12-26): Strata names the route after the build,
     # and its dialect folds minimal onto high too.
     "hy4-flash-iq2_ch": (["high", "low", "max", "medium", "minimal", "xhigh"], "high", "hy4"),
-    # inkling-2-mini: the probed ladder plus max, which every route (vllm-inkling and strata-maya, the same template) folds onto xhigh;
+    # inkling-2-mini: the probed ladder plus max, which every route (vLLM and strata-maya, the same template) folds onto xhigh;
     # the default is the composes' REASONING_EFFORT high, the template's own.
     "inkling-2-mini": (["minimal", "low", "medium", "high", "xhigh", "max"], "high", "inkling"),
     # inkling-2-mini-sq-20: Strata's own id for its SQ-20 build. The emit renders the model's ladder and the
@@ -229,7 +229,7 @@ PER_ID_ENGINES = {
     "hy4-flash": {"strata-maya"},
     "hy4.1-flash": {"strata-maya"},
     "hy4-flash-iq2_ch": {"strata"},
-    "inkling-2-mini": {"qengine", "strata-maya", "vllm-inkling"},
+    "inkling-2-mini": {"qengine", "strata-maya", "vllm-stable"},
     "inkling-2-mini-sq-20": {"strata"},
     "qwen4-35b-a3b": {"llama-cpp-local", "qengine", "strata-maya", "vllm-stable"},
     "thinkingcap-qwen4-35b-a3b": {"qengine"},
