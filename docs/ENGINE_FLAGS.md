@@ -8,6 +8,8 @@
 
 **§6 mainline re-read 2026-11-29** against commit `d9c3b985` (`master`, "Merge pull request #2177 from noonghunna/fix/effort-disclosure-b12774"), for the `llama-cpp-local` pin v1.1.0 (b12774). Only the mainline help and binary sources moved: every `[lcpp-help]` quote and `[lcpp-bin]` name in §6 was checked against the b12774 image, and its help was diffed against b12359's (the drift row in §7). Slug and compose counts in §6 are still the `e36e6d40` ones, not re-derived.
 
+**§5 re-read 2026-12-28** against commit `14509fbe` (`master`, "Merge pull request #2445 from noonghunna/pin/exllamav3-1.7.6"), for the `exllamav3` pin at TabbyAPI `263a7408`. Every `[tabby-help]` row and `[exl3-src]` name in §5 was checked against that image. The drift note compares TabbyAPI's own source at the two commits, because the 2026-11-16 image is no longer local. Slug counts were not re-derived.
+
 **ik_llama.cpp and beellama.cpp are out of the catalog** — every `ik-llama/*` and `beellama/*` slug is deprecated (ik has no engine profile; beellama retired 2026-07-27), so neither is tabled here; their 09-21 rows remain in this file's git history.
 
 **Section order.** §§1–7 keep their 2026-09-21 numbers (other pages cite §2 and §7). The four launcher-driven families added since then follow the summary as §§8–11; §7 covers them too.
@@ -41,9 +43,10 @@ Every help dump was run as `docker run --rm --network none --entrypoint <binary>
 | `[vllm-probe 0.33]` | `make_arg_parser(FlexibleArgumentParser()).parse_args([...])` inside the v0.33.0 image, with a bogus flag as the negative control (rejected, exit 2) |
 | `[sgl-help 0.5.23]` | `python3 -m sglang.launch_server --help`, image `lmsysorg/sglang:v0.5.23` (the `sglang-stable` pin) |
 | `[sgl-help 0.5.20]` | same, `lmsysorg/sglang:v0.5.20` (the 09-21 pin, local) — drift notes only |
-| `[tabby-help 4728158]` | `python3 main.py --help`, image `ghcr.io/theroyallab/tabbyapi@sha256:4d5484ee…` (the `exllamav3` pin: tabbyAPI `47281587`, exllamav3 1.6.7) |
+| `[tabby-help 263a7408]` | `python3 main.py --help`, image `ghcr.io/theroyallab/tabbyapi@sha256:c195d124…` (the `exllamav3` pin: tabbyAPI `263a7408`, exllamav3 1.7.6) |
+| `[tabby-help 4728158]` | same, the 2026-11-16 pin `ghcr.io/theroyallab/tabbyapi@sha256:4d5484ee…` (tabbyAPI `47281587`, exllamav3 1.6.7; no longer local) — drift notes only |
 | `[tabby-help 09-21]` | same, the 09-21 pin `ghcr.io/noonghunna/tabbyapi-club3090@sha256:87490d21…` (local) — drift notes only |
-| `[exl3-src 1.6.7]` | `grep` over the pinned image's `exllamav3` package (env-var names only) |
+| `[exl3-src 1.7.6]` | `grep` over the pinned image's `exllamav3` package (env-var names only) |
 | `[lcpp-help b12774]` | `llama-server --help`, image `ghcr.io/ggml-org/llama.cpp@sha256:207146b5…` (the `llama-cpp-local` pin = release v1.1.0, `server-cuda-v1.1.0`, build 12774, commit `171527522`) |
 | `[lcpp-help b12359]` | same, the previous pin `ghcr.io/ggml-org/llama.cpp@sha256:a8cf841e…` (`v1.0.0-b12359-b1b770d`, local) — drift notes only |
 | `[lcpp-help b10920]` | same, the 09-21 pin `ghcr.io/ggml-org/llama.cpp@sha256:6ac92152…` (local) — drift notes only |
@@ -235,27 +238,27 @@ Script-body artefacts excluded: `--tensor-parallel-size 2` (×23) is the argumen
 
 ## 5. exllamav3 (TabbyAPI) — 2 registered slugs, 1 engine id
 
-Both `🐣 Incubating` (`exllamav3/qwen38-flash-next-dual-exl3-305-cpumoe`, `-405-cpumoe`). The pin moved from our own `tabbyapi-club3090` build to theroyallab's official `ghcr.io/theroyallab/tabbyapi@sha256:4d5484ee…` (`:cu13`, tabbyAPI `47281587`, exllamav3 1.6.7; pinned 2026-11-16, not booted here — no EXL3 weights on the reference rig). `min_sm: 8.6`. TabbyAPI is config-file driven; the compose passes CLI overrides on top of `--override-preset safe_defaults`. Every flag below is in `[tabby-help 4728158]`. `registry.offload = cpu-moe-split`; `moe_cache = False`; no `mem_util`.
+Both `🐣 Incubating` (`exllamav3/qwen38-flash-next-dual-exl3-305-cpumoe`, `-405-cpumoe`). The pin is theroyallab's official `ghcr.io/theroyallab/tabbyapi@sha256:c195d124…` (`:cu13`, tabbyAPI `263a7408`, exllamav3 1.7.6; pinned 2026-12-28, not booted here: no EXL3 weights on the reference rig). Until 2026-10-30 it was our own `tabbyapi-club3090` build. `min_sm: 8.6`. TabbyAPI is config-file driven; the compose passes CLI overrides on top of `--override-preset safe_defaults`. Every flag below is in `[tabby-help 263a7408]`. `registry.offload = cpu-moe-split`; `moe_cache = False`; no `mem_util`.
 
-**Headline findings:** `--cpu-moe-split-experts` is no longer a bare default — `launcher-bash:resolve_cpu_moe_split` (#1373) exports `MOE_SPLIT` as a VRAM fit from the safetensors tensor table (switch.sh only; one calibration point per tier). **Drift `[tabby-help 09-21]` → `[tabby-help 4728158]` for flags we pass:** `--reasoning` now defaults to **True** (was False) and `--reasoning-start-token`/`--reasoning-end-token` and `--tool-format` to **auto** (were `<think>`/`</think>`/blank) — we pass all four explicitly, so nothing moved; `--autosplit-reserve` now treats a negative value as "exclude this GPU"; `--override-preset safe_defaults` applies temperature last. No flag we pass disappeared.
+**Headline findings:** `--cpu-moe-split-experts` is no longer a bare default — `launcher-bash:resolve_cpu_moe_split` (#1373) exports `MOE_SPLIT` as a VRAM fit from the safetensors tensor table (switch.sh only; one calibration point per tier). **Drift `[tabby-help 09-21]` → `[tabby-help 4728158]` for flags we pass:** `--reasoning` now defaults to **True** (was False) and `--reasoning-start-token`/`--reasoning-end-token` and `--tool-format` to **auto** (were `<think>`/`</think>`/blank) — we pass all four explicitly, so nothing moved; `--autosplit-reserve` now treats a negative value as "exclude this GPU"; `--override-preset safe_defaults` applies temperature last. No flag we pass disappeared. **Drift `[tabby-help 4728158]` → `[tabby-help 263a7408]`:** none on a flag we pass (names, defaults and help text are the same in TabbyAPI's `common/config_models.py` at both commits). Added, all unused by us: `--log-job-text`, `--served-model-name`, `--sparse-kv-sysmem-layers` (keeps sparse-attention KV layers in system RAM; it covers Qwen3.8-Flash-Next), `--shared-chunk-size`, `--prefill-cooldown`, `--inkling`, `--draft-cpu-moe-offload-layers`, `--draft-cpu-moe-split-experts`, `--draft-cpu-moe-threads` and `--disk-cache-write-interval`. Removed: the three `--seqlog*` flags, which we never passed.
 
 | Flag | Upstream status | Used by us | Hardware-gated? |
 |---|---|---|---|
-| `--cpu-moe-split-experts` | Routed experts per MoE layer computed on the CPU (default 0); splits *every* MoE layer, hot experts stay in VRAM; not with TP. `[tabby-help 4728158]` | 2/2 — `${MOE_SPLIT:-120}` (3.05 bpw), `${MOE_SPLIT:-256}` (4.05 bpw) | `launcher-bash:resolve_cpu_moe_split` — a fit, not a fraction. ⚠️ one calibration point per tier, so other rigs are labelled extrapolations at boot. Not in any injector. |
-| `--cpu-moe-threads` | Worker threads for CPU MoE; unset = library default. `[tabby-help 4728158]` | 2/2 — from `THREADS`, else `nproc/2` computed in the entrypoint | `launcher-bash:resolve_offload_threads` exports `THREADS=nproc/2`; the entrypoint computes the same floor. Measured good zone is an absolute ~24-32 (`docs/engines/EXLLAMAV3.md`) — CPU-keyed, not VRAM-keyed. |
-| `--gpu-split-auto` | Auto-allocate across GPUs (default True); ignored on 1 GPU. `[tabby-help 4728158]` | 2/2 — `LIT true` | `engine-auto` |
-| `--autosplit-reserve` | VRAM reserved when loading, MB per GPU (default 96 on GPU 0); a negative value excludes that GPU. `[tabby-help 4728158]` | 2/2 — `${RESERVE:-512}` `${RESERVE:-512}` (two entries) | `bare 24 GB` ⚠ — **two** list entries hard-code a 2-card rig; a 4-card rig gets no reserve on cards 2-3. |
-| `--cache-size` / `--max-seq-len` | KV cache size / max sequence length (tokens). `[tabby-help 4728158]` | 2/2 — `${CTX:-204800}` for both | `bare 24 GB` ⚠ (204800 is where it was left, not a ceiling) |
-| `--cache-mode` | KV quantization `k_bits,v_bits` 2-8, or legacy FP16/Q8/Q6/Q4. `[tabby-help 4728158]` | 2/2 — `${KV_TYPE:-Q4}` | `bare` |
-| `--chunk-size` | Prefill chunk size. `[tabby-help 4728158]` | 2/2 — `${CHUNK:-4096}` | `bare 24 GB` |
-| `--sysmem-kv-cache`, `--sysmem-recurrent-cache` | Host-RAM KV / recurrent-state caches (MB). `[tabby-help 4728158]` | 2/2 — `${SYSMEM_KV:-4096}`, `${SYSMEM_RECURRENT:-8192}` | Host RAM — `bare` |
-| `--ngram-ram` | Load the n-gram embedding table into system RAM (default False; PLE models only). `[tabby-help 4728158]` | 2/2 — `${NGRAM_RAM:-true}` | Host RAM (the `CPU-Offload-Host-RAM-GB` header gates it) |
-| `--vision-offload` | Keep vision weights in pinned host RAM, stream to GPU. `[tabby-help 4728158]` | 2/2 — `${VISION_OFFLOAD:-true}` | Host RAM — `bare` |
-| `--tensor-parallel` | TP on/off (default off). `[tabby-help 4728158]` | 2/2 — `LIT false` (autosplit, not TP) | Topology — hard-coded off by design |
-| `--draft-mode`, `--draft-num-tokens`, `--dynamic-draft` | Built-in MTP drafter; with dynamic draft, `--draft-num-tokens` is a ceiling. `[tabby-help 4728158]` | 2/2 — `mtp`, `SPEC_N` (default 4), `${DYNAMIC_DRAFT:-true}` | — |
-| `--backend exllamav3`, `--api-servers OAI`, `--disable-auth true`, `--host`, `--port 5000`, `--model-dir`, `--model-name`, `--override-preset safe_defaults` | `[tabby-help 4728158]` | 2/2 — `LIT` | — |
-| `--vision true`, `--tool-format qwen3_coder`, `--tool-calls-in-reasoning true`, `--reasoning`, `--reasoning-start-token`, `--reasoning-end-token`, `--start-in-reasoning auto` | `[tabby-help 4728158]` | 2/2 | — |
-| env `EXL3_MOE_PINNED_ARENA`, `EXL3_MOE_ARENA_HUGE`, `EXL3_MOE_ARENA_DEBUG` | read by `exllamav3/model/moe_cpu_host.py` / `config.py` `[exl3-src 1.6.7]` | 2/2 — pass-through, unset (the entrypoint checks `2m`/`1g` and reports hugepage state) | Host RAM — `bare` |
+| `--cpu-moe-split-experts` | Routed experts per MoE layer computed on the CPU (default 0); splits *every* MoE layer, hot experts stay in VRAM; not with TP. `[tabby-help 263a7408]` | 2/2 — `${MOE_SPLIT:-120}` (3.05 bpw), `${MOE_SPLIT:-256}` (4.05 bpw) | `launcher-bash:resolve_cpu_moe_split` — a fit, not a fraction. ⚠️ one calibration point per tier, so other rigs are labelled extrapolations at boot. Not in any injector. |
+| `--cpu-moe-threads` | Worker threads for CPU MoE; unset = library default. `[tabby-help 263a7408]` | 2/2 — from `THREADS`, else `nproc/2` computed in the entrypoint | `launcher-bash:resolve_offload_threads` exports `THREADS=nproc/2`; the entrypoint computes the same floor. Measured good zone is an absolute ~24-32 (`docs/engines/EXLLAMAV3.md`) — CPU-keyed, not VRAM-keyed. |
+| `--gpu-split-auto` | Auto-allocate across GPUs (default True); ignored on 1 GPU. `[tabby-help 263a7408]` | 2/2 — `LIT true` | `engine-auto` |
+| `--autosplit-reserve` | VRAM reserved when loading, MB per GPU (default 96 on GPU 0); a negative value excludes that GPU. `[tabby-help 263a7408]` | 2/2 — `${RESERVE:-512}` `${RESERVE:-512}` (two entries) | `bare 24 GB` ⚠ — **two** list entries hard-code a 2-card rig; a 4-card rig gets no reserve on cards 2-3. |
+| `--cache-size` / `--max-seq-len` | KV cache size / max sequence length (tokens). `[tabby-help 263a7408]` | 2/2 — `${CTX:-204800}` for both | `bare 24 GB` ⚠ (204800 is where it was left, not a ceiling) |
+| `--cache-mode` | KV quantization `k_bits,v_bits` 2-8, or legacy FP16/Q8/Q6/Q4. `[tabby-help 263a7408]` | 2/2 — `${KV_TYPE:-Q4}` | `bare` |
+| `--chunk-size` | Prefill chunk size. `[tabby-help 263a7408]` | 2/2 — `${CHUNK:-4096}` | `bare 24 GB` |
+| `--sysmem-kv-cache`, `--sysmem-recurrent-cache` | Host-RAM KV / recurrent-state caches (MB). `[tabby-help 263a7408]` | 2/2 — `${SYSMEM_KV:-4096}`, `${SYSMEM_RECURRENT:-8192}` | Host RAM — `bare` |
+| `--ngram-ram` | Load the n-gram embedding table into system RAM (default False; PLE models only). `[tabby-help 263a7408]` | 2/2 — `${NGRAM_RAM:-true}` | Host RAM (the `CPU-Offload-Host-RAM-GB` header gates it) |
+| `--vision-offload` | Keep vision weights in pinned host RAM, stream to GPU. `[tabby-help 263a7408]` | 2/2 — `${VISION_OFFLOAD:-true}` | Host RAM — `bare` |
+| `--tensor-parallel` | TP on/off (default off). `[tabby-help 263a7408]` | 2/2 — `LIT false` (autosplit, not TP) | Topology — hard-coded off by design |
+| `--draft-mode`, `--draft-num-tokens`, `--dynamic-draft` | Built-in MTP drafter; with dynamic draft, `--draft-num-tokens` is a ceiling. `[tabby-help 263a7408]` | 2/2 — `mtp`, `SPEC_N` (default 4), `${DYNAMIC_DRAFT:-true}` | — |
+| `--backend exllamav3`, `--api-servers OAI`, `--disable-auth true`, `--host`, `--port 5000`, `--model-dir`, `--model-name`, `--override-preset safe_defaults` | `[tabby-help 263a7408]` | 2/2 — `LIT` | — |
+| `--vision true`, `--tool-format qwen3_coder`, `--tool-calls-in-reasoning true`, `--reasoning`, `--reasoning-start-token`, `--reasoning-end-token`, `--start-in-reasoning auto` | `[tabby-help 263a7408]` | 2/2 | — |
+| env `EXL3_MOE_PINNED_ARENA`, `EXL3_MOE_ARENA_HUGE`, `EXL3_MOE_ARENA_DEBUG` | read by `exllamav3/model/moe_cpu_host.py` / `config.py` `[exl3-src 1.7.6]` | 2/2 — pass-through, unset (the entrypoint checks `2m`/`1g` and reports hugepage state) | Host RAM — `bare` |
 
 ---
 
@@ -407,6 +410,7 @@ Not hardware, but the same "we pass it — does the pinned engine still take it?
 | vLLM | `VLLM_ATTENTION_BACKEND` still unread; the 09-21 claim that the Nemotron compose also passes `--attention-backend` was wrong | §3d |
 | SGLang 0.5.20 → 0.5.23 | only additions on flags we pass, plus `fp4_e2m1` dropped from `--kv-cache-dtype` (unused) | §4 |
 | TabbyAPI | `--reasoning` default False → True; reasoning tokens and `--tool-format` default to auto (we pass all explicitly) | §5 |
+| TabbyAPI 47281587 → 263a7408 (exllamav3 1.6.7 → 1.7.6) | no flag or env we pass removed, renamed or re-defaulted; ten flags added (unused), `--seqlog*` removed (unused) | §5 |
 | llama.cpp b10920 → b12359 | `--port` default 8080 → 9931 (we pass 8080); mainline `--moe-cache-mib` / `--moe-cache-cpu-share` added (unused); `--no-mmap` users 1 → 0 | §6 |
 | llama.cpp b12359 → b12774 | no flag or env we pass removed, renamed or re-defaulted; `--spec-type` gained `draft-dflash2` / `draft-lilicorr`, and `--ui-agent` / `--ui-mcp-proxy-allow-private-urls` were added (all unused) | §6 |
 | llama.cpp b12774 → b12977 (release v1.1.1) | no flag or env we pass removed, renamed or re-defaulted (the Qwen4 arch landed in this window; `docs/engines/changelogs/LLAMA_CPP.md`) | §6 |

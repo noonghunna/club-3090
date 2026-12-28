@@ -112,13 +112,17 @@ file, 4.05 factors the vision tower into `vision_k6.safetensors`).
 | `…-405-cpumoe` (4.05bpw) | 48.53 | 62.94 | 1335.7 | — |
 
 The shipped container at its own config then (3.05bpw, 204800 ctx, Q4 KV, split 144 on
-exllamav3 1.5.0, `THREADS=28`), 2026-09-18. Since 2026-10-30 the pin is exllamav3 1.6.5, which
-fits this tier at split 104 on two 24 GB cards. It ships split 120 (23% of experts on the CPU,
-from 28%), which kept more VRAM free at a 195K-token prompt; that split hasn't been benched:
+exllamav3 1.5.0, `THREADS=28`), 2026-09-18. exllamav3 1.6.5, booted here on 2026-10-30, fits
+this tier at split 104 on two 24 GB cards. It ships split 120 (23% of experts on the CPU, from
+28%), which kept more VRAM free at a 195K-token prompt; that split hasn't been benched:
 
 | | narrative | code | TTFT |
 |---|---|---|---|
 | `…-305-cpumoe` | **61.60** (CV 0.6%) | **79.86** (CV 2.3%) | 279 / 311 ms |
+
+No pin after 1.6.5 has been booted here, today's 1.7.6 included: the EXL3 weights are no longer on
+the reference rig. The split is still the one measured on 1.6.5, so if a card runs out of memory on
+a long prompt, raise `MOE_SPLIT`.
 
 ⚠️ **No like-for-like venv-vs-container comparison has been run:** the two tables differ in
 context, KV mode and split. An earlier version of this page said the container was ~9% slower
@@ -222,8 +226,9 @@ On a RAM-constrained box, drop it and accept the latency.
 
 **Nothing of ours.** The pin is TabbyAPI's own image, `ghcr.io/theroyallab/tabbyapi:cu13`,
 which [theroyallab/tabbyAPI](https://github.com/theroyallab/tabbyAPI)'s CI builds from
-`docker/Dockerfile.cu13` on every push to main. The pinned digest is from `b1c2253`
-(2026-10-30) and carries `torch 2.11.0+cu130` and `exllamav3 1.6.5+cu132.torch2.11.0`.
+`docker/Dockerfile.cu13` on every push to main. The pinned digest is from `263a7408`
+(2026-12-27) and carries `torch 2.11.0+cu130` and `exllamav3 1.7.6+cu132.torch2.11.0`; earlier
+pins are listed in `scripts/lib/profiles/engines/exllamav3.yml` (`pin-earlier`).
 Zero patches, zero vendored overlays. The digest pin exists for reproducibility, not to
 protect patch hooks. Until 2026-10-30 we built `ghcr.io/noonghunna/tabbyapi-club3090`
 ourselves from the same Dockerfile (TabbyAPI @ `53da791`, exllamav3 1.5.0).
