@@ -373,7 +373,7 @@ Flags that are hardware-dependent in reality and hard-coded (or hard-tuned) in o
 | Maya (ds4) / (mm3) | `MAYA_TP=1` / `KV` refuses `fp8` | interconnect / FP8 is native on sm_89+ | nothing — chosen on PCIe 3090s / refused on every card |
 | QEngine | `QE_GPUS` (6, `LIT`) | it is the tensor-parallel width | nothing — the host-card choice reaches the container only through `device_ids` |
 | QEngine | `FLASH_MAX_SEQS=8` (Flash-Next `dual`) | slot state competes with the expert cache for VRAM | nothing: the engine lowers context to fit, not slots |
-| all | `THREADS` = `nproc/2` | CPU count (documented optimum is absolute 24-32) | `resolve_offload_threads` (a floor); Maya computes the same in-container |
+| all | `THREADS` = `nproc/2` | CPU count (documented optimum is absolute 24-32) | `resolve_offload_threads` (a floor); Maya computes the same in-container, and QEngine's DeepSeek slugs too, up to 24 |
 
 ### Injection reach, re-measured on `e36e6d40`
 

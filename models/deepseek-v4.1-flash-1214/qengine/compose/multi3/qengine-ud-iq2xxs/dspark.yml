@@ -108,8 +108,13 @@
 #                     <port> publishes them on 127.0.0.1:<port> (switch.sh adds the mapping); 0 turns it off
 #   QE_EXTRA_ARGS     more server flags, after ours: --max-ctx 1048576, --no-dspark, --route-margin 0.05,
 #                     --tier-reset (split on whitespace, quotes are not processed)
-#   QE_ENGINE_ARGS    DSV4 engine flags, passed as one --engine-args value: "--cpu-threads N" (24 by default,
-#                     pinned to CPUs 0..N-1)
+#   THREADS           the CPU lane's threads (--cpu-threads), pinned to CPUs 0..N-1. Default: the engine's own 24,
+#                     but never more than half the CPUs the container may use (nproc / 2, at least 1). The engine
+#                     alone starts 24 on any CPU: with fewer CPUs, several threads share one. Here on three cards (32 CPUs,
+#                     2026-12-28) 24 threads gave 74.05 / 90.55 tok/s narrative / code and 16 gave 69.59 / 83.02,
+#                     prompts at the same speed: with cores to spare, try THREADS=24
+#   QE_ENGINE_ARGS    more DSV4 engine flags, passed as one --engine-args value after ours, so they win: each is a
+#                     name and a value with a space between, e.g. "--reserve-gb 1.0 --dspark-tau 0.6"
 # Activation steering (upstream docs/advanced.md → Activation steering; off unless set): a control vector is added to,
 # or projected out of, the residual stream at chosen layers, per request ("steering": "<name>" | {"vector", "mode",
 # "scale", "layers"} | false). Vectors load at start:
@@ -187,6 +192,7 @@ services:
       # our launch knobs, mapped onto QEngine's flags by the entrypoint below
       - ENABLE_THINKING
       - REASONING_EFFORT
+      - THREADS
       - VISION
     entrypoint:
       - bash
@@ -246,7 +252,19 @@ services:
         mkdir -p /root/.cache/qengine/locks && chmod g+w /root/.cache/qengine/locks
         # Ours first, so a flag in QE_EXTRA_ARGS wins (the server takes the last one).
         export QE_EXTRA_ARGS="$${_args[*]} $${QE_EXTRA_ARGS:-}"
-        exec /usr/local/bin/qengine-entrypoint $${QE_ENGINE_ARGS:+--engine-args "$$QE_ENGINE_ARGS"}
+        # THREADS (our knob) -> --cpu-threads, the CPU lane's threads. Unset: the engine's own 24, but at most half
+        # the CPUs this container may use. The engine takes the last one, so a --cpu-threads in QE_ENGINE_ARGS wins.
+        _thr="$${THREADS:-}"; _src="THREADS"
+        if [ -z "$$_thr" ]; then
+          _src="default: 24, at most half of $$(nproc) CPUs"
+          _thr=$$(( $$(nproc) / 2 ))
+          [ "$$_thr" -ge 1 ] || _thr=1
+          [ "$$_thr" -le 24 ] || _thr=24
+        fi
+        case "$$_thr" in *[!0-9]*|0*) echo "[threads] THREADS='$$_thr' must be a whole number, 1 or more" >&2; exit 1 ;; esac
+        echo "[threads] --cpu-threads $$_thr ($$_src)" >&2
+        # One argument with =: a value that starts with -- would otherwise be read as a server flag.
+        exec /usr/local/bin/qengine-entrypoint --engine-args="--cpu-threads $$_thr$${QE_ENGINE_ARGS:+ $$QE_ENGINE_ARGS}"
     healthcheck:
       # The image has no curl. The container's own hostname, not loopback, so a bad bind
       # address can't look healthy.
