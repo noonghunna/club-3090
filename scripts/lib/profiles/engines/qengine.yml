@@ -1,6 +1,6 @@
 schema_version: 1
 id: qengine
-display_name: QEngine (bpx03's engines for Qwen3.8-27B and Qwen3.8-Flash-Next INT4 on RTX 3090s; the author's own image)
+display_name: QEngine (bpx03's C++/CUDA engines, one per model, tuned for RTX 3090s; the author's own image)
 type: qengine
 stability: experimental
 # The RTX 3090 is QEngine's supported, tuned card. From 1.3.4 its images also carry sm_89 (RTX 4090,
@@ -13,7 +13,7 @@ lineage:
   source: "https://github.com/bpx03/QEngine"
   source_ref: "6c62e6df7fdcff2eb86e2636c5f5825da7a6deab"
   chain: []
-  delta: "Independent C++/CUDA engines (libqengine.so for Qwen3.8-27B INT4 — RedHatAI's compressed-tensors W4A16 checkpoint and its MTP head — plus one library per model family: seven in the 1.7.3 image, of which club-3090 serves four, the 27B, Flash-Next, Inkling-2-Mini and Qwen4-35B-A3B; ~44k lines in src/), tuned for RTX 3090s with tensor parallel over PCIe, with its own Python server (OpenAI- and Anthropic-compatible APIs). Pinned to the image its author publishes (ghcr.io/bpx03/qengine)"
+  delta: "Independent C++/CUDA engines (libqengine.so for Qwen3.8-27B INT4 — RedHatAI's compressed-tensors W4A16 checkpoint and its MTP head — plus one library per model family: nine engines in the 2.7.1 image, of which club-3090 serves seven, the 27B, Flash-Next, Qwen4-35B-A3B, Inkling-2-Mini, NemoChonk-Nano-95B-A7B, Muse-Glimmer 1.5 and DeepSeek-V4.1-Flash; ~230k lines in src/), tuned for RTX 3090s with tensor parallel over PCIe, with its own Python server (OpenAI- and Anthropic-compatible APIs). Pinned to the image its author publishes (ghcr.io/bpx03/qengine)"
 image_env: QENGINE_IMAGE
 install:
   method: docker_image
@@ -253,19 +253,20 @@ effort:
 notes: >
   QEngine (github.com/bpx03/QEngine, Krzysztof Jagus): MIT License from 1.3.5.8; 1.3.5.7 and older
   (the pin-earlier images) were released under the PolyForm Noncommercial License 1.0.0, free for
-  non-commercial use only. The weights keep their own licences. An independent C++/CUDA engine
-  for one model on one kind of machine: Qwen3.8-27B INT4 (RedHatAI's compressed-tensors W4A16, plus its
-  MTP head) on three RTX 3090s with tensor parallel 3 over PCIe; the image builds the 27B, Flash-Next and GLM libraries for sm_86/89/120 and the Inkling, gpt-oss and DSV4 ones for sm_86 only. The author has
+  non-commercial use only. The weights keep their own licences. Independent C++/CUDA engines,
+  one per model, behind one server. The first one, and the main target, is Qwen3.8-27B INT4 (RedHatAI's
+  compressed-tensors W4A16, plus its MTP head) on three RTX 3090s with tensor parallel 3 over PCIe; the image
+  builds the 27B, Flash-Next, Qwen4, GLM, Mistral 5 and Glimmer libraries for sm_86/89/120 and the Inkling, gpt-oss and DSV4 ones for sm_86 only. The author has
   measured two cards (72-85% of the three-card throughput); one card is experimental (QE_MAX_SEQS 1-32, lowered at start to what fits; 1-4 keeps long context).
   GPU-to-GPU P2P is used when the driver grants it, else a slower path through host memory. FP8 KV up
   to 262,144 tokens a conversation, MTP and lookup drafts, continuous batching up to 32 sequences,
   prefix and KV reuse with a host-RAM archive, structured output, tool calls, thinking on/off with
   reasoning-effort levels. Serves on 8080 (/v1/chat/completions, /v1/models with owned_by "qengine",
   /v1/messages, /health), with a dashboard and Prometheus metrics on 9393; settings are QE_* variables
-  (QE_GPUS, QE_MAX_SEQS, QE_RESERVE_GB, QE_EXTRA_ARGS for server/app.py flags). From 1.3-rc4 a cross-turn
-  loop guard is on by default: after 3 identical (reply, tool result) turns in a row, the next turn gets a
+  (QE_GPUS, QE_MAX_SEQS, QE_RESERVE_GB, QE_EXTRA_ARGS for server/app.py flags). From 1.3-rc4 it has a cross-turn
+  loop guard, on by default for every model until 2.5.0 and from 2.6.0 on Qwen4 only: after 3 identical (reply, tool result) turns in a row, the next turn gets a
   presence penalty on the repeated reply and a server note appended to the latest tool result
-  (QE_LOOP_GUARD_TURNS=0 turns it off, QE_LOOP_GUARD_NOTE=0 drops only the note, "loop_guard": false in a
+  (QE_LOOP_GUARD_TURNS=3 turns it on elsewhere, 0 off, QE_LOOP_GUARD_NOTE=0 drops only the note, "loop_guard": false in a
   request turns it off for that request). Engine kind `qengine`.
   Registered 2026-10-27 with no slug; the first two (2026-10-28) are two-card ones, qengine/qwen38-27b-dual
   and qengine/qwen38-flash-next-dual. They map ENABLE_THINKING to --think, SPEC_N to --mtp-k and

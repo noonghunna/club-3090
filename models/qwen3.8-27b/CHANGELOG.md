@@ -2,6 +2,21 @@
 
 Dated history for Qwen3.8-27B configs in this repo. Append-only — add a new entry, don't rewrite past ones.
 
+## 2026-12-28 — QEngine 27B slugs: the two start-up files come from release v2.4.0
+
+QEngine is faster on this model with two files from its GitHub releases, `model_mtp_ft.safetensors` (a tuned MTP head)
+and `token_rank.bin` (the draft vocabulary). Its server downloads them at the first start from its *latest* release, and
+v2.5.0 to v2.7.1 don't carry them (bpx03/QEngine#150 fixed that on v2.4.0 only). So a first start of
+`qengine/qwen38-27b-{dual,multi3,multi4}` without them in the weights folder got a 404, one warning line and the stock
+head (upstream: ~8-9% fewer accepted drafts). The three composes now set `QE_ASSETS_URL` to release v2.4.0.
+
+Checked on the pinned 2.7.1 image: with QEngine's default the download fails with the 404, with v2.4.0 both files arrive
+and match their checksums. `-dual` booted from a weights folder without them. The first start gave up waiting after two
+minutes on a slow line and served with the stock head, as designed; the second used both files and the DFlash2 drafter:
+163.80 / 321.85 tok/s narrative / code, prefill 3,085 / 2,461 tok/s at 10K / 90K (two RTX 3090s, 230 W a card), `verify-full`
+passes 11 of 11, vision 4/4. First boot of this slug on 2.7.1. The other two were not booted. The headers also say now that
+QEngine's loop guard is off on this model by default (since 2.6.0).
+
 ## 2026-12-26 — llama.cpp pin v1.1.1 → release v1.2.0 (b13368)
 
 `llama-cpp-local` moves to release v1.2.0 (`ghcr.io/ggml-org/llama.cpp@sha256:e9f4537d…`, commit `7b923e60a`). This
