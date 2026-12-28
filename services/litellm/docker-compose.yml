@@ -36,6 +36,14 @@ services:
       - NO_DOCS=true
       - NO_REDOC=true
       - NO_OPENAPI=true
+      # Behind a reverse proxy or tunnel, every request reaches the gateway from the
+      # proxy, so its access log shows the proxy's address instead of the client's.
+      # Name the proxy (`bash scripts/settings.sh set FORWARDED_ALLOW_IPS=<proxy IP>`,
+      # then `gpu-mode gateway`) and uvicorn takes the client from X-Forwarded-For.
+      # Name only the proxy: any host listed here can claim any address. Unset, it
+      # stays unset (bare pass-through, as LITELLM_LOG above) and uvicorn trusts
+      # only 127.0.0.1, which inside the container is nobody.
+      - FORWARDED_ALLOW_IPS
     # Keys for this rig's own routes (litellm/config.local.yaml in your club-3090
     # config dir, e.g. a cloud endpoint's `api_key: os.environ/MY_KEY`), saved in
     # ~/.config/club-3090/secrets.env: `bash scripts/settings.sh set MY_KEY=…`.

@@ -185,11 +185,11 @@ if docker compose version >/dev/null 2>&1; then
   # get what the container receives (checked once against a real container: a
   # single-quoted 'a#x$y' in an env_file arrives as a#x$y).
   cenv() {  # [VAR=val…] → the gateway's container environment, as JSON
-    (cd "$S" && env -u HF_TOKEN -u LITELLM_MASTER_KEY -u CLUB3090_LITELLM_ROUTE_KEYS "$@" docker compose -p "$PROJECT" -f docker-compose.yml config --format json 2>"$T/cerr") \
+    (cd "$S" && env -u HF_TOKEN -u LITELLM_MASTER_KEY -u CLUB3090_LITELLM_ROUTE_KEYS -u FORWARDED_ALLOW_IPS "$@" docker compose -p "$PROJECT" -f docker-compose.yml config --format json 2>"$T/cerr") \
       | python3 -c 'import json,sys; e=json.load(sys.stdin)["services"]["litellm"]["environment"]; print(json.dumps({k: v if v is None else v.replace("$$", "$") for k, v in e.items()}, sort_keys=True))' 2>/dev/null
   }
   base="$(cenv)"
-  want_base="$(python3 -c 'import json; print(json.dumps({"LEGACY_ONLY_KEY":"zz-legacy-only","LITELLM_LOG":None,"LITELLM_MASTER_KEY":"sk-litellm-master-key","NO_DOCS":"true","NO_OPENAPI":"true","NO_REDOC":"true","RIG_CLOUD_KEY":"zz-legacy-route"}, sort_keys=True))')"
+  want_base="$(python3 -c 'import json; print(json.dumps({"FORWARDED_ALLOW_IPS":None,"LEGACY_ONLY_KEY":"zz-legacy-only","LITELLM_LOG":None,"LITELLM_MASTER_KEY":"sk-litellm-master-key","NO_DOCS":"true","NO_OPENAPI":"true","NO_REDOC":"true","RIG_CLOUD_KEY":"zz-legacy-route"}, sort_keys=True))')"
   [[ "$base" == "$want_base" ]] && ok "nothing passed (an older install, or a plain docker compose up): exactly the keys in local.env plus the fixed settings, as before" \
     || bad "legacy env: $base $(cat "$T/cerr")"
   kf="$(keys_file)"
