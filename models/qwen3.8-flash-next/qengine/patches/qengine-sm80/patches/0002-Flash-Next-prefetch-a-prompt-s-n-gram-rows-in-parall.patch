@@ -1,0 +1,213 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Henry Krinkle <henrykrinkle01@users.noreply.github.com>
+Date: Wed, 28 Oct 2026 18:55:26 +0000
+Subject: [PATCH 2/6] Flash-Next: prefetch a prompt's n-gram rows in parallel
+ when the table is not pinned
+
+---
+ src/models/qfn/capi.cpp         | 33 ++++++++++++-
+ src/models/qfn/capi_load.inc    |  4 ++
+ src/models/qfn/capi_prefill.inc |  5 ++
+ src/models/qfn/ngram_prefetch.h | 87 +++++++++++++++++++++++++++++++++
+ src/models/qfn/prefill_ngram.h  |  4 +-
+ 5 files changed, 129 insertions(+), 4 deletions(-)
+ create mode 100644 src/models/qfn/ngram_prefetch.h
+
+diff --git a/src/models/qfn/capi.cpp b/src/models/qfn/capi.cpp
+index f5b52da..4fdaa57 100644
+--- a/src/models/qfn/capi.cpp
++++ b/src/models/qfn/capi.cpp
+@@ -69,6 +69,7 @@
+ #include "../../common/gpu_guard.h"
+ #include "../../common/memory_pressure.h"
+ #include "../../common/gpu_diag.h"
++#include "ngram_prefetch.h"
+ 
+ using namespace flash;
+ 
+@@ -104,13 +105,41 @@ void ngram_row(const HostTables& ht, const std::vector<int>& h, int t, bf16* out
+     }
+ }
+ 
++// the 16 table rows of position t (ngram_row's hashing, without the reads)
++static void ngram_row_ids(const HostTables& ht, const int* h, int t, long long* rows) {
++    long long sh[3];
++    sh[0] = dev_tok(h[t]);
++    sh[1] = (t >= 1 && h[t - 1] != EOS) ? dev_tok(h[t - 1]) : EOS;
++    sh[2] = (t >= 2 && h[t - 1] != EOS && h[t - 2] != EOS) ? dev_tok(h[t - 2]) : EOS;
++    auto mul = [](long long a, long long b) { return (long long)((unsigned long long)a * (unsigned long long)b); };
++    const long long big = mul(sh[0], ht.mult[0]) ^ mul(sh[1], ht.mult[1]);
++    const long long tri = big ^ mul(sh[2], ht.mult[2]);
++    for (int k = 0; k < PLE_HEADS; k++) {
++        long long r = (k < 8 ? big : tri) % ht.vsz[k];
++        if (r < 0) r += ht.vsz[k];
++        rows[k] = r + ht.voff[k];
++    }
++}
++
++// threads of a prefill batch's row gather: 8 (pinned table), 32 with the table in its file mapping, where each
++// thread mostly waits on a page-cache miss (FLASH_NGRAM_THREADS overrides)
++static int ngram_threads() {
++    static const int n = [] {
++        if (const char* e = getenv("FLASH_NGRAM_THREADS")) return std::max(1, atoi(e));
++        const char* pin = getenv("FLASH_NGRAM_PIN");
++        return pin && !atoi(pin) ? 32 : 8;
++    }();
++    return n;
++}
++
+ // rows t0 .. t0 + m - 1 of the n-gram embedding (PLE input) in parallel: host reads of the n-gram table, serial with
+ // the GPU between prefill batches (prefill-r4)
+-// (persistent workers, prefill_ngram.h: no thread spawns per batch)
++// (persistent workers, prefill_ngram.h: no thread spawns per batch; sm80 overlay: ngram_threads() of them, 32 with the
++// table in its file mapping)
+ static void ngram_rows(const HostTables& ht, const std::vector<int>& h, int t0, int m, bf16* out,
+                        const std::atomic<bool>* cancel = nullptr) {
+     flash_ng::rows_par(h, t0, m, (unsigned short*)out, H, [&ht](const std::vector<int>& hh, int t, unsigned short* o) { ngram_row(ht, hh, t, (bf16*)o); },
+-                       cancel);
++                       cancel, ngram_threads());
+ }
+ 
+ // Topic pieces (capi_<sub>.inc, canonical role names), included here in their original order, so the
+diff --git a/src/models/qfn/capi_load.inc b/src/models/qfn/capi_load.inc
+index d98ff98..afb9bf0 100644
+--- a/src/models/qfn/capi_load.inc
++++ b/src/models/qfn/capi_load.inc
+@@ -1393,6 +1393,10 @@ void* qe_create(const char* model_dir, const char* devices, int max_t, const cha
+         if (ng8) e->ht.ngram8[i] = (const uint8_t*)ng_host[i];
+         else e->ht.ngram[i] = (const bf16*)ng_host[i];
+     }
++    if (ng8 && NgramPrefetch::get().on()) {
++        NgramPrefetch::get().set_table(e->ht.ngram8, NGRAM_ROWS, e->ht.ngrb);  // (2.5: the row bytes of the table's format)
++        fprintf(stderr, "[qflash] n-gram prefetch: prompt rows touched ahead of the prefill batches\n");
++    }
+     memcpy(e->ngd.mult, e->ht.mult, sizeof(e->ngd.mult));
+     memcpy(e->ngd.vsz, e->ht.vsz, sizeof(e->ngd.vsz));
+     memcpy(e->ngd.voff, e->ht.voff, sizeof(e->ngd.voff));
+diff --git a/src/models/qfn/capi_prefill.inc b/src/models/qfn/capi_prefill.inc
+index e1a2a1e..c415f82 100644
+--- a/src/models/qfn/capi_prefill.inc
++++ b/src/models/qfn/capi_prefill.inc
+@@ -588,6 +588,11 @@ static int start_begin(void* p, const int* ids, int n, int k, unsigned long long
+     }
+     e->job = [&](int r) { e->W[r]->set_rope_slot(y, delta); e->W[r]->set_rope_chunk(y, 0, 0, nullptr); };
+     e->run("acquire_slot");
++    if (NgramPrefetch::get().on() && n - L >= 64) {
++        std::vector<long long> rows((size_t)(n - L) * PLE_HEADS);
++        for (int t = L; t < n; t++) ngram_row_ids(e->ht, pf.ids.data(), t, rows.data() + (size_t)(t - L) * PLE_HEADS);
++        NgramPrefetch::get().submit(std::move(rows));
++    }
+     if (e->budget) {  // checkpoints of the committed state: the system end (hint), every ckpt_every, the prompt end - 1
+         std::vector<int> c;
+         if (hint > L && hint < n && hint >= e->ckpt_min) c.push_back(hint);
+diff --git a/src/models/qfn/ngram_prefetch.h b/src/models/qfn/ngram_prefetch.h
+new file mode 100644
+index 0000000..a403b13
+--- /dev/null
++++ b/src/models/qfn/ngram_prefetch.h
+@@ -0,0 +1,87 @@
++// FLASH_NGRAM_PIN=0 (the n-gram table read through its file mapping): a pool of host threads that touch a prompt's
++// table rows ahead of the prefill batches that read them, so the page-cache misses (a random 4 KB read each) run many
++// at a time instead of one per gather thread. The drive answers ~8.6K random reads/s at one in flight and ~160K/s at
++// 64 (a PCIe 4.0 NVMe on btrfs): a cold 10K prompt (~170K rows) went from ~9 s of serial misses to hidden behind the
++// GPU's own prefill work.
++//
++// FLASH_NGRAM_PREFETCH (default 1 when the table is not pinned) · FLASH_NGRAM_PREFETCH_THREADS (64)
++#pragma once
++#include <condition_variable>
++#include <cstdint>
++#include <cstdlib>
++#include <deque>
++#include <memory>
++#include <mutex>
++#include <thread>
++#include <vector>
++
++namespace flash {
++
++class NgramPrefetch {
++public:
++    // table: the 128 shard pointers of the INT8 table, rows of `row_bytes`, `rows_per_shard` rows each
++    static NgramPrefetch& get() { static NgramPrefetch p; return p; }
++
++    void set_table(const std::vector<const uint8_t*>& shards, size_t rows_per_shard, size_t row_bytes) {
++        std::lock_guard<std::mutex> g(mu_);
++        shards_ = shards;
++        rps_ = rows_per_shard;
++        rb_ = row_bytes;
++    }
++    bool on() const { return on_; }
++
++    // rows (in prefill order) to touch; earlier rows are taken first by every thread
++    void submit(std::vector<long long>&& rows) {
++        if (!on_ || rows.empty() || shards_.empty()) return;
++        start();
++        auto job = std::make_shared<std::vector<long long>>(std::move(rows));
++        std::lock_guard<std::mutex> g(mu_);
++        for (size_t lo = 0; lo < job->size(); lo += kChunk) q_.push_back({job, lo, std::min(job->size(), lo + kChunk)});
++        cv_.notify_all();
++    }
++
++private:
++    static constexpr size_t kChunk = 512;  // rows per work item (~32 tokens of 16 heads)
++    struct Item { std::shared_ptr<std::vector<long long>> rows; size_t lo, hi; };
++
++    NgramPrefetch() {
++        const char* e = getenv("FLASH_NGRAM_PREFETCH");
++        const char* pin = getenv("FLASH_NGRAM_PIN");
++        on_ = (e ? atoi(e) != 0 : true) && pin && !atoi(pin);
++        const char* t = getenv("FLASH_NGRAM_PREFETCH_THREADS");
++        nt_ = t ? std::max(1, atoi(t)) : 64;
++    }
++    void start() {
++        std::lock_guard<std::mutex> g(mu_);
++        if (started_) return;
++        started_ = true;
++        for (int i = 0; i < nt_; i++) std::thread([this] { loop(); }).detach();
++    }
++    void loop() {
++        unsigned sink = 0;
++        for (;;) {
++            Item it;
++            {
++                std::unique_lock<std::mutex> l(mu_);
++                cv_.wait(l, [&] { return !q_.empty(); });
++                it = std::move(q_.front());
++                q_.pop_front();
++            }
++            for (size_t i = it.lo; i < it.hi; i++) {
++                const long long r = (*it.rows)[i];
++                const volatile uint8_t* p = shards_[r / rps_] + (size_t)(r % rps_) * rb_;
++                sink += p[0] + p[rb_ - 1];  // a row can straddle two pages
++            }
++        }
++        (void)sink;
++    }
++    std::mutex mu_;
++    std::condition_variable cv_;
++    std::deque<Item> q_;
++    std::vector<const uint8_t*> shards_;
++    size_t rps_ = 0, rb_ = 0;
++    bool on_ = false, started_ = false;
++    int nt_ = 64;
++};
++
++}  // namespace flash
+diff --git a/src/models/qfn/prefill_ngram.h b/src/models/qfn/prefill_ngram.h
+index a8b5878..2a4391b 100644
+--- a/src/models/qfn/prefill_ngram.h
++++ b/src/models/qfn/prefill_ngram.h
+@@ -96,8 +96,8 @@ private:
+ // cancel (optional): checked every 64 rows; a cancelled build leaves the rows incomplete (the caller drops them).
+ template <class RowFn>
+ inline void rows_par(const std::vector<int>& h, int t0, int m, unsigned short* out, size_t row_elems, RowFn row,
+-                     const std::atomic<bool>* cancel = nullptr) {
+-    const int nt = m >= 256 ? 8 : 1;
++                     const std::atomic<bool>* cancel = nullptr, int threads = 8) {
++    const int nt = m >= 256 ? std::max(1, threads) : 1;
+     auto part = [&](int k) {
+         const int j1 = (int)((long)m * (k + 1) / nt);
+         for (int j = (int)((long)m * k / nt); j < j1; j++) {
+-- 
+2.53.0
+

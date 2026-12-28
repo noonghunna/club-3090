@@ -1,0 +1,86 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Henry Krinkle <henrykrinkle01@users.noreply.github.com>
+Date: Sat, 31 Oct 2026 02:16:18 +0000
+Subject: [PATCH 6/6] Flash-Next n-gram patches: knobs through env.h (an empty
+ value is the default)
+
+---
+ src/models/qfn/capi.cpp         |  5 ++---
+ src/models/qfn/ngram_prefetch.h | 11 ++++-------
+ src/models/qfn/step.cuh         |  6 +++---
+ 3 files changed, 9 insertions(+), 13 deletions(-)
+
+diff --git a/src/models/qfn/capi.cpp b/src/models/qfn/capi.cpp
+index 4fdaa57..3eebbbd 100644
+--- a/src/models/qfn/capi.cpp
++++ b/src/models/qfn/capi.cpp
+@@ -125,9 +125,8 @@ static void ngram_row_ids(const HostTables& ht, const int* h, int t, long long*
+ // thread mostly waits on a page-cache miss (FLASH_NGRAM_THREADS overrides)
+ static int ngram_threads() {
+     static const int n = [] {
+-        if (const char* e = getenv("FLASH_NGRAM_THREADS")) return std::max(1, atoi(e));
+-        const char* pin = getenv("FLASH_NGRAM_PIN");
+-        return pin && !atoi(pin) ? 32 : 8;
++        if (env_set("FLASH_NGRAM_THREADS")) return std::max(1, env_int("FLASH_NGRAM_THREADS", 8));
++        return env_int("FLASH_NGRAM_PIN", 1) ? 8 : 32;
+     }();
+     return n;
+ }
+diff --git a/src/models/qfn/ngram_prefetch.h b/src/models/qfn/ngram_prefetch.h
+index 1949674..c6d2bf5 100644
+--- a/src/models/qfn/ngram_prefetch.h
++++ b/src/models/qfn/ngram_prefetch.h
+@@ -20,6 +20,7 @@
+ #include <mutex>
+ #include <thread>
+ #include <vector>
++#include "../../common/env.h"
+ 
+ namespace flash {
+ 
+@@ -38,8 +39,7 @@ public:
+         // FLASH_NGRAM_WARM=1: read the whole table into the page cache in the background (sequential 16 MB
+         // readahead per step, nothing pinned: the kernel still reclaims it under memory pressure), so decode and
+         // prefill stop paying random 4 KB misses once it is in. ~52 GB at the drive's sequential rate.
+-        const char* w = getenv("FLASH_NGRAM_WARM");
+-        if (on_ && w && atoi(w)) {
++        if (on_ && env_int("FLASH_NGRAM_WARM", 0)) {
+             std::vector<const uint8_t*> sh = shards;
+             const size_t bytes = rows_per_shard * row_bytes;
+             std::thread([sh, bytes] {
+@@ -77,11 +77,8 @@ private:
+     struct Item { std::shared_ptr<std::vector<long long>> rows; size_t lo, hi; };
+ 
+     NgramPrefetch() {
+-        const char* e = getenv("FLASH_NGRAM_PREFETCH");
+-        const char* pin = getenv("FLASH_NGRAM_PIN");
+-        on_ = (e ? atoi(e) != 0 : true) && pin && !atoi(pin);
+-        const char* t = getenv("FLASH_NGRAM_PREFETCH_THREADS");
+-        nt_ = t ? std::max(1, atoi(t)) : 64;
++        on_ = env_int("FLASH_NGRAM_PREFETCH", 1) != 0 && env_int("FLASH_NGRAM_PIN", 1) == 0;
++        nt_ = std::max(1, env_int("FLASH_NGRAM_PREFETCH_THREADS", 64));
+     }
+     void start() {
+         std::lock_guard<std::mutex> g(mu_);
+diff --git a/src/models/qfn/step.cuh b/src/models/qfn/step.cuh
+index 226cc8a..76ecc55 100644
+--- a/src/models/qfn/step.cuh
++++ b/src/models/qfn/step.cuh
+@@ -485,11 +485,11 @@ bool Worker::start_ngram_stage(const HostTables* ht, bool soft) {
+     // of a core per card and the first request after a pause waits at most one sleep (issue #5: the old loop
+     // restarted a 4096-pause spin after every 50 us sleep, half a core per card). -1: never sleeps.
+     static const int spin_ms = env_int("FLASH_NGRAM_SPIN_MS", 50);
+-    static const int st_threads = getenv("FLASH_NGRAM_STAGE_THREADS") ? atoi(getenv("FLASH_NGRAM_STAGE_THREADS")) : 16;
+-    static const int st_parmin = getenv("FLASH_NGRAM_STAGE_PAR_MIN") ? atoi(getenv("FLASH_NGRAM_STAGE_PAR_MIN")) : 48;
++    static const int st_threads = env_int("FLASH_NGRAM_STAGE_THREADS", 16);
++    static const int st_parmin = env_int("FLASH_NGRAM_STAGE_PAR_MIN", 48);
+     // rows are copied by this thread first; once a step has taken FLASH_NGRAM_STAGE_SERIAL_US (100) it is missing the
+     // page cache, and the rest goes to the pool. A warm table copies ~500 rows in tens of us, less than waking the pool
+-    static const double st_serial = (getenv("FLASH_NGRAM_STAGE_SERIAL_US") ? atof(getenv("FLASH_NGRAM_STAGE_SERIAL_US")) : 100.0) * 1e-6;
++    static const double st_serial = env_double("FLASH_NGRAM_STAGE_SERIAL_US", 100.0) * 1e-6;
+     // [disk-tier-r4] with the disk tier on (a host short of RAM): the rows through the engine's row cache + parallel page reads
+     // (tier_disk_ngram.h) instead of page faults on the mapping, one after another. FLASH_NGRAM_ROWCACHE=0: off; _MB: the cache
+     // (default 512); FLASH_NGRAM_READ_THREADS: parallel reads (default 16)
+-- 
+2.53.0
+

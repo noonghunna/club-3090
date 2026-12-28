@@ -1,0 +1,80 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Henry Krinkle <henrykrinkle01@users.noreply.github.com>
+Date: Sat, 31 Oct 2026 01:53:12 +0000
+Subject: [PATCH 1/6] Flash-Next: YaRN with the KV pool in VRAM;
+ FLASH_POOL_TOKENS sizes the VRAM pool apart from max_ctx
+
+---
+ src/models/qfn/capi_load.inc  | 16 +++-------------
+ src/models/qfn/load.cuh       |  1 -
+ src/models/qfn/load_alloc.cuh | 14 ++++++++++++++
+ 3 files changed, 17 insertions(+), 14 deletions(-)
+
+diff --git a/src/models/qfn/capi_load.inc b/src/models/qfn/capi_load.inc
+index 452866b..d98ff98 100644
+--- a/src/models/qfn/capi_load.inc
++++ b/src/models/qfn/capi_load.inc
+@@ -246,20 +246,10 @@ void* qe_create(const char* model_dir, const char* devices, int max_t, const cha
+         fprintf(stderr, "qflash: context %d > %d (the model's positions): context %d used\n", max_t, MODEL_CTX, MODEL_CTX);
+         max_t = MODEL_CTX;
+     }
++    // (sm80 overlay) the KV pool in VRAM too: its arrays are sized for max_ctx (FLASH_POOL_TOKENS when larger), so a
++    // card with the room for them (2x 64 GB: ~7.2 KB per token per card) runs YaRN without the host-RAM pool
+     if (max_t > MODEL_CTX) {  // (Flash-Next only: the Qwen4 build is clamped just above)
+-        if (!kv_ram_mode()) {
+-            // (issue #89: with the room it saw: the smallest card's free VRAM and the fit's per-card estimate, tp_fixed_need)
+-            int dm = e->devs[0];
+-            const double fr = wait_free_vram(e->devs, 0.0, &dm);  // (need 0: no wait)
+-            const int n = std::max(1, e->ng), S = std::clamp(max_seqs_env(), 1, kMaxSlots);
+-            fprintf(stderr, "qflash: context %d > %d (YaRN) needs FLASH_KV=ram (the KV pool in host RAM): context %d used. "
+-                    "Smallest card GPU%d: %.1f GB free; with the KV in VRAM on %d card%s with %d sequence slots the %d-token "
+-                    "context needs about %.1f GB per card (dense weights, slot state, KV, buffers; experts can stay in host RAM); "
+-                    "the context fit (FLASH_CTX_FIT, on by default) lowers it further when that does not fit\n",
+-                    max_t, NATIVE_CTX, NATIVE_CTX, dm, fr / 1e9, n, n > 1 ? "s" : "", S, NATIVE_CTX,
+-                    flash_pp::tp_fixed_need(n, S, NATIVE_CTX) / 1e9);
+-            max_t = NATIVE_CTX;
+-        } else {
++        {
+             max_t = std::min(max_t, 4 * 1024 * 1024);
+             if (!env_set("FLASH_YARN")) set_yarn_factor((double)max_t / NATIVE_CTX);
+             if (yarn_factor() > 0) max_t = std::min<long long>(max_t, (long long)(yarn_factor() * NATIVE_CTX));
+diff --git a/src/models/qfn/load.cuh b/src/models/qfn/load.cuh
+index b0a2067..416aebd 100644
+--- a/src/models/qfn/load.cuh
++++ b/src/models/qfn/load.cuh
+@@ -1279,7 +1279,6 @@ Worker::Worker(const Plan& p, int device, const Comm& comm, int max_ctx) : p_(p)
+         t.on = 0;
+         CUDA_CHECK(cudaMemcpyToSymbol(g_yarn, &t, sizeof t));
+     }
+-    CHECK(max_ctx_ <= MODEL_CTX || kv_ram_mode(), "flash: a context of %d (> %d) needs FLASH_KV=ram", max_ctx_, MODEL_CTX);
+     if (const int em = env_int("FLASH_KV4_EMU", 0)) {  // quality gate only ([qfn-kv4-gate]; builds with -DQE_KV4_EMU=1)
+ #if QE_KV4_EMU
+         CUDA_CHECK(cudaMemcpyToSymbol(g_kv4emu, &em, sizeof em));
+diff --git a/src/models/qfn/load_alloc.cuh b/src/models/qfn/load_alloc.cuh
+index 3599e74..ef788ca 100644
+--- a/src/models/qfn/load_alloc.cuh
++++ b/src/models/qfn/load_alloc.cuh
+@@ -328,6 +328,20 @@ void Worker::alloc_state() {
+                     "room for more)\n", dev_, periods, (long long)periods * p_.period);
+     }
+ #endif
++    // (sm80 overlay) KV in VRAM: the pool of all conversations is FLASH_POOL_TOKENS when larger than the context, as
++    // upstream's [q35-kvauto] grows it (rows_ = srows_, lbc_ stays the context's): on a large card long conversations
++    // stay resident instead of pausing, and YaRN runs without the host-RAM pool; one conversation still ends at max_ctx.
++    // Only for multi-slot workers: pp_prefill's stage workers and the D3 C workers hold one sequence (Plan::max_seqs 1)
++    // in the VRAM the planner kept for a max_ctx stage, and a 2M pool there failed the KV allocation
++    if (!kv_ram_mode() && !kv_auto_ && (p_.max_seqs > 0 ? p_.max_seqs : max_seqs_env()) > 1) {
++        const long long pt = std::min<long long>(env_ll("FLASH_POOL_TOKENS", 0), 2000000000LL / p_.own * p_.period / 4);
++        if (pt > (long long)periods * p_.period) {
++            const int pa = (int)((pt + p_.period - 1) / p_.period);
++            rows_ = srows_ = pa * p_.own;
++            plog_add(plog, "[flash] GPU%d KV pool (FLASH_POOL_TOKENS, sm80 overlay): %d periods = %lld tokens (context %d)\n",
++                    dev_, pa, (long long)pa * p_.period, max_ctx_);
++        }
++    }
+     // KV streaming (FLASH_KV_STREAM=1): the pool of FLASH_KV_STREAM_CTX positions (default 1M) lives in host memory,
+     // VRAM keeps the indexer keys of the pool + a block cache of FLASH_KV_CACHE_BLOCKS blocks of 4 rows per layer
+     kvs_ = kv_ram_mode();
+-- 
+2.53.0
+

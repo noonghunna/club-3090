@@ -1,0 +1,50 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Henry Krinkle <henrykrinkle01@users.noreply.github.com>
+Date: Wed, 28 Oct 2026 20:01:48 +0000
+Subject: [PATCH 5/6] Flash-Next: stage rows serially until a step misses the
+ page cache, then on the pool
+
+---
+ src/models/qfn/step.cuh | 19 +++++++++++++++++--
+ 1 file changed, 17 insertions(+), 2 deletions(-)
+
+diff --git a/src/models/qfn/step.cuh b/src/models/qfn/step.cuh
+index 93028a3..226cc8a 100644
+--- a/src/models/qfn/step.cuh
++++ b/src/models/qfn/step.cuh
+@@ -487,6 +487,9 @@ bool Worker::start_ngram_stage(const HostTables* ht, bool soft) {
+     static const int spin_ms = env_int("FLASH_NGRAM_SPIN_MS", 50);
+     static const int st_threads = getenv("FLASH_NGRAM_STAGE_THREADS") ? atoi(getenv("FLASH_NGRAM_STAGE_THREADS")) : 16;
+     static const int st_parmin = getenv("FLASH_NGRAM_STAGE_PAR_MIN") ? atoi(getenv("FLASH_NGRAM_STAGE_PAR_MIN")) : 48;
++    // rows are copied by this thread first; once a step has taken FLASH_NGRAM_STAGE_SERIAL_US (100) it is missing the
++    // page cache, and the rest goes to the pool. A warm table copies ~500 rows in tens of us, less than waking the pool
++    static const double st_serial = (getenv("FLASH_NGRAM_STAGE_SERIAL_US") ? atof(getenv("FLASH_NGRAM_STAGE_SERIAL_US")) : 100.0) * 1e-6;
+     // [disk-tier-r4] with the disk tier on (a host short of RAM): the rows through the engine's row cache + parallel page reads
+     // (tier_disk_ngram.h) instead of page faults on the mapping, one after another. FLASH_NGRAM_ROWCACHE=0: off; _MB: the cache
+     // (default 512); FLASH_NGRAM_READ_THREADS: parallel reads (default 16)
+@@ -579,8 +582,20 @@ bool Worker::start_ngram_stage(const HostTables* ht, bool soft) {
+                 if (rr->failed > f0 && nlog++ < 5)
+                     fprintf(stderr, "[flash] n-gram rows rank %d: %lld rows could not be read from %s (%s): the requests that use them fail "
+                             "(the rows are tried again after 10 s)\n", rank, rr->failed - f0, ht->ngram8_path.c_str(), rr->pool().err().c_str());
+-            } else if (fj && n >= st_parmin) fj->run(n, copy);  // misses of the rows overlap on the drive
+-            else copy(0, n);
++            } else if (fj && n >= st_parmin) {  // serial while the rows hit the page cache, then the misses overlap on the drive
++                const auto tc = std::chrono::steady_clock::now();
++                int i = 0;
++                while (i < n) {
++                    const int e = std::min(n, i + 16);
++                    copy(i, e);
++                    i = e;
++                    if (std::chrono::duration<double>(std::chrono::steady_clock::now() - tc).count() > st_serial) break;
++                }
++                if (i < n) {
++                    const int i0 = i;
++                    fj->run(n - i0, [&](int lo, int hi) { copy(i0 + lo, i0 + hi); });
++                }
++            } else copy(0, n);
+             __sync_synchronize();
+             *(volatile unsigned*)&flags[1] = s2;
+             last = s2;
+-- 
+2.53.0
+

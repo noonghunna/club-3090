@@ -1,0 +1,68 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Henry Krinkle <henrykrinkle01@users.noreply.github.com>
+Date: Wed, 28 Oct 2026 19:44:55 +0000
+Subject: [PATCH 4/6] Flash-Next: FLASH_NGRAM_WARM reads the mapped n-gram
+ table into the page cache in the background
+
+---
+ src/models/qfn/ngram_prefetch.h | 37 +++++++++++++++++++++++++++++----
+ 1 file changed, 33 insertions(+), 4 deletions(-)
+
+diff --git a/src/models/qfn/ngram_prefetch.h b/src/models/qfn/ngram_prefetch.h
+index dd43c12..1949674 100644
+--- a/src/models/qfn/ngram_prefetch.h
++++ b/src/models/qfn/ngram_prefetch.h
+@@ -7,6 +7,9 @@
+ // FLASH_NGRAM_PREFETCH (default 1 when the table is not pinned) · FLASH_NGRAM_PREFETCH_THREADS (64)
+ #pragma once
+ #include <algorithm>
++#include <chrono>
++#include <cstdio>
++#include <sys/mman.h>
+ #include <atomic>
+ #include <condition_variable>
+ #include <functional>
+@@ -26,10 +29,36 @@ public:
+     static NgramPrefetch& get() { static NgramPrefetch p; return p; }
+ 
+     void set_table(const std::vector<const uint8_t*>& shards, size_t rows_per_shard, size_t row_bytes) {
+-        std::lock_guard<std::mutex> g(mu_);
+-        shards_ = shards;
+-        rps_ = rows_per_shard;
+-        rb_ = row_bytes;
++        {
++            std::lock_guard<std::mutex> g(mu_);
++            shards_ = shards;
++            rps_ = rows_per_shard;
++            rb_ = row_bytes;
++        }
++        // FLASH_NGRAM_WARM=1: read the whole table into the page cache in the background (sequential 16 MB
++        // readahead per step, nothing pinned: the kernel still reclaims it under memory pressure), so decode and
++        // prefill stop paying random 4 KB misses once it is in. ~52 GB at the drive's sequential rate.
++        const char* w = getenv("FLASH_NGRAM_WARM");
++        if (on_ && w && atoi(w)) {
++            std::vector<const uint8_t*> sh = shards;
++            const size_t bytes = rows_per_shard * row_bytes;
++            std::thread([sh, bytes] {
++                const size_t pg = 4096, chunk = (size_t)16 << 20;
++                const auto t0 = std::chrono::steady_clock::now();
++                unsigned sink = 0;
++                for (const uint8_t* s : sh) {
++                    const uintptr_t a0 = (uintptr_t)s & ~(uintptr_t)(pg - 1), a1 = (uintptr_t)s + bytes;
++                    for (uintptr_t a = a0; a < a1; a += chunk) {
++                        const size_t len = std::min<size_t>(chunk, a1 - a);
++                        madvise((void*)a, len, MADV_WILLNEED);
++                        for (uintptr_t p = a; p < a + len; p += pg) sink += *(const volatile uint8_t*)p;
++                    }
++                }
++                (void)sink;
++                const double s = std::chrono::duration<double>(std::chrono::steady_clock::now() - t0).count();
++                fprintf(stderr, "[qflash] n-gram table warm in the page cache (%.1f GB, %.0f s)\n", sh.size() * bytes / 1e9, s);
++            }).detach();
++        }
+     }
+     bool on() const { return on_; }
+ 
+-- 
+2.53.0
+

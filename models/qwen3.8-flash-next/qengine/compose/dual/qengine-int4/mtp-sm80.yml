@@ -1,0 +1,144 @@
+# ===========================================================================
+# Profile (at-a-glance):
+#   Model:     Qwen3.8-Flash-Next (bpx03's QEngine INT4, its 1.3.4.1 revision c0022018: Intel AutoRound experts
+#              repacked losslessly, DeltaNet projections INT8, shared expert + n-gram projections GPTQ INT4,
+#              attention / lm_head INT8 at load, INT8 n-gram table; KL to BF16 0.114 vs 0.267 for the 1.3.4
+#              weights, upstream)
+#   Topology:  Dual 64 GB sm_80 cards (2x CMP 170HX), QEngine's own split. FLASH_PAR: tp = every
+#              layer split over both cards (routed experts in 128-wide groups, attention KV split by
+#              position); pp = a layer pipeline (each card holds whole layers); auto picks at start.
+#   Overlays:  qengine-sm80: the author's 2.7.1-vision image (upstream stable) with libqflash.so /
+#              libqengine.so rebuilt for sm_80 from the same source (6c62e6df) plus patches 0001-0006, mounted
+#              over /app/build
+#   Drafter:   MTP k=3 (the checkpoint's INT4 MTP head); + lookup drafts from the history in tp only
+#   KV:        fp8_e4m3 (QEngine's own pool, in VRAM, 3.4M tokens shared by 16 slots) + 16 GB host-RAM archive
+#   Vision:    yes (pp serves images since 1.3.5.1; QE_VISION=0 turns it off)
+#   Max ctx:   384K (YaRN factor 1.5 over the native 262,144; MAX_MODEL_LEN=262144 = native RoPE)
+#   Genesis:   N/A — not vLLM
+#   Status:    🧪 Experimental
+#   Best for:  long prompts and N>=4 (pp, the default); FLASH_PAR=tp for single-stream decode
+# ---------------------------------------------------------------------------
+# Requires-min-vram-gb: 64
+# Requires-min-gpu-count: 2
+# Tensor-parallel: 2
+# Requires-homogeneous-arch: true
+# ---------------------------------------------------------------------------
+#
+# QEngine is MIT since 1.3.5.8 (up to 1.3.5.7: PolyForm Noncommercial 1.0.0).
+#
+# WEIGHTS: bash scripts/setup.sh qengine/qwen38-flash-next-dual   (129 GB, the same folder as the 3090 compose:
+#   ~68 GB body + 52 GB INT8 n-gram table + token_rank / expert_prior / cold_experts)
+#   Minachist's mixed INT4 g32 / INT8 g64 checkpoint does NOT load: the engine's expert groups,
+#   kernels and scales are INT4 g128 throughout, and its dense rows are read as BF16.
+#
+# BUILD the sm_80 libraries once (4 min; needs docker, no host CUDA toolkit):
+#   bash models/qwen3.8-flash-next/qengine/patches/qengine-sm80/build.sh 80
+#   The stock image's libraries are sm_86 only and have no kernel image an sm_80 card can run.
+#
+# CONTEXT: --max-ctx above 262,144 turns on YaRN with factor context / 262,144 (1.5 at 393,216).
+#   Upstream allows that only with FLASH_KV=ram (the KV pool in pinned host RAM, because a 24 GB
+#   card's VRAM pool holds 262K); patch 0001 lifts that so the pool stays in VRAM (7.6 KB per token
+#   on GPU1, 6.5 on GPU0 in pp) and sizes it with FLASH_POOL_TOKENS (all 16 slots together). YaRN is static: it applies
+#   to every request of this server, short ones too.
+# PLE n-gram table: read from the file mapping on NVMe (FLASH_NGRAM_PIN=0, the engine's disk
+#   mode: host threads copy each step's rows into a small pinned buffer). No host RAM is pinned for
+#   it. Patches 0002/0003/0005 run its page-cache misses in parallel and 0004 (FLASH_NGRAM_WARM=1)
+#   streams the 52 GB table into the reclaimable page cache after boot. FLASH_NGRAM_PIN=1 pins it
+#   instead (fastest when it fits: 52 GB pinned next to the archive pushed the server into swap here).
+# KV offload to RAM: FLASH_KV_ARCHIVE_GB of pinned host memory holds evicted / paused
+#   conversations; it stops at MemAvailable minus QE_MEM_MARGIN_GB and gives memory back.
+# Since 1.3.1 an empty variable means the engine default, so the pass-throughs below are safe.
+# FLASH_PAR (1.3.4): auto | tp | pp | pp_prefill; pp here (auto picks tp: the cards have peer access).
+#   Measured 2026-11-02 (bench.sh; concurrency-probe --sweep N=16, 1K-32K):
+#     tp: decode 225/296 tok/s (narrative/code), prefill 10K/90K 2.3K/2.5K tok/s, N=16 267-489 tok/s
+#     pp: decode 199-204/266 tok/s, prefill 10K/90K 4.5K/5.7K tok/s (90K TTFT 15.7 vs 35-37 s), N=16 386-523 tok/s
+#     pp_prefill: the engine's link model never picks the pipeline here; forced (FLASH_PP_MIN_TOKENS=2048)
+#       prefill fell to 0.7K/1.3K tok/s (its stages read tp's experts over the Gen2 x8 link)
+#   pp turns lookup drafts off. It refused image input up to 1.3.5 (upstream added it in 1.3.5.1).
+# MEASURED 2026-12-28, 2.7.1 overlay, pp, 1410 MHz cap, new weights, pool 3.4M: decode 196/275 tok/s, prefill
+#   10K/90K 4,859/5,933, TTFT 40-76 ms, MTP acceptance 3.97, verify-full all pass (vision 4/4), ready 44 s, n-gram warm-up
+#   378 s, VRAM 56.9/61.2 GiB; 3-needle prompts 3/3 at 121K and 378K (68.7 s); concurrency-probe --sweep 32K x N=8:
+#   75.5 tok/s per stream, 444 aggregate. The same speed as 2.6.1 within run spread
+#   Bench only after the log says 'n-gram table warm in the page cache' (4-7 min after ready): decode is slower before it
+# FLASH_QSA_PIPE_CE: engine default (on) again. 1.3.2's copy-engine prefill pipeline returned empty replies and hung
+#   under the concurrency sweep; 1.3.4's prewait fix cleared it (tp sweep clean, 90K prefill +5%). pp does not use it.
+#
+# Run (by hand; reads the club settings for MODEL_DIR, PORT and caches):
+#   f="$(bash scripts/settings.sh compose-env-file)"
+#   docker compose --env-file "$f" \
+#     -f models/qwen3.8-flash-next/qengine/compose/dual/qengine-int4/mtp-sm80.yml up -d
+#   rm -f "$f"
+services:
+  qengine-qwen38-flash-next-dual:
+    # 2.7.1-vision (source 6c62e6df): the text-only 2.7.1 image plus the vision encoder's PyTorch
+    image: ${QENGINE_IMAGE:-ghcr.io/bpx03/qengine@sha256:8998bcbc838f8ba531ea266a497b472029c49376839938840cd090ad219442a2}
+    container_name: "${ESTATE_CONTAINER:-qengine-qwen38-flash-next-dual}"
+    user: "0:${DOCKER_GID:-1000}"
+    # the image's own entrypoint, with cache files the user's group can delete
+    entrypoint: ["sh", "-c", "umask 0002 && exec /usr/bin/tini -s -- /usr/local/bin/qengine-entrypoint"]
+    restart: ${CLUB3090_RESTART:-unless-stopped}
+    ipc: host
+    ulimits:
+      memlock: -1
+    stop_grace_period: 120s
+    ports:
+      - "${BIND_HOST:-0.0.0.0}:${ESTATE_PORT:-${PORT:-20211}}:8080"
+      - "${BIND_HOST:-0.0.0.0}:${QE_METRICS_HOST_PORT:-9393}:9393"
+    environment:
+      QE_MODEL: /app/models/${MODEL_SUBDIR:-qwen3.8-flash-next-qengine-int4}
+      QE_GPUS: "${QE_GPUS:-0,1}"
+      QE_EXTRA_ARGS: >-
+        --served-name ${SERVED_MODEL_ALIAS:-qwen3.8-flash-next-qengine}
+        --max-ctx ${MAX_MODEL_LEN:-393216}
+        --think ${QE_THINK:-1}
+        --vision ${QE_VISION:-1}
+        ${QE_ARGS:-}
+      FLASH_PAR: "${FLASH_PAR:-pp}"                       # layer pipeline; tp for single-stream decode; auto picks tp here
+      FLASH_PP_P2P: "${FLASH_PP_P2P:-}"                   # pp: rows between stages over P2P or pinned host memory
+      FLASH_PAR_AUTO_P: "${FLASH_PAR_AUTO_P:-}"
+      FLASH_PP_LAYERS: "${FLASH_PP_LAYERS:-}"
+      FLASH_PP_MIN_TOKENS: "${FLASH_PP_MIN_TOKENS:-}"     # pp_prefill: uncached prompt tokens that go through the pipeline
+      FLASH_BOX_REPORT: "${FLASH_BOX_REPORT:-}"
+      FLASH_CE_PREWAIT: "${FLASH_CE_PREWAIT:-}"
+      FLASH_KV: "${FLASH_KV:-vram}"                       # patch 0001: YaRN with the pool in VRAM
+      FLASH_POOL_TOKENS: "${FLASH_POOL_TOKENS:-3407872}"  # patch 0001: the pool of all slots (6,656 periods). 7.6 KB/token on GPU1, 6.5 on GPU0:
+                                                          # 2.24 / 6.44 GiB free after load, every expert on the cards. 3,670,016
+                                                          # spilled 162 expert groups to host; FLASH_PP_LAYERS=26,22 fits it (1.75 /
+                                                          # 3.43 GiB free) but 90K prefill 5,655 -> 5,164 tok/s
+      FLASH_YARN: "${FLASH_YARN:-}"                       # empty: context / 262,144
+      FLASH_NGRAM_PIN: "${FLASH_NGRAM_PIN:-0}"            # PLE table from NVMe (file mapping, host-staged rows)
+      FLASH_NGRAM_WARM: "${FLASH_NGRAM_WARM:-1}"          # patch 0004: stream it into the (reclaimable) page cache after boot
+      FLASH_NGRAM_SPIN_MS: "${FLASH_NGRAM_SPIN_MS:-}"     # 1.3.5: the row-copy thread polls when idle (was ~45% of a core per card)
+      FLASH_WEIGHTS_COLD: "${FLASH_WEIGHTS_COLD:-}"       # 1.3.4.3: page cache of the weight files dropped after load (our old 0007)
+      FLASH_KV_ARCHIVE_GB: "${FLASH_KV_ARCHIVE_GB:-16}"   # 48 by default; at 32 the filling archive pushed the 52 GB table out of
+                                                          # the page cache (38 of 52 GB after a sweep), at 16 it stays (52 of 52)
+      FLASH_PREFIX_GB: "${FLASH_PREFIX_GB:-}"
+      FLASH_MAX_SEQS: "${FLASH_MAX_SEQS:-}"
+      FLASH_EC_MARGIN_MB: "${FLASH_EC_MARGIN_MB:-}"
+      FLASH_COMM: "${FLASH_COMM:-}"                       # auto: since 1.3.1 picks the copy engine on this Gen2 x8 link
+      FLASH_MAX_PREFILLS: "${FLASH_MAX_PREFILLS:-}"
+      FLASH_PFB_BIG: "${FLASH_PFB_BIG:-}"
+      FLASH_BATCH_K: "${FLASH_BATCH_K:-}"
+      FLASH_QSA_PIPE_CE: "${FLASH_QSA_PIPE_CE:-}"         # tp only; empty = on (1.3.4 fixed the 1.3.2 hang)
+      FLASH_LEND_CHECK: "${FLASH_LEND_CHECK:-}"           # debug: buffers vs memory lent to the expert cache
+      FLASH_GRAPH_MB: "${FLASH_GRAPH_MB:-}"
+      FLASH_EC_RECLAIM_S: "${FLASH_EC_RECLAIM_S:-}"
+      QE_HOST_RESERVE_GB: "${QE_HOST_RESERVE_GB:-}"
+      QE_MEM_MARGIN_GB: "${QE_MEM_MARGIN_GB:-}"
+      QE_REASONING_EFFORT: "${QE_REASONING_EFFORT:-}"
+      QE_LOOP_GUARD_TURNS: "${QE_LOOP_GUARD_TURNS:-}"
+      QE_LOOP_GUARD_NOTE: "${QE_LOOP_GUARD_NOTE:-}"
+      QE_THINKING_BUDGET: "${QE_THINKING_BUDGET:-}"
+    volumes:
+      - ${MODEL_DIR:-../../../../../../models-cache}:/app/models:ro
+      - ${QENGINE_LIB_DIR:-../../../patches/qengine-sm80/build/sm80-6c62e6df-pd08da7db}/libqflash.so:/app/build/libqflash.so:ro
+      - ${QENGINE_LIB_DIR:-../../../patches/qengine-sm80/build/sm80-6c62e6df-pd08da7db}/libqengine.so:/app/build/libqengine.so:ro
+      # gemm tune table, KV split, stats, logs, GPU locks, fetched 27B assets
+      - ${CLUB3090_ENGINE_CACHE_DIR:-../../../cache}/qengine:/root/.cache/qengine
+    deploy:
+      resources:
+        reservations:
+          devices:
+            - driver: nvidia
+              device_ids: ['${ESTATE_GPUS:-${CUDA_VISIBLE_DEVICES:-0,1}}']
+              capabilities: [gpu]

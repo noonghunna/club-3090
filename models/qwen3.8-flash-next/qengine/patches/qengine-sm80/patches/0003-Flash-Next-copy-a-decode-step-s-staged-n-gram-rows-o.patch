@@ -1,0 +1,145 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Henry Krinkle <henrykrinkle01@users.noreply.github.com>
+Date: Wed, 28 Oct 2026 19:36:52 +0000
+Subject: [PATCH 3/6] Flash-Next: copy a decode step's staged n-gram rows on a
+ thread pool
+
+---
+ src/models/qfn/engine.cu        |  1 +
+ src/models/qfn/ngram_prefetch.h | 47 +++++++++++++++++++++++++++++++++
+ src/models/qfn/step.cuh         | 22 ++++++++++-----
+ 3 files changed, 63 insertions(+), 7 deletions(-)
+
+diff --git a/src/models/qfn/engine.cu b/src/models/qfn/engine.cu
+index b4e0f07..d230491 100644
+--- a/src/models/qfn/engine.cu
++++ b/src/models/qfn/engine.cu
+@@ -4,6 +4,7 @@
+ #include "../../common/idle_probe.cuh"  // [q35-idle] QE_IDLE_PROBE_SITE (empty unless QE_IDLE_PROBE)
+ #include "../../common/qe_log.h"
+ #include "../../common/drv_gate.h"
++#include "ngram_prefetch.h"  // (sm80 overlay) ForkJoin of the n-gram staging thread (step.cuh)
+ #define QE_FLASH_DEV_TU  // [q35-int6-rev L4] the one TU whose c_grp_bytes is set (engine.h)
+ #include "engine.h"
+ #include "exchange_pp_plan.h"
+diff --git a/src/models/qfn/ngram_prefetch.h b/src/models/qfn/ngram_prefetch.h
+index a403b13..dd43c12 100644
+--- a/src/models/qfn/ngram_prefetch.h
++++ b/src/models/qfn/ngram_prefetch.h
+@@ -6,7 +6,10 @@
+ //
+ // FLASH_NGRAM_PREFETCH (default 1 when the table is not pinned) · FLASH_NGRAM_PREFETCH_THREADS (64)
+ #pragma once
++#include <algorithm>
++#include <atomic>
+ #include <condition_variable>
++#include <functional>
+ #include <cstdint>
+ #include <cstdlib>
+ #include <deque>
+@@ -84,4 +87,48 @@ private:
+     int nt_ = 64;
+ };
+ 
++// A small fork-join pool for one caller (the n-gram staging thread of one card): run(n, fn) splits [0, n) over the
++// pool's threads and the caller, and returns when every part is done. A decode step's staged rows (up to 32 rows x 16
++// heads with 16 sequences) were copied by one thread, so their page-cache misses ran one at a time: 37 ms of a 73 ms
++// batched step on 2x CMP 170HX with the table on NVMe. FLASH_NGRAM_STAGE_THREADS (16), FLASH_NGRAM_STAGE_PAR_MIN (48 rows)
++class ForkJoin {
++public:
++    explicit ForkJoin(int threads) : nt_(std::max(0, threads)) {
++        for (int i = 0; i < nt_; i++) std::thread([this, i] { loop(i + 1); }).detach();
++    }
++    template <class F> void run(int n, F&& fn) {
++        const int parts = nt_ + 1;
++        fn_ = [&fn, n, parts](int k) { fn((int)((long long)n * k / parts), (int)((long long)n * (k + 1) / parts)); };
++        left_.store(nt_, std::memory_order_relaxed);
++        {
++            std::lock_guard<std::mutex> g(mu_);
++            gen_++;
++        }
++        cv_.notify_all();
++        fn_(0);
++        while (left_.load(std::memory_order_acquire) > 0) __builtin_ia32_pause();
++    }
++    int threads() const { return nt_; }
++
++private:
++    void loop(int k) {
++        unsigned seen = 0;
++        for (;;) {
++            {
++                std::unique_lock<std::mutex> l(mu_);
++                cv_.wait(l, [&] { return gen_ != seen; });
++                seen = gen_;
++            }
++            fn_(k);
++            left_.fetch_sub(1, std::memory_order_acq_rel);
++        }
++    }
++    int nt_;
++    std::mutex mu_;
++    std::condition_variable cv_;
++    unsigned gen_ = 0;
++    std::atomic<int> left_{0};
++    std::function<void(int)> fn_;
++};
++
+ }  // namespace flash
+diff --git a/src/models/qfn/step.cuh b/src/models/qfn/step.cuh
+index 9346dd1..93028a3 100644
+--- a/src/models/qfn/step.cuh
++++ b/src/models/qfn/step.cuh
+@@ -485,6 +485,8 @@ bool Worker::start_ngram_stage(const HostTables* ht, bool soft) {
+     // of a core per card and the first request after a pause waits at most one sleep (issue #5: the old loop
+     // restarted a 4096-pause spin after every 50 us sleep, half a core per card). -1: never sleeps.
+     static const int spin_ms = env_int("FLASH_NGRAM_SPIN_MS", 50);
++    static const int st_threads = getenv("FLASH_NGRAM_STAGE_THREADS") ? atoi(getenv("FLASH_NGRAM_STAGE_THREADS")) : 16;
++    static const int st_parmin = getenv("FLASH_NGRAM_STAGE_PAR_MIN") ? atoi(getenv("FLASH_NGRAM_STAGE_PAR_MIN")) : 48;
+     // [disk-tier-r4] with the disk tier on (a host short of RAM): the rows through the engine's row cache + parallel page reads
+     // (tier_disk_ngram.h) instead of page faults on the mapping, one after another. FLASH_NGRAM_ROWCACHE=0: off; _MB: the cache
+     // (default 512); FLASH_NGRAM_READ_THREADS: parallel reads (default 16)
+@@ -528,7 +530,10 @@ bool Worker::start_ngram_stage(const HostTables* ht, bool soft) {
+     // mapped buffers and the row reader go
+     ng_stop_ = std::make_shared<std::atomic<bool>>(false);
+     std::shared_ptr<std::atomic<bool>> stop = ng_stop_;
+-    ng_thr_.t = std::thread([ht, req, stage, flags, slog, rank, rr, nr, rows, stop] {
++    // (sm80 overlay) the copies of a step's rows on a pool when the disk tier's row reader is not used: one per card, lives as
++    // long as the thread
++    ForkJoin* fj = !rr && st_threads > 0 ? new ForkJoin(st_threads) : nullptr;
++    ng_thr_.t = std::thread([ht, req, stage, flags, slog, rank, rr, nr, rows, stop, fj] {
+         std::vector<long long> rq(rr ? rows : 0);
+         std::vector<char> bad(rr ? rows : 0);
+         unsigned last = 0;
+@@ -538,6 +543,13 @@ bool Worker::start_ngram_stage(const HostTables* ht, bool soft) {
+         auto busy = clk::now();
+         unsigned spins = 0;
+         bool idle = false;
++        auto copy = [&](int lo, int hi) {
++            for (int i = lo; i < hi; i++) {
++                const long long r = ((volatile long long*)req)[i];
++                memcpy(stage + (size_t)i * ht->ngrb, ht->ngram8[r / NGRAM_ROWS] + (size_t)(r % NGRAM_ROWS) * ht->ngrb,
++                       ht->ngrb);  // (slots of the table's row bytes, as the row reader writes them)
++            }
++        };
+         while (!stop->load(std::memory_order_relaxed)) {
+             const unsigned s2 = *(volatile unsigned*)&flags[0];
+             if (s2 == last) {
+@@ -567,12 +579,8 @@ bool Worker::start_ngram_stage(const HostTables* ht, bool soft) {
+                 if (rr->failed > f0 && nlog++ < 5)
+                     fprintf(stderr, "[flash] n-gram rows rank %d: %lld rows could not be read from %s (%s): the requests that use them fail "
+                             "(the rows are tried again after 10 s)\n", rank, rr->failed - f0, ht->ngram8_path.c_str(), rr->pool().err().c_str());
+-            } else
+-            for (int i = 0; i < n; i++) {
+-                const long long r = ((volatile long long*)req)[i];
+-                memcpy(stage + (size_t)i * ht->ngrb, ht->ngram8[r / NGRAM_ROWS] + (size_t)(r % NGRAM_ROWS) * ht->ngrb,
+-                       ht->ngrb);  // (slots of the table's row bytes, as the row reader writes them)
+-            }
++            } else if (fj && n >= st_parmin) fj->run(n, copy);  // misses of the rows overlap on the drive
++            else copy(0, n);
+             __sync_synchronize();
+             *(volatile unsigned*)&flags[1] = s2;
+             last = s2;
+-- 
+2.53.0
+
