@@ -13,8 +13,8 @@
 #   Drafter:   DFlash2: Meta's assistant model (5 layers, INT4) proposes blocks of up to 15 tokens and the model checks
 #              them in one step; the tokens are the same as without it (GLIMMER_DRAFTER=off: one token a step)
 #   KV:        fractional_q4 in the 13 global layers (4 bits, an fp16 scale and offset per 32 values, the format Meta
-#              trained the model for), bf16 in the 39 sliding-window layers of 2,048 tokens; one pool of pages for all
-#              conversations, on every card
+#              trained the model for), INT8 in the 39 sliding-window layers of 2,048 tokens (Meta's scheme: bf16 or
+#              fp16); one pool of pages for all conversations, on every card
 #   Vision:    yes, images and videos (the encoder is part of the engine and takes card memory only while it
 #              computes; VISION=0 turns both off). AV1 video needs ffmpeg, which the image doesn't have
 #   Max ctx:   262144 (--max-ctx 1M through QE_EXTRA_ARGS: 1,048,576, the model's limit)

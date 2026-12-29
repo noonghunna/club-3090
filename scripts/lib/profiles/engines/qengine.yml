@@ -88,8 +88,9 @@ supported_kv_formats:
                           # DSV4 engine's compressed K/V pool (src/models/dsv4/load_cards.cuh:184 at v2.6.1: (bf16*), 2 bytes
                           # a value)
   - fractional_q4         # Muse-Glimmer 1.5's K / V in the 13 global layers: 4 bits, an fp16 scale and offset per 32 values
-                          # (Meta's qat_quantization_spec.json kv_cache; the model was trained for it), bf16 in the 39
-                          # sliding-window layers of 2,048 tokens; the Glimmer engine's own format (2.7.0 on)
+                          # (Meta's qat_quantization_spec.json kv_cache; the model was trained for it), INT8 in the 39
+                          # sliding-window layers of 2,048 tokens (Meta's scheme: bf16 or fp16; src/models/glimmer/AGENTS.md
+                          # at f7480909); the Glimmer engine's own format (2.7.0 on)
 supported_drafters:
   - mtp                   # the checkpoint's MTP head, or the author's head fine-tuned on the engine's own answers
                           # (model_mtp_ft.safetensors, a release asset); it also drafts by lookup from the token history.
