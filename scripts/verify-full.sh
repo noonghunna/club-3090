@@ -1279,6 +1279,9 @@ run_check "mtp" check_mtp_acceptance
 # (this check exists because a -mmdev default change could not be validated by
 # any existing gate). Scoring reuses the 4-fact ground truth already trusted on
 # this stack. Partial credit FAILS: 1-3/4 is the corruption signature.
+# 0/4 has two readings: the server ignored the image, or it read the image as noise
+# (a picture embedder in the wrong dtype, a mis-loaded projector). The prompt token
+# count tells them apart, on any engine: an image that was read adds tokens.
 check_vision() {
   echo "[11/11] Vision / multimodal (image ground truth) ..."
   local asset="${VERIFY_VISION_ASSET:-${ROOT_DIR}/scripts/assets/vision-test.png}"
@@ -1302,6 +1305,17 @@ check_vision() {
   b64="$(python3 -c 'import base64,sys; sys.stdout.write(base64.b64encode(open(sys.argv[1],"rb").read()).decode())' "$asset" 2>/dev/null)"
   if [[ -z "$b64" ]]; then skip "could not base64-encode ${asset}"; return 0; fi
 
+  prompt_tokens_of() {  # stdin: a chat completion; prints usage.prompt_tokens, or nothing
+    python3 -c '
+import sys, json
+try:
+    n = (json.load(sys.stdin).get("usage") or {}).get("prompt_tokens")
+    print(n if isinstance(n, int) and n > 0 else "")
+except Exception:
+    pass
+' 2>/dev/null
+  }
+  local ask="List every shape in this image with its colour, and read any number shown. Be literal and brief."
   local resp
   resp="$(curl -s -m "${TMO_VISION}" "${URL}/v1/chat/completions" \
     -H "Content-Type: application/json" \
@@ -1310,7 +1324,7 @@ check_vision() {
       \"max_tokens\": ${MT_VISION},
       \"temperature\": 0.0,
       \"messages\": [{\"role\": \"user\", \"content\": [
-        {\"type\": \"text\", \"text\": \"List every shape in this image with its colour, and read any number shown. Be literal and brief.\"},
+        {\"type\": \"text\", \"text\": \"${ask}\"},
         {\"type\": \"image_url\", \"image_url\": {\"url\": \"data:image/png;base64,${b64}\"}}]}]
     }" 2>/dev/null)"
 
@@ -1359,8 +1373,28 @@ print("SCORE|%d|%s" % (sum(facts.values()), ",".join(missed) if missed else "-")
         return 0
       fi
       if [[ "$score" == "0" && "$intended" == "0" ]]; then
-        skip "0/4 and no mmproj detected — endpoint likely text-only"
-        return 0
+        local with without added
+        with="$(prompt_tokens_of <<<"$resp")"
+        # the same question without the image
+        without="$(curl -s -m "${TMO_VISION}" "${URL}/v1/chat/completions" \
+          -H "Content-Type: application/json" \
+          -d "{\"model\": \"${MODEL}\", \"max_tokens\": 1, \"temperature\": 0.0,
+               \"messages\": [{\"role\": \"user\", \"content\": [{\"type\": \"text\", \"text\": \"${ask}\"}]}]}" \
+          2>/dev/null | prompt_tokens_of)"
+        if [[ -z "$with" || -z "$without" ]]; then
+          skip "0/4 and no mmproj detected — endpoint likely text-only (no prompt token count to tell a broken picture path from none)"
+          return 0
+        fi
+        added=$(( with - without ))
+        # The smallest image any engine here encodes is dozens of tokens; a chat template
+        # that writes a placeholder for an image it drops adds a handful.
+        if (( added < 16 )); then
+          skip "0/4 and the image added ${added} prompt tokens — the endpoint seems to ignore images"
+          return 0
+        fi
+        fail "vision 0/4, and the server did read the image (it added ${added} prompt tokens)" \
+             "The picture path is broken while text works: check the --dtype and the vision weights, then the server log."
+        return 1
       fi
       fail "vision ${score}/4 — missed: ${missed}" \
            "Partial vision indicates a broken projector or wrong mmproj for this model."
