@@ -42,7 +42,7 @@ NemoChonk-Nano-95B-A7B uses the same entrypoint with the `nemochonk` family argu
 only effort, thinking, sampler, context, KV and the other run-config settings; `SPEC_N`, `ROPE_*`,
 `PREFILL_CHUNK`, `PRESENCE_PENALTY` and `REPEAT_PENALTY` are deliberately not forwarded. Direct validation
 with `strata_config.py validate nemochonk` refuses those settings instead of writing keys the NemoChonk
-engine does not read.
+engine does not read. On two cards it also writes `kv_resident: 0`, with or without a setting (nemochonk_kv_on_cards).
 
 Meta Muse-Glimmer 1.5 30B uses it with the `glimmer` family argument (Strata's strata-glimmer engine, 0.2.38+). Its
 template has no thinking off: the effort is low, medium, high or xhigh (the template's default), and Strata's
@@ -466,6 +466,7 @@ def apply(in_cfg):
     for flag, value in flags.items():                 # ours: setup keeps them as user_args at its next run
         cfg["args"] = set_arg(cfg.get("args") or [], flag, value)
     unblocked = drafter_unblocked(cfg)
+    kv_on_cards = nemochonk and nemochonk_kv_on_cards(cfg)
     kv_left = inkling_kv_reset(cfg) if inkling else glimmer_kv_reset(cfg) if glimmer else None
     context = env("CONTEXT")
     if not (nemochonk or glimmer) and context is not None and int(context) > TRAINED_CTX and "--rope-scaling" not in (cfg.get("args") or []):
@@ -475,6 +476,8 @@ def apply(in_cfg):
     if spec is not None:
         shown.append(f"--spec {spec}")
     shown += [f"{flag} {value}" for flag, value in flags.items()]
+    if kv_on_cards:
+        shown.append("kv_resident=0 (two cards: the whole KV cache in VRAM)")
     if unblocked:
         shown.append(f"setup's --draft off left out (the DFlash 2 drafter is at {INKLING_DRAFTER_ENV})")
     if kv_left and glimmer:
@@ -505,6 +508,24 @@ def drafter_unblocked(cfg):
     for key in ("args", "args_written"):         # both: a flag left in args_written alone reads as a hand edit
         if isinstance(cfg.get(key), list):
             cfg[key] = del_arg(cfg[key], "--draft")
+    return True
+
+
+def nemochonk_kv_on_cards(cfg):
+    """Two cards: keep NemoChonk's whole KV cache in VRAM. Returns whether the config says so because of us.
+
+    From Strata 0.2.45 a 256K start on a 24 GB card keeps 32,768 positions a layer in VRAM and the rest in host RAM
+    (`--kv-resident 32768`, nemochonk_fit.auto_kv_resident_cells), to leave the card more room for experts. It looks at
+    the first card alone. On two cards every expert already fits, with room for the whole cache, so it only costs speed
+    deep in a long prompt (docs/engines/STRATA.md). 0 is Strata's own word for off, read by its server
+    (serve/nemochonk_kind.py engine_args). A person's --kv-resident or --kv-grow wins."""
+    if arg_value(cfg.get("args") or [], "--peer-device") is None:
+        return False                                   # one card: Strata's choice stands
+    if any(g[0] in ("--kv-resident", "--kv-grow", "--no-kv-grow") for g in groups(cfg.get("user_args"))):
+        return False
+    if cfg.get("kv_grow") is not None or cfg.get("kv_resident") not in (None, 0):
+        return False
+    cfg["kv_resident"] = 0
     return True
 
 

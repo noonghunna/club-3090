@@ -1,5 +1,5 @@
 # Strata 0.2's data volume when a compose is run by hand with CLUB3090_DATA_DIR unset: one folder per
-# topology (run configs, presets, state) and Strata-data (packs and the MTP layer, shared). The launchers
+# topology (run configs, presets, state; the two-card Qwen4 slug has its own, dual-qwen4) and Strata-data (packs and the MTP layer, shared). The launchers
 # use ~/.local/share/club-3090/strata-data-v2 instead.
 *
 !.gitignore

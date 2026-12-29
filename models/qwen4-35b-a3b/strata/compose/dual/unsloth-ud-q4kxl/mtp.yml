@@ -15,27 +15,27 @@
 #   Status:    🐣 Incubating
 #   Caveats:   Not gate-passing yet: quality unmeasured (8-pack pending), no soak. The first start needs Hugging Face
 #              (the draft layer is built from Qwen/Qwen4-35B-A3B's mtp.* tensors) and 25 GB free in the data volume for
-#              the prepared files; it takes about 5 minutes (two Strata setups: the draft layer comes at the second, see
+#              the prepared files; it takes about 8 minutes (two Strata setups: the draft layer comes at the second, see
 #              docs/engines/STRATA.md). The cards are given to Strata as roles (GPU_ROLES, the last card Main): with GPUS
 #              its entrypoint would drop the run config at every start and never build the draft layer. Strata answers
-#              up to three requests at once here (--batch 3, its own pick); only a single request drafts. Strata's
-#              tool-call repair never arms for Qwen4 (Niko1221/Strata#8112, docs/UPSTREAM.md). The effort is the request's
-#              (none / off = thinking off, low, high = the unset default, xhigh), so REASONING_EFFORT, ENABLE_THINKING,
-#              THINKING_BUDGET, SPEC_N and ROPE_* stop the boot. The picture reader runs on the CPU. The launcher makes
-#              Strata's update feed unreachable (Hugging Face stays reachable), so the engine is the one the pinned image
-#              ships. Host needs NVIDIA driver >= 580 (CUDA 13) and an AVX2 CPU; x86-64 only.
-#              MEASURED 2026-12-06 on two 3090s at 390 W, 0.2.28's image (the Strata engine of strata-q4-lite 0.1.75.1), a
-#              data volume with no Qwen4 state: ready in 4 min 36 s through switch.sh (52 s at a later start, which
-#              fetches nothing). The engine splits the layers 0-19 / 20-39 (--layer-split auto, K=20), the caches hold
-#              all 10,240 profiled experts, the n-gram table (10.7 GiB) is
-#              locked in RAM, 32,768 KV cells per attention layer stay on the cards and the rest streams from pinned RAM,
-#              and the draft layer takes 926 MiB (--spec 3). bench.sh on that fresh boot: 220.56 / 252.62 tok/s narrative
-#              / code (wall; decode 221.71 / 254.48), prefill 6,406 / 7,852 tok/s at 10K / 90K, decode 209.4 @10K
-#              (prompted), TTFT 23 ms, drafts accepted 74.7%, 33,070 MiB on the two cards at the peak. verify-full all
-#              pass, vision 4/4, MTP acceptance 0.93. verify-stress all pass, the ceiling ladder recalled to 240,282 tokens
-#              (91% of 262,144; prompts read at 8,021 tok/s at 94K, 7,047 at 240K), 6,138 MB free on the cards throughout.
-#              For comparison, QEngine's two-card Qwen4 slug on the same cards and power (1.7.3, 2026-12-06): decode
-#              402.36 / 595.22, prefill 15,392 / 16,703.
+#              up to three requests at once here (--batch 3, its own pick); only a single request drafts. The effort is the
+#              request's (none / off = thinking off, low, high = the unset default, xhigh), so REASONING_EFFORT,
+#              ENABLE_THINKING, THINKING_BUDGET, SPEC_N and ROPE_* stop the boot. The picture reader runs on the CPU. The
+#              launcher makes Strata's update feed unreachable (Hugging Face stays reachable), so the engine is the one
+#              the pinned image ships, and has setup write the trunk view as before 0.2.45
+#              (STRATA_QWEN4_DIRECT_GGUF=0, docs/UPSTREAM.md). Host needs NVIDIA driver >= 580 (CUDA 13) and an AVX2
+#              CPU; x86-64 only.
+#              MEASURED 2026-12-29 on two 3090s (GPU0 + GPU1) at 230 W, 0.2.45's image (the Strata engine of strata-q4-lite
+#              0.1.97), a data volume with no Qwen4 state: ready in 7 min 40 s through switch.sh (132 s at
+#              a later start). The engine splits the layers 0-19 / 20-39 (--layer-split auto, K=20), the caches hold
+#              all 10,240 profiled experts, the n-gram table (10.7 GiB) is locked in RAM and the draft layer drafts 3
+#              tokens a step (--spec 3). bench.sh on the first boot: decode 238.29 / 289.37 tok/s narrative / code (CV
+#              2.0 / 1.3%; wall 237.06 / 287.10), prefill 4,540 / 6,912 tok/s at 10K / 90K, decode 234.3 / 188.2 at
+#              those depths, TTFT 22 ms, 69% of drafts kept, 21,210 / 22,298 MiB. verify-full on the same boot: all pass
+#              (2 n/a), vision 4/4, draft acceptance 0.97. On 0.2.28 (2026-12-06, 390 W): 221.71 / 254.48, prefill
+#              6,406 / 7,852, and verify-stress all pass, recalled to 240,282 tokens; not repeated since.
+#              For comparison, QEngine's two-card Qwen4 slug that day, also at 390 W (1.7.3): decode 402.36 / 595.22,
+#              prefill 15,392 / 16,703.
 # CPU-Offload-Host-RAM-GB: 60
 #   ⤷ MEASURED 2026-12-06 (0.2.28's image, two cards, sampled every 5 s from before the start through bench, verify-full
 #     and verify-stress): MemAvailable fell 49.7 GB at ready and 59.3 GB at its lowest, during verify-stress. At ready the
@@ -43,6 +43,7 @@
 #     K/V of its three request slots (2.58 GiB each); the rest is Strata's conversation cache, which it sizes from the
 #     free RAM (--conversation-cache-mib 61184 on this 240 GB host; the engine's own cap of 8 GiB on a host of 32 GiB or
 #     less), so it is smaller on a smaller host. Registry `host_ram_gb` (50) is the figure at ready.
+#     On 0.2.45 (2026-12-29) it fell 39.6 GB at ready and 42.8 GB at its lowest through bench and verify-full.
 #   Best for:  Qwen4-35B-A3B on TWO 3090s on Strata
 # ---------------------------------------------------------------------------
 # Strata (github.com/Niko1221/Strata) runs Unsloth's Qwen4-35B-A3B GGUFs on its Strata engine, which splits the layers
@@ -56,7 +57,7 @@
 # (club-3090-strata-local-key) unless STRATA_API_KEY is set; our scripts send it themselves.
 services:
   strata:
-    image: ${STRATA_IMAGE:-ghcr.io/niko1221/strata@sha256:c6a2b2c6eb7f17d853a7995134919591e33f4783f224986b9dd2ad866462cc47}
+    image: ${STRATA_IMAGE:-ghcr.io/niko1221/strata@sha256:e0828cfba867cc5a56256ec9e535f8bc94563aabd478363a426993bf4299bbee}
     container_name: ${ESTATE_CONTAINER:-strata-qwen4-35b-a3b-ud-q4kxl-dual}
     restart: ${CLUB3090_RESTART:-unless-stopped}
     # root, with the launcher's group: what Strata writes to the data volume stays
@@ -90,9 +91,10 @@ services:
       - "${MODEL_DIR:-../../../../../../models-cache}/qwen4-35b-a3b-gguf/unsloth-ud-q4kxl/UD-Q4_K_XL/Qwen4-35B-A3B-UD-Q4_K_XL-00002-of-00002.gguf:/gguf/Qwen4-35B-A3B-UD-Q4_K_XL-00002-of-00002.gguf:ro"
       - "${MODEL_DIR:-../../../../../../models-cache}/qwen4-35b-a3b-gguf/unsloth-ud-q4kxl/mmproj-BF16.gguf:/gguf/mmproj-BF16.gguf:ro"
       # The Flash-Next Strata slugs' data volume (the launchers set CLUB3090_DATA_DIR; a bare `docker compose` falls back
-      # to their folder in the repo): the dual topology's run configs and presets, and the shared Strata-data folder,
-      # where setup writes this model's prepared files.
-      - "${STRATA_DATA_DIR:-${CLUB3090_DATA_DIR:-../../../../../qwen3.8-flash-next/strata}/strata-data-v2}/dual:/data"
+      # to their folder in the repo): a folder of its own for the run config and preset, not the other two-card slugs'
+      # `dual` (from 0.2.45 a start with GPU_ROLES deletes every saved run config there that has none), and the shared
+      # Strata-data folder, where setup writes this model's prepared files.
+      - "${STRATA_DATA_DIR:-${CLUB3090_DATA_DIR:-../../../../../qwen3.8-flash-next/strata}/strata-data-v2}/dual-qwen4:/data"
       - "${STRATA_DATA_DIR:-${CLUB3090_DATA_DIR:-../../../../../qwen3.8-flash-next/strata}/strata-data-v2}/Strata-data:/data/Strata-data"
       - "../../../../../qwen3.8-flash-next/strata/launcher/strata-entrypoint.sh:/opt/club3090/strata-entrypoint.sh:ro"
       - "../../../../../qwen3.8-flash-next/strata/launcher/strata_config.py:/opt/club3090/strata_config.py:ro"

@@ -11,7 +11,7 @@
 #   Topology:  Dual 3090, both cards on the CUDA peer path (--peer-device: every expert resident across the
 #              two cards; no NCCL or NVLink needed). Compact's ~30.5 GiB of experts fit in the two 24 GB cards.
 #   Drafter:   DMTP5 — NemoChonk-Nano-95B-A7B-DMTP5.strata (1.08 GB), Strata's built-in Fast Partial-MTP
-#              shard; on by default on Ampere 24 GB cards in 0.2.36 (DRAFTING unset = Strata's default)
+#              shard, named by DRAFTING=mtp below
 #   KV:        bf16 (KV=bf16, Strata's default for NemoChonk; q8_0 or q4_0 for one launch)
 #   Vision:    yes (NemoChonk-Nano-95B-A7B-Vision.strata, 1.74 GB; read on the CPU on 24 GB cards)
 #   Max ctx:   262144
@@ -52,7 +52,7 @@
 # `strata_config.py validate nemochonk` refuses them before setup.
 services:
   strata:
-    image: ${STRATA_IMAGE:-ghcr.io/niko1221/strata@sha256:c6a2b2c6eb7f17d853a7995134919591e33f4783f224986b9dd2ad866462cc47}
+    image: ${STRATA_IMAGE:-ghcr.io/niko1221/strata@sha256:e0828cfba867cc5a56256ec9e535f8bc94563aabd478363a426993bf4299bbee}
     container_name: ${ESTATE_CONTAINER:-strata-nemochonk-nano-95b-a7b-compact-dual}
     restart: ${CLUB3090_RESTART:-unless-stopped}
     # root, with the launcher's group: what Strata writes to the data volume stays
@@ -81,6 +81,10 @@ services:
       TOP_K:
       MIN_P:
       SERVED_NAME:
+      # Names the DMTP5 drafter (`strata launch --drafting`, applied at every start). Unset would be on too, but Strata
+      # saves "off" for NemoChonk either way and takes it for the person's choice when it sets the model up again
+      # (another card, say): from then on the slug would run without its drafter (docs/engines/STRATA.md)
+      DRAFTING: "mtp"
     # The data volume is the Flash-Next Strata slugs' (the launchers set CLUB3090_DATA_DIR; a bare `docker compose`
     # falls back to their folder in the repo): the dual topology's run configs and presets, and the shared
     # Strata-data folder.
