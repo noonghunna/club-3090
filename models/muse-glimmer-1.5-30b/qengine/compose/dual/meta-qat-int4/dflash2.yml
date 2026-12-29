@@ -3,7 +3,7 @@
 #   Model:     Muse-Glimmer 1.5 30B, Meta's own INT4 checkpoint as published (meta-models/Muse-Glimmer-1.5-30B-INT4
 #              @a40eef96, 16.05 GB: quantization-aware trained, INT4 weights, INT8 activations) with its assistant
 #              (meta-models/Muse-Glimmer-1.5-30B-INT4-assistant @1966a87a, 1.75 GB), read with no conversion
-#   Engine:    QEngine 2.7.1 (bpx03), its Glimmer engine (src/models/glimmer, libqglimmer.so) in the author's own image
+#   Engine:    QEngine 2.7.2 (bpx03), its Glimmer engine (src/models/glimmer, libqglimmer.so) in the author's own image
 #              ghcr.io/bpx03/qengine (the :vision image; this model reads images and videos in either image)
 #   Topology:  Two cards (24 GB here; upstream: 16 GB or more), every layer shared over both and everything in VRAM;
 #              GPU-to-GPU P2P when the driver grants it (NVLink on the reference rig's pair), else through host RAM:
@@ -13,8 +13,8 @@
 #   Drafter:   DFlash2: Meta's assistant model (5 layers, INT4) proposes blocks of up to 15 tokens and the model checks
 #              them in one step; the tokens are the same as without it (GLIMMER_DRAFTER=off: one token a step)
 #   KV:        fractional_q4 in the 13 global layers (4 bits, an fp16 scale and offset per 32 values, the format Meta
-#              trained the model for), bf16 in the 39 sliding-window layers of 2,048 tokens; one pool of pages for all
-#              conversations, on every card
+#              trained the model for), INT8 in the 39 sliding-window layers of 2,048 tokens (Meta's scheme: bf16 or
+#              fp16); one pool of pages for all conversations, on every card
 #   Vision:    yes, images and videos (the encoder is part of the engine and takes card memory only while it
 #              computes; VISION=0 turns both off). AV1 video needs ffmpeg, which the image doesn't have
 #   Max ctx:   262144 (--max-ctx 1M through QE_EXTRA_ARGS: 1,048,576, the model's limit)
@@ -101,7 +101,7 @@
 # VP8, VP9, MPEG-2, MPEG-4); a minute of video is up to 16,000 prompt tokens.
 services:
   qengine-muse-glimmer-1.5-30b-dual:
-    image: ${QENGINE_IMAGE:-ghcr.io/bpx03/qengine@sha256:8998bcbc838f8ba531ea266a497b472029c49376839938840cd090ad219442a2}
+    image: ${QENGINE_IMAGE:-ghcr.io/bpx03/qengine@sha256:07906a2585cd2bd651828a83432b048a01a096487e362dc89adc6c1372299979}
     # qengine- is the container prefix our tooling discovers the engine by
     container_name: "${ESTATE_CONTAINER:-qengine-muse-glimmer-1.5-30b-dual}"
     user: "0:${DOCKER_GID:-1000}"

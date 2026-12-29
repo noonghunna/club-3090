@@ -525,3 +525,13 @@ The shared server changes for every model with image input: it reads pictures on
 The `qengine` pin moves from 2.7.0 to 2.7.1 (`2.7.1-vision`, `sha256:8998bcbc…`, tag v2.7.1 `6c62e6df`). The release fixes Muse Glimmer 1.5 and DeepSeek-V4.1-Flash and speeds up Flash-Next and Qwen4. Upstream says of the 27B, GLM-5.3-Flash and gpt-oss-120B: "their engines did not change, apart from how the file of a steering vector is found": a vector named in `QE_STEER` that also lies in `QE_STEER_DIR` was loaded twice and then not used, which is fixed.
 
 The composes change only their image pin. Not booted on this bump: the one-slug rule boots `qengine/muse-glimmer-1.5-30b-single`.
+
+## 2026-12-29 — QEngine 2.7.2 for the `qengine/qwen38-27b-*` slugs
+
+The `qengine` pin moves from 2.7.1 to 2.7.2 (`2.7.2-vision`, `sha256:07906a25…`, tag v2.7.2 `f7480909`). For the 27B:
+
+- **Images:** a text message in a conversation with an older image no longer waits until another conversation's long prompt is read. Upstream on two cards, beside a prompt of 161,547 tokens: first token after 0.14 s instead of 46.7.
+- **First message behind a new image:** a first token after 0.07 s instead of 0.41 to 0.43 (upstream, prompts of 1,688 and 5,803 tokens). Greedy replies behind a new image can differ from 2.7.1, because the last token of such a prompt is now computed on its own. Upstream: other words in 6 of 6 replies, all 6 answers right in both. Text prompts give the same text.
+- **Speed otherwise the same** (upstream: 284.4 and 284.6 tok/s for one conversation).
+
+The release doesn't carry the two start-up files either, so the composes keep fetching them from v2.4.0. They change only their image pin and that note. Not booted on this bump: the one-slug rule boots `qengine/muse-glimmer-1.5-30b-single`.

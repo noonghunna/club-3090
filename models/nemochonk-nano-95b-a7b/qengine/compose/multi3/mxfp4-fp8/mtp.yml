@@ -3,7 +3,7 @@
 #   Model:     NemoChonk-Nano-95B-A7B (Mistral 5 Nano), Mistral's own checkpoint as published
 #              (mistralai/NemoChonk-Nano-95B-A7B-Preview @8b1fcd46, 63.3 GB: routed experts MXFP4, FP8 layers
 #              rounded once at load, the rest BF16), read with no conversion and no extra files
-#   Engine:    QEngine 2.6.0 (bpx03), its Mistral 5 engine (src/models/mistral5, libqmistral5.so) in the author's
+#   Engine:    QEngine 2.7.2 (bpx03), its Mistral 5 engine (src/models/mistral5, libqmistral5.so) in the author's
 #              own image ghcr.io/bpx03/qengine (the :vision image: PyTorch for the image encoder)
 #   Topology:  Three 3090s, tensor parallel, every expert in VRAM; GPU-to-GPU P2P when the driver grants it, else
 #              through host memory (same text, slower)
@@ -125,7 +125,7 @@
 # cache.
 services:
   qengine-nemochonk-nano-95b-a7b-multi3:
-    image: ${QENGINE_IMAGE:-ghcr.io/bpx03/qengine@sha256:8998bcbc838f8ba531ea266a497b472029c49376839938840cd090ad219442a2}
+    image: ${QENGINE_IMAGE:-ghcr.io/bpx03/qengine@sha256:07906a2585cd2bd651828a83432b048a01a096487e362dc89adc6c1372299979}
     # qengine- is the container prefix our tooling discovers the engine by
     container_name: "${ESTATE_CONTAINER:-qengine-nemochonk-nano-95b-a7b-multi3}"
     user: "0:${DOCKER_GID:-1000}"

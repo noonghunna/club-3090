@@ -5,7 +5,7 @@
 #              weight, 165.3 GB) with only header bytes changed (the set's file count, and the names of the tensors file
 #              1 holds in QEngine's types), the author's own conversion of the dense weights (Q8_0, 9.2 GB), the two
 #              Engram tables (Q6_K, 161.3 GB) and the DSpark drafter (8.0 GB)
-#   Engine:    QEngine 2.7.1 (bpx03), its DeepSeek-V4.1 engine (src/models/dsv4, build_dsv4/libqdsv4.so) in the
+#   Engine:    QEngine 2.7.2 (bpx03), its DeepSeek-V4.1 engine (src/models/dsv4, build_dsv4/libqdsv4.so) in the
 #              author's own image ghcr.io/bpx03/qengine (the :vision image the engine profile pins: PyTorch for the
 #              image encoder). The model needs 2.5.0 or later, images 2.7.1
 #   Topology:  Four 3090s (DSV4_NC=4, opt-in upstream since 2.5): attention, the experts and the output head split over
@@ -131,7 +131,7 @@
 # logprobs, presence / frequency penalties.
 services:
   qengine-deepseek41-flash-1214-multi4:
-    image: ${QENGINE_IMAGE:-ghcr.io/bpx03/qengine@sha256:8998bcbc838f8ba531ea266a497b472029c49376839938840cd090ad219442a2}
+    image: ${QENGINE_IMAGE:-ghcr.io/bpx03/qengine@sha256:07906a2585cd2bd651828a83432b048a01a096487e362dc89adc6c1372299979}
     # qengine- is the container prefix our tooling discovers the engine by
     container_name: "${ESTATE_CONTAINER:-qengine-deepseek41-flash-1214-multi4}"
     user: "0:${DOCKER_GID:-1000}"

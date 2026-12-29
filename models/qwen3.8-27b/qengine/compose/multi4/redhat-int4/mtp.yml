@@ -67,7 +67,7 @@
 # full vocabulary with the checkpoint's own MTP head (upstream: ~8-9% fewer accepted tokens). From 1.3.2 the
 # server downloads the missing ones at start (0.85 GB, checked against the release's SHA256SUMS) into
 # ~/.cache/qengine/assets, the engine cache mounted below. QEngine looks in its latest release, but
-# v2.5.0 to v2.7.1 don't carry them (bpx03/QEngine#150 fixed that on v2.4.0 only), so QE_ASSETS_URL below
+# v2.5.0 to v2.7.2 don't carry them (bpx03/QEngine#150 fixed that on v2.4.0 only), so QE_ASSETS_URL below
 # points at v2.4.0's (the same files as v1.0's). That cache is kept per image, so each new pin downloads
 # them again, and a start waits up to 2 minutes for it (QE_FETCH_WAIT_S). In the checkpoint's folder
 # they're found first, and nothing is downloaded:
@@ -220,7 +220,7 @@
 #   This model: supported, no vector included: your own only (its sidecar's compatibility.model names this checkpoint).
 services:
   qengine-qwen38-27b-multi4:
-    image: ${QENGINE_IMAGE:-ghcr.io/bpx03/qengine@sha256:8998bcbc838f8ba531ea266a497b472029c49376839938840cd090ad219442a2}
+    image: ${QENGINE_IMAGE:-ghcr.io/bpx03/qengine@sha256:07906a2585cd2bd651828a83432b048a01a096487e362dc89adc6c1372299979}
     # qengine- is the container prefix our tooling discovers the engine by
     container_name: "${ESTATE_CONTAINER:-qengine-qwen38-27b-multi4}"
     user: "0:${DOCKER_GID:-1000}"
