@@ -299,3 +299,13 @@ The `exllamav3` pin moves from exllamav3 1.7.0 to 1.7.6: TabbyAPI's `:cu13` imag
 - **New and not used here:** `--sparse-kv-sysmem-layers` keeps part of this model's cache in system RAM.
 
 Outputs can differ slightly from 1.7.0. Not booted: neither slug's EXL3 weights are on the reference rig, so speeds and the expert split calibrated on 1.6.5 are unchecked on this pin. If a card runs out of memory, raise `MOE_SPLIT`.
+
+## 2026-12-29 — QEngine 2.7.2 for the `qengine/qwen38-flash-next-*` slugs
+
+The `qengine` pin moves from 2.7.1 to 2.7.2 (`2.7.2-vision`, `sha256:07906a25…`, tag v2.7.2 `f7480909`). For Flash-Next:
+
+- **Images:** a text message in a conversation with an older image no longer waits until another conversation's long prompt is read. Upstream beside a prompt of 215,740 tokens: first token after 0.24 s instead of 32.2 on two cards, 0.41 instead of 19.2 on three. The price: on two cards another text message beside such a prompt took 1.9 s instead of 1.0.
+- **As a pipeline** (`FLASH_PAR=pp`, also when the start picks it by itself), a pool that ran full under a long prompt could end every open request. Now the prompt is read in smaller pieces while room is short.
+- **Speed and text otherwise the same** (upstream on two and three cards, against 2.7.1).
+
+The composes change only their image pin. Not booted on this bump: the one-slug rule boots `qengine/muse-glimmer-1.5-30b-single`.

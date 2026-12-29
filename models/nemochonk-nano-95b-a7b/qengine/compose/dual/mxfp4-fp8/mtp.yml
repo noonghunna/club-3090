@@ -3,43 +3,46 @@
 #   Model:     NemoChonk-Nano-95B-A7B (Mistral 5 Nano), Mistral's own checkpoint as published
 #              (mistralai/NemoChonk-Nano-95B-A7B-Preview @8b1fcd46, 63.3 GB: routed experts MXFP4, FP8 layers
 #              rounded once at load, the rest BF16), read with no conversion and no extra files
-#   Engine:    QEngine 2.6.0 (bpx03), its Mistral 5 engine (src/models/mistral5, libqmistral5.so) in the author's
+#   Engine:    QEngine 2.7.2 (bpx03), its Mistral 5 engine (src/models/mistral5, libqmistral5.so) in the author's
 #              own image ghcr.io/bpx03/qengine (the :vision image: PyTorch for the image encoder)
 #   Topology:  Two 3090s, tensor parallel with QEngine's two-card build (build_mistral5_2, picked by itself when
 #              QE_GPUS lists two cards); the least-used routed experts of each layer stay in pinned host RAM and the
-#              cards read them over PCIe (upstream: 38 % of them, 8.4 GiB a card); GPU-to-GPU P2P when the driver
-#              grants it (NVLink on the reference rig's pair), else through host memory
+#              cards read them over PCIe (upstream on 2.7.2: 28 % of them, 6.3 GiB a card), and those picked often
+#              change places with rarely picked ones on the cards while it serves (M5_PROMOTE, from 2.7.2);
+#              GPU-to-GPU P2P when the driver grants it (NVLink on the reference rig's pair), else through host memory
 #   Drafter:   MTP from the checkpoint's own MTP layer, up to 5 drafts a step chosen by the drafter's confidence
 #              (SPEC_N sets the most, 0 turns MTP off) + lookup drafts from the conversation (M5_LOOKUP)
 #   KV:        fp8_e4m3 with an E8M0 scale per 32 values, read in QEngine 2.6.0's source (src/models/mistral5/
 #              kernels/kv.cuh: a 528-byte K/V row per position and attention layer, against 1,024 in bf16, plus a
-#              132-byte row of index keys), split by position over the cards (M5_KV=split)
+#              132-byte row of index keys); the K/V rows lie in pinned host RAM, the index rows and a cache of
+#              32,768 rows a layer on the cards (M5_KV=ram, QEngine's default on two cards from 2.7.2)
 #   Vision:    yes (VISION=0 turns it off): the encoder (1.67B, kept in host RAM) runs on the last card
-#   Max ctx:   262144 (--max-ctx up to 1M through QE_EXTRA_ARGS: 974,848 served on two cards upstream)
+#   Max ctx:   262144 (--max-ctx 1M through QE_EXTRA_ARGS: 1,048,576 served on two cards upstream, 2.7.2)
 #   Genesis:   none
 #   Status:    🐣 Incubating
 #   Caveats:   QEngine is MIT-licensed; the weights keep their own licence (Mistral's preview checkpoint, LICENSE.md
 #              in its repo). A new model's first slugs on this engine. The model has no mode without reasoning:
 #              ENABLE_THINKING=false (and a request's thinking off) is served as effort low, as on the Project Maya
-#              slugs. Efforts are low, high (the card's default), max. Two cards can't hold every expert: about 10 %
-#              of a token's expert reads come from host RAM, and the text is not bit-identical to three cards (sums in
-#              another order; near-ties in the router). M5_KV=copy needs three cards. Upstream on two RTX 3090s with
-#              P2P (cards 0 and 2, 2.6.0 release build, fast mode, effort low via thinking off): club-3090 bench.sh
-#              256 / 303 tok/s narrative / code, prefill 7,978 / 7,684 tok/s at 10K / 90K; 8 / 32 conversations 604 /
-#              794 tok/s in all. Booted here on QEngine 2.6.2 (2026-12-23, this compose, GPUs 0 and 1, the NVLinked
-#              pair, 230 W, ready in 36 s): 197 of 512 routed experts per layer in pinned host RAM on each card (8.59
-#              GiB a card), decode collectives over P2P; 23,822 MiB a card. bench.sh (thinking off, served as effort
-#              low) 244.06 / 287.99 tok/s narrative / code, TTFT ~92 ms, prefill 8,054 / 7,978 tok/s at 10K / 90K;
-#              verify-full 9 pass, 0 fail, 2 skipped (Genesis; no default thinking budget declared), MTP acceptance
-#              length 4.05, vision 4/4. On 2.6.0 (2026-12-22): 228.39 / 289.37, prefill 6,514 / 5,913, 194 experts a
-#              layer in host RAM. Over the wire (both slugs, 2026-12-22): unset and medium are high, none, minimal,
-#              low and enable_thinking false are low, xhigh and max are max, any other name is refused (400).
+#              slugs. Efforts are low, high (the card's default), max. Two cards can't hold every expert, so some
+#              are read from host RAM, and the text is not bit-identical to three cards (sums in another order;
+#              near-ties in the router). M5_KV=copy needs three cards. Upstream on two RTX 3090s with P2P
+#              (development builds of 2.7.2, fast mode, effort low via thinking off): club-3090 bench.sh 381 / 458 tok/s
+#              narrative / code; 8 / 32 conversations 814 / 962 tok/s in all. Booted here on QEngine 2.7.2 (2026-12-29, this compose, GPUs 0 and
+#              1, the NVLinked pair, 230 W): 145 of 512 routed experts per layer in pinned host RAM on each card (6.32
+#              GiB a card), the K/V rows in host RAM too, decode collectives over P2P; 23,834 MiB a card. bench.sh
+#              (thinking off, served as effort low) 332.42 / 389.57 tok/s narrative / code, TTFT 56 ms, prefill 9,224 /
+#              8,892 tok/s at 10K / 90K; verify-full 10 pass, 0 fail, 2 n/a (Genesis; no default thinking budget
+#              declared), MTP acceptance length 4.69, vision 4/4. On 2.6.2 (2026-12-23): 244.06 / 287.99, prefill 8,054
+#              / 7,978, 197 experts a layer in host RAM. Over the wire (both slugs, 2026-12-22): unset and medium are
+#              high, none, minimal, low and enable_thinking false are low, xhigh and max are max, any other name is
+#              refused (400).
 #   Best for:  NemoChonk-Nano-95B-A7B on two cards with host RAM to spare, up to 32 conversations
 # ---------------------------------------------------------------------------
-# CPU-Offload-Host-RAM-GB: 34
-#   ⤷ MEASURED 2026-12-23 on QEngine 2.6.2: MemAvailable fell 29.9 GiB (32.1 GB) from 230.9 GiB idle to its low across
-#     bench.sh and verify-full; the host-resident experts are 17.2 GiB of it (8.59 GiB a card), the server and the
-#     image encoder's 3.3 GB the rest. On 2.6.0 (2026-12-22) it fell the same 32.1 GB. The estimate was 34.
+# CPU-Offload-Host-RAM-GB: 38
+#   ⤷ MEASURED 2026-12-29 on QEngine 2.7.2: MemAvailable fell 33.7 GiB (36.1 GB) from 229.9 GiB idle to its low across
+#     bench.sh and verify-full, with the K/V pool filled to its last page (9.67 GB, pinned as conversations fill it);
+#     the host-resident experts are 13.6 GB of it (6.32 GiB a card), the server and the image encoder's 3.3 GB the
+#     rest. On 2.6.2 (2026-12-23), with the K/V rows on the cards, it fell 32.1 GB. Upstream recommends 48 GB or more.
 #     The archive of idle conversations comes on top (QE_KV_ARCHIVE_GB: a third of the host RAM the
 #     engine's plan leaves, at least 128 GiB where that fits: 128 GiB here) and gives memory back when the
 #     host is short.
@@ -67,13 +70,17 @@
 #   VISION            1 (default) | 0: --vision 1 | 0, image input (OpenAI image_url, Anthropic image blocks)
 # The Mistral 5 engine's own settings, passed through when set (upstream docs/advanced.md → Mistral 5 Nano):
 #   M5_GDP            int8 (default, fast mode) | bf16 (the recurrent projections as published: ~20 % slower decode)
-#   M5_KV             split (default) | ram (K/V rows in pinned host RAM, about 4.75 GB per million tokens); copy
-#                     needs three cards
+#   M5_KV             ram (QEngine's default on two cards from 2.7.2: K/V rows in pinned host RAM, about 4.75 GB per
+#                     million tokens, taken as conversations fill it, and more experts on the cards) | split (K/V rows
+#                     on the cards, as up to 2.7.1); copy needs three cards. Same text either way
 #   M5_KV_RAM_TOKENS, M5_KV_CACHE_ROWS  with M5_KV=ram: the host pool (positions or GiB) and the rows per layer
 #                     each card caches (32768)
 #   M5_COLD, M5_COLD_KEEP_GB  routed experts per layer kept in host RAM (unset: as many as keep M5_COLD_KEEP_GB
-#                     free) and the GiB each card keeps free after the experts (4); more GiB, a longer context and
-#                     more experts in host RAM
+#                     free) and the GiB each card keeps free after the experts (about 2; 4 with M5_KV or M5_COLD set);
+#                     more GiB, a longer context and more experts in host RAM. Setting either one puts the K/V rows
+#                     back on the cards unless M5_KV=ram is set too
+#   M5_PROMOTE        1 (default) | 0: every expert stays where the start put it. Same text either way (upstream: 1
+#                     gives 0-7 % faster replies alone and 7-14 % with 4-16 conversations, long prompts 2-3 % slower)
 #   M5_SLOTS          conversations at once, 1-32 (32); a slot holds pool pages only while its request runs
 #   M5_LOOKUP         0 turns lookup drafts off (1)
 #   M5_CACHE_LOG      1: a log line per conversation saved to or restored from the archive
@@ -125,7 +132,7 @@
 # cache.
 services:
   qengine-nemochonk-nano-95b-a7b-dual:
-    image: ${QENGINE_IMAGE:-ghcr.io/bpx03/qengine@sha256:8998bcbc838f8ba531ea266a497b472029c49376839938840cd090ad219442a2}
+    image: ${QENGINE_IMAGE:-ghcr.io/bpx03/qengine@sha256:07906a2585cd2bd651828a83432b048a01a096487e362dc89adc6c1372299979}
     # qengine- is the container prefix our tooling discovers the engine by
     container_name: "${ESTATE_CONTAINER:-qengine-nemochonk-nano-95b-a7b-dual}"
     user: "0:${DOCKER_GID:-1000}"
@@ -164,6 +171,7 @@ services:
       - M5_KV_CACHE_ROWS
       - M5_COLD
       - M5_COLD_KEEP_GB
+      - M5_PROMOTE
       - M5_SLOTS
       - M5_LOOKUP
       - M5_CACHE_LOG
