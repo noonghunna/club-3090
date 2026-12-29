@@ -106,8 +106,8 @@ DUAL_27B_DIR="$(_dir_from_registry vllm/dual "$CLUB3090_DIR/models/qwen3.6-27b/v
 GEMMA_DUAL_DIR="$(_dir_from_registry vllm/gemma-bf16-mtp "$CLUB3090_DIR/models/gemma-4-31b/vllm/compose/dual/autoround-int4")"
 GEMMA_31B_DUAL_DIR="$(_dir_from_registry vllm/gemma-31b-dual "$CLUB3090_DIR/models/gemma-4-31b/vllm/compose/dual/qat-awq-int4")"   # current dual default (vllm/gemma-31b-dual); autoround-int4/int8.yml deprecated 07-02
 
-# Gemma 4 12B (gemma4_unified arch) — AutoRound INT8 weights + bf16 KV, single-card vLLM on
-# the EPHEMERAL vllm/vllm-openai:gemma4-unified arch-preview image (:8038, served gemma-4-12b-int8).
+# Gemma 4 12B (gemma4_unified arch) — AutoRound INT8 weights + bf16 KV + MTP, single-card vLLM on the
+# vllm-stable pin (:8038, served gemma-4-12b-int8).
 GEMMA_12B_DIR="$(_dir_from_registry vllm/gemma-12b-single-int8-mtp "$CLUB3090_DIR/models/gemma-4-12b/vllm/compose/single/autoround-int8")"
 
 # Qwen3.6-35B-A3B MoE (3B active / 35B total) — AutoRound INT4 + fp8 KV, 262K + vision (TP=2).
@@ -564,7 +564,7 @@ stop_35b_a3b_dual() {
     compose_at "$A3B_DUAL_DIR" "down" fp8.yml && echo "done" || echo "skipped"
 }
 
-# Gemma 4 12B single-card vLLM (gemma4_unified arch-preview image, AutoRound INT8 + MTP n=2).
+# Gemma 4 12B single-card vLLM (AutoRound INT8 + MTP n=4).
 start_gemma_12b() {
     printf "  ${GREEN}▲${NC} Starting gemma-12b..."
     COMPOSE_SLUG=vllm/gemma-12b-single-int8-mtp compose_at "$GEMMA_12B_DIR" "up -d" mtp.yml && echo "done" || { echo "failed"; c3_mark_start_failure "gemma-12b"; }
@@ -1034,7 +1034,7 @@ mode_35b_a3b() {
 
 mode_gemma_12b() {
     echo -e "${CYAN}═══ Switching to Gemma 4 12B mode (single-card, gemma4_unified) ═══${NC}"
-    echo "Starting: Gemma 4 12B AutoRound INT8 + bf16 KV + MTP n=2 (single card, :8038)"
+    echo "Starting: Gemma 4 12B AutoRound INT8 + bf16 KV + MTP n=4 (single card, :8038)"
     echo "Port: 8038 | Container: vllm-gemma-4-12b-int8-mtp"
     echo "Stopping: all other GPU models"
     echo ""
@@ -1055,7 +1055,7 @@ mode_gemma_12b() {
     start_service searxng
     echo ""
     echo -e "${GREEN}Gemma 4 12B mode active.${NC} API: http://$LANIP:8038"
-    echo -e "${YELLOW}gemma4_unified arch-preview image (EPHEMERAL tag — pin a digest before prod). Single card; the other GPU is free.${NC}"
+    echo -e "${YELLOW}Single card; the other GPUs are free.${NC}"
     echo -e "${YELLOW}Tail: sudo docker logs -f vllm-gemma-4-12b-int8-mtp${NC}"
 }
 
@@ -1511,7 +1511,7 @@ chat	ops	Open WebUI + LiteLLM + Qdrant + SearXNG + uncensored director — suppo
 qwen27b	models	Qwen3.6-27B MTP n=3 + fp8 KV + 262K + vision (TP=2) — default	vllm-qwen36-27b-dual,litellm,qdrant,openwebui,searxng,spark-dashboard	8010,8080,4000,3010	both
 qwen35b-a3b	models	Qwen3.6-35B-A3B MoE (3B active / 35B total) AutoRound INT4 + fp8 KV + 262K + vision (TP=2)	vllm-qwen36-35b-a3b-dual,litellm,qdrant,openwebui,searxng,spark-dashboard	8051,8080,4000,3010	both
 gemma-31b	models	Gemma 4 31B QAT-AWQ-INT4 bf16 KV @224K (TP=2, MTP-off, canonical template) — dual default	vllm-gemma-4-31b-qat-awq-int4,litellm,qdrant,openwebui,searxng,spark-dashboard	8032,8080,4000,3010	both
-gemma12b	models	Gemma 4 12B AutoRound INT8 + bf16 KV + MTP n=2 (gemma4_unified arch-preview, single-card)	vllm-gemma-4-12b-int8-mtp,litellm,qdrant,openwebui,searxng,spark-dashboard	8038,8080,4000,3010	1
+gemma12b	models	Gemma 4 12B AutoRound INT8 + bf16 KV + MTP n=4 (single-card)	vllm-gemma-4-12b-int8-mtp,litellm,qdrant,openwebui,searxng,spark-dashboard	8038,8080,4000,3010	1
 deckard	models	Qwen3.6-40B-Deckard Q6_K + MTP n=2 + q8_0 KV + 128K (llama.cpp, dual)	llama-cpp-deckard-40b,litellm,qdrant,openwebui,searxng,spark-dashboard	8199,8080,4000,3010	both
 ai-studio	studio	image · video · audio · voice — ComfyUI both GPUs + qwen director + sidecars + Open WebUI (pick the lane in OWUI)	comfyui,studio-director,studio-gallery,studio-orchestrator,studio-image-shim,studio-tts,studio-step-voice,openwebui,litellm,qdrant,searxng,spark-dashboard	8188,8090,8189,8190,8191,8192,8193,8080,4000,6333,3010	both
 off	ops	Stop all services	all-stopped		none
@@ -1583,8 +1583,8 @@ usage() {
     echo "  Gemma 4 31B (dual 3090, TP=2):"
     echo "  gemma-31b          ⭐ DEFAULT — Gemma 4 31B INT8 PTH KV + 262K + vision (:8032) — alias: gemma"
     echo ""
-    echo "  Gemma 4 12B (single 3090, gemma4_unified arch-preview):"
-    echo "  gemma12b           AutoRound INT8 + bf16 KV + MTP n=2 (:8038, served gemma-4-12b-int8) — alias: gemma-12b"
+    echo "  Gemma 4 12B (single 3090):"
+    echo "  gemma12b           AutoRound INT8 + bf16 KV + MTP n=4 (:8038, served gemma-4-12b-int8) — alias: gemma-12b"
     echo ""
     echo "  Qwen 3.6 40B Deckard (uncensored, dual 3090, llama.cpp):"
     echo "  deckard            Q6_K + MTP n=2 + q8_0 KV + 128K ctx (:8199) — text-only, both cards"

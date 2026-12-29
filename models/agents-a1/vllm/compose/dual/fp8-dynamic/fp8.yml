@@ -58,7 +58,6 @@
 #       - gemma-vllm-pr40391-perheadkv
 #       - gemma-vllm-pr40391-rebased
 #       - gemma-vllm-pr41800-truncate-prompt-tokens
-#       - gemma4-unified-vision-unquant
 #       - genesis-p100
 #       - genesis-p101
 #       - genesis-p103

@@ -1287,7 +1287,7 @@ entries:
     model: gemma-4-12b
     weights_variant: autoround-int8
     workload: fast-chat
-    engine: vllm-gemma4-unified
+    engine: vllm-stable
     drafter: gemma-12b-it-assistant
     spec_method: null
     kv_format: bf16
@@ -1295,7 +1295,7 @@ entries:
     act8_capable: false
     offload: null
     moe_cache: false
-    vision: false
+    vision: true
     host_ram_gb: null
     kv_offload: null
     chat_template: gemma-canonical
@@ -1310,7 +1310,7 @@ entries:
     default_port: 8038
     kvcalc_key: "gemma-4-12b:gemma-single-int8-mtp"
     status: caveats
-    status_note: "Gemma-4-12B Intel AutoRound INT8 (W8A16) + assistant external drafter (n=4) single 3090 on the gemma4_unified arch-preview image. ⚠️ Production w/ caveats: validated 2026-06-04 (bench + 256K NIAH + 8-pack 105/150 + soak PASS). MTP fits the full 262144 (drafter resident, KV pool ~310K tok, 1.18x at 262K, ~20.7 GB). n-sweep code-gen: n=4 117 TPS / accept_len 3.67 (n=5 122.5 code-max via SPEC_N=5) vs ~50 no-MTP. 8-pack on par with the bf16 dual's 94/150 (INT8≈bf16). bf16 KV only. CAVEAT: ephemeral arch-preview image (0.1.dev) — pin a digest; promotes to Production on a STABLE vLLM gemma4_unified release."
+    status_note: "Gemma-4-12B Intel AutoRound INT8 (W8A16) + assistant external drafter (n=4) on one RTX 3090, stock vLLM v0.36.0 since 2026-12-29. ⚠️ Production w/ caveats: 117.1 narr / 150.0 code tok/s at 230 W, prefill 1,890 @10K / 884 @90K; verify-full all pass (vision 4/4), verify-stress all pass, recall up to 240K tokens. MTP fits the full 262144 (KV pool 337,167 tokens, 1.29x). bf16 KV only. CAVEAT: the 8-pack (105/150, on par with the bf16 dual's 94/150) and the soak are from vLLM's preview image (2026-06-04) and were not re-run."
     weights_companions: []
     gateway: true
     serve_aliases: []
@@ -1319,7 +1319,7 @@ entries:
     model: gemma-4-12b
     weights_variant: qat-w4a16
     workload: fast-chat
-    engine: vllm-gemma4-unified
+    engine: vllm-stable
     drafter: gemma-12b-it-assistant
     spec_method: null
     kv_format: bf16
@@ -1327,7 +1327,7 @@ entries:
     act8_capable: false
     offload: null
     moe_cache: false
-    vision: false
+    vision: true
     host_ram_gb: null
     kv_offload: null
     chat_template: gemma-canonical
@@ -1342,7 +1342,7 @@ entries:
     default_port: 8039
     kvcalc_key: SKIP
     status: experimental
-    status_note: "Gemma-4-12B unsloth QAT W4A16 (compressed-tensors int4) + assistant external drafter (n=4) single 3090 on the gemma4_unified arch-preview image. 🧪 Experimental — for sub-24 GB VRAM: the int4 weights (~7 GB) fit 16 GB cards where the INT8 (~13 GB) won't (vLLM #44494 commenter ran the same checkpoint on a 16 GB 4060 Ti). Full gate 2026-06-06: bench 99/131 TPS (MTP accept_len 2.37), 262K NIAH clean to 240K, 8-pack 95/150 — ~10pp below the INT8 single's 105 (the int4-vs-int8 cost), so on a 24 GB card the INT8 single is preferred. CAVEAT: requires the vendored gemma4-unified-vision-unquant workaround (sitecustomize forces the vision embedder unquantized — vLLM #44494 + missing num_soft_tokens) + the ephemeral gemma4-unified arch-preview image. Re-test on the upstream #44494 fix + a stable gemma4_unified release."
+    status_note: "Gemma-4-12B unsloth QAT W4A16 (compressed-tensors int4) + assistant external drafter (n=4) on one RTX 3090, stock vLLM v0.36.0 since 2026-12-29, no patches. 🧪 Experimental: 132.3 narr / 172.5 code tok/s at 230 W, prefill 2,030 @10K / 932 @90K; verify-full all pass (vision 4/4), verify-stress all pass, recall up to 240K tokens. KV pool 546,147 tokens (2.08x at 262144). 8-pack 95/150 on vLLM's preview image (2026-06-06), ~10pp below the INT8 single's 105 (the int4-vs-int8 cost), so on a 24 GB card the INT8 single is preferred."
     weights_companions: []
     gateway: false
     serve_aliases: []

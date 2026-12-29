@@ -27,8 +27,9 @@ supported_model_families:
   - dense
   - gemma4-swa-dense
   - gemma4-swa-moe
-  - gemma4-unified   # Gemma-4-12B unified arch — NATIVE in v0.24.0 (PR #44429 merged) → folds off
-                     # the ephemeral vllm-gemma4-unified image onto this engine (2026-07-01).
+  - gemma4-unified   # Gemma-4-12B unified arch, native since v0.24.0 (PR #44429). The two-card slug moved here
+                     # from vLLM's preview image (vllm-gemma4-unified, archived) on 2026-07-01, the one-card
+                     # slugs with their MTP drafter on 2026-12-29.
   - qwen3-next-hybrid
   - qwen3-next-moe
   - qwen35-dense     # Tess-4-27B (qwen3_5 hybrid) — LIVE-VALIDATED on stock v0.24.0

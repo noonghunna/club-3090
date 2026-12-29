@@ -788,6 +788,11 @@ arch_model_xref:
     model_slugs: [inkling-2-mini]
     trust_remote_code: false
     trust_remote_code_evidence: "Inkling-2-Mini weights config.json has architectures=[Inkling2LoopForConditionalGeneration], auto_map absent -> built-in class; the vllm/inkling-2-mini-* slugs serve it without --trust-remote-code"
+  Gemma4UnifiedForConditionalGeneration:
+    family: gemma4-unified
+    model_slugs: [gemma-4-12b]
+    trust_remote_code: false
+    trust_remote_code_evidence: "gemma-4-12b weights config.json (gemma-4-12b-autoround-int8 AND gemma-4-12b-qat-w4a16) both have architectures=[Gemma4UnifiedForConditionalGeneration], auto_map absent -> built-in class"
   Gemma4ForConditionalGeneration:
     family: gemma4-swa-dense
     model_slugs: [gemma-4-31b]

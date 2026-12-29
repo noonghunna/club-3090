@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # c3-test-tier: catalog
-# test-registry-compose-defaults — the registry's max_num_seqs / mem_util / max_ctx must match the compose defaults they describe.
+# test-registry-compose-defaults — the registry's max_num_seqs / mem_util / max_ctx / default_port must match the compose defaults they describe.
 #
 # WHY THIS TEST EXISTS
 # --------------------
@@ -19,6 +19,10 @@
 # whichever context flag or env default the compose sets; deprecated slugs are skipped (nothing boots
 # them, and three retired ik-llama slugs disagree), and a compose whose context isn't a plain or
 # defaulted literal is counted as not statically resolvable.
+#
+# default_port is the fourth, on every slug. switch.sh waits on the registry's port, so a compose that publishes
+# another one boots, serves, and is reported as failed after ten minutes. vllm/gemma-12b-qat-w4a16-single shipped
+# that way until 2026-12-29: copied from its INT8 sibling, it still published the sibling's 8038.
 set -uo pipefail
 export CLUB3090_CONFIG_DIR=/nonexistent/club-3090-test-config   # tests never read your real settings (#1466)
 export PYTHONUTF8="${PYTHONUTF8:-1}"
@@ -151,10 +155,28 @@ for slug, e in sorted(reg.items()):
     if got[0] != int(want):
         bad.append(f"{slug}: registry max_ctx={want} but {cp} boots context {got[0]}")
 
+# default_port, on every slug: the host port the compose publishes, `${PORT:-N}`
+def port_defaults(txt):
+    body = "\n".join(l for l in txt.splitlines() if not l.lstrip().startswith("#"))
+    return sorted({int(v) for v in re.findall(r"\$\{PORT:-([0-9]+)\}", body)})
+
+assert port_defaults('      - "${BIND_HOST:-0.0.0.0}:${ESTATE_PORT:-${PORT:-8038}}:8000"\n# ${PORT:-1}\n') == [8038]
+
+port_checked = 0
+for slug, e in sorted(reg.items()):
+    e = e if isinstance(e, dict) else vars(e)
+    cp, want = e.get("compose_path") or "", e.get("default_port")
+    if not want or not Path(cp).is_file():
+        continue
+    got = port_defaults(open(cp, encoding="utf-8").read())
+    port_checked += 1
+    if got != [int(want)]:
+        bad.append(f"{slug}: registry default_port={want} but {cp} publishes {got or 'no ${PORT:-N}'}")
+
 for b in bad:
     print(f"✗ {b}", file=sys.stderr)
 if bad:
-    print(f"test-registry-compose-defaults: {len(bad)} drifted field(s) of {checked + ctx_checked} checked — fix "
+    print(f"test-registry-compose-defaults: {len(bad)} drifted field(s) of {checked + ctx_checked + port_checked} checked — fix "
           f"registry.yaml (the compose is what runs), then re-run migrate_registry_to_yaml.py", file=sys.stderr)
     sys.exit(1)
 if checked < 100:
@@ -168,6 +190,10 @@ if ctx_checked < 120:
     print(f"✗ only {ctx_checked} max_ctx values compared — the parser has stopped recognising the compose context "
           f"settings", file=sys.stderr)
     sys.exit(1)
-print(f"test-registry-compose-defaults: ok ({checked} registry fields and {ctx_checked} max_ctx values match their "
-      f"compose defaults; {len(unparsed) + len(ctx_unparsed)} not statically resolvable, skipped)")
+if port_checked < 200:
+    print(f"✗ only {port_checked} ports compared — the registry has stopped giving a default_port or a compose_path",
+          file=sys.stderr)
+    sys.exit(1)
+print(f"test-registry-compose-defaults: ok ({checked} registry fields, {ctx_checked} max_ctx values and "
+      f"{port_checked} ports match their compose defaults; {len(unparsed) + len(ctx_unparsed)} not statically resolvable, skipped)")
 PY
