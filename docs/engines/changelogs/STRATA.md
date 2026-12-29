@@ -25,9 +25,10 @@ against 0.2.44's image:
   until it is tested without.
 - **Pictures on 24 GB cards would move to the card for NemoChonk.** The launcher sets `VISION=cpu` below 40 GB, as before,
   because 1.6 GiB less room can push two cards' experts back to one ([#12150](https://github.com/Niko1221/Strata/issues/12150)).
-- **NemoChonk's KV cache goes to host RAM** at a 256K context on a 24 GB card, but for 32,768 positions a layer. On two
-  cards that only costs speed, so the launcher turns it off there (`kv_resident: 0`): decode at 90K depth 123.7 tok/s
-  instead of 67.9 with Strata's default, one run each.
+- **NemoChonk's KV cache goes to host RAM** at a 256K context on a 24 GB card, but for 32,768 positions a layer. With
+  drafting on, that gives wrong answers in long chats without an error (`docs/UPSTREAM.md`, Strata #12302), and it slows
+  decoding at 90K depth: 67.9 tok/s instead of 123.7 on two cards, 74.7 instead of 111.1 on one, one run each. The
+  launcher turns it off (`kv_resident: 0`), on two cards from the pin and on one card since a follow-up the same day.
 - **Qwen4's GGUF is prepared differently.** Setup reads it directly instead of writing a trunk view, and on a fresh volume
   the engine then stops while it loads on two cards. The launcher sets `STRATA_QWEN4_DIRECT_GGUF=0`, Strata's switch back.
 - **`GPU_ROLES` deletes other models' run configs.** The image's entrypoint drops every saved run config in the folder that
@@ -52,18 +53,22 @@ before, without the two launcher changes), each slug on its own boot, `bench.sh`
 
 | | Hy4.1-Flash, one card, 0.2.44 | 0.2.45 | NemoChonk, one card, 0.2.44 | 0.2.45 | NemoChonk, two cards, 0.2.44 | 0.2.45 |
 |---|---|---|---|---|---|---|
-| Decode narrative / code (tok/s) | 25.38 / 30.40 | 39.70 / 46.00 | 117.47 / 137.17 | 116.25 / 134.41 | 142.89 / 188.09 | 147.19 / 187.45 |
-| Decode at 10K / 90K depth (tok/s) | 26.4 / 27.4 | 35.1 / 36.9 | 110.4 / 95.2 | 120.5 / 74.7 | 167.5 / 115.7 | 148.2 / 123.7 |
-| Prefill at 10K / 90K (tok/s) | 566 / 518 | 1,053 / 1,036 | 1,724 / 1,677 | 2,554 / 2,445 | 2,995 / 2,794 | 3,778 / 3,409 |
+| Decode narrative / code (tok/s) | 25.38 / 30.40 | 39.70 / 46.00 | 117.47 / 137.17 | 115.89 / 135.12 | 142.89 / 188.09 | 147.19 / 187.45 |
+| Decode at 10K / 90K depth (tok/s) | 26.4 / 27.4 | 35.1 / 36.9 | 110.4 / 95.2 | 124.5 / 111.1 | 167.5 / 115.7 | 148.2 / 123.7 |
+| Prefill at 10K / 90K (tok/s) | 566 / 518 | 1,053 / 1,036 | 1,724 / 1,677 | 2,548 / 2,452 | 2,995 / 2,794 | 3,778 / 3,409 |
 | Drafts kept | 69% | 69% | 68% | 68% | 61% | 58% |
-| On the cards (MiB) | 23,556 | 23,456 | 24,006 | 23,826 | 18,420 / 23,646 | 18,548 / 23,646 |
+| On the cards (MiB) | 23,556 | 23,456 | 24,006 | 23,994 | 18,420 / 23,646 | 18,548 / 23,646 |
 
 - **Qwen4-35B-A3B on two cards** (last measured on 0.2.28, at 390 W, so not comparable): decode 238.29 / 289.37, prefill
   4,540 / 6,912 at 10K / 90K, 69% of drafts kept, 21,210 / 22,298 MiB.
 - **`verify-full`:** no failure on any of the four. NemoChonk 9 ✓ / 2 skipped on one card and on two, Qwen4 the same,
   all with vision 4/4; Hy4.1-Flash 8 ✓ / 3 skipped (text only).
-- **NemoChonk on one card decodes slower deep in a long prompt** (74.7 tok/s at 90K, from 95.2; one run each). That slug keeps
-  Strata's new default, most of the KV cache in host RAM: on one card the cache and the experts share the VRAM.
+- **NemoChonk on one card was first pinned with Strata's new default**, most of the KV cache in host RAM: 116.25 / 134.41
+  tok/s, 120.5 / 74.7 at depth, prefill 2,554 / 2,445. Its answers were wrong (above), so the table has the second boot,
+  with the whole cache on the card. A test for Strata #12302 (repeat 90 lines of code with a rename): 26, 88 and 88 lines
+  wrong after a 46,733-token prompt with Strata's default, then 75 after a 29,768-token one that reused
+  the start of the prompt before it; 0 in all four with the cache on the card, and 0 after prompts of 114,593 and 239,005
+  tokens on another boot. `verify-stress` there, on a boot of its own: all checks passed, recall up to 240,895 tokens.
 - **Started and `verify-full` only, no speeds:** one-card Qwen4 (`strata/qwen4-35b-a3b-balanced-single`) and
   Muse-Glimmer, 9 ✓ / 0 ✗ / 2 skipped each, the drafter working and vision 4/4.
 - **Not booted on this pin:** the Flash-Next and Inkling slugs and NemoChonk Compact, which also gets `DRAFTING=mtp` and

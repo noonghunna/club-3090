@@ -974,17 +974,19 @@ baselines:
     # Owed before a promotion gate: verify-stress, soak-continuous, quality-test.sh.
 
   strata/nemochonk-nano-95b-a7b-iq3s-single:
-    # 2026-12-29 — the compose's defaults (NCX_SPEC_SAMPLED=1, DRAFTING=mtp) on a boot of its own through switch.sh on
-    # the pinned 0.2.45 image (strata-nemochonk 0.1.97, GPU0, 230 W, bf16 KV, 262144, DMTP5, vision on the CPU), an empty
-    # settings folder. bench.sh first, then verify-full.sh on the same boot (9 pass, 0 fail, 2 n/a: Genesis, the thinking-budget
-    # counters; draft acceptance 0.91, vision 4/4). bench sends effort none (thinking off). Decode-class means; wall
-    # 114.82 / 133.68 (CV 2.6 / 2.1%); 68% of drafts kept. 51% of the 14,336 routed experts on the card, all of them
-    # pinned in RAM; 23,826 MiB; MemAvailable fell 42.6 GiB, parked conversations included. On 0.2.44 (2026-12-26, same
-    # card): 117.47 / 137.17, prefill 1,724 / 1,677; on 0.2.42 with NCX_SPEC_SAMPLED=0 84.10 / 82.95.
-    narr_tps: 116.25
-    code_tps: 134.41
-    ttft_ms: 94
-    prefill_tps: { 10k: 2554, 90k: 2445 }
+    # 2026-12-29 — the compose's defaults (NCX_SPEC_SAMPLED=1, DRAFTING=mtp, the KV cache kept on the card) on a boot of
+    # its own through switch.sh on the pinned 0.2.45 image (strata-nemochonk 0.1.97, GPU0, 230 W, bf16 KV, 262144, DMTP5,
+    # vision on the CPU). bench.sh first, then verify-full.sh on the same boot (9 pass, 0 fail, 2 n/a: Genesis, the
+    # thinking-budget counters; draft acceptance 0.92, vision 4/4). bench sends effort none (thinking off). Decode-class
+    # means; wall 114.29 / 134.31 (CV 2.3 / 2.0%); 68% of drafts kept; 111.1 at 90K depth. 52% of the 14,336 routed
+    # experts on the card, all of them pinned in RAM; 23,994 MiB; MemAvailable fell 42.5 GiB, parked conversations
+    # included. The same day with Strata's own KV split (32,768 positions on the card): 116.25 / 134.41, prefill 2,554 /
+    # 2,445, 74.7 at 90K depth, and wrong answers (Niko1221/Strata#12302). On 0.2.44 (2026-12-26, same card): 117.47 /
+    # 137.17, prefill 1,724 / 1,677; on 0.2.42 with NCX_SPEC_SAMPLED=0 84.10 / 82.95.
+    narr_tps: 115.89
+    code_tps: 135.12
+    ttft_ms: 99
+    prefill_tps: { 10k: 2548, 90k: 2452 }
     date: 2026-12-29
     engine_pin: "ghcr.io/niko1221/strata@sha256:e0828cfba867cc5a56256ec9e535f8bc94563aabd478363a426993bf4299bbee"
     rig: "1x3090-pcie"

@@ -30,7 +30,8 @@
 #              and 0.2.44); it is off by default on a 24 GB Ampere card from 0.2.44, and NCX_IQ_DEDUP=0 below keeps it off
 #              (docs/UPSTREAM.md, Niko1221/Strata#11547).
 #              The launcher keeps the whole KV cache on the cards (kv_resident: 0): from 0.2.45 Strata would move most of
-#              it to host RAM at this context, which here only slows decoding deep in a long prompt.
+#              it to host RAM at this context, which slows decoding deep in a long prompt and, with drafting on, can
+#              give wrong answers there without an error (docs/UPSTREAM.md, Niko1221/Strata#12302).
 #              MEASURED 2026-12-29 on two 3090s (GPU0 + GPU1, the NVLinked pair) at 230 W, 0.2.45's image
 #              (strata-nemochonk 0.1.97), a boot of its own: every routed expert on the cards (PEER EP-2, P2P direct),
 #              18,548 / 23,646 MiB. bench.sh (effort none): decode 147.19 / 187.45 tok/s narrative / code (CV 4.4 /
