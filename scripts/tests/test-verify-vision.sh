@@ -24,7 +24,14 @@ BODIES = {
     "ok":      "- Red circle\n- Blue square\n- Green triangle\n- Number: 47",
     "partial": "- Red circle\n- Blue square",
     "synonym": "red ellipse, blue rectangle, green triangle, 47",
+    # The gemma-4-12b fp16 answer (2026-12-29): the image was read, as noise.
+    "noise":   "our ze ze ze ze ze ze ze",
+    "ignored": "I can't see an image. Please attach it.",
+    "nousage": "I can't see an image. Please attach it.",
 }
+# Prompt tokens an image adds, per mode. "ignored" adds a few for the template's placeholder.
+ADDED = {"noise": 280, "ignored": 4}
+TEXT_TOKENS = 33
 class H(BaseHTTPRequestHandler):
     def log_message(self, *a): pass
     def _send(self, code, obj):
@@ -41,10 +48,13 @@ class H(BaseHTTPRequestHandler):
         if has_image and MODE == "novision":
             return self._send(400, {"error": {"message": "model does not support image input"}})
         if has_image:
+            usage = {"completion_tokens": 20}
+            if MODE in ADDED: usage["prompt_tokens"] = TEXT_TOKENS + ADDED[MODE]
             return self._send(200, {"choices": [{"message": {"content": BODIES[MODE]},
-                                    "finish_reason": "stop"}], "usage": {"completion_tokens": 20}})
+                                    "finish_reason": "stop"}], "usage": usage})
         return self._send(200, {"choices": [{"message": {"content": "Paris"},
-                                "finish_reason": "stop"}], "usage": {"completion_tokens": 5}})
+                                "finish_reason": "stop"}],
+                                "usage": {"completion_tokens": 5, **({"prompt_tokens": TEXT_TOKENS} if MODE in ADDED else {})}})
 HTTPServer(("127.0.0.1", int(sys.argv[1])), H).serve_forever()
 PY
 
@@ -82,7 +92,10 @@ grep -qa 'run_check "vision" check_vision' "$ROOT/scripts/verify-full.sh" && ech
 expect ok       'vision 4/4'                    "4/4 ground truth -> PASS"
 expect synonym  'vision 4/4'                    "synonyms (ellipse/rectangle) -> PASS"
 expect partial  'vision 2/4.*missed'            "partial 2/4 -> FAIL (corruption signature)"
-expect novision 'not multimodal|0/4|text-only'  "non-multimodal endpoint -> SKIP not fail"
+expect novision '⊘.*not multimodal'          "non-multimodal endpoint -> SKIP not fail"
+expect noise    '✗.*vision 0/4.*280 prompt'   "image read as noise (0/4, 280 tokens added) -> FAIL, not a text-only skip"
+expect ignored  '⊘.*added 4 prompt tokens'    "image ignored (0/4, no tokens added) -> SKIP"
+expect nousage  '⊘.*no prompt token count'    "0/4 without token counts -> SKIP that says so"
 
 echo ""
 if [[ "$FAILED" == "0" ]]; then echo "test-verify-vision: PASS"; exit 0
