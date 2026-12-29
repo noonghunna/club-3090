@@ -1503,15 +1503,18 @@ get_n_ctx() {
 # Capture free VRAM for the model's GPU(s) only (sum, in MB).
 # On a multi-GPU host running a single-card compose (CUDA_VISIBLE_DEVICES=0),
 # summing ALL GPUs inflates the margin with idle card memory — defeating the
-# gate. We read the container's DeviceRequests (Docker) or CUDA_VISIBLE_DEVICES
-# env to identify which GPU(s) the model actually uses.
+# gate. And reading every GPU's minimum fails a healthy model for a card some other
+# service fills (seen 2026-12-29: a two-card slug on a 4-GPU rig, judged by a third card).
 #
 # Priority:
-#   1. Docker HostConfig.DeviceRequests DeviceIDs (compose device_ids), or
-#      Count: -1 (compose `count: all`) -> ALL host GPUs, no warning
-#   2. Container env CUDA_VISIBLE_DEVICES ('all' -> ALL)
-#   3. Container env NVIDIA_VISIBLE_DEVICES (numeric, or 'all' -> ALL)
-#   4. Fallback: min over all GPUs with a warning (genuinely undetermined), said
+#   1. The cards the container's processes hold a compute context on
+#      (capture.sh cap_server_gpus): what the engine opened, whatever the config says
+#   2. Container env CUDA_VISIBLE_DEVICES, when it names cards by UUID
+#   3. Docker HostConfig.DeviceRequests DeviceIDs (compose device_ids)
+#   4. Container env CUDA_VISIBLE_DEVICES, then NVIDIA_VISIBLE_DEVICES
+#   5. Every host GPU, no warning, when the container is given them all and nothing narrows
+#      it: Count: -1 (compose `count: all`), or one of those two set to 'all'
+#   6. Fallback: min over all GPUs with a warning (genuinely undetermined), said
 #      once: the ladder sets _VRAM_GPU_WARNED after its first read, and the
 #      per-rung reads (each a $(…) subshell) inherit it (#1826)
 # Aggregation is MIN free across the model's GPUs (TP OOMs on the first card
@@ -1523,47 +1526,36 @@ get_vram_free_mb() {
     return
   fi
 
-  local gpu_ids=""
+  local gpu_ids="" lib="${CLUB_SCRIPTS_LIB:-${ROOT_DIR:-}/scripts/lib}"
 
-  # Try Docker DeviceRequests (compose device_ids: ["0"])
-  if [[ "${CONTAINER:-}" != "none" ]] \
+  # What the engine opened. In a subshell: capture.sh is bench.sh's library, and nothing else of it belongs here.
+  if [[ "${CONTAINER:-}" != "none" && -f "$lib/capture.sh" ]]; then
+    gpu_ids="$(source "$lib/capture.sh" >/dev/null 2>&1 && CAP_PID="" cap_server_gpus 2>/dev/null)" || gpu_ids=""
+  fi
+
+  # Not to be seen (no compute-app rows, no `docker top`): what the container was given
+  if [[ -z "$gpu_ids" && "${CONTAINER:-}" != "none" ]] \
      && command -v docker >/dev/null 2>&1 \
      && docker inspect "$CONTAINER" >/dev/null 2>&1; then
     gpu_ids="$(docker inspect "$CONTAINER" 2>/dev/null \
       | python3 -c "
-import json, sys
+import json, re, sys
+def cards(value):
+    # a list nvidia-smi -i takes: indices or GPU UUIDs
+    return value if re.fullmatch(r'(\d+|GPU-[0-9A-Za-z-]+)(,(\d+|GPU-[0-9A-Za-z-]+))*', value) else ''
 try:
     cfg = json.load(sys.stdin)[0]
-    drs = cfg.get('HostConfig', {}).get('DeviceRequests', []) or []
-    for dr in drs:
-        ids = dr.get('DeviceIDs', [])
-        if ids:
-            print(','.join(ids))
-            sys.exit(0)
-        # count: all (compose) -> Count: -1, DeviceIDs: null. That IS a
-        # determined answer: the container sees every host GPU.
-        if dr.get('Count') == -1:
-            print('ALL')
-            sys.exit(0)
-    # Fallback: check env vars
-    for e in cfg.get('Config', {}).get('Env', []) or []:
-        if e.startswith('CUDA_VISIBLE_DEVICES='):
-            val = e.split('=', 1)[1]
-            if val == 'all':
-                print('ALL')
-                sys.exit(0)
-            if val:
-                print(val)
-                sys.exit(0)
-        if e.startswith('NVIDIA_VISIBLE_DEVICES='):
-            val = e.split('=', 1)[1]
-            if val == 'all':
-                print('ALL')
-                sys.exit(0)
-            if val and val.replace(',', '').isdigit():
-                print(val)
-                sys.exit(0)
-    print('')
+    env = dict(e.split('=', 1) for e in cfg.get('Config', {}).get('Env', []) or [] if '=' in e)
+    cuda, nvidia = env.get('CUDA_VISIBLE_DEVICES', ''), env.get('NVIDIA_VISIBLE_DEVICES', '')
+    requests = cfg.get('HostConfig', {}).get('DeviceRequests', []) or []
+    # A UUID means the same card everywhere; an index counts the cards the container sees.
+    picked = cards(cuda) if cuda.startswith('GPU-') else ''
+    picked = picked or next((','.join(r['DeviceIDs']) for r in requests if r.get('DeviceIDs')), '')
+    picked = picked or cards(cuda) or cards(nvidia)
+    # count: all (compose) -> Count: -1, DeviceIDs: null
+    if not picked and ('all' in (cuda, nvidia) or any(r.get('Count') == -1 for r in requests)):
+        picked = 'ALL'
+    print(picked)
 except Exception:
     print('')
 " 2>/dev/null)"
