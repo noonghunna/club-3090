@@ -566,8 +566,8 @@ nemo_effort() {
 }
 CMD=(apply "$work/nemo.json" "$work/nemo-same.json")
 out="$(run)" || bad "NemoChonk apply with no settings failed: $out"
-same "$work/nemo.json" "$work/nemo-same.json" && ok "NemoChonk no-settings apply leaves the run config unchanged" || bad "NemoChonk no-settings apply changed the config"
-command grep -q "settings: none" <<<"$out" && ok "NemoChonk summary says settings: none" || bad "NemoChonk summary: $out"
+python3 -c 'import json,sys; a,b=(json.load(open(p)) for p in sys.argv[1:]); sys.exit(0 if b.pop("kv_resident",None)==0 and a==b else 1)' "$work/nemo.json" "$work/nemo-same.json" && ok "NemoChonk no-settings apply adds kv_resident 0 and nothing else" || bad "NemoChonk no-settings apply changed something else in the config"
+command grep -q "settings: kv_resident=0" <<<"$out" && ok "NemoChonk summary names kv_resident alone" || bad "NemoChonk summary: $out"
 
 for pair in none:none minimal:low low:low medium:high high:high xhigh:max max:max; do
   effort="${pair%%:*}"; expected="${pair##*:}"
@@ -592,7 +592,8 @@ CMD=(apply "$work/nemo.json" "$work/nemo-refused.json")
 err="$(run PRESENCE_PENALTY=1.5 2>&1)"; r=$?
 [[ $r -eq 2 && "$err" == *PRESENCE_PENALTY* ]] && ok "NemoChonk apply refuses PRESENCE_PENALTY" || bad "NemoChonk apply refusal: rc=$r $err"
 
-# Strata 0.2.45 moves the KV cache of a 256K start on a 24 GB card to host RAM; on two cards ours keeps it in VRAM
+# Strata 0.2.45 moves the KV cache of a 256K start on a 24 GB card to host RAM, where drafting then reads stale rows
+# (Strata #12302); ours keeps it in VRAM, on one card as on two
 nemo_kvres() {   # nemo_kvres <args as JSON, added to both lists> [<other keys as JSON>]: what apply leaves in kv_resident
   python3 - "$work/nemo.json" "$work/nemo-kv.json" "$1" "${2:-{\}}" <<'PY'
 import json, sys
@@ -609,7 +610,9 @@ got="$(nemo_kvres '["--peer-device", "1"]')"
 CMD=(apply "$work/nemo-kv-out.json" "$work/nemo-kv-again.json"); run >/dev/null || bad "NemoChonk second apply failed"
 same "$work/nemo-kv-out.json" "$work/nemo-kv-again.json" && ok "NemoChonk on two cards: a second apply changes nothing" || bad "NemoChonk two cards: a second apply changed the config"
 got="$(nemo_kvres '[]')"
-[[ "$got" == None ]] && ok "NemoChonk on one card: Strata's own KV placement stays" || bad "NemoChonk one card: kv_resident=$got"
+[[ "$got" == 0 ]] && command grep -q "kv_resident=0" "$work/nemo-kv.log" && ok "NemoChonk on one card: kv_resident 0, and the log says so" || bad "NemoChonk one card: kv_resident=$got, $(cat "$work/nemo-kv.log")"
+got="$(nemo_kvres '[]' '{"user_args": ["--kv-resident", "16384"]}')"
+[[ "$got" == None ]] && ok "NemoChonk on one card: a person's --kv-resident wins" || bad "NemoChonk one card with the person's --kv-resident: kv_resident=$got"
 got="$(nemo_kvres '["--peer-device", "1"]' '{"user_args": ["--kv-resident", "16384"]}')"
 [[ "$got" == None ]] && ok "NemoChonk on two cards: a person's --kv-resident wins" || bad "NemoChonk with the person's --kv-resident: kv_resident=$got"
 got="$(nemo_kvres '["--peer-device", "1"]' '{"kv_resident": 16384}')"
