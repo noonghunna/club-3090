@@ -4,6 +4,74 @@ What each Strata pin changes for the catalog's slugs. The engine page, [STRATA.m
 state: the pin and its rollback, the settings, the caveats. Pins before 0.2.24 are listed in the engine profile's
 `# pin-earlier:` line (`scripts/lib/profiles/engines/strata.yml`); their notes are in their pin PRs.
 
+## 0.2.45 (pinned 2026-12-29; rollback 0.2.44)
+
+`ghcr.io/niko1221/strata:0.2.45-cuda13` at `sha256:e0828cfb…` (upstream `233fe3b3`), no release skipped. Most of the
+release is a rewrite of the Hy4.1-Flash engine and a new desktop app. Compared by SHA-256 of each component's binaries
+against 0.2.44's image:
+- **Changed, all to 0.1.97:** the main `strata` engine, `strata-glimmer`, `strata-q4-lite` and `strata-dsv41` (from
+  0.1.94), `strata-nemochonk` (from 0.1.96) and `strata-hy4` (from 0.1.95).
+- **Byte-identical:** `strata-inkling` and `strata-ling32` (0.1.83). The Inkling slug runs the engine it ran on 0.2.44.
+
+**What reaches our slugs** (NVIDIA Linux; from the release notes and the source, not measured here unless "Boot" says so):
+- **Hy4.1-Flash is about 1.5 times as fast and reads prompts twice as fast** (Boot). In the source, four of the five faults
+  our launcher works around are fixed; the workarounds stay until the slug is tested without them.
+  Strata now passes on the thinking levels a GGUF's template takes (`low`, `high`, `max` for ours).
+- **Hy4.1-Flash saves conversations to disk**, up to 32 GiB in the data volume, so a chat picked up after a restart isn't read
+  again. [STRATA.md](../STRATA.md) has the folder and the limits. Our warm-up request comes back from there too on
+  later starts, so it reads nothing then; the fault it guards against is fixed in 0.2.45's source.
+- **NemoChonk reads prompts faster** (Boot), and the two-card freeze with a GGUF
+  ([#11547](https://github.com/Niko1221/Strata/issues/11547)) is listed as fixed. The two-card slug keeps `NCX_IQ_DEDUP=0`
+  until it is tested without.
+- **Pictures on 24 GB cards would move to the card for NemoChonk.** The launcher sets `VISION=cpu` below 40 GB, as before,
+  because 1.6 GiB less room can push two cards' experts back to one ([#12150](https://github.com/Niko1221/Strata/issues/12150)).
+- **NemoChonk's KV cache goes to host RAM** at a 256K context on a 24 GB card, but for 32,768 positions a layer. On two
+  cards that only costs speed, so the launcher turns it off there (`kv_resident: 0`): decode at 90K depth 123.7 tok/s
+  instead of 67.9 with Strata's default, one run each.
+- **Qwen4's GGUF is prepared differently.** Setup reads it directly instead of writing a trunk view, and on a fresh volume
+  the engine then stops while it loads on two cards. The launcher sets `STRATA_QWEN4_DIRECT_GGUF=0`, Strata's switch back.
+- **`GPU_ROLES` deletes other models' run configs.** The image's entrypoint drops every saved run config in the folder that
+  lacks the roles it is given. The two-card Qwen4 slug is the only one that names roles, so it got a folder of its own
+  (`dual-qwen4`).
+- **NemoChonk could lose its drafter without a word.** Strata saves `drafting: off` for that model and takes it for a
+  person's choice once the run config is gone (another card, or the deletion above). 0.2.44 has the same code. The three
+  slugs now name the drafter (`DRAFTING=mtp`).
+- **Vision on the CPU** uses at most 70% of the CPU threads, at a lower priority.
+- **Not catalogued:** ISTA-DASLab's GSQ-RCO builds of Hy4.1-Flash, which Strata now offers.
+- **Still open upstream:** see `docs/UPSTREAM.md`, Strata.
+
+**Checked:**
+- `strata launch --kv` still offers fp16, int8, q4_0 and k8v4 (new: fp8 and k8v8); `strata-inkling --kv` and Muse-Glimmer's
+  KV formats are unchanged; `--spec` still says setup writes 4.
+- The entrypoint still reads the nine settings the launcher sets, and the image reads all 12 settings keys
+  (`engine_config_reads verify strata --record`).
+- Setup's `ram_gb` values for Flash-Next, `rotational_disk()` and the pinned weights are unchanged.
+
+**Boot** on the reference rig (RTX 3090s at 230 W, a data volume made for this pin; NemoChonk on two cards had started on it
+before, without the two launcher changes), each slug on its own boot, `bench.sh` then `verify-full`. 0.2.44's figures are from 2026-12-26, same cards and limit; one boot each:
+
+| | Hy4.1-Flash, one card, 0.2.44 | 0.2.45 | NemoChonk, one card, 0.2.44 | 0.2.45 | NemoChonk, two cards, 0.2.44 | 0.2.45 |
+|---|---|---|---|---|---|---|
+| Decode narrative / code (tok/s) | 25.38 / 30.40 | 39.70 / 46.00 | 117.47 / 137.17 | 116.25 / 134.41 | 142.89 / 188.09 | 147.19 / 187.45 |
+| Decode at 10K / 90K depth (tok/s) | 26.4 / 27.4 | 35.1 / 36.9 | 110.4 / 95.2 | 120.5 / 74.7 | 167.5 / 115.7 | 148.2 / 123.7 |
+| Prefill at 10K / 90K (tok/s) | 566 / 518 | 1,053 / 1,036 | 1,724 / 1,677 | 2,554 / 2,445 | 2,995 / 2,794 | 3,778 / 3,409 |
+| Drafts kept | 69% | 69% | 68% | 68% | 61% | 58% |
+| On the cards (MiB) | 23,556 | 23,456 | 24,006 | 23,826 | 18,420 / 23,646 | 18,548 / 23,646 |
+
+- **Qwen4-35B-A3B on two cards** (last measured on 0.2.28, at 390 W, so not comparable): decode 238.29 / 289.37, prefill
+  4,540 / 6,912 at 10K / 90K, 69% of drafts kept, 21,210 / 22,298 MiB.
+- **`verify-full`:** no failure on any of the four. NemoChonk 9 ✓ / 2 skipped on one card and on two, Qwen4 the same,
+  all with vision 4/4; Hy4.1-Flash 8 ✓ / 3 skipped (text only).
+- **NemoChonk on one card decodes slower deep in a long prompt** (74.7 tok/s at 90K, from 95.2; one run each). That slug keeps
+  Strata's new default, most of the KV cache in host RAM: on one card the cache and the experts share the VRAM.
+- **Started and `verify-full` only, no speeds:** one-card Qwen4 (`strata/qwen4-35b-a3b-balanced-single`) and
+  Muse-Glimmer, 9 ✓ / 0 ✗ / 2 skipped each, the drafter working and vision 4/4.
+- **Not booted on this pin:** the Flash-Next and Inkling slugs and NemoChonk Compact, which also gets `DRAFTING=mtp` and
+  `kv_resident: 0`.
+- **Upstream's own RTX 3090 rows** (other builds than ours) show some slower decoding than on 0.2.44: one-card Qwen4 (IQ2_S)
+  202 → 195 tok/s at 8K, 181 → 155 at 64K and 169 → 157 at 128K, and one-card NemoChonk (IQ2_XXS) 129 → 118 at 8K, 55 → 39
+  at 64K, but 10 → 18 at 128K. Prompts are read 5–10% and 19–41% faster.
+
 ## 0.2.44 (pinned 2026-12-26; rollback 0.2.42)
 
 `ghcr.io/niko1221/strata:0.2.44-cuda13` at `sha256:c6a2b2c6…` (upstream `464a7bde`), with 0.2.43 skipped on the way.

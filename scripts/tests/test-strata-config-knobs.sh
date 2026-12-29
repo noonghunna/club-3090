@@ -592,6 +592,29 @@ CMD=(apply "$work/nemo.json" "$work/nemo-refused.json")
 err="$(run PRESENCE_PENALTY=1.5 2>&1)"; r=$?
 [[ $r -eq 2 && "$err" == *PRESENCE_PENALTY* ]] && ok "NemoChonk apply refuses PRESENCE_PENALTY" || bad "NemoChonk apply refusal: rc=$r $err"
 
+# Strata 0.2.45 moves the KV cache of a 256K start on a 24 GB card to host RAM; on two cards ours keeps it in VRAM
+nemo_kvres() {   # nemo_kvres <args as JSON, added to both lists> [<other keys as JSON>]: what apply leaves in kv_resident
+  python3 - "$work/nemo.json" "$work/nemo-kv.json" "$1" "${2:-{\}}" <<'PY'
+import json, sys
+c = json.load(open(sys.argv[1])); extra = json.loads(sys.argv[3])
+c["args"] += extra; c["args_written"] += extra; c.update(json.loads(sys.argv[4]))
+json.dump(c, open(sys.argv[2], "w"))
+PY
+  CMD=(apply "$work/nemo-kv.json" "$work/nemo-kv-out.json")
+  run >"$work/nemo-kv.log" || { echo "apply failed"; return; }
+  python3 -c 'import json,sys; print(json.load(open(sys.argv[1])).get("kv_resident"))' "$work/nemo-kv-out.json"
+}
+got="$(nemo_kvres '["--peer-device", "1"]')"
+[[ "$got" == 0 ]] && command grep -q "kv_resident=0" "$work/nemo-kv.log" && ok "NemoChonk on two cards: kv_resident 0, and the log says so" || bad "NemoChonk two cards: kv_resident=$got, $(cat "$work/nemo-kv.log")"
+CMD=(apply "$work/nemo-kv-out.json" "$work/nemo-kv-again.json"); run >/dev/null || bad "NemoChonk second apply failed"
+same "$work/nemo-kv-out.json" "$work/nemo-kv-again.json" && ok "NemoChonk on two cards: a second apply changes nothing" || bad "NemoChonk two cards: a second apply changed the config"
+got="$(nemo_kvres '[]')"
+[[ "$got" == None ]] && ok "NemoChonk on one card: Strata's own KV placement stays" || bad "NemoChonk one card: kv_resident=$got"
+got="$(nemo_kvres '["--peer-device", "1"]' '{"user_args": ["--kv-resident", "16384"]}')"
+[[ "$got" == None ]] && ok "NemoChonk on two cards: a person's --kv-resident wins" || bad "NemoChonk with the person's --kv-resident: kv_resident=$got"
+got="$(nemo_kvres '["--peer-device", "1"]' '{"kv_resident": 16384}')"
+[[ "$got" == 16384 ]] && ok "NemoChonk on two cards: a kv_resident already chosen stays" || bad "NemoChonk with a chosen kv_resident: $got"
+
 echo "== 14. Muse-Glimmer 1.5 30B: its own KV formats, effort ladder with no off, sampler defaults and refused settings"
 CMD=(validate glimmer)
 for kv in auto fp16 q8_0 q5_0 q4_1 q4_0; do

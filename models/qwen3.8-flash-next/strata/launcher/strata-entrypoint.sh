@@ -46,7 +46,7 @@
 # shard, its Vision shard and tokenizer/ beside it; the GGUF uses the same three). On one card the experts that don't
 # fit in video memory stay in RAM; on two
 # cards setup plans the CUDA peer path (--peer-device: all experts in video memory across the two); Vision is on
-# (the picture reader runs on the CPU on cards under 40 GB) and the update feed is blocked, so the engine is the one
+# (the picture reader runs on the CPU on cards under 40 GB: see VISION=cpu below) and the update feed is blocked, so the engine is the one
 # the pinned image ships. It needs no network at all: every file setup reads is in the mounted folder.
 # For nemochonk, SPEC_N, ROPE_SCALING, ROPE_SCALE, PREFILL_CHUNK, PRESENCE_PENALTY and REPEAT_PENALTY are not
 # forwarded; direct `strata_config.py validate nemochonk` refuses them before setup.
@@ -115,23 +115,37 @@ case "$FAMILY/$SET" in
     # It builds that draft layer once from the mtp.* tensors of Qwen/Qwen4-35B-A3B (a pinned revision, read by
     # range requests) and fetches the tokenizer, so Hugging Face stays reachable (STRATA_SOURCE: no ModelScope probe)
     no_proxy_list="$no_proxy_list,huggingface.co,.huggingface.co,.hf.co"
+    # From 0.2.45 setup reads this GGUF directly instead of writing a trunk view (24.1 GB) first, but the pack it then
+    # makes lacks the merged projections and the engine stops on two cards ("tensor absent from canonical table:
+    # blk.0.attn_qkv.weight", docs/UPSTREAM.md). 0 is Strata's own switch back to the trunk view
+    export STRATA_QWEN4_DIRECT_GGUF=0
     export STRATA_SOURCE=huggingface ;;
 esac
 case "$FAMILY" in
   inkling-2-mini|qwen4-35b-a3b|nemochonk|glimmer|hy4-flash)
-    if [ "$FAMILY" != hy4-flash ]; then export VISION=on; fi   # 0.2.44's server refuses pictures for hy4-flash
+    if [ "$FAMILY" != hy4-flash ]; then export VISION=on; fi   # 0.2.44's server refused pictures for hy4-flash; not tried since
     # Strata's update feed unreachable: setup and every start keep the engine and Control the pinned image ships
     # (0.2.28: "the next start of a model takes the new Control first, and the new Control installs the new engine")
     export HTTPS_PROXY=http://127.0.0.1:9 HTTP_PROXY=http://127.0.0.1:9 https_proxy=http://127.0.0.1:9 \
       http_proxy=http://127.0.0.1:9 NO_PROXY="$no_proxy_list" no_proxy="$no_proxy_list" ;;
 esac
+if [ "$FAMILY" = nemochonk ]; then
+  # Strata 0.2.45 moved its own cut-off for reading pictures on the card from 40 GB to 24 GB. The encoder takes 1.6 GiB
+  # there: on one 24 GB card that is room for experts, and on two the IQ3_S experts may no longer fit, in which case the
+  # engine runs on the first card alone, with a line in its log and no error (Niko1221/Strata#12150). So the cut-off stays
+  # at 40 GB here: below it (or when the size can't be read) pictures are read on the CPU.
+  vram="$(nvidia-smi --query-gpu=memory.total --format=csv,noheader,nounits 2>/dev/null | sort -n | head -n 1 | tr -dc '0-9')" || vram=""
+  if [ "${vram:-0}" -lt 40000 ]; then export VISION=cpu; fi
+fi
 export GPUS="${STRATA_START_GPUS:-0,1}"
 case "$FAMILY/$GPUS" in
   qwen4-35b-a3b/*,*)
     # Qwen4's GGUF setup writes one card (the Main) into the run config and leaves the split to the server, so the image
     # entrypoint, which drops a run config whose card differs from GPUS, would drop it at every start, and the draft layer
-    # DRAFTING=mtp names (built at the start after the first, from an installed model that lacks it) would never come. GPU_ROLES names the same cards without that check: the last card Main (Strata's own pick for identical
-    # cards, the highest number), the others Helper.
+    # DRAFTING=mtp names (built at the start after the first, from an installed model that lacks it) would never come.
+    # GPU_ROLES names the same cards without that check: the last card Main (Strata's own pick for identical cards, the
+    # highest number), the others Helper. From 0.2.45 the entrypoint also deletes every saved run config in the folder that
+    # lacks these roles, whatever the model, so this slug's compose has a folder of its own (dual-qwen4).
     main="${GPUS##*,}"
     roles="$main=main"
     for c in $(printf '%s' "${GPUS%,*}" | tr ',' ' '); do roles="$roles,$c=helper"; done
@@ -175,8 +189,8 @@ stop() {
 }
 
 if [ "$FAMILY" = hy4-flash ]; then
-  # Strata 0.2.44's launcher, server and strata-hy4 engine have five faults here on a 24 GB card. Each workaround goes
-  # when upstream's fix is in the pinned image (docs/UPSTREAM.md, the two Hy4.1-Flash rows):
+  # Strata 0.2.44's launcher, server and strata-hy4 engine have five faults here on a 24 GB card. 0.2.45's source fixes
+  # 1, 2, 3 and 5. Each workaround goes once the slug is tested without it (docs/UPSTREAM.md, the two Hy4.1-Flash rows):
   #  1. the launcher sets STRATA_HY4_FLASH_CPU_WORKERS=0 for "auto", which the engine refuses: the engine's own rule for
   #     a 3090 instead (half the CPU threads, 4 to 12);
   #  2. it passes `--draft dfly2.1` when the drafter's real file name says so, and the engine only takes `dfly`: the

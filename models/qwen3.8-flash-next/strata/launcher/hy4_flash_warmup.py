@@ -1,10 +1,12 @@
 #!/usr/bin/env python3
 """hy4_flash_warmup.py <port>: one long throwaway request before Hy4.1-Flash on Strata counts as ready.
 
-strata-hy4 0.1.95 clears a new GPU buffer without waiting for the clear, so it can land after the token positions were
-written into the buffer: that pass then computes garbage, with no error (Niko1221/Strata#11780). It hit
+strata-hy4 0.1.95 (Strata 0.2.44) clears a new GPU buffer without waiting for the clear, so it can land after the token
+positions were written into the buffer: that pass then computes garbage, with no error (Niko1221/Strata#11780). It hit
 9 of 29 starts on an RTX 3090. Strata's own 22-token warm-up is that first pass, but the server keeps its opening tokens
 and reuses them for every chat, since all chats begin the same way. A prompt that begins differently makes it drop them.
+0.2.45's source waits for the clear, and its server saves this request's conversation on disk, so later starts get it back
+from there and read nothing. This stays until starts without it are tested there.
 
 The prompt is a little over two read steps (1,024 tokens each), so the buffers are also at full size afterwards: a longer
 prompt makes a bigger buffer, which could lose the same race. Without the warm-up, 3 of 16 growing prompts answered

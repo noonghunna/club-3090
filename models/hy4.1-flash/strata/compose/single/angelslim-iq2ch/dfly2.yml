@@ -6,42 +6,44 @@
 #              experts, and the n-gram table 63.4 GB), with Strata's DFly2.1 drafter file (0.9 GB) from
 #              strata-engine/Hy4.1-Flash-Strata (revision 6b6d5cd2) beside it
 #   Engine:    Strata (the release engines/strata.yml pins) — upstream's own image ghcr.io/niko1221/strata:<release>-cuda13,
-#              pinned by digest, running its strata-hy4 engine (0.1.95 in 0.2.44's image); club-3090's launcher
+#              pinned by digest, running its strata-hy4 engine (0.1.97 in 0.2.45's image); club-3090's launcher
 #              (models/qwen3.8-flash-next/strata/launcher/) starts it
 #   Topology:  Single 3090 (GPU0; ESTATE_GPUS picks another). What is not a routed expert sits on the card with the KV
 #              cache; the card fills the rest with experts, and the others are computed on the CPU from RAM. This
-#              engine takes one card only: 0.2.44's launcher refuses a second one
-#   Drafter:   DFly2.1 (Tencent's, in Strata's Q8_0 GGUF; up to 5 drafts a step) — ON; DRAFTING=off turns it off
+#              engine takes one card only: Strata's launcher refuses a second one
+#   Drafter:   DFly2.1 (Tencent's, in Strata's Q8_0 GGUF; up to 7 drafts a step on 0.2.45) — ON; DRAFTING=off turns it off
 #   KV:        int8 (KV=int8; KV=fp16 keeps FP16 rows), on the card, so a longer context leaves fewer experts there
-#   Vision:    no — the model has a vision tower, but 0.2.44's server refuses every picture for this engine
-#              (docs/UPSTREAM.md). The Project Maya slugs of this model read pictures
+#   Vision:    no — the model has a vision tower, but Strata's server refused every picture for this engine on
+#              0.2.44, and the slug starts it without the tower (docs/UPSTREAM.md). The Project Maya slugs of this model read pictures
 #   Max ctx:   262144
 #   Genesis:   N/A
 #   Status:    🐣 Incubating
 #   Caveats:   Not gate-passing yet: quality unmeasured (8-pack pending), no verify-stress or soak. Slower than the Project
 #              Maya slugs of this model on the same card (Maya-XS: 64.1 / 87.2). Text only, one request at a time.
-#              0.2.44 has five faults on this path (docs/UPSTREAM.md): the launcher works around four, and pictures stay off
-#              MEASURED 2026-12-26 on one 3090 (GPU0) at 230 W, 0.2.44's image (strata-hy4 0.1.95), a boot of its own
-#              through switch.sh: bench.sh decode 25.38 / 30.40 tok/s narrative / code (wall 24.97 / 29.65, CV 2.6 / 1.6%),
-#              TTFT 641 / 665 ms, prefill 566 / 518 tok/s at 10K / 90K, 69% of checked drafts kept; 7.7 GiB of
-#              41.4 GiB of experts copied to the card, 23,556 MiB at its peak; ready 82 s after the start, the warm-up
-#              included. verify-full on the same boot: 8 pass, 0 fail, 3 n/a (Genesis, the thinking-budget
-#              counters, vision). Same day: DRAFTING=off 26.9 / 25.8, CONTEXT=131072 27.6 / 32.5
+#              0.2.44 had five faults on this path (docs/UPSTREAM.md): the launcher works around four, and pictures stay
+#              off. 0.2.45's source fixes the four; the workarounds stay until the slug is tested without them
+#              MEASURED 2026-12-29 on one 3090 (GPU0) at 230 W, 0.2.45's image (strata-hy4 0.1.97), a boot of its own on a
+#              fresh data volume: bench.sh decode 39.70 / 46.00 tok/s narrative / code (wall 39.48 / 45.88, CV 2.1 / 1.5%),
+#              TTFT 136 / 46 ms, prefill 1,053 / 1,036 tok/s at 10K / 90K, 69% of checked drafts kept; 23,456 MiB at its
+#              peak; ready in 92 s, the warm-up included. verify-full on the same boot: 8 pass, 0 fail, 3 n/a (Genesis, the
+#              thinking-budget counters, vision). On 0.2.44 (2026-12-26, same card) 25.38 / 30.40, prefill 566 / 518, and
+#              DRAFTING=off 26.9 / 25.8, CONTEXT=131072 27.6 / 32.5
 #   Best for:  Hy4.1-Flash on ONE 3090 on Strata: following upstream's engine for this model
 # CPU-Offload-Host-RAM-GB: 64
+#   ⤷ From 0.2.45 Strata also keeps conversations on disk, at most 32 GiB in the data volume: docs/engines/STRATA.md.
 # ---------------------------------------------------------------------------
 # Strata (github.com/Niko1221/Strata) runs Hy4.1-Flash on its strata-hy4 engine: see docs/engines/STRATA.md. The same
 # model on Project Maya, with more sizes and two- and four-card slugs: ../../../../strata-maya/compose/.
 #   bash scripts/switch.sh --force strata/hy41-flash-iq2ch-single
 # The weights folder is mounted read-only at /gguf. Strata looks for the drafter beside the model under a
-# fixed name, and 0.2.44's launcher and engine disagree about that name, so the launcher makes a folder of links on the
+# fixed name, and 0.2.44's launcher and engine disagreed about that name, so the launcher makes a folder of links on the
 # data volume (its hy4-flash block lists the workarounds). Strata builds a pack there at the first
 # start (6.5 GiB, under a minute) and writes its run config anew at every start, so only the settings below exist.
 # Every request needs `Authorization: Bearer <key>`: the container's API_KEY, club-3090's default
 # (club-3090-strata-local-key) unless STRATA_API_KEY is set; our scripts send it themselves.
 services:
   strata:
-    image: ${STRATA_IMAGE:-ghcr.io/niko1221/strata@sha256:c6a2b2c6eb7f17d853a7995134919591e33f4783f224986b9dd2ad866462cc47}
+    image: ${STRATA_IMAGE:-ghcr.io/niko1221/strata@sha256:e0828cfba867cc5a56256ec9e535f8bc94563aabd478363a426993bf4299bbee}
     container_name: ${ESTATE_CONTAINER:-strata-hy41-flash-iq2ch-single}
     restart: ${CLUB3090_RESTART:-unless-stopped}
     # root, with the launcher's group: what Strata writes to the data volume stays

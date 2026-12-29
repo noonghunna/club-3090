@@ -924,21 +924,23 @@ baselines:
     # Owed before a promotion gate: soak-continuous and quality-test.sh.
 
   strata/qwen4-35b-a3b-ud-q4kxl-dual:
-    # 2026-12-06 — bench.sh, verify-full.sh and verify-stress.sh on a fresh boot through switch.sh (Strata 0.2.28, the
-    # Strata engine of strata-q4-lite 0.1.75.1, two 3090s with an NVLink bridge, layer split, the compose's defaults:
-    # UD-Q4_K_XL, int8 KV, MTP, vision). Decode-class means; wall 220.56 / 252.62. The rig's BENCHMARKS.md has the row.
-    narr_tps: 221.71
-    code_tps: 254.48
-    ttft_ms: 23
-    prefill_tps: { 10k: 6406, 90k: 7852 }
-    ctx_validated: { tokens: 240282, niah: "clean@240K" }
-    date: 2026-12-06
-    engine_pin: "ghcr.io/niko1221/strata@sha256:f39099f531b2ee7be4f441a8db774a31dad02d5ab84b71de331f82128d402951"
-    rig: "2x3090-pcie"
-    power_cap_w: [390, 390]
+    # 2026-12-29 — bench.sh, then verify-full.sh, on a boot of its own through switch.sh on the pinned 0.2.45 image (the
+    # Strata engine of strata-q4-lite 0.1.97, GPU0 + GPU1, the NVLinked pair, 230 W, layer split, the compose's defaults:
+    # UD-Q4_K_XL, int8 KV, MTP, vision), a data volume with no Qwen4 state. Decode-class means; wall 237.06 / 287.10 (CV
+    # 2.0 / 1.3%); 69% of drafts kept; 21,210 / 22,298 MiB; MemAvailable fell 39.9 GiB. On 0.2.28 (2026-12-06, 390 W):
+    # 221.71 / 254.48, prefill 6,406 / 7,852, and verify-stress recalled to 240,282 tokens; that check wasn't repeated
+    # on this pin.
+    narr_tps: 238.29
+    code_tps: 289.37
+    ttft_ms: 22
+    prefill_tps: { 10k: 4540, 90k: 6912 }
+    date: 2026-12-29
+    engine_pin: "ghcr.io/niko1221/strata@sha256:e0828cfba867cc5a56256ec9e535f8bc94563aabd478363a426993bf4299bbee"
+    rig: "2x3090-nvlink"
+    power_cap_w: [230, 230]
     submitted_by: "noonghunna"
     tier: local
-    # Owed before a promotion gate: soak-continuous and quality-test.sh.
+    # Owed before a promotion gate: verify-stress on this pin, soak-continuous and quality-test.sh.
 
   strata/nemochonk-nano-95b-a7b-compact-dual:
     boot_verified:
@@ -953,17 +955,18 @@ baselines:
     # the compose default is now 262144; continuous soak and thinking-OFF quality remain owed before promotion.
 
   strata/hy41-flash-iq2ch-single:
-    # 2026-12-26 — the compose's defaults (int8 KV, 262144, DFly2.1, text only) on a boot of its own through switch.sh on
-    # the pinned 0.2.44 image (strata-hy4 0.1.95, GPU0, 230 W), a fresh data volume. bench.sh first, then verify-full.sh on
-    # the same boot (8 pass, 0 fail, 3 n/a (Genesis, the thinking-budget counters, vision)). bench sends effort none (thinking off). Decode-class means; wall 24.97 / 29.65
-    # (CV 2.6 / 1.6%); 69% of checked drafts kept; 7.7 of 41.4 GiB of experts on the card; 23,556 MiB at its peak.
-    # Same day: DRAFTING=off 26.89 / 25.82, CONTEXT=131072 27.60 / 32.50.
-    narr_tps: 25.38
-    code_tps: 30.40
-    ttft_ms: 641
-    prefill_tps: { 10k: 566, 90k: 518 }
-    date: 2026-12-26
-    engine_pin: "ghcr.io/niko1221/strata@sha256:c6a2b2c6eb7f17d853a7995134919591e33f4783f224986b9dd2ad866462cc47"
+    # 2026-12-29 — the compose's defaults (int8 KV, 262144, DFly2.1, text only) on a boot of its own through switch.sh on
+    # the pinned 0.2.45 image (strata-hy4 0.1.97, GPU0, 230 W), a fresh data volume. bench.sh first, then verify-full.sh on
+    # the same boot (8 pass, 0 fail, 3 n/a: Genesis, the thinking-budget counters, vision). bench sends effort none
+    # (thinking off). Decode-class means; wall 39.48 / 45.88 (CV 2.1 / 1.5%); 69% of checked drafts kept; 23,456 MiB at its
+    # peak; MemAvailable fell 33.2 GiB. On 0.2.44 (2026-12-26, same card): 25.38 / 30.40, prefill 566 / 518, DRAFTING=off
+    # 26.89 / 25.82, CONTEXT=131072 27.60 / 32.50.
+    narr_tps: 39.70
+    code_tps: 46.00
+    ttft_ms: 136
+    prefill_tps: { 10k: 1053, 90k: 1036 }
+    date: 2026-12-29
+    engine_pin: "ghcr.io/niko1221/strata@sha256:e0828cfba867cc5a56256ec9e535f8bc94563aabd478363a426993bf4299bbee"
     rig: "1x3090-pcie"
     power_cap_w: [230]
     submitted_by: "noonghunna"
@@ -971,19 +974,19 @@ baselines:
     # Owed before a promotion gate: verify-stress, soak-continuous, quality-test.sh.
 
   strata/nemochonk-nano-95b-a7b-iq3s-single:
-    # 2026-12-26 — the compose's defaults (NCX_SPEC_SAMPLED=1) on a boot of its own through switch.sh on the pinned
-    # 0.2.44 image (strata-nemochonk 0.1.96, GPU0, 230 W, bf16 KV, 262144, DMTP5, vision on the CPU), a fresh data
-    # volume. bench.sh first, then verify-full.sh on the same boot (9 pass, 0 fail, 2 n/a: Genesis, the thinking-budget
-    # counters; draft acceptance 0.90, vision 4/4). bench sends effort none (thinking off). Decode-class means; wall
-    # 115.77 / 136.36 (CV 1.7 / 3.5%); 68% of drafts kept. 7,479 of 14,336 routed experts on the card, all of them pinned
-    # in RAM; 24,006 MiB; MemAvailable fell 42.5 GiB, parked conversations included. On 0.2.42 (2026-12-25, same card):
-    # 100.92 / 122.68, prefill 1,769 / 1,703, and with NCX_SPEC_SAMPLED=0 84.10 / 82.95.
-    narr_tps: 117.47
-    code_tps: 137.17
-    ttft_ms: 90
-    prefill_tps: { 10k: 1724, 90k: 1677 }
-    date: 2026-12-26
-    engine_pin: "ghcr.io/niko1221/strata@sha256:c6a2b2c6eb7f17d853a7995134919591e33f4783f224986b9dd2ad866462cc47"
+    # 2026-12-29 — the compose's defaults (NCX_SPEC_SAMPLED=1, DRAFTING=mtp) on a boot of its own through switch.sh on
+    # the pinned 0.2.45 image (strata-nemochonk 0.1.97, GPU0, 230 W, bf16 KV, 262144, DMTP5, vision on the CPU), an empty
+    # settings folder. bench.sh first, then verify-full.sh on the same boot (9 pass, 0 fail, 2 n/a: Genesis, the thinking-budget
+    # counters; draft acceptance 0.91, vision 4/4). bench sends effort none (thinking off). Decode-class means; wall
+    # 114.82 / 133.68 (CV 2.6 / 2.1%); 68% of drafts kept. 51% of the 14,336 routed experts on the card, all of them
+    # pinned in RAM; 23,826 MiB; MemAvailable fell 42.6 GiB, parked conversations included. On 0.2.44 (2026-12-26, same
+    # card): 117.47 / 137.17, prefill 1,724 / 1,677; on 0.2.42 with NCX_SPEC_SAMPLED=0 84.10 / 82.95.
+    narr_tps: 116.25
+    code_tps: 134.41
+    ttft_ms: 94
+    prefill_tps: { 10k: 2554, 90k: 2445 }
+    date: 2026-12-29
+    engine_pin: "ghcr.io/niko1221/strata@sha256:e0828cfba867cc5a56256ec9e535f8bc94563aabd478363a426993bf4299bbee"
     rig: "1x3090-pcie"
     power_cap_w: [230]
     submitted_by: "noonghunna"
@@ -991,20 +994,19 @@ baselines:
     # Owed before a promotion gate: verify-stress, soak-continuous, quality-test.sh.
 
   strata/nemochonk-nano-95b-a7b-iq3s-dual:
-    # 2026-12-26 — the compose's defaults (NCX_SPEC_SAMPLED=1, NCX_IQ_DEDUP=0) on a boot of its own through switch.sh
-    # on the pinned 0.2.44 image (strata-nemochonk 0.1.96, GPU0 + GPU1, the NVLinked pair, 230 W, bf16 KV, 262144,
-    # DMTP5, vision on the CPU), a fresh data volume. bench.sh first, then verify-full.sh on the same boot (9 pass, 0
-    # fail, 2 n/a: Genesis, the thinking-budget counters; draft acceptance 0.92, vision 4/4). bench sends effort none
-    # (thinking off). Decode-class means; one of the five narrative replies stopped after 25 tokens (144.6 without it);
-    # 61% of drafts kept. Every routed expert on the cards (PEER EP-2, P2P direct); 18,420 / 23,646 MiB; MemAvailable
-    # fell 9.0 GiB, parked conversations included. On 0.2.42 (2026-12-25, same cards): 128.42 / 163.26, prefill
-    # 3,041 / 2,836.
-    narr_tps: 142.89
-    code_tps: 188.09
-    ttft_ms: 54
-    prefill_tps: { 10k: 2995, 90k: 2794 }
-    date: 2026-12-26
-    engine_pin: "ghcr.io/niko1221/strata@sha256:c6a2b2c6eb7f17d853a7995134919591e33f4783f224986b9dd2ad866462cc47"
+    # 2026-12-29 — the compose's defaults (NCX_SPEC_SAMPLED=1, NCX_IQ_DEDUP=0, DRAFTING=mtp, the KV cache kept on the
+    # cards) on a boot of its own through switch.sh on the pinned 0.2.45 image (strata-nemochonk 0.1.97, GPU0 + GPU1, the
+    # NVLinked pair, 230 W, bf16 KV, 262144, DMTP5, vision on the CPU). bench.sh first, then verify-full.sh on the same
+    # boot (9 pass, 0 fail, 2 n/a: Genesis, the thinking-budget counters; draft acceptance 0.92, vision 4/4). bench sends
+    # effort none (thinking off). Decode-class means; wall 145.92 / 186.38 (CV 4.3 / 3.5%); 58% of drafts kept. Every
+    # routed expert on the cards (PEER EP-2, P2P direct); 18,548 / 23,646 MiB; MemAvailable fell 8.9 GiB, parked
+    # conversations included. On 0.2.44 (2026-12-26, same cards): 142.89 / 188.09, prefill 2,995 / 2,794.
+    narr_tps: 147.19
+    code_tps: 187.45
+    ttft_ms: 55
+    prefill_tps: { 10k: 3778, 90k: 3409 }
+    date: 2026-12-29
+    engine_pin: "ghcr.io/niko1221/strata@sha256:e0828cfba867cc5a56256ec9e535f8bc94563aabd478363a426993bf4299bbee"
     rig: "2x3090-nvlink"
     power_cap_w: [230, 230]
     submitted_by: "noonghunna"
