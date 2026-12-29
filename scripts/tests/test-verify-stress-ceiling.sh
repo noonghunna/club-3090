@@ -5,7 +5,7 @@
 #   2. get_n_ctx() falls back to top-level n_ctx (some llama.cpp forks)
 #   3. get_n_ctx() falls back to /v1/models → max_model_len (vLLM)
 #   4. get_n_ctx() returns 0 when detection fails
-#   5. get_vram_free_mb() sums across GPUs (dual + single)
+#   5. get_vram_free_mb() reads the tightest of the model's own GPUs (dual, single, two of four)
 #   6. Ladder rung computation is correct for various n_ctx values
 #   7. SKIP_CEILING=1 / SKIP_LONGCTX=1 skip the ceiling ladder
 #   8. All 8 probe headers [N/8] are present in output
@@ -346,6 +346,46 @@ chmod +x "${tmp_dir}/docker"
 result="$(CONTAINER=mock-container PATH="${tmp_dir}:/usr/bin:/bin" \
   bash -c "source '$HELPERS_FILE'; get_vram_free_mb")"
 assert_eq "get_vram_free_mb scoped to GPU 0 (Bug 1 fix)" "381" "$result"
+
+# ---- get_vram_free_mb on a 4-GPU host: only the model's cards count ----
+# The model runs on GPUs 0 and 1 (1192 / 1500 MB free). GPU 2 is nearly full with another service, GPU 3 idle.
+# A container that may see every card used to be read as using every card, so GPU 2's 509 MB failed the run (2026-12-29).
+rig4="$(mktemp -d "${tmp_dir}/rig4.XXXX")"
+cat > "${rig4}/nvidia-smi" <<'MOCK_SMI'
+#!/usr/bin/env bash
+# -i takes indices or UUIDs, as the real one does; $APPS is the --query-compute-apps answer
+free=(1192 1500 509 24123)
+sel="0,1,2,3"
+[[ "$1" == "-i" ]] && { sel="$2"; shift 2; }
+case "$*" in
+  *query-compute-apps*) printf '%b' "${APPS:-}" ;;
+  *query-gpu=index,uuid*) for i in 0 1 2 3; do echo "$i, GPU-uuid-$i"; done ;;
+  *query-gpu=index*) printf '0\n1\n2\n3\n' ;;
+  *memory.free*) for i in ${sel//,/ }; do echo "${free[${i#GPU-uuid-}]}"; done ;;
+esac
+MOCK_SMI
+cat > "${rig4}/docker" <<'MOCK_DOCKER'
+#!/usr/bin/env bash
+# $REQ: the DeviceRequests entry, $ENVS: the container's Env, both JSON; $TOP: the container's pids
+case "$1" in
+  inspect) printf '[{"HostConfig":{"DeviceRequests":[%s]},"Config":{"Image":"mock","Env":[%s]}}]' "${REQ:-}" "${ENVS:-}" ;;
+  top) [[ -n "${TOP:-}" ]] || exit 1; printf 'PID\n%b' "$TOP" ;;
+esac
+MOCK_DOCKER
+chmod +x "${rig4}/nvidia-smi" "${rig4}/docker"
+free4() { CONTAINER=mock-container PATH="${rig4}:/usr/bin:/bin" bash -c "source '$HELPERS_FILE'; get_vram_free_mb" 2>&1; }
+ALL_CARDS='{"Driver":"nvidia","Count":-1,"DeviceIDs":null}'
+
+assert_eq "4-GPU host: a UUID mask narrows count: all" "1192" \
+  "$(REQ="$ALL_CARDS" ENVS='"NVIDIA_VISIBLE_DEVICES=all","CUDA_VISIBLE_DEVICES=GPU-uuid-0,GPU-uuid-1"' free4)"
+assert_eq "4-GPU host: an index mask narrows count: all" "1500" \
+  "$(REQ="$ALL_CARDS" ENVS='"NVIDIA_VISIBLE_DEVICES=all","CUDA_VISIBLE_DEVICES=1"' free4)"
+assert_eq "4-GPU host: the cards the engine opened win over the config" "1500" \
+  "$(REQ="$ALL_CARDS" TOP='77\n' APPS='77, GPU-uuid-1\n88, GPU-uuid-2\n' free4)"
+assert_eq "4-GPU host: another service's processes say nothing about this one" "1192" \
+  "$(REQ="$ALL_CARDS" ENVS='"CUDA_VISIBLE_DEVICES=GPU-uuid-0"' TOP='77\n' APPS='88, GPU-uuid-2\n' free4)"
+# the control: with nothing to narrow it, the container has every card, and that is no guess (no warning)
+assert_eq "4-GPU host: count: all alone is every card, without a warning" "509" "$(REQ="$ALL_CARDS" free4)"
 
 # ---- Test ladder rung computation ----
 compute_ladder() {
