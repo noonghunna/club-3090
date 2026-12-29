@@ -106,7 +106,7 @@ if n_hint == 0:
 
 # ── controls ────────────────────────────────────────────────────────────────────────────────
 # negative 1: the only slug of a live patch deprecated, in a temp copy of registry.yaml
-VICTIM_PATCH, VICTIM_SLUG = "gemma-a4b-vllm-pr40391-rebased", "vllm/gemma-26ba4b-single"
+VICTIM_PATCH, VICTIM_SLUG = "gemma-a4b-vllm-pr63347-padded-global-blocks", "vllm/gemma-26ba4b-single"
 victim = next((p for p in patches if p["id"] == VICTIM_PATCH), None)
 if victim is None or composes(victim) != [VICTIM_SLUG] or victim.get("deprecated_on") \
         or entries.get(VICTIM_SLUG, {}).get("status") == "deprecated":

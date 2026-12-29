@@ -137,7 +137,7 @@ ValueError: invalid literal for int() with base 10: 'GPU-1c6f148d-...'
 ```
 
 **Affected slugs** (every slug on that engine):
-- `vllm-gemma-stable`: `vllm/gemma-26ba4b-single`, plus four deprecated ones (`vllm/gemma-mtp-tp1` · `vllm/gemma-bf16-mtp` · `vllm/gemma-int8-mtp` · `vllm/gemma-31b-qat-w4a16-dual`). `vllm/gemma-31b-dual` has since moved to `vllm-stable` and isn't affected.
+- `vllm-gemma-stable`: `vllm/gemma-mtp-tp1` · `vllm/gemma-bf16-mtp` · `vllm/gemma-int8-mtp` · `vllm/gemma-31b-qat-w4a16-dual`, all four deprecated. `vllm/gemma-31b-dual` and, since 2026-12-29, `vllm/gemma-26ba4b-single` are on `vllm-stable` and aren't affected.
 
 The one-card Gemma 4 12B slugs, `vllm/gemma-12b-qat-w4a16-single` (the crash in [#1936](https://github.com/noonghunna/club-3090/discussions/1936)) and `vllm/gemma-12b-single-int8-mtp`, ran on a preview image with the same bug until 2026-12-29. They are on `vllm-stable` now and pin by UUID.
 

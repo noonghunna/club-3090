@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # c3-test-tier: catalog
-# Gate: vllm/gemma-26ba4b-single must refuse to boot with a message that names
+# Gate: vllm/gemma-26ba4b-single and -dual must refuse to boot with a message that names
 # BOTH ways out when its external MTP drafter is missing (club-3090#1304).
 #
 # THE DEFECT
@@ -43,11 +43,8 @@ import sys
 import tempfile
 
 root = pathlib.Path(sys.argv[1])
-compose = root / "models/gemma-4-26b-a4b/vllm/compose/single/awq/int8.yml"
+COMPOSES = [root / "models/gemma-4-26b-a4b/vllm/compose" / f for f in ("single/awq/int8.yml", "dual/awq/mtp.yml")]
 DRAFTER = "gemma-4-26b-a4b-it-assistant"
-
-text = compose.read_text(encoding="utf-8")
-
 
 def entrypoint_body(t):
     """The `entrypoint:` block-scalar body, dedented."""
@@ -72,12 +69,7 @@ def entrypoint_body(t):
     return None
 
 
-body = entrypoint_body(text)
-if not body:
-    sys.exit(f"FAIL: could not extract the entrypoint block from {compose.name}")
-
-
-def run(drafter_present, env=None):
+def run(body, drafter_present, env=None):
     """Run the entrypoint with `vllm` stubbed; return (rc, combined output)."""
     with tempfile.TemporaryDirectory() as d:
         dp = pathlib.Path(d)
@@ -89,6 +81,8 @@ def run(drafter_present, env=None):
             (etc / sub).mkdir(parents=True, exist_ok=True)
             (etc / sub / "install.sh").write_text("#!/bin/bash\nexit 0\n")
         etc.mkdir(parents=True, exist_ok=True)
+        # The two-card entrypoint sources this one for NCCL settings; it reads real GPUs.
+        (etc / "detect_nvlink.sh").write_text("_CUSTOM_AR_ENABLED=0\n", encoding="utf-8")
         # The effort-budget module is RUN by the entrypoint (shell-env), not an
         # installer — ship the real one, as the compose mounts it.
         if "/etc/club3090/effort_budget.py" in body:
@@ -114,38 +108,44 @@ def run(drafter_present, env=None):
         return r.returncode, (r.stdout or "") + (r.stderr or "")
 
 
-# --- 1. drafter MISSING at the default depth => refuse, and say how -----------
-rc, out = run(drafter_present=False)
-if rc == 0:
-    sys.exit("FAIL: the drafter is absent and the compose still handed the request to vLLM "
-             "— that is the bare missing-config.json path #1304 is about:\n" + out)
-if "ARG:--speculative-config" in out:
-    sys.exit("FAIL: the compose still passed --speculative-config with no drafter on disk")
-missing = [needle for needle in ("WITH_ASSISTANT_DRAFT", "SPEC_N=0") if needle not in out]
-if missing:
-    sys.exit(f"FAIL: the refusal message never names {', '.join(missing)} — a user who reads "
-             f"it is by definition someone who did not already know:\n{out}")
-print("  ✓ a missing drafter refuses the boot and names BOTH routes "
-      "(WITH_ASSISTANT_DRAFT=1 / SPEC_N=0)")
+for compose in COMPOSES:
+    body = entrypoint_body(compose.read_text(encoding="utf-8"))
+    if not body:
+        sys.exit(f"FAIL: could not extract the entrypoint block from {compose}")
+    print(f"  {compose.parent.parent.name}/{compose.parent.name}/{compose.name}:")
 
-# --- 2. the check must not fire when the drafter IS present ------------------
-rc, out = run(drafter_present=True)
-if rc != 0:
-    sys.exit(f"FAIL: the drafter is present and the compose refused anyway (rc={rc}):\n{out}")
-if "ARG:--speculative-config" not in out:
-    sys.exit(f"FAIL: drafter present but --speculative-config never reached the engine:\n{out}")
-print("  ✓ with the drafter present the check is inert and the drafter is passed through")
+    # --- 1. drafter MISSING at the default depth => refuse, and say how -----------
+    rc, out = run(body, drafter_present=False)
+    if rc == 0:
+        sys.exit("FAIL: the drafter is absent and the compose still handed the request to vLLM "
+                 "— that is the bare missing-config.json path #1304 is about:\n" + out)
+    if "ARG:--speculative-config" in out:
+        sys.exit("FAIL: the compose still passed --speculative-config with no drafter on disk")
+    missing = [needle for needle in ("WITH_ASSISTANT_DRAFT", "SPEC_N=0") if needle not in out]
+    if missing:
+        sys.exit(f"FAIL: the refusal message never names {', '.join(missing)} — a user who reads "
+                 f"it is by definition someone who did not already know:\n{out}")
+    print("  ✓ a missing drafter refuses the boot and names BOTH routes "
+          "(WITH_ASSISTANT_DRAFT=1 / SPEC_N=0)")
 
-# --- 3. SPEC_N=0 must not need the drafter at all ----------------------------
-# The whole point of the escape hatch: it works on a machine that never
-# downloaded the file. A check that fired before the SPEC_N test would break it.
-rc, out = run(drafter_present=False, env={"SPEC_N": "0"})
-if rc != 0:
-    sys.exit(f"FAIL: SPEC_N=0 with no drafter on disk was refused (rc={rc}) — "
-             f"the documented escape hatch must not require the download:\n{out}")
-if "ARG:--speculative-config" in out:
-    sys.exit("FAIL: SPEC_N=0 still passed --speculative-config")
-print("  ✓ SPEC_N=0 boots with no drafter on disk (the escape hatch stays usable)")
+    # --- 2. the check must not fire when the drafter IS present ------------------
+    rc, out = run(body, drafter_present=True)
+    if rc != 0:
+        sys.exit(f"FAIL: the drafter is present and the compose refused anyway (rc={rc}):\n{out}")
+    if "ARG:--speculative-config" not in out:
+        sys.exit(f"FAIL: drafter present but --speculative-config never reached the engine:\n{out}")
+    print("  ✓ with the drafter present the check is inert and the drafter is passed through")
+
+    # --- 3. SPEC_N=0 must not need the drafter at all ----------------------------
+    # The whole point of the escape hatch: it works on a machine that never
+    # downloaded the file. A check that fired before the SPEC_N test would break it.
+    rc, out = run(body, drafter_present=False, env={"SPEC_N": "0"})
+    if rc != 0:
+        sys.exit(f"FAIL: SPEC_N=0 with no drafter on disk was refused (rc={rc}) — "
+                 f"the documented escape hatch must not require the download:\n{out}")
+    if "ARG:--speculative-config" in out:
+        sys.exit("FAIL: SPEC_N=0 still passed --speculative-config")
+    print("  ✓ SPEC_N=0 boots with no drafter on disk (the escape hatch stays usable)")
 
 print("test-compose-drafter-preflight: ok (club-3090#1304)")
 PY

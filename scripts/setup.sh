@@ -36,10 +36,10 @@
 #                       assistant_draft). Default: 0 — EXCEPT where the profile
 #                       marks the drafter always_draft, in which case it is
 #                       fetched unconditionally and this flag is redundant.
-#                       ⚠️ vllm/gemma-26ba4b-single REQUIRES it: the slug
-#                       defaults to SPEC_N=4, so without the drafter on disk
-#                       vLLM aborts on a missing config.json. Either set this
-#                       flag, or boot the slug drafter-less with SPEC_N=0.
+#                       ⚠️ vllm/gemma-26ba4b-single and vllm/gemma-26ba4b-dual
+#                       REQUIRE it: both default to SPEC_N=4 and stop at start-up
+#                       when the drafter isn't on disk. Either set this flag, or
+#                       boot them without a drafter with SPEC_N=0.
 #   WITH_DFLASH_DRAFT   Set to 1 to ALSO download the model family's DFlash
 #                       drafter when one is registered in profiles/models/*.yml.
 #                       Default: 0.
@@ -176,9 +176,9 @@ usage() {
   # scripts/tests/test-setup-optin-flags-documented.sh.
   echo "Optional extra downloads (set to 1):"
   echo "  WITH_ASSISTANT_DRAFT  MTP \"assistant\" drafter, when the model registers one."
-  echo "                        REQUIRED by vllm/gemma-26ba4b-single — that slug defaults"
-  echo "                        to SPEC_N=4, so without the drafter on disk vLLM aborts on"
-  echo "                        a missing config.json."
+  echo "                        REQUIRED by vllm/gemma-26ba4b-single and"
+  echo "                        vllm/gemma-26ba4b-dual: both default to SPEC_N=4 and stop at"
+  echo "                        start-up without it. SPEC_N=0 boots them with no drafter."
   echo "  WITH_DFLASH_DRAFT     DFlash drafter, when the model family registers one."
   echo "                        REQUIRED by the qwen3.8-27b super*/ultra* slugs."
   echo "  WITH_VISION           F16 mmproj vision projector, when the model registers one."

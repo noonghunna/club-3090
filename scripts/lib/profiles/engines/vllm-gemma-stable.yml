@@ -23,14 +23,14 @@ install:
 min_sm: 7.5
 supported_model_families:
   - gemma4-swa-dense
-  - gemma4-swa-moe        # Gemma 4 26B-A4B MoE — INT8-PTH long-ctx single (#465)
+  - gemma4-swa-moe        # Gemma 4 26B-A4B (#465); its slug moved to vllm-stable on 2026-12-29
 features:
   int8_per_token_head: true
   turboquant_3bit_nc: false
   marlin_pad_sub_tile_n: false
   qwen3_coder_tool_parser: false
 feature_provenance:
-  int8_per_token_head: vllm-pr40391-rebased   # 31b dual; the 26b-a4b single carries its own copy (gemma-a4b-vllm-pr40391-rebased)
+  int8_per_token_head: vllm-pr40391-rebased   # the deprecated 31b slugs
 supported_kv_formats:
   - bf16
   - fp16
@@ -68,4 +68,4 @@ vendored_overlays:
     local_status: dropped
     purpose: "truncate_prompt_tokens compatibility. DROPPED 2026-05-31 — merged upstream 2026-05-06, present in stock v0.22.0 (and v0.21.0)."
 required_genesis: false
-notes: "Gemma 4 vLLM path on immutable v0.22.0. 31B (gemma-bf16-mtp + gemma-int8-mtp) carry the #42006 streaming-multi-tool-call fix; gemma-int8-mtp ALSO carries #40391 (its 262K per-head-KV path). The 26B-A4B MoE single (gemma-26ba4b-single, AWQ/compressed-tensors → Marlin WNA16) ALSO rides #40391 for its INT8-PTH long-ctx KV — a separate model-scoped copy (gemma-a4b-vllm-pr40391-rebased) since patches are <model>/<engine>-scoped. fp8 KV is hardware-dead on Ampere sm_86 — int8_per_token_head is the only quantized-KV path (use bf16 otherwise)."
+notes: "Gemma 4 vLLM path on immutable v0.22.0. 31B (gemma-bf16-mtp + gemma-int8-mtp) carry the #42006 streaming-multi-tool-call fix; gemma-int8-mtp ALSO carries #40391 (its 262K per-head-KV path). All of these are deprecated. The last live slug, vllm/gemma-26ba4b-single, moved to vllm-stable on 2026-12-29. fp8 KV is hardware-dead on Ampere sm_86 — int8_per_token_head is the only quantized-KV path (use bf16 otherwise)."

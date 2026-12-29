@@ -13,7 +13,7 @@ download:
 vram_footprint_gb: 0.97
 status: production
 # Phase A-prime fold-in (v0.8.0 #359). Grounded verbatim from the shipped
-# `--speculative-config` JSON in models/gemma-4-26b-a4b/vllm/compose/dual/awq/mtp.yml
+# `--speculative-config` JSON in models/gemma-4-26b-a4b/vllm/compose/{single/awq/int8,dual/awq/mtp}.yml
 # ('{"model":"/root/.cache/huggingface/gemma-4-26b-a4b-it-assistant","num_speculative_tokens":4}').
 # Dir verified at /mnt/models/huggingface/gemma-4-26b-a4b-it-assistant.
 speculative_config_template: '{"model":"{LOCAL_MODEL_PATH}","num_speculative_tokens":{N}}'

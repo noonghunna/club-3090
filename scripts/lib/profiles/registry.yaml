@@ -1581,7 +1581,7 @@ entries:
     model: gemma-4-26b-a4b
     weights_variant: awq
     workload: fast-chat
-    engine: vllm-gemma-stable
+    engine: vllm-stable
     drafter: gemma-26b-it-assistant
     spec_method: null
     kv_format: int8_per_token_head
@@ -1594,9 +1594,9 @@ entries:
     kv_offload: null
     chat_template: gemma-canonical
     tp: 1
-    max_ctx: 176000
+    max_ctx: 262144
     max_num_seqs: 256
-    mem_util: 0.94
+    mem_util: 0.93
     compose_path: models/gemma-4-26b-a4b/vllm/compose/single/awq/int8.yml
     requires_nvlink: false
     requires_homogeneous_arch: false
@@ -1604,7 +1604,7 @@ entries:
     default_port: 8040
     kvcalc_key: SKIP
     status: caveats
-    status_note: "AWQ MoE + external MTP (n=4) + INT8-PTH KV via vendored PR #40391 on vLLM v0.22.0 (vllm-gemma-stable). Gate PASS 2026-06-06 (rebench gemma-26ba4b-int8r): verify-full ✓, bench 168 narr / 217 code TPS @370W (MTP AL 3.0-3.8), verify-stress NIAH→161K ✓, soak 20x5 PASS 0-growth, quality 109/150 think-ON (~ gemma-4-31B 107/150) / 98/150 think-OFF. Caveats: needs the #40391 overlay (not in stock v0.22.0); 176K @ mem_util 0.94 (262K only WITHOUT the MTP drafter — 0.96 OOMs the cudagraph-capture tail); think-OFF agentic/extraction softer (cli-40 30%, DataExtract 60% — recover to 52%/73% with thinking). INT8-PTH lifted single-card ctx from the prior bf16/16K."
+    status_note: "Gemma 4 26B-A4B AWQ + external MTP drafter (n=4) on one RTX 3090, text only, INT8 per-token-head KV, stock vLLM v0.36.0 since 2026-12-29. ⚠️ Production w/ caveats: 199.9 narr / 260.3 code tok/s at 230 W, prefill 4,744 @10K / 1,718 @90K; 262144 context (KV pool 272,493 tokens, 1.04x). verify-full and both soak modes pass (0 growth), 60/60 streamed two-tool calls; verify-stress recalls up to 240K tokens and stops only at its 1,024 MiB spare-memory check. Needs the small vLLM #63347 patch it mounts: without it these settings fit 137K. CAVEATS: ~500 MiB stays free on the card, so run nothing else on it; the 8-pack (109/150 think-ON, 98/150 think-OFF) is from vLLM v0.22.0 (2026-06-06) and was not re-run."
     weights_companions: []
     gateway: false
     serve_aliases: []
@@ -1614,7 +1614,7 @@ entries:
     weights_variant: awq
     workload: fast-chat
     engine: vllm-stable
-    drafter: null
+    drafter: gemma-26b-it-assistant
     spec_method: null
     kv_format: bf16
     act_format: 16bit
@@ -1628,7 +1628,7 @@ entries:
     tp: 2
     max_ctx: 262144
     max_num_seqs: 256
-    mem_util: 0.92
+    mem_util: 0.89
     compose_path: models/gemma-4-26b-a4b/vllm/compose/dual/awq/mtp.yml
     requires_nvlink: false
     requires_homogeneous_arch: false
@@ -1636,7 +1636,7 @@ entries:
     default_port: 8041
     kvcalc_key: SKIP
     status: experimental
-    status_note: "AWQ + external MTP (gemma-26b-it-assistant n=4) on stock v0.22.0 — MTP +55% TPS (134->208, AL 3.55) validated 2026-06-05. Max ctx 262K (model max; KV pool 806,821 tok at 262144/0.92, 2x 3090) boot+coherence validated 2026-06-06. Promote after rebench-full + soak."
+    status_note: "Gemma 4 26B-A4B AWQ + external MTP drafter (n=4) on two RTX 3090s, text only, bf16 KV, stock vLLM v0.36.0. Drafting is back on since 2026-12-29 (off from 2026-07-01, when it broke streamed tool calls on v0.24.0): 270.5 narr / 349.2 code tok/s at 230 W, prefill 7,891 @10K / 2,920 @90K; 262144 context (KV pool 657,487 tokens, 2.51x). verify-full and both soak modes pass (0 growth), verify-stress recalls up to 240K tokens, 60/60 streamed two-tool calls. The 8-pack has not been run on this slug."
     weights_companions: []
     gateway: false
     serve_aliases: []

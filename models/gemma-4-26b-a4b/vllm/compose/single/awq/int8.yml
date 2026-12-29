@@ -8,11 +8,9 @@
 #              (setup.sh does NOT fetch it by default — the entrypoint refuses to
 #              boot with SPEC_N>0 and no drafter on disk rather than letting vLLM
 #              emit a bare missing-config.json; club-3090#1304)
-#   KV:        int8_per_token_head (1 byte/token, via vendored PR #40391 overlay)
-#   Vision:    off (limit-mm-per-prompt image=0 audio=0)
-#   Max ctx:   176K default (single-card boot ceiling ~185K WITH the external MTP
-#              drafter loaded at mem_util 0.94; INT8-PTH KV NIAH-clean to 240K on
-#              the no-drafter pool — the ceiling here is VRAM budget, not recall)
+#   KV:        int8_per_token_head (1 byte per element), with a small vendored patch (vllm#63347)
+#   Vision:    off (limit-mm-per-prompt image=0 audio=0 video=0)
+#   Max ctx:   262K default (the model's maximum), with the drafter loaded
 #   Genesis:   N/A — Genesis is Qwen3-Next-specific
 #   Status:    ⚠️ Production w/ caveats
 #   Quality:   8-pack 109/150 (73%, --full --enable-thinking) · 98/150 (65%, think-OFF)
@@ -20,54 +18,50 @@
 #                · DataExtract 9→11/15 · ReasonMath 13→14/15 · BugFind 13/15
 #                · HermesAgent 10/20 · cli-40 12→21/40 (rebench gemma-26ba4b-int8r, 2026-06-06).
 #                On par with gemma-4-31B's think-ON 107/150.
-#   Caveats:   (1) Requires the vendored PR #40391 per-token-head-KV overlay (not in
-#              stock v0.22.0; engine vllm-gemma-stable). (2) max-model-len 176K @
-#              mem_util 0.94 — the 262K ceiling is reachable only WITHOUT the MTP
-#              drafter (its weights + cudagraph capture cost ~86K tok; 0.96 OOMs the
-#              capture tail). (3) think-OFF agentic/extraction is softer (cli-40 30%,
-#              DataExtract 60%) — recovers with thinking (52% / 73%); keep thinking
-#              OFF for tool/agent traffic per docs/FAQ. Gate PASS 2026-06-06:
-#              verify-full ✓ · verify-stress ✓ (NIAH→161K) · soak 20×5 PASS 0-growth.
+#                Those scores are from vLLM v0.22.0; not re-run on v0.36.0.
+#   Speed:     199.9 narr / 260.3 code tok/s at 230 W; prefill 4,744 @10K / 1,718 @90K (2026-12-29)
+#   Caveats:   (a) mem util 0.93 leaves ~500 MiB free on the card. That passed the stress and
+#              soak tests, but nothing else should run on it. For more room (estimated ~1 GB
+#              free, not booted): GPU_MEMORY_UTILIZATION=0.91 MAX_MODEL_LEN=221000.
+#              (b) one long request at a time: the KV pool holds 272,493 tokens (1.04x 262K).
+#              (c) the 8-pack above is from vLLM v0.22.0.
 # ---------------------------------------------------------------------------
 # Gemma 4 26B-A4B-it (cyankiwi AWQ-4bit) — long-context single-card MoE.
 #
-# Engine: vLLM v0.22.0 (vllm-gemma-stable). The compressed-tensors AWQ (pure
+# Engine: stock vLLM (vllm-stable). The compressed-tensors AWQ (pure
 # uint4) experts resolve to the Marlin WNA16 MoE backend on sm_86, unlike the
 # AutoRound int4-MIXED packing (uint8b128) which has no Ampere kernel.
 #
 # KV format = int8_per_token_head. On Ampere sm_86, Gemma 4's two head_dims
-# (sliding/local 256, global 512) make bf16 the no-overlay default and fp8 KV
+# (sliding/local 256, global 512) make bf16 the no-patch default and fp8 KV
 # hardware-dead (fp8_e5m2 hits the gemma4 query-quant allowlist assert; fp8_e4m3
 # hits the Triton fp8e4nv kernel sm_86 doesn't implement). int8_per_token_head
 # is the THIRD KV option: a Triton-backend per-token-head INT8 quant that
 # dispatches to standard torch.int8 ops (not the fp8e4nv kernel), so it runs on
-# sm_86. PR #40391 adds Gemma 4's hybrid-SWA KV page-size handling so the per-
-# token-head (sliding 520 vs global 1032 byte) page sizes unify and the engine
-# boots — it's the ONLY reason this compose is pinned to a vendored overlay.
-# bf16 KV needs no overlay but caps the single-card pool far lower (the prior
-# single/awq path was bf16 + 16K). INT8-PTH (1 byte/token) lifts the single-3090
-# ceiling to long context (NIAH-clean to 240K, 2026-06-06).
+# sm_86. Stock vLLM answers correctly with it, but fits only 137K tokens at
+# these settings: it pads each global-layer KV page to the size of a
+# sliding-layer page, which leaves half of it empty.
 #
-# Vendored overlay — ONE:
-#   vLLM PR #40391 — gemma4 per-token-head KV page-size alignment. STILL OPEN
-#   upstream → REBASED onto stock v0.22.0, delivered as a lean boot-time diff-
-#   apply (~240-line patch + 1 new helper file via install.sh), NOT full-module
-#   mounts. Model-scoped copy of the 31b overlay (patches are <model>/<engine>-
-#   scoped). See ../../../patches/vllm-pr40391-v0.22.0/README.md.
-#     gh api repos/vllm-project/vllm/pulls/40391 --jq '.state, .merged_at'  # drop overlay when MERGED
+# Vendored patch — ONE:
+#   vLLM PR #63347 (bluayer, open) — a padded page holds every block that fits.
+#   Adapted to the pinned image: one branch in kv_cache_planning.py, applied at
+#   boot by install.sh, which refuses to boot when the source has changed. See
+#   ../../../patches/vllm-pr63347-padded-global-blocks/README.md. It replaces the
+#   ~240-line #40391 overlay this slug carried on v0.22.0 until 2026-12-29.
+#     gh api repos/vllm-project/vllm/pulls/63347 --jq '.state, .merged_at'  # drop it when MERGED and pinned
 #
 # Companion compose:
-#   dual/awq/mtp.yml — vllm/gemma-26ba4b-dual: TP=2, bf16 KV, 262K (no overlay)
+#   dual/awq/mtp.yml — vllm/gemma-26ba4b-dual: TP=2, bf16 KV, 262K (no patch)
 # ===========================================================================
 # Hardware metadata (parsed by scripts/preflight.sh):
 # Requires-min-vram-gb: 24
-# Engine-profile: vllm-gemma-stable
+# Engine-profile: vllm-stable
 # Requires-min-gpu-count: 1
 # Tensor-parallel: 1
 # Requires-sm: 7.5+
 services:
   vllm-gemma-26b-a4b-awq-int8-tp1:
-    image: ${VLLM_IMAGE:-vllm/vllm-openai:v0.22.0}
+    image: ${VLLM_IMAGE:-vllm/vllm-openai:v0.36.0}
     container_name: "${ESTATE_CONTAINER:-vllm-gemma-26b-a4b-awq-int8-tp1}"
     user: "0:${DOCKER_GID:-1000}"
     restart: ${CLUB3090_RESTART:-unless-stopped}
@@ -79,15 +73,11 @@ services:
       # from the gemma-4-31b tree (one canonical template family-wide); the
       # image-bundled example predates Google's fix (see the patch README).
       - ../../../../../gemma-4-31b/vllm/patches/google-canonical-chat-template/chat_template.jinja:/etc/club3090/gemma-canonical-template.jinja:ro
-      # Separate cache dirs from the bf16/no-overlay single (the overlay file
-      # set differs → cudagraph capture re-keys on the patched kernel paths).
+      # Its own cache dirs: this slug runs a patched vLLM.
       - ${CLUB3090_ENGINE_CACHE_DIR:-../../../cache}/torch_compile_int8:/root/.cache/vllm/torch_compile_cache
       - ${CLUB3090_ENGINE_CACHE_DIR:-../../../cache}/triton_int8:/root/.triton/cache
-      # ---- vLLM PR #40391 — LEAN diff-apply overlay (install_script) ----
-      # Mounts the patch dir (the ~240-line #40391 diff + the one new helper
-      # file) and applies it to stock v0.22.0 at boot via install.sh. Drop the
-      # whole dir when #40391 merges. See ../../../patches/vllm-pr40391-v0.22.0/README.md.
-      - ../../../patches/vllm-pr40391-v0.22.0:/etc/club3090/pr40391:ro
+      # vLLM PR #63347, adapted: the entrypoint runs install.sh before vLLM starts.
+      - ../../../patches/vllm-pr63347-padded-global-blocks:/etc/club3090/pr63347:ro
     environment:
       # Drafter toggle — docker only forwards what is declared here. The DEFAULT
       # lives in the entrypoint, not in these lines, so it cannot drift.
@@ -125,10 +115,9 @@ services:
       - -c
       - |
         umask 0002
-        # vLLM PR #40391 (Gemma 4 per-token-head KV) — apply the lean diff to
-        # stock v0.22.0 BEFORE vllm imports. Fail-loud: a non-zero exit aborts
-        # boot rather than serving a half-patched engine.
-        bash /etc/club3090/pr40391/install.sh
+        # vLLM PR #63347, adapted: without it 262K doesn't fit. A failure stops the
+        # boot instead of starting an unpatched engine.
+        bash /etc/club3090/pr63347/install.sh || exit 1
         # -- Drafter toggle: the same contract on every club-3090 compose --------
         #   SPEC_N=<n>  drafter depth (this compose defaults to 4); SPEC_N=0 disables
         #   SPEC=off    back-compat alias for SPEC_N=0
@@ -157,8 +146,8 @@ services:
             echo "[spec] This slug defaults to SPEC_N=4, and setup.sh fetches this drafter" >&2
             echo "[spec] only on request (~0.97 GB). Fix one of:" >&2
             echo "[spec]   - fetch it:  WITH_ASSISTANT_DRAFT=1 bash scripts/setup.sh gemma-4-26b-a4b" >&2
-            echo "[spec]   - or boot drafter-less:  SPEC_N=0 bash scripts/switch.sh vllm/gemma-26ba4b-single --force" >&2
-            echo "[spec]     (accepts the lower no-spec TPS; frees the ~86K tok the drafter costs)" >&2
+            echo "[spec]   - or start without it:  SPEC_N=0 in front of the same switch.sh command" >&2
+            echo "[spec]     (slower: no speculative decoding)" >&2
             exit 1
           fi
           SPEC_ARGS=(--speculative-config "{\"model\":\"$$_draft_dir\",\"num_speculative_tokens\":$$_spec_n}")
@@ -185,30 +174,28 @@ services:
       - "${PP:-1}"
       # ---- KV format ----
       # int8_per_token_head is the only quantized-KV path on Ampere sm_86 (fp8
-      # PTH needs Ada/Blackwell). Requires PR #40391 (mounted above) to boot.
+      # PTH needs Ada/Blackwell).
       - --kv-cache-dtype
       - "${KV_DTYPE:-int8_per_token_head}"
-      # ---- max-model-len (TP=1, INT8 PTH KV + MTP drafter) ----
-      # 176K default. Live boot ladder 2026-06-06 on 1x 3090 (24 GB):
-      #   - mem_util 0.96: KV pool 232,251 tok BUT OOM'd in the drafter's LATE
-      #     cudagraph-capture pass (240 MiB free, needed 256) — 0.96 + the
-      #     external MTP drafter over-commits a single card.
-      #   - mem_util 0.94: clean drafter capture, KV pool est. max-len 185,504.
-      # So 0.94 is the headroom the drafter graphs need; 176K sits ~9K below the
-      # 185,504 ceiling so a single full-context request never preempts. (The
-      # no-drafter 262K boot was NIAH-clean to 240K — INT8-PTH KV recall quality
-      # is unaffected; this ceiling is a single-card VRAM budget shared with the
-      # drafter, not a recall limit. Drop the drafter to reclaim ctx if needed.)
+      # 262144 is the model's maximum and fits with the drafter: the KV pool holds 272,493 tokens
+      # at mem util 0.93 with the patch above, 137K without it.
       - --max-model-len
-      - "${MAX_MODEL_LEN:-176000}"
+      - "${MAX_MODEL_LEN:-262144}"
       - --gpu-memory-utilization
-      - "${GPU_MEMORY_UTILIZATION:-0.94}"
+      - "${GPU_MEMORY_UTILIZATION:-0.93}"
+      # vLLM v0.34.0's extensible KV cache holds a >=1 GiB margin on top of this
+      # fraction, so 262K would not fit on a 24 GB card (vllm#68184, docs/UPSTREAM.md).
+      - --no-enable-extensible-kv-cache
       - --max-num-seqs
       - "${MAX_NUM_SEQS:-256}"
+      # Each sliding-window layer reserves KV for two batches in flight
+      # (vllm#49878), so a larger batch costs context. Long prompts go in steps of
+      # LONG_PREFILL_TOKEN_THRESHOLD (2048) anyway; the rest is for other requests.
       - --max-num-batched-tokens
-      - "${MAX_NUM_BATCHED_TOKENS:-4096}"
+      - "${MAX_NUM_BATCHED_TOKENS:-2560}"
+      # All three at 0: with video left out, vLLM still loads the vision tower (1.1 GiB).
       - --limit-mm-per-prompt
-      - '{"image":0,"audio":0}'
+      - '{"image":0,"audio":0,"video":0}'
       - --trust-remote-code
       - --enable-auto-tool-choice
       - --tool-call-parser
@@ -223,11 +210,11 @@ services:
       - --enable-prefix-caching
       - --enable-chunked-prefill
       # Head-of-line fix: cap a long prefill's per-step tokens so a concurrent short/agentic
-      # request gets budget in the same step. Must be < max-num-batched-tokens (4096) and
+      # request gets budget in the same step. Must be < max-num-batched-tokens and
       # >= block_size (Gemma non-hybrid -> small, no floor). On-rig A/B 2026-07-14: short-request
       # TTFT under a 60K concurrent prefill 18.0s -> 1.09s (16.5x); solo long-prefill +~6%.
       - --long-prefill-token-threshold
       - "${LONG_PREFILL_TOKEN_THRESHOLD:-2048}"
       # External MTP assistant drafter — n=4 per gemma-26b-it-assistant DrafterProfile.
       # Same external-drafter path as the dual; bypasses MoE expert routing.
-# Engine-profile: vllm-gemma-stable
+# Engine-profile: vllm-stable

@@ -13,7 +13,7 @@ before you put an agent on it.
 - **Long context + vision on one card:** `llamacpp/mimo9b-single-vision` (MiMo 9B, ⚠️) or
   `llamacpp/qwen38-27b-single-iq4xs` (Qwen3.8-27B on q4_0 KV, 🧪). Both serve the full 262,144 tokens
   with vision and leave a second card free.
-- **Gemma:** `vllm/gemma-12b-single-int8-mtp` (full context) or `vllm/gemma-26ba4b-single` (176K).
+- **Gemma:** `vllm/gemma-12b-single-int8-mtp` (full context) or `vllm/gemma-26ba4b-single` (262K, text only).
 - **Qwen3.6-27B** on one card is `vllm/minimal`: 32K, no vision. For long context on Qwen3.6, use two
   cards ([DUAL_CARD.md](DUAL_CARD.md)).
 - ⚠️ The **NVFP4** slugs don't run on a 3090: they need Hopper/Blackwell (sm 9.0+), and
@@ -28,7 +28,7 @@ before you put an agent on it.
 | **Gemma 4 12B (unified)** | `vllm/gemma-12b-single-int8-mtp` | ⚠️ caveats | 262144 | [single/autoround-int8/mtp.yml](../models/gemma-4-12b/vllm/compose/single/autoround-int8/mtp.yml) | [#412](https://github.com/noonghunna/club-3090/discussions/412) |  |
 |  | `llamacpp/gemma-12b-single-q8kxl` | 🧪 experimental | 262144 | [single/unsloth-q8kxl/base.yml](../models/gemma-4-12b/llama-cpp/compose/single/unsloth-q8kxl/base.yml) | [#412](https://github.com/noonghunna/club-3090/discussions/412) |  |
 |  | `vllm/gemma-12b-qat-w4a16-single` | 🧪 experimental | 262144 | [single/qat-w4a16/mtp.yml](../models/gemma-4-12b/vllm/compose/single/qat-w4a16/mtp.yml) | [#412](https://github.com/noonghunna/club-3090/discussions/412) |  |
-| **Gemma 4 26B-A4B (MoE)** | `vllm/gemma-26ba4b-single` ⭐ | ⚠️ caveats | 176000 | [single/awq/int8.yml](../models/gemma-4-26b-a4b/vllm/compose/single/awq/int8.yml) | — |  |
+| **Gemma 4 26B-A4B (MoE)** | `vllm/gemma-26ba4b-single` ⭐ | ⚠️ caveats | 262144 | [single/awq/int8.yml](../models/gemma-4-26b-a4b/vllm/compose/single/awq/int8.yml) | — |  |
 | **GLM-5.3-Flash (320.76B MoE, Z.ai)** | `strata-maya/glm53-flash-single-maya-l` | 🐣 incubating | 131072 | [single/maya-l/base.yml](../models/glm-5.3-flash/strata-maya/compose/single/maya-l/base.yml) | [#1700](https://github.com/noonghunna/club-3090/discussions/1700) | host RAM ≥ 148 GB |
 |  | `strata-maya/glm53-flash-single-maya-m` | 🐣 incubating | 131072 | [single/maya-m/base.yml](../models/glm-5.3-flash/strata-maya/compose/single/maya-m/base.yml) | [#1700](https://github.com/noonghunna/club-3090/discussions/1700) | host RAM ≥ 105 GB |
 |  | `strata-maya/glm53-flash-single-maya-s` | 🐣 incubating | 131072 | [single/maya-s/base.yml](../models/glm-5.3-flash/strata-maya/compose/single/maya-s/base.yml) | [#1700](https://github.com/noonghunna/club-3090/discussions/1700) | host RAM ≥ 87 GB |
