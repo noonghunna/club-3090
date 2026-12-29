@@ -46,7 +46,7 @@
 # shard, its Vision shard and tokenizer/ beside it; the GGUF uses the same three). On one card the experts that don't
 # fit in video memory stay in RAM; on two
 # cards setup plans the CUDA peer path (--peer-device: all experts in video memory across the two); Vision is on
-# (the picture reader runs on the CPU on cards under 40 GB) and the update feed is blocked, so the engine is the one
+# (the picture reader runs on the CPU on cards under 40 GB: see VISION=cpu below) and the update feed is blocked, so the engine is the one
 # the pinned image ships. It needs no network at all: every file setup reads is in the mounted folder.
 # For nemochonk, SPEC_N, ROPE_SCALING, ROPE_SCALE, PREFILL_CHUNK, PRESENCE_PENALTY and REPEAT_PENALTY are not
 # forwarded; direct `strata_config.py validate nemochonk` refuses them before setup.
@@ -125,6 +125,14 @@ case "$FAMILY" in
     export HTTPS_PROXY=http://127.0.0.1:9 HTTP_PROXY=http://127.0.0.1:9 https_proxy=http://127.0.0.1:9 \
       http_proxy=http://127.0.0.1:9 NO_PROXY="$no_proxy_list" no_proxy="$no_proxy_list" ;;
 esac
+if [ "$FAMILY" = nemochonk ]; then
+  # Strata 0.2.45 moved its own cut-off for reading pictures on the card from 40 GB to 24 GB. The encoder takes 1.6 GiB
+  # there: on one 24 GB card that is room for experts, and on two the IQ3_S experts may no longer fit, in which case the
+  # engine runs on the first card alone, with a line in its log and no error (Niko1221/Strata#12150). So the cut-off stays
+  # at 40 GB here: below it (or when the size can't be read) pictures are read on the CPU.
+  vram="$(nvidia-smi --query-gpu=memory.total --format=csv,noheader,nounits 2>/dev/null | sort -n | head -n 1 | tr -dc '0-9')" || vram=""
+  if [ "${vram:-0}" -lt 40000 ]; then export VISION=cpu; fi
+fi
 export GPUS="${STRATA_START_GPUS:-0,1}"
 case "$FAMILY/$GPUS" in
   qwen4-35b-a3b/*,*)
