@@ -191,7 +191,7 @@ out="$(sw wt2)"
   || bad "second worktree: cache='$(envout CACHE)'"
 # A slug on another engine pin (vllm-gemma-stable → v0.22.0), whose compose keeps its own
 # variant subdirs (triton_int8 / torch_compile_int8, 160e8fce: a different overlay set).
-out="$(SLUG=vllm/gemma-26ba4b-single sw wt1)"
+out="$(SLUG=vllm/gemma-int8-mtp sw wt1)"
 K22="$T/cache/vllm-vllm-openai-v0.22.0-220220220220"
 [[ "$(envout CACHE)" == "$K22" && "$(mounted /root/.triton/cache)" == "$K22/triton_int8" \
    && "$(mounted /root/.cache/vllm/torch_compile_cache)" == "$K22/torch_compile_int8" ]] && mine "$K22/triton_int8" \

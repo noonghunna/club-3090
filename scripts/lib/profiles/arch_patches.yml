@@ -251,6 +251,7 @@ arches:
     kernel_constraints:
       - "AutoRound INT4 MoE intermediate 704 is Ampere-blocked by Marlin K-dim alignment; AWQ compressed-tensors is the 24GB Ampere path."
       - "Global attention KV head count caps shipped TP at 2."
+      - "INT8 per-token-head KV loads and recalls correctly on stock v0.36.0, but half of each global-layer page stays empty: 262K on one 24 GB card needs gemma-a4b-vllm-pr63347-padded-global-blocks (context, not correctness)."
     confidence: exact
     status: verified
 

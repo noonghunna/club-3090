@@ -397,8 +397,8 @@ baselines:
     # tag gemma-26ba4b-int8r): single-3090 INT8-PTH KV via the vendored
     # #40391 overlay on stock v0.22.0 (`vllm-gemma-stable`) + external MTP
     # drafter n=4. verify-full ✓, NIAH-clean to 161K (91% of 176K), soak PASS
-    # 0-growth. gemma-stable still pins v0.22.0 → FRESH (the v0.24.0
-    # consolidation moved the gemma-TEXT slugs; this one kept the overlay pin).
+    # 0-growth. The slug moved to vllm-stable (v0.36.0) on 2026-12-29 and the
+    # 8-pack hasn't been re-run there, so this row stays with the old pin.
     narr_tps: 169.2
     code_tps: 219.9
     quality_8pk: "98/150"

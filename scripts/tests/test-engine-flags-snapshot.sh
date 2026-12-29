@@ -101,26 +101,26 @@ else
   bad "could not plant the for loop: point EXEC at the compose's exec line"
 fi
 
-echo "== 5. negative control: a live compose a pending-image entry does not list"
+echo "== 5. negative control: a live compose an entry without a snapshot does not list"
 cp -r scripts/lib/profiles/engine-flags "$TMP/flags"
-if python3 - "$TMP/flags/vllm-gemma-stable.json" <<'PY'
+if python3 - "$TMP/flags/vllm-lmcache.json" <<'PY'
 import json, sys
 p = sys.argv[1]
 d = json.load(open(p, encoding="utf-8"))
-assert d["mode"] == "pending-image" and len(d["composes"]) >= 1, d
+assert d["mode"] == "excluded" and len(d["composes"]) >= 1, d
 d["composes"] = d["composes"][1:]      # the first live compose is now one the entry never listed
 open(p, "w", encoding="utf-8").write(json.dumps(d, indent=1) + "\n")
 PY
 then
   if python3 "$T" check --snapshots-dir "$TMP/flags" >"$TMP/stale.log" 2>&1; then
-    bad "a live compose on a pending-image engine passed unlisted"
-  elif command grep -qF "vllm-gemma-stable.json: stale \`composes\`" "$TMP/stale.log"; then
+    bad "a live compose on an excluded engine passed unlisted"
+  elif command grep -qF "vllm-lmcache.json: stale \`composes\`" "$TMP/stale.log"; then
     echo "  ✓ it fails: $(command grep -F 'stale `composes`' "$TMP/stale.log" | head -1 | sed 's/^ *✗ //')"
   else
     cat "$TMP/stale.log"; bad "the unlisted compose failed for another reason"
   fi
 else
-  bad "vllm-gemma-stable is no longer a pending-image entry with a live compose: point the control at one that is"
+  bad "vllm-lmcache is no longer an excluded entry with a live compose: point the control at one that is"
 fi
 
 if [[ "$rc" -eq 0 ]]; then echo "test-engine-flags-snapshot: ok"; else echo "test-engine-flags-snapshot: FAILED" >&2; fi

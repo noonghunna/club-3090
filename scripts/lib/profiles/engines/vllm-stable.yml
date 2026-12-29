@@ -53,11 +53,10 @@ supported_model_families:
                             # (Blackwell/Hopper-only per NVIDIA; needs 4x3090) — drives the 🧪
                             # community-float slug vllm/nemotron-75b-multi-mtp.
 features:
-  int8_per_token_head: true    # NATIVE for qwen3-next (uniform head dims) since v0.22.0 — that's why the
-                               # flag is true. NOT correct for Gemma-4 (hetero heads): on v0.24.0 int8-PTH
-                               # allocates the pool but SILENTLY craters recall past ~32K (needs #40391,
-                               # open/conflicting upstream) → gemma-31b-dual ships BF16 here, not int8-PTH.
-                               # (verified 2026-07-01; corrects the earlier "gemma native @262K" claim.)
+  int8_per_token_head: true    # NATIVE for qwen3-next (uniform head dims) since v0.22.0. Gemma-4 mixes two
+                               # head sizes: on v0.24.0 it lost recall past ~32K without any error (31B,
+                               # 2026-07-01), so gemma-31b-dual ships BF16. On v0.36.0 the 26B-A4B recalls
+                               # correctly on the stock image (2026-12-29); the 31B hasn't been retried.
   turboquant_3bit_nc: false
   marlin_pad_sub_tile_n: false
   qwen3_coder_tool_parser: false
@@ -66,11 +65,9 @@ supported_kv_formats:
   - fp16
   - fp8_e4m3
   - fp8_e5m2
-  - int8_per_token_head   # NATIVE for uniform-head-dim models (qwen3-next) since v0.22.0. Gemma-4 (hetero
-                          # head dims) needs the #40391 page-align overlay for CORRECT recall — and #40391 is
-                          # NOT native in v0.24.0 (it allocates the pool but recall craters past ~32K). So
-                          # Gemma-4 uses BF16 KV on THIS engine (gemma-31b-dual); int8-PTH here = qwen3-next
-                          # only. Gemma int8-PTH+#40391 (262K) stays on vllm-gemma-stable. (corrected 2026-07-01)
+  - int8_per_token_head   # qwen3-next, and Gemma 4 26B-A4B on one card since 2026-12-29 (vllm/gemma-26ba4b-single).
+                          # Stock vLLM leaves half of each Gemma global-layer page empty; that slug mounts a
+                          # small patch (gemma-a4b-vllm-pr63347-padded-global-blocks) so 262K fits.
 supported_drafters:
   - mtp
   - mtp_assistant
@@ -96,8 +93,8 @@ required_overlays: []
 # OVERLAY-FREE BY DESIGN. This is the load-bearing distinction (#254, 2026-06-05):
 # `derived_emittable` (CONTRACT-5) refuses any engine with vendored_overlays != []
 # as a derived-emission base, and vllm-stable IS used as the overlay-free base for
-# uncurated derives (profile-like). Overlay-CARRYING paths (Gemma int8 #40391, Gemma
-# duals #42006) live on the separate `vllm-gemma-stable` engine, which declares the
+# uncurated derives (profile-like). Overlay-CARRYING paths (the deprecated Gemma 31B
+# int8 #40391 and #42006 slugs) live on the separate `vllm-gemma-stable` engine, which declares the
 # overlay provenance for diagnose-profile. Compose owns patch APPLICATION; engine owns
 # provenance — and a single engine cannot be both overlay-free (for derived bases) and
 # overlay-carrying (for Gemma's provenance), hence the two-engine split.

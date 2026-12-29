@@ -1376,44 +1376,43 @@ patches:
       drop_when: "merged into the pinned release and verified on Gemma 4 long-context stress"
     status: verified
 
-  - id: gemma-a4b-vllm-pr40391-rebased
+  - id: gemma-a4b-vllm-pr63347-padded-global-blocks
+    # Replaced gemma-a4b-vllm-pr40391-rebased (the ~240-line v0.22.0 overlay) on 2026-12-29, when the
+    # slug moved to the stock vllm-stable image. ATTRIBUTION: the idea and the upstream PR are bluayer's
+    # (vllm-project/vllm#63347); this is a one-branch adaptation, since its diff doesn't apply to v0.36.0.
     model: [gemma-4-26b-a4b]
     files:
-      - models/gemma-4-26b-a4b/vllm/patches/vllm-pr40391-v0.22.0
+      - models/gemma-4-26b-a4b/vllm/patches/vllm-pr63347-padded-global-blocks/install.sh
+      - models/gemma-4-26b-a4b/vllm/patches/vllm-pr63347-padded-global-blocks/patch_padded_global_blocks.py
     load_bearing_when:
       - composes:
           - vllm/gemma-26ba4b-single
-        reason: "Pads hybrid Gemma 4 26B-A4B per-token-head KV cache layout (sliding head_dim 256 / global head_dim 512) so INT8/PTH long context boots on a single 3090."
-        evidence: "models/gemma-4-26b-a4b/vllm/patches/vllm-pr40391-v0.22.0/README.md"
+        reason: "With INT8 per-token-head KV, vLLM pads each global-layer page (33,024 bytes) to a sliding-layer page (66,560 bytes) and leaves half of it empty. Filling it lets 262K fit on one 24 GB card; without it the same settings fit 137K."
+        evidence: "models/gemma-4-26b-a4b/vllm/patches/vllm-pr63347-padded-global-blocks/README.md"
     delivery:               # DEPRECATED/READ-ONLY (test-only) — see header
       dockerfile_bake: false
       entrypoint_invoke: true
       genesis: false
     delivery_gaps: []
-    # Model-scoped copy of the 31b gemma-vllm-pr40391-rebased overlay (#465). Patches
-    # are <model>/<engine>-scoped (CLAUDE.md), so the 26B-A4B single carries its own
-    # identical copy under models/gemma-4-26b-a4b/vllm/patches/ rather than reaching
-    # across model trees. Same lean boot-time diff-apply: ~240-line #40391 delta + the
-    # one new helper file, applied to stock v0.22.0 before vllm imports.
     delivery_mechanism: install_script
     delivery_spec:
-      script: models/gemma-4-26b-a4b/vllm/patches/vllm-pr40391-v0.22.0/install.sh
-      mounted_at: /etc/club3090/pr40391
-      invoke: bash /etc/club3090/pr40391/install.sh
-      note: "boot-time: copies kv_cache_shape_utils.py + applies the ~240-line #40391 diff onto stock v0.22.0 (idempotent; fail-loud if the diff does not apply cleanly)"
-      invoked_before: vllm-import
+      script: models/gemma-4-26b-a4b/vllm/patches/vllm-pr63347-padded-global-blocks/install.sh
+      mounted_at: /etc/club3090/pr63347
+      invoke: "bash /etc/club3090/pr63347/install.sh"
+      invoked_before: vllm-serve
       wired_at: [volumes, entrypoint]
+      note: "Idempotent and anchor-based (one branch of unify_kv_cache_spec_page_size in vllm/v1/core/kv_cache_planning.py, found by import, so any Python version). Steps aside when the image has the upstream PR."
     drift_guard:
-      kind: import-and-boot
-      check: "Gemma 4 26B-A4B INT8 per-token-head KV cache pages unify (get_padded_attention_kv_cache_shape present) on the pinned v0.22.0 image"
-      on_fail: hard-refuse   # foundational: the INT8/PTH single compose will not boot without it
+      kind: boot
+      check: "Boot log contains '[pr63347] applied' (first boot), '[pr63347] already patched' (warm layer) or '[pr63347] not needed' (upstream has it), and 'kv cache group sizes (64, 64, 64, 64, 64, 128)'. Anchor drift -> '[pr63347] REFUSE' + container exit 1."
+      on_fail: boot-refused
+    status: verified
     capability: gemma4-int8-pth-kv
     foundational: true
     upstream:
-      ref: vllm-project/vllm#40391
-      status: open-rebased-local
-      drop_when: "merged into the pinned release and verified on Gemma 4 long-context stress"
-    status: verified
+      ref: "vllm-project/vllm#63347 (open; bluayer)"
+      status: open-adapted-local
+      drop_when: "merged into the pinned release, and 262K still fits on one card with the mount removed"
 
   - id: gemma-a4b-vllm-pr40886-awq-moe-keys
     deprecated_on: "2026-06-06"

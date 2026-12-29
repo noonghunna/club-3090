@@ -1,44 +1,36 @@
-# Gemma 4 26B-A4B MoE — on 2× RTX 3090
+# Gemma 4 26B-A4B on RTX 3090s
 
-**Run [Gemma 4 26B-A4B](https://blog.google/technology/developers/gemma-4/) — a 128-expert MoE with ~4B active params, vision, and tool calling — on 2× RTX 3090s.**
+[Gemma 4 26B-A4B](https://huggingface.co/google/gemma-4-26B-A4B-it) is a mixture-of-experts model with about 4B active parameters.
+Both configurations below serve the full 262,144-token context with tool calls and speculative decoding, text only.
 
-> ⭐ v0.7.3 onboarding target. AWQ production path validated; Intel AutoRound INT4 blocked on Ampere (Marlin K-dim alignment).
+| Slug | Cards | KV | Compose |
+|---|---|---|---|
+| `vllm/gemma-26ba4b-single` | 1 | INT8 per token and head | [single/awq/int8.yml](vllm/compose/single/awq/int8.yml) |
+| `vllm/gemma-26ba4b-dual` | 2 | bf16 | [dual/awq/mtp.yml](vllm/compose/dual/awq/mtp.yml) |
 
----
+Speeds are in [`BENCHMARKS.md`](../../BENCHMARKS.md).
 
-## Deployment
+## Run it
 
-See [`docs/DUAL_CARD.md`](../../docs/DUAL_CARD.md) for workload-driven config picks. TL;DR:
-
-| Config | Max ctx | Narr / Code TPS | Best for |
-|--------|---------|----------------|----------|
-| `vllm/gemma4-26b-a4b-tp2` | 32K | 139 / 139 | General-purpose, vision + tools |
-
-Run via:
 ```bash
-bash scripts/launch.sh --variant vllm/gemma4-26b-a4b-tp2
+WITH_ASSISTANT_DRAFT=1 bash scripts/setup.sh gemma-4-26b-a4b    # weights + the drafter both slugs use
+bash scripts/switch.sh vllm/gemma-26ba4b-single
+bash scripts/switch.sh vllm/gemma-26ba4b-dual --force           # experimental, so it needs --force
 ```
 
----
+`SPEC_N=0` in front of `switch.sh` starts either slug without the drafter.
 
-## Models
+## Weights
 
-- **Target:** [`Intel/gemma-4-26B-A4B-it-int4-mixed-AutoRound`](https://huggingface.co/Intel/gemma-4-26B-A4B-it-int4-mixed-AutoRound) (~16 GB, MoE expert layers quant-mixed)
-- **AWQ alternative:** cyankiwi AWQ-4bit weights (validated production path on Ampere)
-- **Draft:** TBD (Google's `gemma-4-26B-A4B-it-assistant` available, compose pending)
+| | Repo | Notes |
+|---|---|---|
+| Model | [`cyankiwi/gemma-4-26B-A4B-it-AWQ-4bit`](https://huggingface.co/cyankiwi/gemma-4-26B-A4B-it-AWQ-4bit) | 17 GB, AWQ 4-bit |
+| Drafter | [`google/gemma-4-26B-A4B-it-assistant`](https://huggingface.co/google/gemma-4-26B-A4B-it-assistant) | ~0.97 GB, drafts 4 tokens at a time |
 
-## Key details
+Intel's AutoRound INT4 of this model doesn't start on a 3090: its experts are 704 wide, which vLLM's 4-bit kernel for these cards
+can't take in groups of 128.
 
-| Aspect | Notes |
-|--------|-------|
-| **Arch** | MoE — 128 experts × 8 active, ~4B active params |
-| **Quants** | AWQ-4bit (production), Intel AutoRound INT4 (Ampere-blocked for now) |
-| **KV** | bfloat16 |
-| **Vision** | ✅ Yes (off by default in base compose for first-boot validation) |
-| **Tools** | ✅ `--tool-call-parser gemma4` |
-| **NVLink** | Auto-detected via `NVLINK_MODE` env var |
+## Patches
 
-## Upstream tracker
-
-- [vLLM PR #40886](https://github.com/vllm-project/vllm/pull/40886) — compressed-tensors MoE key remapping (vendored for AWQ path)
-- [Discussion #67](https://github.com/noonghunna/club-3090/discussions/67) — first Ampere consumer cross-rig data thread
+The one-card slug carries [one small vLLM patch](vllm/patches/vllm-pr63347-padded-global-blocks/README.md), which is what makes 262K
+fit on 24 GB. The two-card slug has none.

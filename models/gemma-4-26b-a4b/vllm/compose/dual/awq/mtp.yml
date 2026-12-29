@@ -2,18 +2,22 @@
 # Profile (at-a-glance):
 #   Model:     Gemma 4 26B-A4B MoE (cyankiwi AWQ-4bit, compressed-tensors)
 #   Topology:  Dual 3090 (TP=2, NVLink auto-detected via NVLINK_MODE)
-#   Drafter:   none — MTP DISABLED on v0.24.0 (Gemma-4 MTP×tools broken; see caveat block below)
+#   Drafter:   MTP n=4 — google/gemma-4-26B-A4B-it-assistant (external, ~0.97 GB)
+#              Toggle: SPEC_N=<n> sets depth; SPEC_N=0 (or SPEC=off) disables
+#              Get it: WITH_ASSISTANT_DRAFT=1 bash scripts/setup.sh gemma-4-26b-a4b
 #   KV:        bfloat16 (sidesteps Ampere fp8 dispatch issues)
-#   Vision:    off (limit-mm-per-prompt image=0 audio=0)
-#   Max ctx:   262K (model max — laddered: KV pool 806,821 tok at 262144/0.92
-#              util on 2x 3090; sliding_window=1024 keeps most-layer KV cheap)
+#   Vision:    off (limit-mm-per-prompt image=0 audio=0 video=0)
+#   Max ctx:   262K default (the model's maximum); the KV pool holds 657,487 tokens (2.51x) at mem util 0.89
+#   Speed:     270.5 narr / 349.2 code tok/s at 230 W; prefill 7,891 @10K / 2,920 @90K (2026-12-29)
 #   Genesis:   N/A — Genesis is Qwen3-Next-specific
-#   Status:    🧪 Experimental — AWQ on stock vLLM v0.24.0 (overlay-free, vllm-stable); MTP-off. Live-validated 2026-07-01: serves (KV pool 944K), streaming multi-tool 3/3 no-leak. rebench-full/soak pending.
+#   Status:    🧪 Experimental — stock vLLM v0.36.0, no patches. verify-full and soak pass, recall
+#              is right up to 240K tokens (2026-12-29); the 8-pack hasn't been run on this slug.
 # ---------------------------------------------------------------------------
 # AWQ-4bit (compressed-tensors → Marlin WNA16 on sm_86) + the external MTP
-# assistant drafter wired via `--speculative-config`. n=4 per the
-# gemma-26b-it-assistant DrafterProfile. Sibling `single/awq/base.yml` is the
-# no-spec tp=1 baseline; this is the tp=2 + MTP path.
+# assistant drafter (n=4 per the gemma-26b-it-assistant DrafterProfile), wired in
+# the entrypoint. MTP was off from 2026-07-01 to 2026-12-29: on v0.24.0 it broke
+# streamed tool calls (vllm#39043, since closed as completed). On v0.36.0 they
+# are correct; vllm#39392 (`<pad>` under concurrency) is still open upstream.
 #
 # Wiring history (#326, 2026-06-06): the AutoRound-int4-mixed weights (bf16.yml,
 # now in ../_archive/) are Ampere-dead — int4-MIXED packs to `uint8b128`, which
@@ -21,9 +25,6 @@
 # only takes uint4b8/uint4). The cyankiwi AWQ-4bit (pure uint4, compressed-
 # tensors) resolves to Marlin WNA16 MoE on sm_86 and serves cleanly. The prior
 # no-spec `awq/bf16.yml` was archived (this MTP variant supersedes it).
-#
-# Per the Qwen 35B-A3B preview-MTP finding (slower despite high acceptance),
-# stay skeptical on MTP net-gain — measure with rebench-full before any default.
 #
 # Why a separate drafter path (not built-in MTP head):
 #   Gemma 4 26B-A4B doesn't ship a built-in MTP head — `mtp_num_hidden_layers`
@@ -59,6 +60,10 @@ services:
       # NVLink auto-detection — runs inside container at boot (same path as dual-max).
       - ../../../../../../scripts/detect_nvlink.sh:/etc/club3090/detect_nvlink.sh:ro
     environment:
+      # Drafter toggle — docker only forwards what is declared here. The DEFAULT
+      # lives in the entrypoint, not in these lines, so it cannot drift.
+      - SPEC_N
+      - SPEC=${SPEC:-}
       - NVIDIA_VISIBLE_DEVICES=${ESTATE_GPUS:-${NVIDIA_VISIBLE_DEVICES:-all}}
       # CUDA-level GPU mask — the runtime-agnostic half of GPU selection
       # (#610): launch.sh --gpus exports GPU UUIDs here. CDI runtimes (NixOS,
@@ -102,10 +107,47 @@ services:
         # for PCIe. $$ escapes $ so Compose v5.1+ passes the bash through verbatim — an
         # un-escaped _NVLINK_ENABLED ref would be interpolated at parse time → forced to 0.
         source /etc/club3090/detect_nvlink.sh
-        if [ "$${_CUSTOM_AR_ENABLED:-$${_NVLINK_ENABLED:-0}}" = "1" ]; then
-          exec vllm serve "$$@"
+        # -- Drafter toggle: the same contract on every club-3090 compose --------
+        #   SPEC_N=<n>  drafter depth (this compose defaults to 4); SPEC_N=0 disables
+        #   SPEC=off    back-compat alias for SPEC_N=0
+        # Turning the drafter off is the documented mitigation for vllm#50021 and must
+        # never require editing this file. A non-numeric SPEC_N is a hard error, so a
+        # typo can never masquerade as a silent "drafter off".
+        _spec_n="$${SPEC_N:-4}"
+        case "$${SPEC:-}" in off|OFF|Off|false|no|0) _spec_n=0 ;; esac
+        case "$$_spec_n" in ""|*[!0-9]*)
+          echo "[spec] SPEC_N='$$_spec_n' is not a non-negative integer." >&2
+          echo "[spec] Fix: SPEC_N=<n> sets depth; SPEC_N=0 (or SPEC=off) disables." >&2
+          exit 1 ;;
+        esac
+        _draft_dir=/root/.cache/huggingface/gemma-4-26b-a4b-it-assistant
+        SPEC_ARGS=()
+        if [ "$$_spec_n" -gt 0 ]; then
+          # Fail loud if the external MTP assistant is absent. setup.sh fetches it
+          # only under WITH_ASSISTANT_DRAFT=1, and this slug defaults to SPEC_N=4 --
+          # so the common path is a user who ran plain `setup.sh gemma-4-26b-a4b`
+          # and then gets a bare missing-config.json out of vLLM that names neither
+          # the cause nor either way out (club-3090#1304). Same fail-loud contract
+          # as the deepseek moecache composes (#1054).
+          if [ ! -f "$$_draft_dir/config.json" ]; then
+            echo "[spec] FATAL: external MTP drafter not found:" >&2
+            echo "[spec]   $$_draft_dir" >&2
+            echo "[spec] This slug defaults to SPEC_N=4, and setup.sh fetches this drafter" >&2
+            echo "[spec] only on request (~0.97 GB). Fix one of:" >&2
+            echo "[spec]   - fetch it:  WITH_ASSISTANT_DRAFT=1 bash scripts/setup.sh gemma-4-26b-a4b" >&2
+            echo "[spec]   - or start without it:  SPEC_N=0 in front of the same switch.sh command" >&2
+            echo "[spec]     (slower: no speculative decoding)" >&2
+            exit 1
+          fi
+          SPEC_ARGS=(--speculative-config "{\"model\":\"$$_draft_dir\",\"num_speculative_tokens\":$$_spec_n}")
+          echo "[spec] drafter ON - draft-model gemma-4-26b-a4b-it-assistant n=$$_spec_n" >&2
         else
-          exec vllm serve --disable-custom-all-reduce "$$@"
+          echo "[spec] drafter OFF (SPEC_N=0 / SPEC=off) - no speculative decoding" >&2
+        fi
+        if [ "$${_CUSTOM_AR_ENABLED:-$${_NVLINK_ENABLED:-0}}" = "1" ]; then
+          exec vllm serve "$$@" "$${SPEC_ARGS[@]}"
+        else
+          exec vllm serve --disable-custom-all-reduce "$$@" "$${SPEC_ARGS[@]}"
         fi
       - --
     command:
@@ -126,7 +168,7 @@ services:
       - --max-model-len
       - "${MAX_MODEL_LEN:-262144}"
       - --gpu-memory-utilization
-      - "${GPU_MEMORY_UTILIZATION:-0.92}"
+      - "${GPU_MEMORY_UTILIZATION:-0.89}"
       # vLLM v0.34.0's extensible KV cache holds a >=1 GiB margin on top of this
       # fraction, so 262K no longer fits on 24 GB cards (vllm#68184, docs/UPSTREAM.md).
       - --no-enable-extensible-kv-cache
@@ -134,8 +176,9 @@ services:
       - "256"
       - --max-num-batched-tokens
       - "${MAX_NUM_BATCHED_TOKENS:-4096}"
+      # All three at 0: with video left out, vLLM still loads the vision tower.
       - --limit-mm-per-prompt
-      - '{"image":0,"audio":0}'
+      - '{"image":0,"audio":0,"video":0}'
       - --kv-cache-dtype
       - auto
       - --trust-remote-code
@@ -157,11 +200,3 @@ services:
       # TTFT under a 60K concurrent prefill 18.0s -> 1.09s (16.5x); solo long-prefill +~6%.
       - --long-prefill-token-threshold
       - "${LONG_PREFILL_TOKEN_THRESHOLD:-2048}"
-      # ⏸️ MTP DISABLED on v0.24.0 — Gemma-4 MTP × tool-calling is broken (upstream vLLM #39043;
-      #    MTP fix #42006 closed-unmerged). A/B-verified on-rig 2026-07-01: MTP-off tools PASS,
-      #    MTP-on tools FAIL (<pad>/<|tool_call> leak). Re-enable when a stable vLLM ships the fix:
-      #      gh api repos/vllm-project/vllm/issues/39043 --jq '.state, .state_reason'
-      #      gh api repos/vllm-project/vllm/pulls/42006  --jq '.state, .merged_at'
-      #    then restore + re-run a streaming multi-tool test:
-      #      - --speculative-config
-      #      - '{"model":"/root/.cache/huggingface/gemma-4-26b-a4b-it-assistant","num_speculative_tokens":4}'

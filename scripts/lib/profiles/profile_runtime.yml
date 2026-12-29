@@ -649,8 +649,8 @@ profiles:
       param_slots:
         ports: { source: E.default_port, value: 8040 }
         tensor_parallel_size: { token: '${TP}', source: E.tp, value: 1 }
-        max_model_len: { token: '${MAX_MODEL_LEN}', source: E.max_ctx, value: 176000 }
-        gpu_memory_utilization: { token: '${GPU_MEMORY_UTILIZATION}', source: E.mem_util, value: 0.94 }
+        max_model_len: { token: '${MAX_MODEL_LEN}', source: E.max_ctx, value: 262144 }
+        gpu_memory_utilization: { token: '${GPU_MEMORY_UTILIZATION}', source: E.mem_util, value: 0.93 }
         kv_cache_dtype: { token: '${KV_CACHE_DTYPE}', source: 'kv_arg(E.kv_format)', kv_format: int8_per_token_head, value: 'auto+PTH' }
         max_num_seqs: { token: '--max-num-seqs', source: E.max_num_seqs, value: 256 }
         speculative_config: { token: '--speculative-config', source: 'drafter[gemma-26b-it-assistant].speculative_config_template' }
@@ -661,11 +661,11 @@ profiles:
           policy: governed   # locked design v6 §88 security model
           emit_rule: 'only if arch trc gate resolves evidence-cited false-permitted; never blind-passthrough'
       constants:
-        image: '${VLLM_IMAGE:-vllm/vllm-openai:v0.22.0}'   # captured constant; engine pin flows via env, NOT rewritten
+        image: '${VLLM_IMAGE:-vllm/vllm-openai:v0.36.0}'   # captured constant; engine pin flows via env, NOT rewritten
         verbatim_from_compose: [shm_size, ipc, deploy.resources, model_cache_volume, base_environment, base_entrypoint, '--model', '--served-model-name', '--quantization', '--dtype', '--tool-call-parser', '--chat-template', '--reasoning-parser', '--default-chat-template-kwargs', '--enable-prefix-caching', '--enable-chunked-prefill', '--enforce-eager']
       insertion_points:
-        volumes: present    # overlay/sidecar mount anchor (PR #40391 mount)
-        entrypoint: present  # sidecar invoke anchor (PR #40391 install.sh entrypoint)
+        volumes: present    # overlay/sidecar mount anchor (vllm#63347 patch mount)
+        entrypoint: present  # sidecar invoke anchor (vllm#63347 install.sh entrypoint)
   vllm/gemma-26ba4b-dual:
     compose_path: models/gemma-4-26b-a4b/vllm/compose/dual/awq/mtp.yml
     genesis_equipped: false
@@ -676,7 +676,7 @@ profiles:
         ports: { source: E.default_port, value: 8041 }
         tensor_parallel_size: { token: '${TP}', source: E.tp, value: 2 }
         max_model_len: { token: '${MAX_MODEL_LEN}', source: E.max_ctx, value: 262144 }
-        gpu_memory_utilization: { token: '${GPU_MEMORY_UTILIZATION}', source: E.mem_util, value: 0.92 }
+        gpu_memory_utilization: { token: '${GPU_MEMORY_UTILIZATION}', source: E.mem_util, value: 0.89 }
         kv_cache_dtype: { token: '${KV_CACHE_DTYPE}', source: 'kv_arg(E.kv_format)', kv_format: bf16, value: null }
         max_num_seqs: { token: '--max-num-seqs', source: E.max_num_seqs, value: 256 }
         speculative_config: { token: '--speculative-config', source: 'drafter[gemma-26b-it-assistant].speculative_config_template' }
@@ -687,7 +687,7 @@ profiles:
           policy: governed   # locked design v6 §88 security model
           emit_rule: 'only if arch trc gate resolves evidence-cited false-permitted; never blind-passthrough'
       constants:
-        image: '${VLLM_IMAGE:-vllm/vllm-openai:v0.22.0}'   # captured constant; engine pin flows via env, NOT rewritten
+        image: '${VLLM_IMAGE:-vllm/vllm-openai:v0.36.0}'   # captured constant; engine pin flows via env, NOT rewritten
         verbatim_from_compose: [shm_size, ipc, deploy.resources, model_cache_volume, base_environment, base_entrypoint, '--model', '--served-model-name', '--quantization', '--dtype', '--tool-call-parser', '--chat-template', '--reasoning-parser', '--default-chat-template-kwargs', '--enable-prefix-caching', '--enable-chunked-prefill', '--enforce-eager']
       insertion_points:
         volumes: present    # overlay/sidecar mount anchor
