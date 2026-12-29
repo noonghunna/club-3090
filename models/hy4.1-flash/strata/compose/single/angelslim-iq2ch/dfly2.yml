@@ -30,6 +30,7 @@
 #              DRAFTING=off 26.9 / 25.8, CONTEXT=131072 27.6 / 32.5
 #   Best for:  Hy4.1-Flash on ONE 3090 on Strata: following upstream's engine for this model
 # CPU-Offload-Host-RAM-GB: 64
+#   ⤷ From 0.2.45 Strata also keeps conversations on disk, at most 32 GiB in the data volume: docs/engines/STRATA.md.
 # ---------------------------------------------------------------------------
 # Strata (github.com/Niko1221/Strata) runs Hy4.1-Flash on its strata-hy4 engine: see docs/engines/STRATA.md. The same
 # model on Project Maya, with more sizes and two- and four-card slugs: ../../../../strata-maya/compose/.

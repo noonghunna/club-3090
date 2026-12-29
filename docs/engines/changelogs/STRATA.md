@@ -17,6 +17,9 @@ against 0.2.44's image:
 - **Hy4.1-Flash is about 1.5 times as fast and reads prompts twice as fast** (Boot). In the source, four of the five faults
   our launcher works around are fixed; the workarounds stay until the slug is tested without them.
   Strata now passes on the thinking levels a GGUF's template takes (`low`, `high`, `max` for ours).
+- **Hy4.1-Flash saves conversations to disk**, up to 32 GiB in the data volume, so a chat picked up after a restart isn't read
+  again. [STRATA.md](../STRATA.md) has the folder and the limits. Our warm-up request comes back from there too on
+  later starts, so it reads nothing then; the fault it guards against is fixed in 0.2.45's source.
 - **NemoChonk reads prompts faster** (Boot), and the two-card freeze with a GGUF
   ([#11547](https://github.com/Niko1221/Strata/issues/11547)) is listed as fixed. The two-card slug keeps `NCX_IQ_DEDUP=0`
   until it is tested without.
