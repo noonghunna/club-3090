@@ -16,6 +16,7 @@ lineage:
   delta: "vLLM's gemma4-unified arch-preview tag. The tag is mutable and the image labels carry no revision"
 install:
   method: docker_image
+  # ARCHIVED 2026-12-29: both one-card Gemma-4-12B slugs run on vllm-stable (v0.36.0).
   spec: vllm/vllm-openai:gemma4-unified
 min_sm: 7.5
 supported_model_families:
@@ -39,4 +40,10 @@ supported_weight_formats:
 required_overlays: []
 vendored_overlays: []
 required_genesis: false
-notes: "Gemma-4-12B (gemma4_unified arch) vLLM path. Pins the EPHEMERAL `vllm/vllm-openai:gemma4-unified` arch-preview tag — gemma4_unified was merged into vLLM main in PR #44429 (2026-06-03); this tag IS today's vLLM main, so Gemma-4 architecture fixes are baked in. The tag may move/disappear — pin a digest before any Production promotion. Only bf16/fp16 KV on this image (no fp8/INT8-PTH path here). 256K (262144) works on the stock image: google/gemma-4-12B-it ships the corrected max_position_embeddings=262144 (upstream config fix, vllm#39914), so the prior local vllm-gemma4-prope-longctx overlay was dropped 2026-06-04 (NIAH 140K–241K validated overlay-free)."
+notes: >
+  ARCHIVED 2026-12-29, no slug uses it. vLLM's preview tag for the gemma4_unified architecture, the home of the
+  Gemma-4-12B slugs from 2026-06-04. The architecture (vllm-project/vllm#44429) has been in stock vLLM since v0.24.0, but
+  the one-card slugs stayed here because the Gemma MTP drafter crashed during CUDA graph capture on stock builds
+  (vllm-project/vllm#48503); v0.36.0 carries the fix (#53884) and both slugs moved to vllm-stable. The tag is mutable and
+  can disappear. On 2026-12-29 it was
+  sha256:e828735fba48bca2cf9701864d41693c91953394c5b1455b4668edd7563ed450 on Docker Hub.

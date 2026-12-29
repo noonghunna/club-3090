@@ -18,7 +18,7 @@ bash scripts/diagnose-profile.sh <slug>      # does it fit this hardware and the
 
 | Engine | Slug prefix | Engine profiles | Image (pinned in the profile) | What it's for here | Page |
 |---|---|---|---|---|---|
-| **vLLM** | `vllm/` | `vllm-stable`; per-model `vllm-gemma-stable` and `vllm-gemma4-unified`; `vllm-lmcache` (KV offload through LMCache) | a release tag of the stock `vllm/vllm-openai`; any patches are volume-mounted into it, never baked in. `vllm-lmcache` pins `lmcache/vllm-openai` by digest | The widest catalog: Qwen3.8-27B, Qwen3.6, Qwen4-35B-A3B ([VLLM_QWEN4.md](VLLM_QWEN4.md)), Inkling-2-Mini ([VLLM_INKLING.md](VLLM_INKLING.md)), Gemma 4, Tess, Nemotron and more, from one card to multi-card tensor parallel, with MTP speculative decoding and vision. Most `defaults:` rows point here. | [VLLM.md](VLLM.md) |
+| **vLLM** | `vllm/` | `vllm-stable`; per-model `vllm-gemma-stable`; `vllm-lmcache` (KV offload through LMCache) | a release tag of the stock `vllm/vllm-openai`; any patches are volume-mounted into it, never baked in. `vllm-lmcache` pins `lmcache/vllm-openai` by digest | The widest catalog: Qwen3.8-27B, Qwen3.6, Qwen4-35B-A3B ([VLLM_QWEN4.md](VLLM_QWEN4.md)), Inkling-2-Mini ([VLLM_INKLING.md](VLLM_INKLING.md)), Gemma 4, Tess, Nemotron and more, from one card to multi-card tensor parallel, with MTP speculative decoding and vision. Most `defaults:` rows point here. | [VLLM.md](VLLM.md) |
 | **SGLang** | `sgl/` | `sglang-stable` | a release tag of `lmsysorg/sglang` | Qwen3.8-27B and ThinkingCap-Qwen3.8-27B, from one card to eight (tensor parallel). Every slug is 🧪 Experimental. | [SGLANG.md](SGLANG.md) |
 | **llama.cpp** (mainline) | `llamacpp/` | `llama-cpp-local` | a digest of ggml-org's official image | GGUF models that fit in VRAM, with mainline's MTP. Holds the MiMo single-card default and the Deckard and Tess dual-card defaults. | [LLAMA_CPP.md](LLAMA_CPP.md) |
 | **llama.cpp club-3090** (MoE expert cache) | `llamacpp-club3090/` | one per release: `llamacpp-club3090-v1.5`, `llamacpp-club3090-v1.6` | a digest of `ghcr.io/noonghunna/llamacpp-club3090` | MoE models bigger than VRAM: experts live in CPU RAM behind a GPU expert cache ([@leloch](https://github.com/leloch/llama.cpp)'s work, not yet upstream). GLM-5.3-Flash, Qwen3.8-Flash-Next, DeepSeek-V4-Flash, Inkling. Every slug is 🧪 Experimental. | [LLAMACPP_CLUB3090.md](LLAMACPP_CLUB3090.md) |
@@ -47,6 +47,7 @@ The two images we build ourselves (`llamacpp-prism` and `strata-maya-club3090`) 
   - `vllm-diffusion-gemma`;
   - `vllm-qwen4` (vLLM's day-0 Qwen4 image; its slug moved to `vllm-stable` on 2026-12-28);
   - `vllm-inkling` (our sm_86 build of vLLM's Inkling image; its slugs moved to `vllm-stable` on 2026-12-28);
+  - `vllm-gemma4-unified` (vLLM's preview image for Gemma 4 12B; its slugs moved to `vllm-stable` on 2026-12-29);
   - the first two moe-cache releases, `llamacpp-club3090` and `llamacpp-club3090-v1.1`.
 
 ---

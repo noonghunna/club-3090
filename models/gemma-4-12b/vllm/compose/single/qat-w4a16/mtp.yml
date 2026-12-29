@@ -1,50 +1,44 @@
 # ===========================================================================
 # Profile (at-a-glance):
 #   Model:     Gemma-4-12B-it — unsloth QAT W4A16 (compressed-tensors int4)
-#   Engine:    vLLM (vllm/vllm-openai:gemma4-unified — Gemma-4 arch-preview image)
+#   Engine:    vLLM v0.36.0 (vllm-stable: the stock image, no patches)
 #   Topology:  Single 3090 (TP=1)
 #   Drafter:   assistant external drafter, n=4 default (google/gemma-4-12B-it-assistant ~0.5B)
 #              Toggle: SPEC_N=<n> sets depth; SPEC_N=0 (or SPEC=off) disables
-#   KV:        bf16 / auto — single kv-dtype (gemma4-unified has no fp8/INT8-PTH path)
-#   Vision:    yes (gemma4_unified is multimodal; served text-only here)
-#   Max ctx:   256K (262144) — MTP fits the FULL ctx on one card (KV pool ~310K tok,
-#              1.18x at 262K, ~20.7 GB). The ~0.5B drafter stays resident at full ctx.
-#              Config ships max_position_embeddings=262144.
+#   KV:        bf16 — Gemma's head sizes are mixed (256 and 512), so INT8 per-token-head KV needs
+#              vllm#40391, and sm_86 has no FP8 KV for this attention path
+#   Vision:    yes (measured 2026-12-29: verify-full 4/4; needs bf16, see --dtype below)
+#   Max ctx:   256K (262144) on one card with the drafter loaded: KV pool 546,147 tokens (2.08x)
 #   Genesis:   N/A — Genesis is Qwen3-Next-specific
-#   Status:    🧪 Experimental — for sub-24 GB VRAM. The int4 weights (~7 GB) fit 16 GB cards
-#              where the INT8 single (~13 GB) won't (a vLLM #44494 commenter ran this same
-#              checkpoint on a 16 GB 4060 Ti). Full gate 2026-06-06: bench 99 narr / 131 code
-#              TPS (MTP accept_len 2.37), 262K NIAH clean to 240K, 8-pack 95/150.
-#   Caveats:   (1) Needs the vendored gemma4-unified-vision-unquant workaround (mounted from
-#              ../../../patches/, auto-loaded via PYTHONPATH) — vLLM #44494: the gemma4_unified
-#              loader force-quantizes the BF16 vision embedder + the QAT config omits
-#              num_soft_tokens. (2) Ephemeral arch-preview image (0.1.dev) — pin a digest.
-#              (3) 8-pack 95/150 is ~10pp below the INT8 single's 105 (int4-vs-int8 fidelity),
-#              so on a 24 GB card prefer vllm/gemma-12b-single-int8-mtp. Re-test on the #44494
-#              fix + a stable gemma4_unified release.
+#   Status:    🧪 Experimental — on stock vLLM since 2026-12-29 (one RTX 3090, 230 W): 132.3 narr /
+#              172.5 code tok/s (n=5), prefill 2,030 @10K / 932 @90K, draft acceptance length 2.44;
+#              verify-full all pass (vision 4/4); 40/40 streamed two-tool calls with the drafter on;
+#              verify-stress all pass, recall up to 240K tokens.
+#   Caveats:   8-pack 95/150 is ~10pp below the INT8 single's 105 (int4-vs-int8 fidelity), so on a
+#              24 GB card prefer vllm/gemma-12b-single-int8-mtp. Both 8-packs are from vLLM's preview
+#              image (June 2026) and were not re-run on v0.36.0.
 #   Quality:   8-pack 95/150 (63%) thinking-OFF — TC13·IF14·SO14·DE9·RM12·BF13·HA10·CLI10
 #              (--full, gemma4-unified preview, 2026-06-06). ~10pp under the INT8 single (105).
-#   Best for:  one 3090, Gemma-4-12B INT8 at the FULL 256K + spec-decode speedup — the
-#              high-fidelity single-card vLLM path (~50 TPS undrafted; ~117 TPS code here).
+#   Best for:  Gemma-4-12B at 256K when speed or VRAM matters more than the last bit of quality.
+#              Weights and drafter take 8.9 GiB, 4.6 less than the INT8 slug. On a 16 GB card
+#              lower CTX: one 262K request needs 5.8 GiB of KV on top (not tested here).
 # ---------------------------------------------------------------------------
-# INT8 single-card + the assistant external-drafter speculative-decode (mirrors
-# the gemma-4-31b / gemma-12b dual --speculative-config). External drafter is
-# tool-grammar-neutral (does NOT amplify attractors like a built-in MTP head).
-# Sweep n via SPEC_N (=2/3/4/5) to find the accept-rate vs draft-cost sweet spot.
+# QAT W4A16 single-card + the assistant external-drafter speculative-decode (mirrors
+# the INT8 sibling). Sweep n via SPEC_N (=2/3/4/5) to find the accept-rate vs draft-cost
+# sweet spot.
 #
-# Weights (base): hf download Intel/gemma-4-12B-it-int8-AutoRound \
-#     --local-dir $MODEL_DIR/gemma-4-12b-autoround-int8
-# Drafter (google, gated):
+# Weights (base): hf download unsloth/gemma-4-12B-it-qat-w4a16 \
+#     --local-dir $MODEL_DIR/gemma-4-12b-qat-w4a16
+# Drafter (google):
 #   hf download google/gemma-4-12B-it-assistant --local-dir $MODEL_DIR/gemma-4-12b-it-assistant
-# The arch-preview image tag may be ephemeral — pin a digest before shipping.
 services:
-  vllm-gemma-4-12b-int8-mtp:
-    image: ${VLLM_IMAGE:-vllm/vllm-openai:gemma4-unified}
-    container_name: "${ESTATE_CONTAINER:-vllm-gemma-4-12b-int8-mtp}"
+  vllm-gemma-4-12b-qat-w4a16-mtp:
+    image: ${VLLM_IMAGE:-vllm/vllm-openai:v0.36.0}
+    container_name: "${ESTATE_CONTAINER:-vllm-gemma-4-12b-qat-w4a16-mtp}"
     user: "0:${DOCKER_GID:-1000}"
     restart: ${CLUB3090_RESTART:-unless-stopped}
     ports:
-      - "${BIND_HOST:-0.0.0.0}:${ESTATE_PORT:-${PORT:-8038}}:8000"
+      - "${BIND_HOST:-0.0.0.0}:${ESTATE_PORT:-${PORT:-8039}}:8000"
     volumes:
       - ${MODEL_DIR:-../../../../../../models-cache}:/root/.cache/huggingface
       # Google Gemma 4 CANONICAL chat template (published 2026-07-09) — SHARED
@@ -53,10 +47,6 @@ services:
       - ../../../../../gemma-4-31b/vllm/patches/google-canonical-chat-template/chat_template.jinja:/etc/club3090/gemma-canonical-template.jinja:ro
       - ${CLUB3090_ENGINE_CACHE_DIR:-../../../cache}/torch_compile:/root/.cache/vllm/torch_compile_cache
       - ${CLUB3090_ENGINE_CACHE_DIR:-../../../cache}/triton:/root/.triton/cache
-      # EVAL workaround for vLLM #44494 — sitecustomize (auto-loaded via PYTHONPATH) forces
-      # the gemma4_unified vision embedder unquantized (it's BF16 in the QAT-w4a16 checkpoint;
-      # vLLM force-quantizes it because patch_dense is built with quant_config but no prefix=).
-      - ../../../patches/gemma4-unified-vision-unquant:/etc/club3090/g4patch:ro
     environment:
       # Drafter toggle — docker only forwards what is declared here. The DEFAULT
       # lives in the entrypoint, not in these lines, so it cannot drift.
@@ -79,7 +69,6 @@ services:
       - OMP_NUM_THREADS=1
       - PYTORCH_CUDA_ALLOC_CONF=${PYTORCH_CUDA_ALLOC_CONF:-expandable_segments:True}
       - VLLM_ALLOW_LONG_MAX_MODEL_LEN=1
-      - PYTHONPATH=/etc/club3090/g4patch:${PYTHONPATH:-}
     shm_size: "16gb"
     ipc: host
     deploy:
@@ -123,8 +112,10 @@ services:
       - ${SERVED_NAME:-gemma-4-12b-qat-w4a16}
       - --quantization
       - compressed-tensors
+      # Not float16: the picture embedder overflows in it, so images read as noise while text
+      # still works (measured on the QAT checkpoint, v0.36.0, 2026-12-29).
       - --dtype
-      - float16
+      - bfloat16
       - --tensor-parallel-size
       - "${TP:-1}"
       - --pipeline-parallel-size
@@ -133,8 +124,17 @@ services:
       - "${MAX_MODEL_LEN:-${CTX:-262144}}"
       - --gpu-memory-utilization
       - "${GPU_MEMORY_UTILIZATION:-0.92}"
+      # vLLM v0.34.0's extensible KV cache holds a >=1 GiB margin on top of this
+      # fraction, so 262K no longer fits on 24 GB cards (vllm#68184, docs/UPSTREAM.md).
+      - --no-enable-extensible-kv-cache
       - --max-num-seqs
       - "${MAX_NUM_SEQS:-4}"
+      # 2496 = one video item (32 frames x 78 tokens), the smallest batch vLLM starts with here:
+      # Gemma's image attention looks both ways, so an item can't be split over batches. Higher
+      # costs KV: since v0.26 the 40 sliding-window layers reserve two batches of in-flight tokens
+      # (vllm#49878), so one 262K request needs 5.8 GiB of KV at 2496 and 6.8 at 4096.
+      - --max-num-batched-tokens
+      - "${MAX_NUM_BATCHED_TOKENS:-2496}"
       - --trust-remote-code
       - --enable-auto-tool-choice
       - --tool-call-parser
@@ -143,6 +143,10 @@ services:
       - gemma4
       - --chat-template
       - /etc/club3090/gemma-canonical-template.jinja
+      # The checkpoint's config.json leaves out vision_config.num_soft_tokens and vLLM reads it
+      # without a default. 280 is the value in Google's own config for this model.
+      - --hf-overrides
+      - '{"vision_config":{"num_soft_tokens":280}}'
       - --override-generation-config
       - '{"temperature":${TEMP:-${TEMPERATURE:-1.0}},"top_p":${TOP_P:-0.95},"top_k":${TOP_K:-64},"min_p":${MIN_P:-0.0},"repetition_penalty":${REPEAT_PENALTY:-1.0}}'
       - --host

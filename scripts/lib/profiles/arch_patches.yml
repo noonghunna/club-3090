@@ -138,6 +138,28 @@ arches:
     confidence: exact
     status: verified
 
+  - arch: Gemma4UnifiedForConditionalGeneration
+    family: gemma4-unified
+    engine_pin:
+      - pin: vllm-stable@v0.36.0
+        loads: true
+        enables: [mtp]
+        reason: "vllm-project/vllm#44429, in stock vLLM since v0.24.0; the MTP drafter captures CUDA graphs again since #53884. Booted 2026-12-29 on one RTX 3090 with the drafter on (vllm/gemma-12b-qat-w4a16-single and vllm/gemma-12b-single-int8-mtp)."
+    required_patches: []
+    valid_tp:
+      tp_divisors: [1, 2]
+      marlin_alignment_required: false
+      moe_layout: dense
+      evidence: "vllm/gemma-12b-single-int8-mtp (TP=1, 2026-12-29); vllm/gemma-12b-dual-bf16-mtp (TP=2, on the preview image 2026-06-04 and v0.24.0 2026-07-01)"
+    requires_trust_remote_code: "false"
+    requires_trust_remote_code_evidence: "gemma-4-12b weights config.json (gemma-4-12b-autoround-int8 and gemma-4-12b-qat-w4a16) architectures=[Gemma4UnifiedForConditionalGeneration], auto_map absent -> built-in class"
+    kernel_constraints:
+      - "bf16, not fp16: the picture embedder's first layer reaches 109,624 on plain-colour pictures and fp16 stops at 65,504, so images read as noise (gemma-4-12b-qat-w4a16 on v0.36.0, 2026-12-29)."
+      - "Needs --max-num-batched-tokens of at least 2496 with video input on: vLLM doesn't split a media item over batches on this architecture."
+      - "BF16 KV on sm_86: head dimensions are mixed (256 sliding, 512 global), so per-token-head INT8 KV needs vllm-project/vllm#40391."
+    confidence: exact
+    status: verified
+
   - arch: Gemma4ForConditionalGeneration
     family: gemma4-swa-dense
     engine_pin:

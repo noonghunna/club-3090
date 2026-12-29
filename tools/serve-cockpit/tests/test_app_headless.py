@@ -4240,7 +4240,7 @@ class TestCatalogStartNamesCards1939:
     @pytest.mark.asyncio
     async def test_the_gemma_engines_name_no_cards(self):
         app, _, _ = make_app(target=ServingTarget())
-        e, qwen = self._entries("vllm/gemma-12b-qat-w4a16-single", engine="vllm-gemma4-unified")
+        e, qwen = self._entries("vllm/gemma-26ba4b-single", engine="vllm-gemma-stable")
         async with app.run_test(size=(140, 44)) as pilot:
             await self._setup(app, pilot, _addpod_state(), (e, qwen))
             sc = app._start_cards_for(e)
@@ -4355,7 +4355,7 @@ class TestCatalogAddAsPod1939:
     @pytest.mark.asyncio
     async def test_unavailable_on_the_uuid_incompatible_engines(self, monkeypatch):
         app, _, _ = make_app(target=ServingTarget())
-        e = _addpod_entry("vllm/gemma-12b-qat-w4a16-single", engine="vllm-gemma4-unified", port=8039)
+        e = _addpod_entry("vllm/gemma-26ba4b-single", engine="vllm-gemma-stable", port=8040)
         async with app.run_test(size=(140, 44)) as pilot:
             await self._setup(app, pilot, monkeypatch, entries=(e,))
             off = app._pod_offer_for(e)

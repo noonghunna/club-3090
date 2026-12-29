@@ -39,6 +39,19 @@ drafter patches apply as before. The upstream fixes behind the remaining patches
 `vllm-qwen4` is archived. The three `vllm/inkling-2-mini-*` slugs moved the same day from the image club-3090 built for them,
 and `vllm-inkling` is archived; [VLLM_INKLING.md](../VLLM_INKLING.md) has the comparison.
 
+**Gemma 4 12B on one card** (`vllm/gemma-12b-single-int8-mtp`, `vllm/gemma-12b-qat-w4a16-single`) moved here on 2026-12-29 from
+vLLM's `gemma4-unified` preview tag, and `vllm-gemma4-unified` is archived. The architecture has been in stock vLLM since v0.24.0;
+what held the slugs back was their MTP drafter, which crashed while capturing CUDA graphs (`#48503`) until `#53884`. The vision
+patch of the QAT slug is gone: vLLM now leaves that layer unquantized by itself (`#44494`), and one `--hf-overrides` key supplies the
+setting its checkpoint leaves out. Two things to know on this architecture:
+- **Sliding-window layers reserve KV for two batches in flight** (`#49878`, since v0.26, open), so a larger
+  `--max-num-batched-tokens` costs KV. The slugs pass 2496.
+- **2496 is also the floor** while video input is on: a media item can't be split over batches, and vLLM refuses to start below it.
+
+Both slugs now run in bf16. Their compose files asked for fp16, and in fp16 the QAT slug read every test picture as noise on v0.36.0
+while text and tool calls worked: the picture embedder's first layer reaches 109,624 on them and fp16 stops at 65,504. Not tested
+on the preview image.
+
 **Boots** (2026-12-28; two RTX 3090s with NVLink, 230 W a card, custom all-reduce off; each its own start through `switch.sh`,
 `bench.sh` first, then `verify-full`: all pass, vision 4/4 on the 27B slugs, no error lines, no restarts):
 
@@ -51,6 +64,8 @@ and `vllm-inkling` is archived; [VLLM_INKLING.md](../VLLM_INKLING.md) has the co
 | `vllm/inkling-2-mini-dual-fast` (BF16 KV, DSpark) | 125.5 / 187.9 | 5,855 / 4,630 | 312,246 tokens | 2.63 in the bench, 2.75 in verify-full |
 | `vllm/inkling-2-mini-single-max` (one card, FP8 KV, no drafter) | 78.0 / 78.1 | 2,954 / 2,197 | 245,900 tokens | — |
 | `vllm/inkling-2-mini-single-fast` (one card, FP8 KV, DSpark) | 87.9 / 138.6 | 2,878 / 2,235 | 147,742 tokens | 2.67 in the bench, 2.95 in verify-full |
+| `vllm/gemma-12b-single-int8-mtp` (one card, BF16 KV, MTP; 2026-12-29) | 117.1 / 150.0 | 1,890 / 884 | 337,167 tokens | 3.42 in the bench, 3.09 in verify-full |
+| `vllm/gemma-12b-qat-w4a16-single` (one card, BF16 KV, MTP; 2026-12-29) | 132.3 / 172.5 | 2,030 / 932 | 546,147 tokens | 2.44 in the bench, 2.64 in verify-full |
 
 There is no v0.34.0 bench of these slugs on these cards, so this is not a before and after.
 
@@ -60,6 +75,6 @@ A temperature-0 answer can still be worded differently when it comes from the ca
 slug the first token's probabilities move more when the same prompt is prefilled in other chunks with no cache at all (0.20 mean
 total variation over four prompts) than on a full cache hit (0.08), while two identical cold runs agree exactly.
 
-**Not booted on this pin:** the one-card and multi-card 27B slugs, ThinkingCap, Qwen3.6, Gemma, Nanbeige and Nemotron.
+**Not booted on this pin:** the one-card and multi-card 27B slugs, ThinkingCap, Qwen3.6, the other Gemma slugs, Nanbeige and Nemotron.
 On a 24 GB card `vllm/qwen38-27b-single-fast`, the one-slug rule's pick, runs without a drafter, so it would not have shown the
 prefix-cache change; `dual-fast` was booted instead.

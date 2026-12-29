@@ -746,7 +746,7 @@ def busy_cards(rows: list[ModelRow]) -> set[int]:
 # with (a bare int() on CUDA_VISIBLE_DEVICES): a pod of one crash-loops a few
 # seconds into start-up (D#1936). docs/PODS.md, "Known incompatibility", names the
 # same engines; test_pod_incompatible_engines_match_pods_md keeps the two in step.
-POD_UUID_INCOMPATIBLE_ENGINES = frozenset({"vllm-gemma-stable", "vllm-gemma4-unified"})
+POD_UUID_INCOMPATIBLE_ENGINES = frozenset({"vllm-gemma-stable"})
 
 
 @dataclass(frozen=True)
