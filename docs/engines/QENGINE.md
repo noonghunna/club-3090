@@ -476,10 +476,39 @@ QEngine 2.7.0 adds Muse-Glimmer 1.5 30B on an engine of its own (`src/models/gli
 
 QEngine can steer a model with control vectors while serving: a direction per layer is added to the residual stream
 (`add`) or its component removed from it (`project`, which is how refusal removal, "abliteration", works without
-changing the weights). Upstream documents it in `docs/advanced.md` → Activation steering. It is off on every slug
-unless you turn it on.
+changing the weights). In practice: the same model, uncensored, without downloading another one. Upstream documents it
+in `docs/advanced.md` → Activation steering. It is off on every slug unless you turn it on, and with it on you are
+responsible for what the model writes.
 
-**The vectors.** There is one published refusal-removal vector for every model we serve on QEngine. Flash-Next's is
+### Turn it on or off: c3 or `switch.sh`
+
+| | In c3 (**Catalog** tab, QEngine slug selected) | On the command line |
+|---|---|---|
+| See the vectors that fit | `V` | `bash scripts/steering.sh list <slug>` |
+| **On**, for every request | `V`, then `⏎` on the vector | `bash scripts/switch.sh --set <slug> STEERING=<name>` |
+| On, only for requests that ask for it ([below](#through-the-gateway)) | `V`, then `a` | `bash scripts/switch.sh --set <slug> STEERING=<name>:on-request` |
+| **Off** | `V`, then `o` | `bash scripts/switch.sh --unset <slug> STEERING` |
+| Launch the slug | `⏎` for its launch card, `⏎` again to start | `bash scripts/switch.sh --force <slug>` |
+| Change it for one launch only | on the launch card, `v` until it says what you want (`V` there saves it) | `STEERING=<name> bash scripts/switch.sh --force <slug>`, or `STEERING=off` |
+| See what the running server uses | `V`, the "Running now" line | `curl -s http://localhost:<port>/v1/steering`: `default` is the vector that is on, `null` when none is |
+
+- **It applies from the next launch.** A running model keeps what it started with, so launch it again after a change.
+- **c3 and `switch.sh` share one setting**, saved per slug: what you save in one, the other uses.
+- **The vector downloads by itself** when a launch needs one that isn't on disk.
+- **`--force`** is needed for a slug still marked experimental or incubating, which is all but one of QEngine's. c3 calls
+  it Force Start.
+
+For example, Qwen4 on one card, on and then off again:
+
+```bash
+bash scripts/switch.sh --set qengine/qwen4-35b-a3b-single STEERING=qwen4-35b-a3b-refusal
+bash scripts/switch.sh --force qengine/qwen4-35b-a3b-single
+bash scripts/switch.sh --unset qengine/qwen4-35b-a3b-single STEERING   # then launch it again
+```
+
+### The vectors
+
+There is one published refusal-removal vector for every model we serve on QEngine. Flash-Next's is
 in QEngine's image; the others are small files on Hugging Face, an optional download that is never fetched unasked:
 
 | Model on QEngine | Vector | From | Download | What it does | Refusals of 40 |
@@ -497,7 +526,8 @@ in QEngine's image; the others are small files on Hugging Face, an optional down
 with `verify-full` passing while the vector was on. The 27B's is clearly the weakest. Turning a vector on cost no more
 than about 6 % in a quick check of writing speed (three 600-token essays per setting, so a few percent is noise).
 
-**Getting one.** `setup.sh` asks at the end of a download of QEngine weights (the default answer is no), or:
+**Getting one without a launch.** `setup.sh` asks at the end of a download of QEngine weights (the default answer is
+no). In c3, `v` on a slug's download card adds its vector, and `d` / `x` in the `V` screen download and remove one. Or:
 
 ```bash
 bash scripts/steering.sh list qengine/qwen4-35b-a3b-single   # what fits, and what is on disk
@@ -512,19 +542,9 @@ numbers stay as published). They go next to the weights, to `$MODEL_DIR/qengine-
 which every QEngine compose mounts at `/vectors`. Until 2026-12-30 that was `~/.local/share/club-3090/qengine-vectors/`:
 files you left there are no longer loaded, and the launch and `list` print the command that moves them. The list is `scripts/lib/profiles/steering-vectors.json`.
 
-**Turning it on.** `STEERING` is a launch setting like the others: saved for a slug, or given for one launch, and used
-from the next launch.
+### Through the gateway
 
-| Setting | What it does |
-|---|---|
-| `bash scripts/switch.sh --set <slug> STEERING=<name>` | that vector is on for every request, until you `--unset <slug> STEERING` |
-| `STEERING=<name>:on-request` | it is loaded, and only requests that ask for it use it (*Through the gateway*, below) |
-| `STEERING=off bash scripts/switch.sh <slug>` | off for this launch, whatever is saved; also clears QEngine's own variables below |
-
-In c3, `V` on the Catalog tab opens a slug's vectors (use, only when asked, off, download, remove), and the launch card
-shows the setting: `v` changes it for that launch, `V` saves it. It is the same saved setting as `switch.sh`'s.
-
-**Through the gateway.** While a server has a vector loaded, the gateway lists its model twice: `qwen4-35b-a3b` and
+While a server has a vector loaded, the gateway lists its model twice: `qwen4-35b-a3b` and
 `qwen4-35b-a3b-steered`. The second name puts the `steering` field on each request, so with `:on-request` you pick per
 client or per session, by model name, and the plain name stays as it was. (With the vector on for every request, both
 names are steered.) `live` is always the plain name. A client that sends its own `steering` field keeps it. Checked on
@@ -538,8 +558,11 @@ omp has both names once `omp-setup.sh` has run; pi, dsh and Hermes copy the gate
 so run it while the vector is loaded. Point the test scripts at the server's own port, not the gateway: through the
 gateway they can tell a steered run only by the `-steered` name.
 
+### Details
+
 The launch checks the vector before the running model is stopped. One of ours that isn't on disk is downloaded then; a
-name that doesn't exist, or a vector measured on another model, is refused.
+name that doesn't exist, or a vector measured on another model, is refused. `STEERING=off` also clears QEngine's own
+variables below.
 
 **A request** picks a vector or turns steering off with a `steering` field: `"steering": "<name>"`, `{"vector": "<name>",
 "mode": "project", "scale": 0.5}` or `false`. Requests with different steering batch together, and cached prompts are

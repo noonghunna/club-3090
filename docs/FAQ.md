@@ -5,7 +5,7 @@ Common questions about club-3090. If your question isn't here, open a [GitHub Di
 ## Quick links
 
 - [Hardware](#hardware) — 4090/5090, NVLink, AMD, WSL2, dtype
-- [Engine choice](#engine-choice) — Ollama, LM Studio, MTP vs EAGLE
+- [Engine choice](#engine-choice) — Ollama, LM Studio, MTP vs EAGLE, [running a model uncensored](#can-i-run-a-model-uncensored)
 - [Performance](#performance) — slow TPS, prefill cliffs
 - [Settings](#where-are-my-settings-saved-and-how-do-i-change-one) — where they're saved, `settings.sh`, the old repo `.env`
 - [Caches](#where-do-the-compile-caches-and-the-kv-disk-tier-go) — where the compile caches and the KV disk tier go, and how to move them
@@ -229,6 +229,23 @@ We tried EAGLE — it's blocked on Qwen3-Next (the family Qwen3.5/3.6 belong to)
 ### The model I want isn't in the supported list — can I still run it?
 
 Yes, if it's a **safetensors** repo. As of v0.8.0, `scripts/pull.sh <org/Model> --profile-like vllm/minimal --dry-run` evaluates *any* safetensors HF repo against this stack's KV math — no download — and tells you honestly whether it fits and at what confidence. Drop `--dry-run` (add `--yes`) and, if it passes the gates, it downloads, generates a minimal compose, and boots it. Non-fits stop with a precise reason, not a crash. Full guide: [docs/PULL.md](PULL.md). One heads-up: many common archs (e.g. `Qwen2ForCausalLM`) stop at `needs-trust-remote-code-ack` on the first try even with `--dry-run` — add `--trust-remote-code` (after checking what code the repo runs) to clear it. Limits: safetensors + vLLM only; GGUF / `.bin` repos abort at derive as `unsupported-format` (not a crash) — see next Q.
+
+### Can I run a model uncensored?
+
+Yes. On **QEngine** you don't need another model: a small steering vector (1.4 MB at most) stops the model you already have from refusing, and you can turn it off again. It works on every model we serve there: Qwen3.8-27B, Qwen3.8-Flash-Next, Qwen4-35B-A3B, ThinkingCap-Qwen4, Muse-Glimmer 1.5 30B, Inkling-2-Mini, NemoChonk-Nano-95B-A7B and DeepSeek-V4.1-Flash-1214.
+
+- **In c3:** on the Catalog tab, select the slug and press `V`. `⏎` turns the vector on, `o` turns it off.
+- **With the scripts:**
+
+```bash
+bash scripts/steering.sh list qengine/qwen4-35b-a3b-single                                # the vector's name
+bash scripts/switch.sh --set qengine/qwen4-35b-a3b-single STEERING=qwen4-35b-a3b-refusal  # on
+bash scripts/switch.sh --unset qengine/qwen4-35b-a3b-single STEERING                      # off
+```
+
+Either way it applies from the next launch (`bash scripts/switch.sh --force <slug>`, or `⏎` on the slug in c3), and both use the same saved setting. In our test of 40 harmful prompts, seven of the eight models went from refusing nearly all of them to refusing 0 to 2; Qwen3.8-27B still refused 16. It is off unless you turn it on. It removes a safety behaviour, so you are responsible for what the model writes with it on.
+
+Every option, and how to give only some of your clients the steered model: [QENGINE.md → Activation steering](engines/QENGINE.md#activation-steering). On other engines, use an abliterated version of the model: [BRING_YOUR_OWN.md](BRING_YOUR_OWN.md#c--swap-a-curated-model-for-a-fine-tune--abliterated-variant----reuse-its-compose).
 
 ### Why not GGUF on vLLM for this model?
 
