@@ -17,7 +17,7 @@
 # and off again with --unset <slug> STEERING, or for one launch with STEERING=off.
 # From the next launch. docs/engines/QENGINE.md -> Activation steering.
 #
-# They live in ~/.local/share/club-3090/qengine-vectors (QE_VECTORS_DIR moves it).
+# They live next to the weights, in $MODEL_DIR/qengine-vectors (QE_VECTORS_DIR moves it).
 set -euo pipefail
 ROOT_DIR="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")/.." && pwd)"
 export PYTHONUTF8="${PYTHONUTF8:-1}"
