@@ -51,7 +51,6 @@ llamacpp/mimo9b-single-vision
 llamacpp/qwen38-27b-dual-q8kxl
 llamacpp/qwen38-27b-single-iq4xs
 llamacpp/qwen38-27b-swift15-iq3s-mtp
-qengine/inkling-2-mini-single
 qengine/qwen38-27b-dual
 qengine/qwen38-27b-multi3
 qengine/qwen38-27b-multi4

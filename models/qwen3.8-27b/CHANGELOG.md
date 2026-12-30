@@ -535,3 +535,13 @@ The `qengine` pin moves from 2.7.1 to 2.7.2 (`2.7.2-vision`, `sha256:07906a25…
 - **Speed otherwise the same** (upstream: 284.4 and 284.6 tok/s for one conversation).
 
 The release doesn't carry the two start-up files either, so the composes keep fetching them from v2.4.0. They change only their image pin and that note. Not booted on this bump: the one-slug rule boots `qengine/muse-glimmer-1.5-30b-single`.
+
+## 2026-12-30 — QEngine 2.7.3 for the `qengine/qwen38-27b-*` slugs
+
+The `qengine` pin moves from 2.7.2 to 2.7.3 (`2.7.3-vision`, `sha256:63267e63…`, tag v2.7.3 `f5d940ad`). For the 27B:
+
+- **Start-up files:** the server now fetches the tuned draft head and the draft ranking from release v2.4.0 by itself (bpx03/QEngine#150). The composes have pointed it there since 2026-12-28, so nothing changes for these slugs. The setting stays for a rollback to 2.7.2.
+- **Without drafts** (`SPEC_N=0`) the engine stopped when two conversations wrote at once. Fixed.
+- **Speed the same:** upstream measured 127.8 tok/s on both versions for one conversation without drafts on three cards, and 562 against 535 for four at once on two.
+
+The composes change only their image pin and that note. Not booted on this bump; their start commands are the same on both images.

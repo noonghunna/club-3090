@@ -48,7 +48,7 @@ active_params_b: 6.7
 vision_capable: true             # the Vision shard (NemoChonk-Nano-95B-A7B-Vision.strata) on Strata; the BF16 projector
                                  # (mmproj, nc-maya-vision) on Project Maya
 kv_calc_supported: false         # hybrid GDP recurrent + sparse-MQA/DSA: not modelled in tools/kv-calc.py
-valid_tp: [1, 2, 3, 4]           # qengine (Mistral 5 engine): three cards, or two with its two-card build;
+valid_tp: [1, 2, 3, 4]           # qengine (Mistral 5 engine): three cards, or two;
                                  # strata-nemochonk: one card, or two cards via --peer-device (CUDA, all experts VRAM);
                                  # maya-nemochonk: one, two or four cards (--gpus: tensor parallel or a layer split,
                                  # the engine's own choice; the experts the cards don't hold in pinned RAM)

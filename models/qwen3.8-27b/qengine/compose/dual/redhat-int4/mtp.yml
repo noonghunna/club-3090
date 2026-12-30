@@ -66,11 +66,11 @@
 # The two release assets (README "Model files") make the engine faster: without them it drafts from the
 # full vocabulary with the checkpoint's own MTP head (upstream: ~8-9% fewer accepted tokens). From 1.3.2 the
 # server downloads the missing ones at start (0.85 GB, checked against the release's SHA256SUMS) into
-# ~/.cache/qengine/assets, the engine cache mounted below. QEngine looks in its latest release, but
-# v2.5.0 to v2.7.2 don't carry them (bpx03/QEngine#150 fixed that on v2.4.0 only), so QE_ASSETS_URL below
-# points at v2.4.0's (the same files as v1.0's). That cache is kept per image, so each new pin downloads
-# them again, and a start waits up to 2 minutes for it (QE_FETCH_WAIT_S). In the checkpoint's folder
-# they're found first, and nothing is downloaded:
+# ~/.cache/qengine/assets, the engine cache mounted below. QE_ASSETS_URL below points at release v2.4.0's
+# (the same files as v1.0's), QEngine's own default from 2.7.3. Up to 2.7.2 it looked in its latest release,
+# and v2.5.0 on don't carry them (bpx03/QEngine#150), so the setting stays for a rollback. That cache is
+# kept per image, so each new pin downloads them again, and a start waits up to 2 minutes for it
+# (QE_FETCH_WAIT_S). In the checkpoint's folder they're found first, and nothing is downloaded:
 #   gh release download v1.0 -R bpx03/QEngine -p token_rank.bin -p model_mtp_ft.safetensors -p SHA256SUMS
 #   sha256sum -c SHA256SUMS
 #
@@ -218,7 +218,7 @@
 #   This model: supported, no vector included: your own only (its sidecar's compatibility.model names this checkpoint).
 services:
   qengine-qwen38-27b-dual:
-    image: ${QENGINE_IMAGE:-ghcr.io/bpx03/qengine@sha256:07906a2585cd2bd651828a83432b048a01a096487e362dc89adc6c1372299979}
+    image: ${QENGINE_IMAGE:-ghcr.io/bpx03/qengine@sha256:63267e63ef406d1bf6c740f025c95ad47e8231f08b96994133eb7ed83ba06db4}
     # qengine- is the container prefix our tooling discovers the engine by
     container_name: "${ESTATE_CONTAINER:-qengine-qwen38-27b-dual}"
     user: "0:${DOCKER_GID:-1000}"

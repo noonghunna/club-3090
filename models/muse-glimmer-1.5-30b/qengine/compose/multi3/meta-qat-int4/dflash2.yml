@@ -3,7 +3,7 @@
 #   Model:     Muse-Glimmer 1.5 30B, Meta's own INT4 checkpoint as published (meta-models/Muse-Glimmer-1.5-30B-INT4
 #              @a40eef96, 16.05 GB: quantization-aware trained, INT4 weights, INT8 activations) with its assistant
 #              (meta-models/Muse-Glimmer-1.5-30B-INT4-assistant @1966a87a, 1.75 GB), read with no conversion
-#   Engine:    QEngine 2.7.2 (bpx03), its Glimmer engine (src/models/glimmer, libqglimmer.so) in the author's own image
+#   Engine:    QEngine 2.7.3 (bpx03), its Glimmer engine (src/models/glimmer, libqglimmer.so) in the author's own image
 #              ghcr.io/bpx03/qengine (the :vision image; this model reads images and videos in either image)
 #   Topology:  Three cards (24 GB here; upstream: 16 GB or more), every layer shared over all three and everything in
 #              VRAM, the most this engine uses; GPU-to-GPU P2P when the driver grants it, else through host RAM: the
@@ -112,7 +112,7 @@
 # VP8, VP9, MPEG-2, MPEG-4); a minute of video is up to 16,000 prompt tokens.
 services:
   qengine-muse-glimmer-1.5-30b-multi3:
-    image: ${QENGINE_IMAGE:-ghcr.io/bpx03/qengine@sha256:07906a2585cd2bd651828a83432b048a01a096487e362dc89adc6c1372299979}
+    image: ${QENGINE_IMAGE:-ghcr.io/bpx03/qengine@sha256:63267e63ef406d1bf6c740f025c95ad47e8231f08b96994133eb7ed83ba06db4}
     # qengine- is the container prefix our tooling discovers the engine by
     container_name: "${ESTATE_CONTAINER:-qengine-muse-glimmer-1.5-30b-multi3}"
     user: "0:${DOCKER_GID:-1000}"
