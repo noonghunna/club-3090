@@ -51,6 +51,7 @@ from club3090_tui_core.runner import CoreRunState, SubprocessRunner
 
 from . import launch_settings_store as _launch
 from . import settings_store as _settings
+from . import steering_store as _steering
 from .data import (
     ActionPlan,
     ArtifactInventory,
@@ -1141,6 +1142,42 @@ class CockpitData:
     async def remove_launch_settings(self, slug: str, keys: list[str]) -> "_launch.Change":
         """WRITE — remove this slug's own saved values (``switch.sh --unset``)."""
         return await asyncio.to_thread(_launch.remove, slug, keys, self.repo_root)
+
+    # ── steering vectors (QEngine) ───────────────────────────────────────────────
+    # scripts/lib/steering.py (what steering.sh and switch.sh use) through
+    # steering_store: which vectors fit a slug, what is on disk, download / remove.
+    # Turning one on is a launch setting: save_launch_settings(slug, {"STEERING": …}).
+
+    async def steering(self, slug: str, *, running: bool = False) -> "_steering.SteeringView":
+        """READ — the slug's vectors and what its next launch uses; with ``running``,
+        also what a running container of the slug has loaded (GET /v1/steering)."""
+        view = await asyncio.to_thread(
+            _steering.view, slug, self.repo_root, None, self.loaded_settings()
+        )
+        if running and view.supported and view.compose_path:
+            url = await self._steering_url(view.compose_path, slug)
+            if url:
+                view.running = await asyncio.to_thread(_steering.served, url)
+        return view
+
+    async def _steering_url(self, compose_path: str, slug: str) -> str:
+        """The address of this slug's running container, or ""."""
+        res = await self._runner.run(["docker", "ps", "--format", _launch.PS_FORMAT],
+                                     cwd=str(self.repo_root), timeout=10.0)
+        for name in _launch.containers_for(compose_path, res.stdout if res.ok else "", slug):
+            got = await self._runner.run(["docker", "port", name], cwd=str(self.repo_root), timeout=10.0)
+            m = re.search(r"-> \S*:(\d+)\s*$", got.stdout or "", re.M) if got.ok else None
+            if m:
+                return f"http://localhost:{m.group(1)}"
+        return ""
+
+    async def steering_get(self, name: str) -> str:
+        """WRITE (disk) — download one vector. Raises ``steering_store.SteeringFailed``."""
+        return await asyncio.to_thread(_steering.get, name, self.repo_root)
+
+    async def steering_remove(self, name: str) -> tuple[str, list[str]]:
+        """WRITE (disk) — delete a downloaded vector, never a file of the user's."""
+        return await asyncio.to_thread(_steering.remove, name, self.repo_root)
 
     def hf_token(self) -> str:
         """The effective HF token — the shell's HF_TOKEN (or the saved one c3

@@ -569,14 +569,24 @@ def served_default(url: str, extra_body: str | None = None) -> str | None:
             if isinstance(pick, dict):
                 return str(pick.get("vector") or "a vector chosen by the request")
             return str(pick) if pick else None
+    state = served_state(url)
+    return state[0] if state else None
+
+
+def served_state(url: str) -> tuple[str | None, list[str]] | None:
+    """What the server at `url` answers on GET /v1/steering: (its default vector or None, every
+    loaded vector). None = no answer, or not QEngine."""
     from scripts.lib import engine_http
     try:
         with engine_http.urlopen(url.rstrip("/") + "/v1/steering", timeout=5) as r:
             got = json.load(r)
     except (OSError, ValueError):
         return None
-    name = got.get("default") if isinstance(got, dict) else None
-    return name if isinstance(name, str) and name else None
+    if not isinstance(got, dict):
+        return None
+    name = got.get("default")
+    names = [str(v["name"]) for v in got.get("vectors") or [] if isinstance(v, dict) and v.get("name")]
+    return (name if isinstance(name, str) and name else None), names
 
 
 # ── fetch and remove ──────────────────────────────────────────────────────────
@@ -688,7 +698,7 @@ def _targets(word: str, root) -> tuple[str, Slug | None]:
                         f"(models: {_listing(catalogue()['models'])})")
 
 
-def _human(n: int) -> str:
+def human_size(n: int) -> str:
     return f"{n / 1e6:.1f} MB" if n >= 1e5 else f"{max(1, round(n / 1e3))} KB"
 
 
@@ -715,7 +725,7 @@ def cmd_list(a) -> int:
     for model, vs in rows.items():
         print(model)
         for v in vs:
-            size = f", {_human(v.size)}" if v.size else ""
+            size = f", {human_size(v.size)}" if v.size else ""
             print(f"  {v.name:<40} {v.state_text}{size}")
             print(f"      {v.effect}" + (f" ({v.detail})" if v.detail else ""))
             if v.problem:
@@ -786,7 +796,7 @@ def cmd_offer(a) -> int:
     if a.model in cat["models"] and _downloaded_for_steering(a):
         for v in for_model(a.model, vectors_dir(root=a.root), cat):
             if v.default_pick and v.state in (MISSING, STALE):
-                print(f"{v.name}\t{_human(v.size)}\t{v.effect}")
+                print(f"{v.name}\t{human_size(v.size)}\t{v.effect}")
     return 0
 
 
@@ -816,7 +826,7 @@ def cmd_launch(a) -> int:
         raise SteeringError(f"{KNOB}={knob.value}: {why}")
     v = catalogue()["vectors"].get(name)
     if v and catalogue_state(name, v, vectors_dir(root=a.root), catalogue()) in (MISSING, STALE):
-        print(f"{a.prefix} steering: fetching {name} ({_human(v['source']['size'])}) ...", file=sys.stderr)
+        print(f"{a.prefix} steering: fetching {name} ({human_size(v['source']['size'])}) ...", file=sys.stderr)
         get(name, root=a.root)
     print(f"{a.prefix} steering: {name} " + ("is loaded; only requests that name it use it"
           if on_request else "is ON for every request that doesn't choose otherwise")

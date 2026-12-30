@@ -521,6 +521,9 @@ from the next launch.
 | `STEERING=<name>:on-request` | it is loaded, and only requests that name it use it |
 | `STEERING=off bash scripts/switch.sh <slug>` | off for this launch, whatever is saved; also clears QEngine's own variables below |
 
+In c3, `V` on the Catalog tab opens a slug's vectors (use, off, download, remove), and the launch card shows the
+setting: `v` changes it for that launch, `V` saves it. It is the same saved setting as `switch.sh`'s.
+
 The launch checks the vector before the running model is stopped. One of ours that isn't on disk is downloaded then; a
 name that doesn't exist, or a vector measured on another model, is refused.
 
