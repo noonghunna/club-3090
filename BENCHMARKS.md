@@ -955,6 +955,16 @@ A different model from DeepSeek-V4-Flash-0731 above (Engram hash-table layers, 3
 
 ---
 
+## DeepSeek-V4.1-Flash-1214 (MoE with Engram tables, vision — 🐣 incubating)
+
+DeepSeek's December update of the model above. Our own numbers for the catalog's slugs are in the engine docs: the nine Project Maya slugs in [STRATA_MAYA.md](docs/engines/STRATA_MAYA.md#deepseek-v41-flash-1214-maya-ds4-mayas-own-quants), the two QEngine slugs (three and four cards) in [QENGINE.md](docs/engines/QENGINE.md). This table is for other rigs. `maya-ds4` has no K/V setting: it keeps DeepSeek's own cache layout (compressed K/V and index keys in FP4, the sliding window in FP8) and reports it as `kv=fp4`.
+
+| Compose | Rig | KV | Max ctx | Narr / Code TPS | PP tok/s | Peak VRAM | Date | Notes |
+| --- | --- | --- | ---: | ---: | ---: | ---: | --- | --- |
+| **Not our compose:** Project Maya **v1.2.42** built and run on the host, **GSQ-RCO IQ1_M** (five GGUF shards, source repo not stated; no slug here), layer split (`--tp 1 --repeatable`), DSpark drafter (MXFP4) and vision on | @wikeeyang (2× RTX 4090 24 GB, 450 W a card, PCIe Gen4 x16 each, no NVLink, P2P refused by the driver; 128 GB RAM, Ubuntu 22.04) | fp4 | 524288 (1 slot) | **46.76 / 65.85** decode (CV 4.0% / 2.1%); 46.69 / 65.68 wall | **2,532** @10K (n=3, CV 1.0%) · **3,856** @90K (n=1, 93,250 tokens) | 23,789 / 23,759 MiB | 2026-12-30 (reported) | Soak: — (not run). 🐣 community ([#2444](https://github.com/noonghunna/club-3090/issues/2444#issuecomment-8208778396)): the canonical `bench.sh` (3 warm-ups + 5 measured, 0.6 / 0.95 / 20 / 0, thinking off) against the host server (`CONTAINER=none`). TTFT 32 / 30 ms. Drafts kept 81.8% (7,750 of 9,469). Decode at depth 37.0 @10K (n=2) and 39.1 @90K (n=1), prompted, because the server doesn't honour `ignore_eos`. All 11,244 CPU-lane experts (84.3 GB) copied into RAM and pinned; the engine holds 90.1 GiB of RAM with nothing in swap (the contributor's own check: `bench.sh` saw only the HTTP front end). The IQ4_NL Engram table is read from the disk. Two trunk tensors (`engram.wkv` of layers 1 and 14) come from the Maya-XS files, because the engine refuses Q5_K there. verify-full and verify-stress not reported. **Not a card-against-card comparison with our two 3090s** (Maya-XS, v1.2.35, 230 W, 262,144 context: 53.37 / 68.90 decode, prefill 1,156 / 859): the quant, version, context and power all differ. |
+
+---
+
 ## Qwen3.8-Flash-Next (MoE via CPU expert offload — 🧪 experimental)
 
 Expert-offloaded MoE on the [`llamacpp-club3090`](docs/engines/LLAMACPP_CLUB3090.md) moe-cache engine — the shipped composes now pin **v1.6-rc0** (`sha256:69b833ee…`, built from `stack/club3090-moecachev1.6` @ `d9cc8af98`). The registry entries carry the `llamacpp-club3090-v1.6` engine label (they said v1.5 until relabelled; for this engine family the label does not select the image — llama.cpp pins per-compose, `registry-emit.sh` `_compose_image_default`). First vision-capable expert-offloaded MoE on this stack. Registered as `llamacpp-club3090/qwen38-flash-next-dual-q4kxl-moecache` (launch with `switch.sh`). Mixed-type quant (q4_K / q5_1 / q8_0 / q5_K) ⇒ **3–4 pools per device; slot counts must be summed per device, never read from one `pool[0]` line**.
