@@ -51,7 +51,7 @@ cp "$ROOT/scripts/lib/club-config.sh" "$ROOT/scripts/lib/club_config.py" "$C/scr
 # omp-setup imports the family generator and the registry reader from scripts/lib, so the
 # clone needs them: without them it dies on an ImportError and every omp assertion below
 # fails as "fixture: omp-setup failed".
-cp "$ROOT/scripts/lib/effort_families.py" "$ROOT/scripts/lib/litellm_sync.py" "$C/scripts/lib/"
+cp "$ROOT/scripts/lib/effort_families.py" "$ROOT/scripts/lib/litellm_sync.py" "$ROOT/scripts/lib/steering.py" "$C/scripts/lib/"
 cp "$ROOT/services/litellm/docker-compose.yml" "$C/services/litellm/"
 # The real sync would re-render (and probe for) this checkout's routes: a stub that logs.
 printf '#!/usr/bin/env bash\necho "SYNC $*" >> "$ORDER_LOG"\n' > "$C/scripts/lib/litellm-sync.sh"

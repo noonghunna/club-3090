@@ -312,7 +312,7 @@ mkdir -p "$OUT_DIR"
 # bundle from another rig. A --resume must find the server as the first part of the run did.
 # shellcheck source=lib/steering-state.sh
 source "$ROOT_DIR/scripts/lib/steering-state.sh"
-STEERED="$(steering_served "$URL")"
+STEERED="$(steering_served "$URL" "" "$MODEL")"
 if [[ "$RESUME" == "1" && -f "$OUT_DIR/rig.txt" ]]; then
   _was="$(sed -n 's/^steering: //p' "$OUT_DIR/rig.txt" | head -1)"
   if [[ "$_was" != "$STEERED" ]]; then

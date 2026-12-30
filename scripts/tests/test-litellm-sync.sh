@@ -717,6 +717,67 @@ for name, card, want_cap, want_adv in [("qengine null", qe, -1, 262144),
 sys.exit(bad)
 PY2
 
+# --- 18c: a QEngine server with a steering vector loaded gets a second, steered route
+# <model>-steered names the vector in extra_body. /v1/messages must NOT be listed on it: LiteLLM
+# forwards that call untranslated and drops the field, so Claude Code would silently get the
+# unsteered model. The plain route comes first (`live` and omp's live alias follow the first).
+render "8231=qe-live@262144+messages+noresponses+outcap=none+steer=qe-refusal,8142=sgl-live@163840+messages"
+[[ "$(route_field qe-live-steered litellm_params.extra_body.steering)" == "qe-refusal" \
+   && "$(route_field qe-live-steered litellm_params.model)" == "openai/qe-live" \
+   && "$(cc qe-live-steered)" == "True" && "$(route_field qe-live-steered model_info.max_output_tokens)" == "262144" ]] \
+  && ok "a loaded vector gives the model a second route that names it" \
+  || bad "steered route: $(command grep -A12 'qe-live-steered' "$RUNTIME" | tr '\n' '~')"
+[[ "$(eps qe-live)" == *"/v1/messages"* && -z "$(eps qe-live-steered)" ]] \
+  && ok "the steered route never takes /v1/messages untranslated (the field would be lost)" \
+  || bad "/v1/messages: plain='$(eps qe-live)' steered='$(eps qe-live-steered)'"
+[[ "$(routes)" != *"sgl-live-steered"* ]] && ok "a server without a vector gets no steered route" \
+  || bad "a steered route without a vector: $(routes)"
+render "8231=qe-live@262144+noresponses+steer=qe-refusal"
+[[ -z "$(route_field qe-live litellm_params.extra_body)" && -z "$(route_field live litellm_params.extra_body)" \
+   && "$(route_field live litellm_params.model)" == "openai/qe-live" ]] \
+  && ok "the plain name and live stay unsteered" || bad "a plain route carries the vector"
+render "8231=qe-live@262144+noresponses"
+[[ "$(routes)" != *"-steered"* ]] && ok "the steered route goes when the vector does" || bad "steered route outlived its vector: $(routes)"
+
+# The real probe: which vector the second route names, from GET /v1/steering.
+python3 - "$ROOT/scripts/lib" <<'PY2' && ok "steering probe: the default, else the only one, else none (a malformed answer keeps the plain route); QEngine only" || bad "steering probe decision wrong (see above)"
+import http.server, json, sys, threading
+sys.path.insert(0, sys.argv[1])
+import litellm_sync
+asked = []
+def stub(owned_by, steering):
+    class H(http.server.BaseHTTPRequestHandler):
+        def log_message(self, *a): pass
+        def _send(self, code, body):
+            data = json.dumps(body).encode()
+            self.send_response(code); self.send_header("content-type", "application/json")
+            self.send_header("content-length", str(len(data))); self.end_headers(); self.wfile.write(data)
+        def do_GET(self):
+            if self.path == "/v1/models":
+                return self._send(200, {"data": [{"id": "m", "owned_by": owned_by, "max_model_len": 4096}]})
+            if self.path == "/v1/steering":
+                asked.append(owned_by)
+                if steering is not None:
+                    return self._send(200, steering)
+            self._send(404, {"detail": "Not Found"})
+        def do_POST(self):
+            self.rfile.read(int(self.headers.get("content-length") or 0)); self._send(404, {"detail": "Not Found"})
+    srv = http.server.ThreadingHTTPServer(("127.0.0.1", 0), H)
+    threading.Thread(target=srv.serve_forever, daemon=True).start()
+    return srv
+one, two = [{"name": "a"}], [{"name": "a"}, {"name": "b"}]
+bad = 0
+for owned_by, steering, want in [("qengine", {"default": "a", "vectors": two}, "a"), ("qengine", {"default": None, "vectors": one}, "a"),
+                                 ("qengine", {"default": None, "vectors": two}, ""), ("qengine", {"default": None, "vectors": []}, ""),
+                                 ("qengine", None, ""), ("qengine", {"vectors": 7}, ""), ("qengine", [1], ""), ("vllm", {"default": "a", "vectors": one}, "")]:
+    srv = stub(owned_by, steering); got = litellm_sync.probe(srv.server_address[1]); srv.shutdown()
+    if not got or got[0].steer != want:
+        print(f"    {owned_by} {steering}: {got and got[0].steer!r}, want {want!r}", file=sys.stderr); bad = 1
+if "vllm" in asked:
+    print("    a server that isn't QEngine was asked for its vectors", file=sys.stderr); bad = 1
+sys.exit(bad)
+PY2
+
 # --- 19: tabbyAPI route names come from /v1/model, not the directory listing ----
 # With auth disabled every caller is admin, and an admin GET /v1/models lists every
 # directory in --model-dir (other engines' weights, .cache). Each became a route, and

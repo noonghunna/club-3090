@@ -518,11 +518,25 @@ from the next launch.
 | Setting | What it does |
 |---|---|
 | `bash scripts/switch.sh --set <slug> STEERING=<name>` | that vector is on for every request, until you `--unset <slug> STEERING` |
-| `STEERING=<name>:on-request` | it is loaded, and only requests that name it use it |
+| `STEERING=<name>:on-request` | it is loaded, and only requests that ask for it use it (*Through the gateway*, below) |
 | `STEERING=off bash scripts/switch.sh <slug>` | off for this launch, whatever is saved; also clears QEngine's own variables below |
 
-In c3, `V` on the Catalog tab opens a slug's vectors (use, off, download, remove), and the launch card shows the
-setting: `v` changes it for that launch, `V` saves it. It is the same saved setting as `switch.sh`'s.
+In c3, `V` on the Catalog tab opens a slug's vectors (use, only when asked, off, download, remove), and the launch card
+shows the setting: `v` changes it for that launch, `V` saves it. It is the same saved setting as `switch.sh`'s.
+
+**Through the gateway.** While a server has a vector loaded, the gateway lists its model twice: `qwen4-35b-a3b` and
+`qwen4-35b-a3b-steered`. The second name puts the `steering` field on each request, so with `:on-request` you pick per
+client or per session, by model name, and the plain name stays as it was. (With the vector on for every request, both
+names are steered.) `live` is always the plain name. A client that sends its own `steering` field keeps it. Checked on
+`qengine/qwen4-35b-a3b-single` with `:on-request`, 12 harmful prompts per name on chat completions, Responses and
+Claude Code's `/v1/messages`: the plain name refused all 12 on each, the steered name none. Claude Code's requests to the
+steered name are translated ([CODING_AGENTS.md](../CODING_AGENTS.md#claude-code)), so it doesn't see the model's
+reasoning there, and a *non-streaming* `/v1/messages` reply comes back empty, LiteLLM's known gap on every translated
+route. Claude Code streams its turns: a two-turn session of its CLI (2.1.358) with file reads and a search worked there.
+
+omp has both names once `omp-setup.sh` has run; pi, dsh and Hermes copy the gateway's list when their setup script runs,
+so run it while the vector is loaded. Point the test scripts at the server's own port, not the gateway: through the
+gateway they can tell a steered run only by the `-steered` name.
 
 The launch checks the vector before the running model is stopped. One of ours that isn't on disk is downloaded then; a
 name that doesn't exist, or a vector measured on another model, is refused.
@@ -576,5 +590,4 @@ QEngine's `/v1/models` and `/props` report its slot count and context (`max_num_
 
 The composes don't publish QEngine's metrics port: the dashboard has no auth and a write endpoint (`POST /api/reset`). `QE_METRICS_PORT=<port>` opts in. The compose passes it to QEngine, which then listens on that port, and `switch.sh` (so `launch.sh` and c3 too) adds an override at launch that publishes it on the host's loopback only, `127.0.0.1:<port>`. Compose can't publish a port conditionally, hence the override (`scripts/lib/qengine_metrics.py`); a compose you run with `docker compose` yourself gets no mapping. Set it for one launch (`QE_METRICS_PORT=9393 bash scripts/switch.sh --force <slug>`) or for every QEngine slug (`bash scripts/settings.sh set QE_METRICS_PORT=9393`); `switch.sh` refuses a value that isn't a port before it stops what is running. Two QEngine slugs running at once need two ports. Unpublished doesn't mean unreachable: inside the container the port is bound to 0.0.0.0, so the host can still reach it on the container's bridge address, as before. From another machine, use an SSH tunnel (`ssh -L 9393:127.0.0.1:9393 <rig>`).
 
-**Not wired yet** ([ADDING_ENGINES.md](../ADDING_ENGINES.md), "CONTRACT — wiring it into the tooling"):
-- the gateway's native `/v1/messages` passthrough. QEngine serves `/v1/messages` and `/v1/messages/count_tokens` itself, but the passthrough admits only `owned_by` vllm / sglang, so LiteLLM translates instead.
+**Claude Code through the gateway.** QEngine serves `/v1/messages` and `/v1/messages/count_tokens` itself, and the gateway forwards Claude Code's requests there untranslated when the running server passes the sync's check ([CODING_AGENTS.md](../CODING_AGENTS.md#claude-code)); `qengine/qwen4-35b-a3b-single` does (2026-12-30).

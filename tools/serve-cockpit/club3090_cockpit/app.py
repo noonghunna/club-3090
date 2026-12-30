@@ -4099,7 +4099,7 @@ class ConfirmActionScreen(ModalScreen):
         if not self._steering_ready("start"):
             return []
         v, value = self._steering, self._steer_value()
-        name, _ = _st.split(value)
+        name, asked = _st.split(value)
         words = _st.value_words(value)
         where = "this launch only" if self._steer_choice is not None else _st.source_words(v.source)
         head = f"[green]{words}[/green]" if name else f"[dim]{words}[/dim]"
@@ -4113,6 +4113,9 @@ class ConfirmActionScreen(ModalScreen):
         else:
             lines = [f"{line} [dim]({_markup_escape(name)})[/dim]",
                      f"           [dim]{_markup_escape(_st.short_note(row))}[/dim] · {keys}"]
+            if asked:
+                lines.append("           [dim]the gateway adds a second model name ending in -steered; "
+                             "the plain name stays unsteered[/dim]")
             if row is not None and row.missing:
                 lines.append(f"           [dim]not on disk: the launch downloads it first ({row.size})[/dim]")
         if self._steer_choice is None:
@@ -7685,7 +7688,7 @@ class SteeringScreen(ModalScreen):
     """[V] the steering vectors for ONE slug (QEngine).
 
     Which vectors fit, which are on disk, which one the slug's next launch uses, and
-    what the running server has loaded. ⏎ / o save STEERING for the slug, exactly as
+    what the running server has loaded. ⏎ / a / o save STEERING for the slug, exactly as
     ``switch.sh --set`` does (it applies from the next launch); d / x download and
     remove files, as ``steering.sh`` does. The screen only asks: the app runs the
     tools and hands the fresh view back, with a refusal in the tool's words.
@@ -7722,6 +7725,7 @@ class SteeringScreen(ModalScreen):
     BINDINGS = [
         Binding("escape", "cancel", "Close", show=True),
         Binding("enter", "use", "Use", show=True, priority=True),
+        Binding("a", "use_when_asked", "Only when asked", show=True),
         Binding("o", "off", "Off", show=True),
         Binding("d", "download", "Download", show=True),
         Binding("x", "remove", "Remove", show=True),
@@ -7806,7 +7810,7 @@ class SteeringScreen(ModalScreen):
             return "Loading…"
         if not v.supported:
             return f"This slug can't be steered: {_markup_escape(v.reason)}."
-        name, _ = _st.split(v.value)
+        name, asked = _st.split(v.value)
         where = _st.source_words(v.source)
         line = f"[b]Next launch:[/b] {_st.value_words(v.value)}" + (
             f" with {_markup_escape(name)}" if name else "") + (f" [dim]({where})[/dim]" if where else "")
@@ -7817,6 +7821,9 @@ class SteeringScreen(ModalScreen):
             line += "\n[b]Running now:[/b] " + (
                 f"ON with {_markup_escape(default)}" if default
                 else f"only when asked ({_markup_escape(', '.join(loaded))})" if loaded else "off")
+        if asked:
+            line += ("\n[dim]Only when asked: the gateway adds a second model name ending in -steered; "
+                     "the plain name stays unsteered.[/dim]")
         return line + "\n[dim]A change applies from the next launch of this slug, from c3 or switch.sh.[/dim]"
 
     def _render_text(self) -> None:
@@ -7852,7 +7859,7 @@ class SteeringScreen(ModalScreen):
 
     def check_action(self, action: str, parameters: tuple[object, ...]) -> bool | None:
         r = self._row()
-        if action == "use":
+        if action in ("use", "use_when_asked"):
             return r is not None and not r.problem
         if action == "off":
             return self._view is not None and self._view.supported
@@ -7866,6 +7873,16 @@ class SteeringScreen(ModalScreen):
         r = self._row()
         if r is not None:
             self.app.save_steering(self, self._slug, r.name,  # type: ignore[attr-defined]
+                                   fetch=r.missing, running=True)
+
+    def action_use_when_asked(self) -> None:
+        """Loaded, but only requests to the gateway's -steered name (or ones that name
+        the vector themselves) use it."""
+        from . import steering_store as _st
+
+        r = self._row()
+        if r is not None:
+            self.app.save_steering(self, self._slug, _st.on_request(r.name),  # type: ignore[attr-defined]
                                    fetch=r.missing, running=True)
 
     def action_off(self) -> None:
@@ -15590,7 +15607,7 @@ class CockpitApp(App):
             card = isinstance(screen, ConfirmActionScreen)
             status = "" if card and ch.ok and not ch.warnings else self._launch_change_status(ch, "saved")
             if fetch and ch.ok:
-                status += f"\n[green]✓ {_markup_escape(await self._data.steering_get(value))}[/green]"
+                status += f"\n[green]✓ {_markup_escape(await self._data.steering_get(_st.split(value)[0]))}[/green]"
         except _ls.LaunchSettingsError as exc:
             status = f"[red]✗ Not saved: {_markup_escape(str(exc))}[/red]"
         except _st.SteeringFailed as exc:

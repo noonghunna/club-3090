@@ -86,6 +86,11 @@ def split(value: str) -> tuple[Optional[str], bool]:
     return tool().parse_value(value)
 
 
+def on_request(name: str) -> str:
+    """The STEERING value that loads a vector for the requests that ask for it only."""
+    return name + tool().ON_REQUEST
+
+
 def view(slug: str, repo_root, environ: Optional[Mapping[str, str]] = None,
          loaded: Optional[Mapping[str, str]] = None) -> SteeringView:
     """The slug's vectors and what its next launch uses. Blocking (reads the
@@ -174,9 +179,9 @@ def launch_pairs(choice: Optional[str]) -> list[str]:
 
 
 def next_value(view_: SteeringView, current: str) -> str:
-    """[v]: the value after ``current`` — off, then each usable vector; a saved
-    ``<name>:on-request`` keeps its place in the round."""
-    values: list[Any] = [OFF] + [r.name for r in view_.usable]
+    """[v]: the value after ``current`` — off, then each usable vector for every
+    request, then the same vector only when asked."""
+    values: list[Any] = [OFF] + [v for r in view_.usable for v in (r.name, on_request(r.name))]
     if view_.value not in values:
         values.append(view_.value)
     i = values.index(current) if current in values else -1

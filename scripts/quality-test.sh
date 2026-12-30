@@ -1777,7 +1777,7 @@ for ((_si = 0; _si < ${#CLI_ARGS[@]}; _si++)); do
     --extra-body=*) _st_body="${CLI_ARGS[$_si]#--extra-body=}" ;;
   esac
 done
-STEERED="$(steering_served "$URL" "$_st_body")"
+STEERED="$(steering_served "$URL" "$_st_body" "$MODEL")"
 if [[ -n "$STEERED" ]]; then
   if [[ "${QUALITY_REFUSE_STEERED:-0}" == "1" ]]; then
     echo "✗ ${STEERED} is steering this server, so its scores can't become a baseline. Relaunch it with STEERING=off." >&2

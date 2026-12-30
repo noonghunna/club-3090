@@ -56,6 +56,9 @@ from scripts.lib import club_config                              # noqa: E402
 CATALOGUE = ROOT / "scripts" / "lib" / "profiles" / "steering-vectors.json"
 KNOB = "STEERING"
 ON_REQUEST = ":on-request"
+# The gateway's second name for a model whose server has a vector loaded: requests to
+# <model>-steered use it, requests to <model> get the server's default (litellm_sync.py).
+STEERED_SUFFIX = "-steered"
 NAME_RE = re.compile(r"(?!(?:off|on|0|1)$)[A-Za-z0-9][A-Za-z0-9._-]*")
 # QEngine's own variables; they and STEERING would both pick the vector, so only one may.
 ENGINE_VARS = ("QE_STEERING", "QE_STEER", "QE_STEER_DIR")
@@ -555,10 +558,11 @@ def value_error(value: str, model: str, slug_text: str = "", slug: str = "", env
     return f"QEngine would refuse {gguf.name}: {why}" if why else None
 
 
-def served_default(url: str, extra_body: str | None = None) -> str | None:
+def served_default(url: str, extra_body: str | None = None, model: str | None = None) -> str | None:
     """The vector a test's requests get from the server at `url`: the engine's own default
     (GET /v1/steering), or what the run's own extra request fields choose. None = not steered,
-    not QEngine, or no answer."""
+    not QEngine, or no answer. `model`: the name the run asks for, which through the gateway can
+    be the steered one."""
     if extra_body:
         try:
             body = json.loads(extra_body)
@@ -569,6 +573,8 @@ def served_default(url: str, extra_body: str | None = None) -> str | None:
             if isinstance(pick, dict):
                 return str(pick.get("vector") or "a vector chosen by the request")
             return str(pick) if pick else None
+    if model and model.endswith(STEERED_SUFFIX):
+        return f"the gateway's {model}"
     state = served_state(url)
     return state[0] if state else None
 
@@ -771,7 +777,7 @@ def cmd_remove(a) -> int:
 
 def cmd_served(a) -> int:
     """For the test scripts: the vector this server applies to a run's requests, or nothing."""
-    name = served_default(a.url, a.extra_body)
+    name = served_default(a.url, a.extra_body, a.model)
     if name:
         print(name)
     return 0
@@ -856,6 +862,7 @@ def main(argv=None) -> int:
     ps["offer"].add_argument("--weights", default="", metavar="MODEL:VARIANT")
     ps["served"].add_argument("url")
     ps["served"].add_argument("--extra-body")
+    ps["served"].add_argument("--model")
     ps["launch"].add_argument("--slug", required=True)
     ps["launch"].add_argument("--loaded", action="append", default=[], metavar="KEY=FILE")
     ps["launch"].add_argument("--prefix", default="[steering]")
