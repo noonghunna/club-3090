@@ -485,6 +485,7 @@ responsible for what the model writes.
 | | In c3 (**Catalog** tab, QEngine slug selected) | On the command line |
 |---|---|---|
 | See the vectors that fit | `V` | `bash scripts/steering.sh list <slug>` |
+| Download one (optional: a launch does it if it's missing) | `V`, then `d` | `bash scripts/steering.sh get <slug>` |
 | **On**, for every request | `V`, then `⏎` on the vector | `bash scripts/switch.sh --set <slug> STEERING=<name>` |
 | On, only for requests that ask for it ([below](#through-the-gateway)) | `V`, then `a` | `bash scripts/switch.sh --set <slug> STEERING=<name>:on-request` |
 | **Off** | `V`, then `o` | `bash scripts/switch.sh --unset <slug> STEERING` |
@@ -501,6 +502,7 @@ responsible for what the model writes.
 For example, Qwen4 on one card, on and then off again:
 
 ```bash
+bash scripts/steering.sh get qengine/qwen4-35b-a3b-single
 bash scripts/switch.sh --set qengine/qwen4-35b-a3b-single STEERING=qwen4-35b-a3b-refusal
 bash scripts/switch.sh --force qengine/qwen4-35b-a3b-single
 bash scripts/switch.sh --unset qengine/qwen4-35b-a3b-single STEERING   # then launch it again

@@ -234,16 +234,29 @@ Yes, if it's a **safetensors** repo. As of v0.8.0, `scripts/pull.sh <org/Model> 
 
 Yes. On **QEngine** you don't need another model: a small steering vector (1.4 MB at most) stops the model you already have from refusing, and you can turn it off again. It works on every model we serve there: Qwen3.8-27B, Qwen3.8-Flash-Next, Qwen4-35B-A3B, ThinkingCap-Qwen4, Muse-Glimmer 1.5 30B, Inkling-2-Mini, NemoChonk-Nano-95B-A7B and DeepSeek-V4.1-Flash-1214.
 
-- **In c3:** on the Catalog tab, select the slug and press `V`. `⏎` turns the vector on, `o` turns it off.
-- **With the scripts:**
+You need the model's QEngine weights and its vector, a separate small download. Then turn the vector on and launch.
+
+**In c3**, on the Catalog tab, with the slug selected:
+
+1. No weights yet? `⏎` opens the download card. Press `v` there to add the vector, then `⏎` to download both.
+2. Press `V` for the slug's vectors. `d` downloads one, `⏎` turns it on (and downloads it if you don't have it yet), `o` turns it off.
+3. Launch the slug: `⏎`, then `⏎` again.
+
+**With the scripts**, for Qwen4 on one card:
 
 ```bash
-bash scripts/steering.sh list qengine/qwen4-35b-a3b-single                                # the vector's name
-bash scripts/switch.sh --set qengine/qwen4-35b-a3b-single STEERING=qwen4-35b-a3b-refusal  # on
-bash scripts/switch.sh --unset qengine/qwen4-35b-a3b-single STEERING                      # off
+bash scripts/setup.sh qengine/qwen4-35b-a3b-single                                        # 1. the model, if you don't have it
+bash scripts/steering.sh list qengine/qwen4-35b-a3b-single                                # 2. which vector fits, and is it on disk
+bash scripts/steering.sh get qengine/qwen4-35b-a3b-single                                 # 3. download the vector
+bash scripts/switch.sh --set qengine/qwen4-35b-a3b-single STEERING=qwen4-35b-a3b-refusal  # 4. turn it on
+bash scripts/switch.sh --force qengine/qwen4-35b-a3b-single                               # 5. launch
+
+bash scripts/switch.sh --unset qengine/qwen4-35b-a3b-single STEERING                      # off again, from the next launch
 ```
 
-Either way it applies from the next launch (`bash scripts/switch.sh --force <slug>`, or `⏎` on the slug in c3), and both use the same saved setting. In our test of 40 harmful prompts, seven of the eight models went from refusing nearly all of them to refusing 0 to 2; Qwen3.8-27B still refused 16. It is off unless you turn it on. It removes a safety behaviour, so you are responsible for what the model writes with it on.
+If you skip step 3, the launch downloads the vector. `setup.sh` also offers it when the model's download ends. It is saved next to your weights, in `$MODEL_DIR/qengine-vectors`. Qwen3.8-Flash-Next needs no download: its vector (`refusal_projection`) comes with QEngine.
+
+c3 and the scripts share one saved setting, and a change applies from the next launch. In our test of 40 harmful prompts, seven of the eight models went from refusing nearly all of them to refusing 0 to 2; Qwen3.8-27B still refused 16. It is off unless you turn it on. It removes a safety behaviour, so you are responsible for what the model writes with it on.
 
 Every option, and how to give only some of your clients the steered model: [QENGINE.md → Activation steering](engines/QENGINE.md#activation-steering). On other engines, use an abliterated version of the model: [BRING_YOUR_OWN.md](BRING_YOUR_OWN.md#c--swap-a-curated-model-for-a-fine-tune--abliterated-variant----reuse-its-compose).
 
