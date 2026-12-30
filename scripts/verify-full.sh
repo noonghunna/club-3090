@@ -284,6 +284,9 @@ run_check() {
 echo "Running FULL functional test against ${URL}"
 echo "  model=${MODEL}  container=${CONTAINER}  engine=${ENGINE_KIND}"
 echo "  thinking-control=${THINK_CONTROL}  off=${THINK_OFF_KW}  on=${THINK_ON_KW}"
+# shellcheck source=lib/steering-state.sh
+source "${ROOT_DIR}/scripts/lib/steering-state.sh"
+steering_note "  " "$(steering_served "$URL")"
 (( TOK_SCALE > 1 )) && echo "  always-reasoning: budgets ×${TOK_SCALE} for [3]/[5]; [6] ${MT_TOOLSTREAM} tokens, [11] ${MT_VISION}"
 echo ""
 

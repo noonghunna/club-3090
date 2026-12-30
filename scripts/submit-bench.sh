@@ -82,6 +82,8 @@ TAG_DIR="results/rebench/${TAG}"
 [[ -f "$TAG_DIR/_internal.json" ]] || die "missing required artifact: ${TAG_DIR}/_internal.json"
 [[ -f "$TAG_DIR/container-config.json" ]] || die "missing required artifact: ${TAG_DIR}/container-config.json"
 [[ -f "$TAG_DIR/rig.txt" ]] || die "missing required artifact: ${TAG_DIR}/rig.txt"
+STEERED="$(sed -n 's/^steering: //p' "$TAG_DIR/rig.txt" | head -1)"
+[[ -z "$STEERED" ]] || die "this run was steered by ${STEERED}, so its numbers aren't the catalogued model's; rerun it with STEERING=off"
 
 # shellcheck source=lib/bench-row-formatter.sh
 source "$ROOT_DIR/scripts/lib/bench-row-formatter.sh"

@@ -83,6 +83,7 @@ done
 [[ "$_sampling_chosen" == "1" || -n "${SAMPLING_FROM_SERVER:-}" ]] || CMD+=(--pack-sampling)
 if [[ "$CAPTURE" == "1" ]]; then
   CMD+=(--save-json "$BASELINE_FILE")
+  export QUALITY_REFUSE_STEERED=1      # a steered server's scores are not the slug's (quality-test.sh)
   echo "[quality-baseline] CAPTURE → ${BASELINE_FILE}  (n=${REPEAT}, mode=${MODE})"
 else
   if [[ ! -f "$BASELINE_FILE" ]]; then

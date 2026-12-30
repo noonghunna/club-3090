@@ -128,6 +128,11 @@ else
   TAG="${TAG:-$(basename "$TAG_DIR")}"
 fi
 
+if [[ -f "$TAG_DIR/rig.txt" ]] && STEERED="$(sed -n 's/^steering: //p' "$TAG_DIR/rig.txt" | head -1)" && [[ -n "$STEERED" ]]; then
+  echo "[catalog-baseline] this run was steered by ${STEERED}, so its numbers aren't the catalogued model's; rerun it with STEERING=off" >&2
+  exit 1
+fi
+
 SLUG="$SLUG" TAG="$TAG" TAG_DIR="$TAG_DIR" ENGINE_PIN="$ENGINE_PIN" RIG="$RIG" \
 POWER="$POWER" SUBMITTED_BY="$SUBMITTED_BY" TPS_ONLY="$TPS_ONLY" DRY_RUN="$DRY_RUN" \
 FROM_BUNDLE="$FROM_BUNDLE" SOURCE="$SOURCE" \

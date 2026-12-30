@@ -419,6 +419,8 @@ def _variant_errors(w: str, knob: dict, v) -> list[str]:
             re.compile(v["pattern"])
         except (re.error, TypeError) as exc:
             errs.append(f"{w}.pattern: not a valid regex: {exc}")
+    if "pattern_text" in v and not ("pattern" in v and isinstance(v["pattern_text"], str) and v["pattern_text"].strip()):
+        errs.append(f"{w}.pattern_text: the pattern in words, so it needs a pattern and some text")
     for b in ("min", "max", "above"):
         if b in v and (isinstance(v[b], bool) or not isinstance(v[b], (int, float))):
             errs.append(f"{w}.{b}: must be a number")
@@ -541,12 +543,12 @@ def value_error(knob: dict, variant: dict, value: str) -> str | None:
 
 def _values_text(knob: dict, variant: dict) -> str:
     """The accepted spellings, as value_error names them: the listed values, the
-    variant's own /pattern/, or the numeric type in words."""
+    variant's own pattern (its `pattern_text`, else /pattern/), or the numeric type in words."""
     vals = variant.get("values")
     pat = variant.get("pattern") or _TYPE_PATTERN.get(knob["type"])
     allowed = " | ".join(vals) if vals else ""
     if pat and variant.get("pattern"):
-        allowed = (allowed + " | " if allowed else "") + f"/{pat}/"
+        allowed = (allowed + " | " if allowed else "") + variant.get("pattern_text", f"/{pat}/")
     elif pat:
         allowed = allowed or ("a whole number" if knob["type"] == "int" else "a number of GiB, e.g. 64 or 0.5")
     return allowed

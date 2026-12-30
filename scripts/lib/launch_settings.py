@@ -292,6 +292,13 @@ def shm_error(value: str, engine_kind: str, env) -> tuple[str | None, str | None
     return None, None
 
 
+def steering_error(value: str, slug: str, model: str, text: str, env, root) -> str | None:
+    """Why the slug can't launch with this STEERING value: no such vector, or one measured
+    on another model. A catalogued vector that isn't on disk is fine (the launch fetches it)."""
+    from scripts.lib import steering                 # here, not above: steering.py imports this module
+    return steering.value_error(value, model, text, slug, env, root)
+
+
 def _fix_hint(slug: str, knob: str, source: str) -> str:
     if source == SHELL:
         return f"unset {knob} in your shell (or export a valid value)"
@@ -466,6 +473,17 @@ def resolve(slug: str, root=ROOT, environ=None, loaded=None, force=False, catalo
                 res.warnings.append(warning)
             if refusal:
                 break
+
+    # The steering vector exists and was measured on this model.
+    s = res.settings.get("STEERING")
+    if s is not None and s.source != DEFAULT and not s.is_unset and "STEERING" not in bad_value:
+        refusal = steering_error(s.value, slug, model, text, env, root)
+        if refusal and shown(s) != s.value:
+            refusal = "not a vector this slug can use"           # a secrets.env value: never echo it
+        if refusal:
+            hint = _fix_hint(slug, "STEERING", s.source)
+            _refuse(res, f"STEERING={shown(s)} (from {describe_source(s)}): {refusal}."
+                    + (f" Fix: {hint}" if hint else ""), "STEERING")
     return res
 
 
@@ -626,6 +644,10 @@ def save_values(slug: str, vals: dict[str, str], root=ROOT, environ=None) -> Cha
                     ch.warnings.append(warning)
                 if refusal:
                     break
+        if k == "STEERING":
+            refusal = steering_error(v, slug, entry["model"], text, env, root)
+            if refusal:
+                ch.problems.append(f"STEERING={v}: {refusal}")
     if not ch.problems:
         ch.path = slug_settings.set_values(slug, vals, env)
         ch.changed = list(vals)

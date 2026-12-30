@@ -24,7 +24,8 @@
 #   bash scripts/switch.sh --explain <slug> --json  # same, as a structured JSON object
 #
 # Launch settings (#1465) are the catalogued knobs in scripts/lib/profiles/launch-knobs.json
-# (KV_OFFLOAD_GB, KV_OFFLOAD_DISK, KV_OFFLOAD_DISK_GB, ENABLE_THINKING, REASONING_EFFORT, SPEC_N).
+# (KV_OFFLOAD_GB, KV_OFFLOAD_DISK, KV_OFFLOAD_DISK_GB, ENABLE_THINKING, REASONING_EFFORT, SPEC_N,
+# STEERING on QEngine: `bash scripts/steering.sh list <slug>` names its vectors).
 # For each knob the slug's compose reads, the value comes from the first of:
 #   your shell (exported for this launch) > this slug (--set) > the model's thinking pin
 #   (ENABLE_THINKING only) > your global settings (club3090.env > secrets.env > repo .env)
@@ -278,16 +279,20 @@ usage() {
 # layers: on → ENABLE_THINKING=true, off → false, inherit adds nothing.
 LAUNCH_SETTINGS_PY="${ROOT_DIR}/scripts/lib/launch_settings.py"
 
-_launch_settings() {  # <subcommand> [args…]
-  local cmd="$1" k
-  shift
+_with_loaded() {  # <program.py> <subcommand> [args…]
+  local py="$1" cmd="$2" k
+  shift 2
   local -a loaded=()
   if declare -p CLUB3090_CONFIG_SOURCE >/dev/null 2>&1; then
     for k in "${!CLUB3090_CONFIG_SOURCE[@]}"; do
       loaded+=(--loaded "${k}=${CLUB3090_CONFIG_SOURCE[$k]}")
     done
   fi
-  python3 "$LAUNCH_SETTINGS_PY" "$cmd" --root "$ROOT_DIR" --prefix "[switch]" "${loaded[@]}" "$@"
+  python3 "$py" "$cmd" --root "$ROOT_DIR" --prefix "[switch]" "${loaded[@]}" "$@"
+}
+
+_launch_settings() {  # <subcommand> [args…]
+  _with_loaded "$LAUNCH_SETTINGS_PY" "$@"
 }
 
 # Export the slug's resolved launch settings for `compose up`: every value from this
@@ -1491,6 +1496,10 @@ check_variant() {
   # up_variant; a value that isn't a port is refused here, before the teardown.
   if [[ "$(engine_kind_from_slug "$v")" == "qengine" ]]; then
     python3 "${ROOT_DIR}/scripts/lib/qengine_metrics.py" check --port "${QE_METRICS_PORT:-}" || exit 1
+    # STEERING: the vector this launch would use (shell, saved for the slug, or a settings
+    # file) is on disk and fits the model. A catalogued one that is missing is fetched here;
+    # a failed download refuses the launch while the running model is still up.
+    _with_loaded "${ROOT_DIR}/scripts/lib/steering.py" launch --slug "$v" || exit 1
   fi
   #  - repo_drift: warn if local HEAD is behind origin/master
   #  - compose_deps: HARD error if compose mounts a model dir that doesn't exist on host
