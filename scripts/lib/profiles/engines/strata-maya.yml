@@ -37,7 +37,8 @@ supported_weight_formats:
   - safetensors           # MiniMax-M3.1-Flash's DSpark drafter (dspark/, Hugging Face safetensors), indexed by tools/mm3/pack_gguf.py
 supported_kv_formats:
   - fp16                  # the engine's latent KV cache, as its /metrics reports it ("kv": "fp16"); maya-nemochonk's cache
-                          # (--kv auto: f16 up to 512K positions, then Q8)
+                          # (--kv auto: f16 up to 512K positions, then Q8). The DeepSeek slugs are registered under it
+                          # too, but maya-ds4 keeps FP4 (the window FP8): the profiles have no fp4 K / V format
   - int8_per_token_head   # maya-mm3's default K / V: each token's row per KV head in INT8 with its own scale
                           # (128 + 4 bytes; maya.py MM3_KV_BYTES), streamed from pinned RAM
   - fp8_e4m3              # maya-ik2's cache (IK2_KV=fp8, E4M3: Maya's default; IK2_KV=f16 keeps 16 bits)

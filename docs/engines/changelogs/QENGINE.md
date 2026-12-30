@@ -409,7 +409,7 @@ Sections named here as "above" or "below" (Thinking and effort, Disk cache, Sett
 - **Not used here:** `./start.sh`, the setup script for installs without Docker.
 - **Converter:** `check-patches-on-image.py` passes on the 2.7.3 image, so our vendored AutoRound converter still applies.
 - **Our bench's `KV cache type` line** said bf16 for Inkling and FP8 for Glimmer whatever ran. It now reads the format from the engine's own start line.
-- **Open upstream:** [#250](https://github.com/bpx03/QEngine/issues/250), a crash of the Qwen4 engine with a full RAM archive when an earlier system prompt comes back. 2.7.3 changed that engine only for starts without drafts, and the reporter's had drafts, so most likely it is not new in this pin; not reproduced here (`docs/UPSTREAM.md`).
+- **Open upstream:** [#250](https://github.com/bpx03/QEngine/issues/250), a crash of the Qwen4 and Flash-Next engine with a full RAM archive when an earlier system prompt comes back. It is older than this pin, and upstream says 2.7.4 will fix it. Reproduced here on Qwen4 with small limits; the workaround is in `docs/UPSTREAM.md`.
 - **Upstream's settings pages moved:** what the compose headers call `docs/advanced.md` → <model> is in `docs/engine-settings.md` from this release.
 - **Booted** (2026-12-30, 230 W, each on its own boot through `switch.sh`, `bench.sh` then `verify-full`):
   - `qengine/muse-glimmer-1.5-30b-single`, the one-slug rule's pick: 111.20 / 193.29 tok/s narrative / code (decode means; wall 110.50 / 189.61; CV 2.9 / 6.1 %), prefill 2,263 / 1,882 tok/s at 10K / 90K, TTFT 57 ms, 23,864 MiB. On 2.7.2: 111.44 / 193.01, prefill 2,248 / 1,858. `verify-full` 10 pass, 0 fail, 2 n/a, acceptance length 11.69, vision 4/4.

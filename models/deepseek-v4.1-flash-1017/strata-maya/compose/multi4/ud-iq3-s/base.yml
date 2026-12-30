@@ -9,7 +9,7 @@
 #   Topology:  4× 24 GB, layer split over four cards (--tp 1: each card holds its own layers' dense part and an
 #              expert pool of whole experts). No NCCL, no P2P needed. Tensor parallel is opt-in (Caveats)
 #   Drafter:   none (DSpark off, as on the dual slug, where neither drafter build sped this quant up)
-#   KV:        fp16 latent cache (maya-ds4 has no other)
+#   KV:        FP4, the sliding window FP8 (maya-ds4 has no other)
 #   Vision:    no (the image never fetches DeepSeek's vision tower: --vision off)
 #   Max ctx:   65536
 #   Genesis:   N/A — Genesis is Qwen3-Next-specific
