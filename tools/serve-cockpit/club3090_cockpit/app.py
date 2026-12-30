@@ -1139,6 +1139,7 @@ class HelpScreen(ModalScreen):
             "  [cyan]⏎[/cyan] serve selected slug (reconcile-gated confirm; F to Force the teardown) — the card shows where its weights are; x removes them",
             "  [cyan]e[/cyan] explain   [cyan]i[/cyan] model info (metadata popup for the selected slug)",
             "  [cyan]E[/cyan] launch settings — what the slug's next launch uses, per-slug edits, a running container's drift",
+            "  [cyan]V[/cyan] steering — a QEngine slug's steering vectors (refusal removal, off by default): use, turn off, download, remove",
             "  [cyan]W[/cyan] weights folders — where the slug's weights are, who shares them; x removes them (dry run first)",
             "  [cyan]O[/cyan] ▸ Optimize for my card (kv-calc recs, advisory)",
             # These six are show=False bindings whose ONLY other teaching surface
@@ -3698,6 +3699,11 @@ class ConfirmActionScreen(ModalScreen):
         Binding("t", "cycle_thinking", "thinking", show=True),
         Binding("r", "reset_sampler", "reset sampler", show=True),
         Binding("T", "persist_thinking", "save as default", show=True),
+        # QEngine steering vectors: [v] changes THIS launch only (on the download card:
+        # also get the vector), [V] saves the shown choice for the slug.
+        Binding("v", "cycle_steering", "steering", show=True),
+        Binding("v", "add_steering", "steering vector", show=True),
+        Binding("V", "save_steering", "save steering", show=True),
         # #1939 §4: [p] serves the slug as a POD next to what's running, on the
         # free cards the card names, instead of replacing the Catalog model. Start
         # and stop (the serving slug: a second copy) modes, only when the card has
@@ -3737,6 +3743,10 @@ class ConfirmActionScreen(ModalScreen):
         # club-3090 settings (#1466); switch.sh resolves that pin into
         # ENABLE_THINKING=true/false on every later launch of the model
         # (#1014 follow-up), so the persistence outlives this session.
+        self._steering = None                    # steering_store.SteeringView, once loaded
+        self._steer_choice: Optional[str] = None  # this launch's STEERING; None = as saved
+        self._steer_add: bool = False            # download card: get the vector too
+        self._steer_status: str = ""             # the last [V]'s result, in markup
         self._thinking: str = "inherit"          # inherit | on | off
         self._sampler_reset: bool = False        # [r] card-defaults pin (below)
 
@@ -4057,6 +4067,103 @@ class ConfirmActionScreen(ModalScreen):
         lines.append(f"  [dim]persisted default: {disp} ({self._thinking_pin_key()}){where}{suffix}[/dim]")
         return lines
 
+    # ── steering (QEngine) ────────────────────────────────────────────────────────
+    #
+    # A refusal-removal vector is optional and off unless the user turns it on. The
+    # launch card shows what THIS launch would use: the saved STEERING (switch.sh
+    # reads the same one), or a choice made here with [v], which goes in front of the
+    # serve command like the other knobs and is saved nowhere. [V] saves it for the
+    # slug. A vector that isn't on disk is fetched by switch.sh before it stops the
+    # running model, so [v] works without downloading first.
+
+    def set_steering(self, view, status: str = "") -> None:
+        """The slug's vectors have been read (or a [V] save came back)."""
+        self._steering = view
+        self._steer_status = status
+        self._render_serve_card()
+        self.refresh_bindings()
+
+    def _steering_ready(self, mode: str) -> bool:
+        ctx, v = self._serve_ctx, self._steering
+        return bool(ctx is not None and ctx.mode == mode and v is not None
+                    and v.supported and v.usable)
+
+    def _steer_value(self) -> str:
+        """The STEERING this launch uses."""
+        return self._steering.value if self._steer_choice is None else self._steer_choice
+
+    def _steering_card_lines(self) -> list[str]:
+        """The launch card's steering lines; [] for a slug that has no vector."""
+        from . import steering_store as _st
+
+        if not self._steering_ready("start"):
+            return []
+        v, value = self._steering, self._steer_value()
+        name, _ = _st.split(value)
+        words = _st.value_words(value)
+        where = "this launch only" if self._steer_choice is not None else _st.source_words(v.source)
+        head = f"[green]{words}[/green]" if name else f"[dim]{words}[/dim]"
+        line = f"  [bold]steering[/bold] {head}" + (f", {where}" if where else "")
+        row = v.row(name)
+        keys = "\\[v] change" if name or len(v.usable) > 1 else "\\[v] on"
+        if self._steer_choice is not None:
+            keys += " · \\[V] save for this slug"
+        if not name:
+            lines = [f"{line} · {keys}"]
+        else:
+            lines = [f"{line} [dim]({_markup_escape(name)})[/dim]",
+                     f"           [dim]{_markup_escape(_st.short_note(row))}[/dim] · {keys}"]
+            if row is not None and row.missing:
+                lines.append(f"           [dim]not on disk: the launch downloads it first ({row.size})[/dim]")
+        if self._steer_choice is None:
+            lines += [f"  [red]✗ {_markup_escape(e)}[/red]" for e in v.errors]
+        if self._steer_status:
+            lines.append(self._steer_status)
+        return lines
+
+    def _steering_download_line(self) -> str:
+        """The download card's steering line; "" for a slug that has no vector."""
+        from . import steering_store as _st
+
+        if not self._steering_ready("download"):
+            return ""
+        row = self._steering.offer
+        if row is None:
+            have = next((r for r in self._steering.rows if r.default_pick), None)
+            if have is None:
+                return ""
+            return f"  steering [dim]{_markup_escape(have.name)}: {have.disk}, off unless you turn it on[/dim]"
+        box = "[green]\\[x][/green]" if self._steer_add else "\\[ ]"
+        verb = "leave it out" if self._steer_add else "add"
+        return (f"  steering {box} also get the {row.effect.lower()} vector ({row.size}) · \\[v] {verb}\n"
+                f"           [dim]{_markup_escape(_st.short_note(row))} with it on; it stays off until "
+                "you turn it on[/dim]")
+
+    def action_cycle_steering(self) -> None:
+        """[v] on the launch card → the next choice, for this launch only. Back at the
+        saved one it says so again (and nothing is added to the command)."""
+        from . import steering_store as _st
+
+        if not self._steering_ready("start"):
+            return
+        nxt = _st.next_value(self._steering, self._steer_value())
+        self._steer_choice = None if nxt == self._steering.value else nxt
+        self._steer_status = ""
+        self._render_serve_card()
+        self.refresh_bindings()
+
+    def action_add_steering(self) -> None:
+        """[v] on the download card → also get the vector, or not."""
+        if self._steering_ready("download") and self._steering.offer is not None:
+            self._steer_add = not self._steer_add
+            self._render_serve_card()
+
+    def action_save_steering(self) -> None:
+        """[V] → save this launch's choice for the slug (``switch.sh --set``)."""
+        if self._steering_ready("start") and self._steer_choice is not None:
+            value, self._steer_choice = self._steer_choice, None
+            self.app.save_steering(self, self._serve_slug(), value)  # type: ignore[attr-defined]
+
     # ── presentation predicates ───────────────────────────────────────────────────
 
     def _act8_capable(self) -> bool:
@@ -4134,6 +4241,9 @@ class ConfirmActionScreen(ModalScreen):
         # write never does.
         if self._is_serve:
             self._render_serve_card()
+            entry = self._serve_ctx.entry
+            if getattr(entry, "engine", "") == "qengine" and self._serve_mode in ("start", "download"):
+                self.app.load_steering(self, entry.slug)  # type: ignore[attr-defined]
         # Download modes are a DISK action — no GPU claim, so NO reconcile gate.
         # Render the card + (while downloading) tick live ⏳NN% progress; the
         # Download/Cancel keys are enabled immediately (no detect to wait for).
@@ -4224,13 +4334,15 @@ class ConfirmActionScreen(ModalScreen):
             warn = ("  [yellow]⚠ partial download on disk — Download resumes it[/yellow]"
                     "  [dim]· \\[x] removes it instead[/dim]\n")
         dest = self._weights_location(w)
+        steer = self._steering_download_line()
         return (
             f"  [bold]{slug}[/bold]   [dim]weights not on disk[/dim]\n"
             f"{_hw_warn}"
             f"  repo   [dim]{w.hf_repo}[/dim]   ({size})\n"
             + (f"  to     [dim]{dest}[/dim]\n" if dest else "")
             + f"{disk}\n"
-            f"{warn}\n"
+            + (f"{steer}\n" if steer else "")
+            + f"{warn}\n"
             "  [dim]⏎ Download (streams in the background, progress in the list) · "
             "Esc Cancel[/dim]"
         )
@@ -4392,6 +4504,7 @@ class ConfirmActionScreen(ModalScreen):
             # whose registry row carries a 'thinking' sampler profile.
             if self._thinking_capable():
                 lines.extend(self._thinking_card_lines())
+            lines.extend(self._steering_card_lines())
             note = (entry.status_note or "").strip()
             if note:
                 lines.append(f"  [bold]caveat[/bold] [yellow]{note}[/yellow]")
@@ -4707,13 +4820,21 @@ class ConfirmActionScreen(ModalScreen):
             # (and per the acceptance contract it neither writes nor removes).
             if action == "persist_thinking":
                 return self._thinking_capable() and self._thinking != "inherit"
+            # Steering (QEngine): one [v] per card, [V] only with something to save.
+            if action == "cycle_steering":
+                return self._steering_ready("start")
+            if action == "add_steering":
+                return self._steering_ready("download") and self._steering.offer is not None
+            if action == "save_steering":
+                return self._steering_ready("start") and self._steer_choice is not None
             # confirm/force never apply in serve mode.
             if action in ("confirm", "force"):
                 return False
             return True
         if action == "toggle_act8":
             return False
-        if action in ("cycle_thinking", "reset_sampler", "persist_thinking", "add_as_pod"):
+        if action in ("cycle_thinking", "reset_sampler", "persist_thinking", "add_as_pod",
+                      "cycle_steering", "add_steering", "save_steering"):
             return False
         if action == "confirm":
             return bool(resolved and rec.safe)
@@ -4767,7 +4888,8 @@ class ConfirmActionScreen(ModalScreen):
         if ctx is None or ctx.entry is None:
             return
         self.app.pop_screen()
-        self.app.start_download(ctx.entry)  # type: ignore[attr-defined]
+        row = self._steering.offer if self._steer_add and self._steering is not None else None
+        self.app.start_download(ctx.entry, steering=row.name if row else "")  # type: ignore[attr-defined]
 
     def action_add_as_pod(self) -> None:
         """p → serve the slug as a pod next to what's running (#1939 §4). Closes
@@ -4853,6 +4975,11 @@ class ConfirmActionScreen(ModalScreen):
             if reset:
                 pairs += reset
                 tags.append("card-defaults-sampler")
+            if self._steering_ready("start") and self._steer_choice is not None:
+                from . import steering_store as _st
+
+                pairs += _st.launch_pairs(self._steer_choice)
+                tags.append("+steering" if _st.split(self._steer_choice)[0] else "-steering")
         if pairs:
             # dataclasses.replace keeps every other field: the plan's cards and
             # target (#1939), its env, its confirm / network flags.
@@ -7551,6 +7678,215 @@ class LaunchSettingsScreen(ModalScreen):
             self._end_edit()
             self.show_status("")
             return
+        self.dismiss(None)
+
+
+class SteeringScreen(ModalScreen):
+    """[V] the steering vectors for ONE slug (QEngine).
+
+    Which vectors fit, which are on disk, which one the slug's next launch uses, and
+    what the running server has loaded. ⏎ / o save STEERING for the slug, exactly as
+    ``switch.sh --set`` does (it applies from the next launch); d / x download and
+    remove files, as ``steering.sh`` does. The screen only asks: the app runs the
+    tools and hands the fresh view back, with a refusal in the tool's words.
+    """
+
+    DEFAULT_CSS = """
+    SteeringScreen {
+        align: center middle;
+    }
+    SteeringScreen > Vertical {
+        width: 108;
+        max-width: 100%;
+        height: auto;
+        max-height: 100%;
+        border: thick $accent;
+        background: $surface;
+        padding: 0 1;
+    }
+    SteeringScreen .st-title {
+        text-style: bold;
+        color: $accent;
+    }
+    SteeringScreen #st-table {
+        height: auto;
+        max-height: 10;
+        margin-top: 1;
+    }
+    SteeringScreen #st-scroll {
+        height: auto;
+        max-height: 14;
+    }
+    """
+
+    BINDINGS = [
+        Binding("escape", "cancel", "Close", show=True),
+        Binding("enter", "use", "Use", show=True, priority=True),
+        Binding("o", "off", "Off", show=True),
+        Binding("d", "download", "Download", show=True),
+        Binding("x", "remove", "Remove", show=True),
+        Binding("r", "reload", "Reload", show=True),
+    ]
+
+    def __init__(self, slug: str, **kwargs):
+        super().__init__(**kwargs)
+        self._slug = slug
+        self._view = None                 # steering_store.SteeringView
+        self._status: str = ""            # the last action's result, in markup
+
+    def compose(self) -> ComposeResult:
+        with Vertical():
+            yield Label(f"Steering · {self._slug}", classes="st-title")
+            yield Static("Loading…", id="st-now")
+            table: DataTable = DataTable(id="st-table", zebra_stripes=True)
+            table.cursor_type = "row"
+            yield table
+            with VerticalScroll(id="st-scroll"):
+                yield Static("", id="st-status")
+                yield Static("", id="st-detail")
+            yield Footer()
+
+    def on_mount(self) -> None:
+        self.query_one("#st-table", DataTable).add_columns(
+            "vector", "size", "on disk", "next launch", "running now")
+        self.app.load_steering(self, self._slug, running=True)  # type: ignore[attr-defined]
+
+    # ── data in ─────────────────────────────────────────────────────────────
+
+    def set_steering(self, view, status: str = "") -> None:
+        from . import steering_store as _st
+
+        keep = self._row()
+        self._view = view
+        if status:
+            self._status = status
+        table = self.query_one("#st-table", DataTable)
+        table.clear()
+        chosen, _ = _st.split(view.value)
+        default, loaded = view.running or (None, [])
+        for r in view.rows:
+            table.add_row(
+                Text(r.name) if not r.problem else Text(f"{r.name} ✗", style="red"),
+                Text(r.size or "—"),
+                Text(r.disk),
+                Text(_st.value_words(view.value), style="green") if r.name == chosen else Text("—", style="dim"),
+                Text("ON", style="green") if r.name == default
+                else Text("only when asked") if r.name in loaded else Text("—", style="dim"),
+                key=r.name,
+            )
+        want = keep.name if keep is not None else chosen
+        for i, r in enumerate(view.rows):
+            if r.name == want:
+                table.move_cursor(row=i)
+        self._render_text()
+        table.focus()
+        self.refresh_bindings()
+
+    def show_status(self, status: str) -> None:
+        self._status = status
+        self._render_text()
+
+    # ── pieces ──────────────────────────────────────────────────────────────
+
+    def _row(self):
+        v = self._view
+        if v is None or not v.rows:
+            return None
+        try:
+            i = int(self.query_one("#st-table", DataTable).cursor_row or 0)
+        except Exception:
+            i = 0
+        return v.rows[max(0, min(i, len(v.rows) - 1))]
+
+    def _now_text(self) -> str:
+        from . import steering_store as _st
+
+        v = self._view
+        if v is None:
+            return "Loading…"
+        if not v.supported:
+            return f"This slug can't be steered: {_markup_escape(v.reason)}."
+        name, _ = _st.split(v.value)
+        where = _st.source_words(v.source)
+        line = f"[b]Next launch:[/b] {_st.value_words(v.value)}" + (
+            f" with {_markup_escape(name)}" if name else "") + (f" [dim]({where})[/dim]" if where else "")
+        if v.running is None:
+            line += "\n[b]Running now:[/b] [dim]this slug isn't running[/dim]"
+        else:
+            default, loaded = v.running
+            line += "\n[b]Running now:[/b] " + (
+                f"ON with {_markup_escape(default)}" if default
+                else f"only when asked ({_markup_escape(', '.join(loaded))})" if loaded else "off")
+        return line + "\n[dim]A change applies from the next launch of this slug, from c3 or switch.sh.[/dim]"
+
+    def _render_text(self) -> None:
+        self.query_one("#st-now", Static).update(self._now_text())
+        v = self._view
+        lines = [self._status] if self._status else []
+        if v is not None:
+            lines += [f"[red]✗ The next launch would be refused: {_markup_escape(e)}[/red]" for e in v.errors]
+        self.query_one("#st-status", Static).update("\n".join(lines))
+        r = self._row()
+        det: list[str] = []
+        if r is not None:
+            det.append(f"[b]{_markup_escape(r.name)}[/b]"
+                       + (f" — {_markup_escape(r.effect)}" if r.effect else "")
+                       + (f"  [dim]({_markup_escape(r.detail)})[/dim]" if r.detail else ""))
+            if r.warning:
+                det.append(f"  [yellow]{_markup_escape(r.warning)}[/yellow]")
+            if r.problem:
+                det.append(f"  [red]✗ can't be used: {_markup_escape(r.problem)}[/red]")
+            if r.source:
+                det.append(f"  [dim]from huggingface.co/{_markup_escape(r.source)}, licence {_markup_escape(r.license)}[/dim]")
+        if v is not None and v.supported:
+            det.append(f"  [dim]folder {_markup_escape(v.folder)} · your own vectors go there too "
+                       "(docs/engines/QENGINE.md)[/dim]")
+        self.query_one("#st-detail", Static).update("\n".join(det))
+
+    # ── events / actions ────────────────────────────────────────────────────
+
+    def on_data_table_row_highlighted(self, event: DataTable.RowHighlighted) -> None:
+        if event.data_table.id == "st-table":
+            self._render_text()
+            self.refresh_bindings()
+
+    def check_action(self, action: str, parameters: tuple[object, ...]) -> bool | None:
+        r = self._row()
+        if action == "use":
+            return r is not None and not r.problem
+        if action == "off":
+            return self._view is not None and self._view.supported
+        if action == "download":
+            return r is not None and r.missing
+        if action == "remove":
+            return r is not None and r.state in ("ready", "stale")
+        return True
+
+    def action_use(self) -> None:
+        r = self._row()
+        if r is not None:
+            self.app.save_steering(self, self._slug, r.name,  # type: ignore[attr-defined]
+                                   fetch=r.missing, running=True)
+
+    def action_off(self) -> None:
+        self.app.save_steering(self, self._slug, "off", running=True)  # type: ignore[attr-defined]
+
+    def action_download(self) -> None:
+        r = self._row()
+        if r is not None:
+            self.show_status(f"[dim]Downloading {_markup_escape(r.name)} ({r.size})…[/dim]")
+            self.app.fetch_steering(r.name, slug=self._slug, screen=self)  # type: ignore[attr-defined]
+
+    def action_remove(self) -> None:
+        r = self._row()
+        if r is not None:
+            self.app.remove_steering(self, self._slug, r.name)  # type: ignore[attr-defined]
+
+    def action_reload(self) -> None:
+        self._status = ""
+        self.app.load_steering(self, self._slug, running=True)  # type: ignore[attr-defined]
+
+    def action_cancel(self) -> None:
         self.dismiss(None)
 
 
@@ -10820,6 +11156,7 @@ _PALETTE_COMMANDS: tuple[tuple[str, str, str], ...] = (
     ("explain", "Explain selected slug", "Catalog — detail + cross-rig benchmarks"),
     ("catalog_weights", "Weights folders…", "Catalog — where the selected slug's weights are, who shares them, and remove them (\\[W])"),
     ("launch_settings", "Launch settings…", "Catalog — see and change what the selected slug's next launch uses (\\[E])"),
+    ("steering", "Steering vectors…", "Catalog — a QEngine slug's steering vectors: use, turn off, download, remove (\\[V])"),
     ("model_info", "Model info", "Catalog — metadata popup for the selected slug (\\[i])"),
     ("filter_catalog", "Filter catalog", "Catalog — filter by slug / engine / status"),
     ("toggle_catalog_model", "Model scope (Catalog)", "Catalog — narrow to one model (\\[\\] dropdown)"),
@@ -11035,6 +11372,9 @@ class CockpitApp(App):
         # #1465 — [E] Launch settings for the selected slug: e explains a slug,
         # E edits what its next launch uses (the switch.sh --set twin).
         Binding("E", "launch_settings", "Launch settings", show=False),
+        # [V] a QEngine slug's steering vectors. Shares its key with Doctor's
+        # verify-full: disjoint tabs (_CONTEXT_KEYS), like the two [v]s.
+        Binding("V", "steering", "Steering", show=False),
         # [i] model-info popup (C6) — local-data metadata modal, sibling of Explain.
         Binding("i", "model_info", "Model info", show=False),
         # 2-mode merge: [1] = merged Run & Operate, [2] = Bring & Validate lane.
@@ -11341,6 +11681,7 @@ class CockpitApp(App):
         "explain":          ({0}, {"tab-catalog"}),  # Catalog (guards inside action)
         "catalog_weights":  ({0}, {"tab-catalog"}),  # #1814 weights folders / remove
         "launch_settings":  ({0}, {"tab-catalog"}),  # Catalog — [E] form (guards inside action)
+        "steering":         ({0}, {"tab-catalog"}),  # Catalog — [V] vectors (guards inside action)
         "model_info":       ({0}, {"tab-catalog"}),  # Catalog — [i] popup (guards inside action)
         "optimize_card":    ({0}, {"tab-catalog"}),  # Catalog
         # Producer Bring & Validate lane (mode 1 in the 2-mode merge).  Both
@@ -12524,10 +12865,11 @@ class CockpitApp(App):
         except Exception:
             pass
 
-    def start_download(self, entry: CatalogEntry) -> None:
+    def start_download(self, entry: CatalogEntry, *, steering: str = "") -> None:
         """Begin downloading ``entry``'s weights.  Disk pre-check + manual-only
         gate, then launch the streamed worker; the listing shows ⏳NN% live.
-        No-op if already downloading this slug."""
+        No-op if already downloading this slug.  ``steering``: also get this
+        vector (under 2 MB, so at once and beside the weights)."""
         slug = entry.slug
         dls = self._active_downloads()
         if slug in dls:
@@ -12554,6 +12896,8 @@ class CockpitApp(App):
         size = f" (~{meta.size_gb:.0f} GB)" if meta.size_gb else ""
         self.notify(f"Downloading {meta.hf_repo}{size}…", title="Download", timeout=4)
         self.run_download(entry)
+        if steering:
+            self.fetch_steering(steering, slug=slug)
 
     @work(group="weights-download", exclusive=False)
     async def run_download(self, entry: CatalogEntry) -> None:
@@ -12621,7 +12965,10 @@ class CockpitApp(App):
         await self._data.enrich_weights([cur])
         self._refresh_catalog_rows_safe()
         if cur.weights_state == WEIGHTS_PRESENT:
-            self.notify(f"✓ {slug} weights downloaded.", title="Download", timeout=4)
+            offer = await self._steering_offer(cur)
+            self.notify(f"✓ {slug} weights downloaded." + (
+                " Steering vector available: press V." if offer else ""),
+                title="Download", timeout=8 if offer else 4)
         else:
             self.notify(
                 f"✗ {slug} download incomplete ({cur.weights_state}) — "
@@ -15192,6 +15539,109 @@ class CockpitApp(App):
             screen.show_status(f"[red]✗ Nothing removed: {escape(str(exc))}[/red]")
             return
         self.load_launch_settings(screen, slug, self._launch_change_status(ch, "removed"))
+
+    # ── steering vectors (QEngine) ───────────────────────────────────────────────
+
+    def action_steering(self) -> None:
+        """[V] — the selected catalog slug's steering vectors (merged mode 0 ·
+        Catalog tab). Only QEngine steers, so any other slug gets one line."""
+        if self._active_mode != 0 or self._current_subtab() != "tab-catalog":
+            return
+        try:
+            entry = self.query_one("#catalog-pane", CatalogPane).selected_entry()
+        except Exception:
+            entry = None
+        if entry is None:
+            self.notify("No slug selected.", title="Steering", severity="warning", timeout=3)
+            return
+        if entry.engine != "qengine":
+            self.notify(f"{entry.slug} can't be steered: only the QEngine slugs can.",
+                        title="Steering", timeout=4)
+            return
+        self.push_screen(SteeringScreen(entry.slug))
+
+    @work(group="steering")
+    async def load_steering(self, screen: Any, slug: str, status: str = "",
+                            running: bool = False) -> None:
+        await self._show_steering(screen, slug, status, running)
+
+    async def _show_steering(self, screen: Any, slug: str, status: str, running: bool) -> None:
+        """Read the slug's vectors and hand them to the card or screen that asked."""
+        from . import steering_store as _st
+
+        try:
+            view = await self._data.steering(slug, running=running)
+        except Exception as exc:          # never take the app down over a read
+            view = _st.SteeringView(slug, reason=f"{type(exc).__name__}: {exc}")
+        if screen.is_attached:            # closed meanwhile: nothing to show it in
+            screen.set_steering(view, status)
+
+    @work(group="steering-write")
+    async def save_steering(self, screen: Any, slug: str, value: str, *,
+                            fetch: bool = False, running: bool = False) -> None:
+        """Save STEERING for the slug (``switch.sh --set``); with ``fetch``, get the
+        vector now instead of at the next launch."""
+        from . import launch_settings_store as _ls
+        from . import steering_store as _st
+
+        try:
+            ch = await self._data.save_launch_settings(slug, {_st.KNOB: value})
+            # The card's own line then reads "saved for this slug": only trouble needs more.
+            card = isinstance(screen, ConfirmActionScreen)
+            status = "" if card and ch.ok and not ch.warnings else self._launch_change_status(ch, "saved")
+            if fetch and ch.ok:
+                status += f"\n[green]✓ {_markup_escape(await self._data.steering_get(value))}[/green]"
+        except _ls.LaunchSettingsError as exc:
+            status = f"[red]✗ Not saved: {_markup_escape(str(exc))}[/red]"
+        except _st.SteeringFailed as exc:
+            status += (f"\n[red]✗ {_markup_escape(str(exc))}[/red]\n"
+                       "[dim]The next launch tries the download again.[/dim]")
+        await self._show_steering(screen, slug, status, running)
+
+    @work(group="steering-write")
+    async def fetch_steering(self, name: str, *, slug: str, screen: Any = None) -> None:
+        """Download one vector. Without a screen (from the download card) the result
+        is a notice."""
+        from . import steering_store as _st
+
+        try:
+            said, ok = await self._data.steering_get(name), True
+        except _st.SteeringFailed as exc:
+            said, ok = str(exc), False
+        if screen is not None:
+            colour, mark = ("green", "✓") if ok else ("red", "✗")
+            await self._show_steering(
+                screen, slug, f"[{colour}]{mark} {_markup_escape(said)}[/{colour}]", True)
+        elif ok:
+            self.notify(f"✓ Steering vector {name} downloaded. It is off; V turns it on.",
+                        title="Steering", timeout=6)
+        else:
+            self.notify(f"✗ Steering vector not downloaded: {_markup_escape(said)}. Try again with V.",
+                        title="Steering", severity="warning", timeout=8)
+
+    @work(group="steering-write")
+    async def remove_steering(self, screen: Any, slug: str, name: str) -> None:
+        """Delete a downloaded vector; say which slugs are still set to use it."""
+        from . import steering_store as _st
+
+        try:
+            said, used = await self._data.steering_remove(name)
+            status = f"[green]✓ {_markup_escape(said)}[/green]"
+            if used:
+                status += (f"\n[yellow]⚠ still turned on for {_markup_escape(', '.join(used))}: the next launch "
+                           "downloads it again, unless you turn it off (o)[/yellow]")
+        except _st.SteeringFailed as exc:
+            status = f"[red]✗ {_markup_escape(str(exc))}[/red]"
+        await self._show_steering(screen, slug, status, True)
+
+    async def _steering_offer(self, entry: CatalogEntry) -> bool:
+        """A finished download's model has a vector that isn't on disk."""
+        if entry.engine != "qengine":
+            return False
+        try:
+            return (await self._data.steering(entry.slug)).offer is not None
+        except Exception:
+            return False
 
     def action_model_info(self) -> None:
         """[i] — the local-data model-info popup for the selected catalog row
