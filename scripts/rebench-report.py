@@ -504,6 +504,9 @@ def render(report: dict) -> str:
             lines.append(f"- **GPUs:** {', '.join(rig['gpus'])}")
         if rig.get("power_cap_w"):
             lines.append(f"- **Power cap:** {rig['power_cap_w']} W/card")
+        if rig.get("steering"):
+            lines.append(f"- **⚠ Steering:** `{rig['steering']}` was on for every request, so these are the steered "
+                         "model's numbers: not for a BENCHMARKS.md row or a baseline")
     lines.append("")
 
     # --- config ---
@@ -901,6 +904,8 @@ def parse_rig(rig_txt: str) -> dict:
             rig["gpus"].append(line.split(":", 1)[1].split("(UUID")[0].strip())
         elif line.startswith("power_cap_w:"):
             rig["power_cap_w"] = line.split(":", 1)[1].strip()
+        elif line.startswith("steering:"):
+            rig["steering"] = line.split(":", 1)[1].strip()
     return rig
 
 

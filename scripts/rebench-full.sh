@@ -307,6 +307,21 @@ TAG="${TAG_OVERRIDE:-${TAG:-${MODEL//[^a-z0-9._-]/-}-$(date +%Y%m%d-%H%M)}}"
 OUT_DIR="${OUT_DIR:-$ROOT_DIR/results/rebench/$TAG}"
 mkdir -p "$OUT_DIR"
 
+# --- steering: is a QEngine vector on for this run? (lib/steering-state.sh) --------
+# Goes into rig.txt, so the report, submit-bench.sh and catalog-baseline.sh see it, also in a
+# bundle from another rig. A --resume must find the server as the first part of the run did.
+# shellcheck source=lib/steering-state.sh
+source "$ROOT_DIR/scripts/lib/steering-state.sh"
+STEERED="$(steering_served "$URL")"
+if [[ "$RESUME" == "1" && -f "$OUT_DIR/rig.txt" ]]; then
+  _was="$(sed -n 's/^steering: //p' "$OUT_DIR/rig.txt" | head -1)"
+  if [[ "$_was" != "$STEERED" ]]; then
+    echo "✗ this run started with steering ${_was:-off}, and the server now has steering ${STEERED:-off}: the parts would not" >&2
+    echo "  describe one model. Relaunch the server as it was, or start again with another --tag." >&2
+    exit 1
+  fi
+fi
+
 # --- env that benchlocal-cli + quality-test need ---------------------------
 # Auto-set the localhost resolve flag so hermes sandbox can reach host vLLM.
 # Idempotent — don't overwrite an explicit user value.
@@ -323,6 +338,7 @@ echo "  endpoint:    $URL"
 echo "  model:       $MODEL"
 echo "  out dir:     $OUT_DIR"
 echo "  resume:      $RESUME"
+steering_note "  " "$STEERED"
 echo "  skips:       ${SKIP_CSV:-(none)}"
 echo "  8-pack:      ${WITH_8PACK:-(skipped — opt-in via --with-8pack-thinking=off|on|both)}"
 echo "  agentic:     bench-agentic.sh (sessions=${AGENTIC_SESSIONS:-1}, turns=${AGENTIC_TURNS:-12})"
@@ -372,6 +388,7 @@ nvidia-smi --query-gpu=index,utilization.gpu,memory.used,memory.total,power.draw
   if [[ -n "$cap_line" ]]; then
     echo "power_cap_w: ${cap_line%% *}"
   fi
+  if [[ -n "$STEERED" ]]; then echo "steering: $STEERED"; fi
 } > "$OUT_DIR/rig.txt" 2>/dev/null || true
 
 # --- timings.json: per-phase wall-clock --------------------------------------
@@ -604,7 +621,9 @@ echo "  bash scripts/submit-bench.sh --tag $TAG"
 # guard that the container publishes the benchmarked URL's port. This used to be a
 # private core-only copy with no port guard, first match winning, so with two
 # models up a rebench could be recorded under the other one.
-if [[ -f "$OUT_DIR/bench.log" ]] && command -v python3 >/dev/null 2>&1; then
+if [[ -n "$STEERED" ]]; then
+  echo "  record:      skipped — $STEERED is steering the server, so this isn't the catalogued model"
+elif [[ -f "$OUT_DIR/bench.log" ]] && command -v python3 >/dev/null 2>&1; then
   OUT_DIR="$OUT_DIR" TAG="$TAG" URL="$URL" python3 - <<'PY_RECORD' || true
 import json
 import os

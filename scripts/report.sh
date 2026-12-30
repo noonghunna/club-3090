@@ -1503,6 +1503,16 @@ else
     # thinking budget) are under "Engine configuration (resolved)".
     subsection "Container engine state (QEngine)"
     {
+      # lib/steering-state.sh: a vector that is on changes the model's answers, so a report says so
+      # shellcheck source=lib/steering-state.sh
+      . "${REPO_ROOT}/scripts/lib/steering-state.sh"
+      _qe_url="${URL:-${ENDPOINT:-}}"
+      if [[ -z "$_qe_url" ]]; then
+        _qe_map="$(docker port "$CONTAINER" 8080/tcp 2>/dev/null | head -1 || true)"
+        _qe_url="http://localhost:${_qe_map##*:}"
+      fi
+      _qe_steer="$(steering_served "${_qe_url%/}")"
+      [[ -z "$_qe_steer" ]] || echo "- **Steering:** \`${_qe_steer}\` is on for every request that doesn't choose otherwise"
       _qe_logs="$(docker logs --tail 200 "$CONTAINER" 2>&1 || true)"
       _qe_spec="$(printf '%s\n' "$_qe_logs" | qengine_spec_lines)"
       if [[ -n "$_qe_spec" ]]; then

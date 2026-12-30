@@ -121,12 +121,16 @@
 # Activation steering (upstream docs/advanced.md → Activation steering; off unless set): a control vector is added to,
 # or projected out of, the residual stream at chosen layers, per request ("steering": "<name>" | {"vector", "mode",
 # "scale", "layers"} | false). Vectors load at start:
-#   QE_STEERING=1 | <name>  load the included vectors plus yours and make that one every request's default; 0 / unset: none
+#   STEERING=off (default) | <name> | <name>:on-request   our knob, the only one `switch.sh --set` can save: that vector is every
+#                           request's default, or (:on-request) is only used by requests that name it.
+#                           This model's: qwen4-35b-a3b-refusal, refusal removal
+#                           (optional: bash scripts/steering.sh get qwen4-35b-a3b-refusal)
+#   QE_STEERING=1 | <name>  QEngine's own: load every vector and make that one the default; 0 / unset: none. Not with STEERING
 #   QE_VECTORS_DIR          your own vectors (llama.cpp control-vector .gguf + its .json sidecar), mounted at /vectors;
 #                           default <data dir>/qengine-vectors (~/.local/share/club-3090/qengine-vectors), made by the launcher
 #   QE_STEER, QE_STEER_DIR, QE_STEER_DEFAULT, QE_STEER_META, QE_STEER_MODEL_CHECK  QEngine's own, passed through (they win
 #                           over QE_STEERING)
-#   This model: upstream lists the code path as present but untested, with no vector included: your own only.
+#   This model: upstream lists the code path as present but untested, with no vector in the image.
 services:
   qengine-qwen4-35b-a3b-single:
     image: ${QENGINE_IMAGE:-ghcr.io/bpx03/qengine@sha256:63267e63ef406d1bf6c740f025c95ad47e8231f08b96994133eb7ed83ba06db4}
@@ -213,6 +217,7 @@ services:
       - QE_LOOP_GUARD_THINK
       - QE_METRICS_PORT
       # activation steering (header): QEngine's entrypoint and server read these
+      - STEERING
       - QE_STEERING
       - QE_STEER
       - QE_STEER_DIR
@@ -313,6 +318,36 @@ services:
         # The same for the disk cache's folder (QEngine creates it 0755), so you can delete its files without root.
         if [ "$${KV_OFFLOAD_DISK:-0}" = "1" ]; then
           mkdir -p /kv-offload/qengine-qwen4-35b-a3b && chmod g+w /kv-offload/qengine-qwen4-35b-a3b
+        fi
+        # STEERING (our knob) -> QE_STEER / QE_STEER_DEFAULT: one steering vector, loaded at start. off also clears
+        # QEngine's own steering variables; unset leaves them alone.
+        _steer="$${STEERING:-}"
+        _vec="$${_steer%:on-request}"
+        case "$$_vec" in
+          0|1|on|[!A-Za-z0-9]*|*[!A-Za-z0-9._-]*) _vec=: ;;
+          ""|off) [ "$$_vec" = "$$_steer" ] || _vec=: ;;
+        esac
+        if [ "$$_vec" = : ]; then echo "[steering] STEERING='$$_steer' must be off, a vector's name, or <name>:on-request" >&2; exit 1; fi
+        if [ "$$_vec" = off ]; then
+          unset QE_STEERING QE_STEER QE_STEER_DIR QE_STEER_DEFAULT QE_STEER_META
+        elif [ -n "$$_vec" ]; then
+          if [ "$${QE_STEERING:-0}" != 0 ] || [ -n "$${QE_STEER:-}$${QE_STEER_DIR:-}" ]; then
+            echo "[steering] STEERING and QE_STEERING / QE_STEER / QE_STEER_DIR are both set, and each picks a vector: unset one." >&2
+            exit 1
+          fi
+          for _vd in /vectors /app/vectors; do [ -f "$$_vd/$$_vec.gguf" ] && break; done
+          if [ ! -f "$$_vd/$$_vec.gguf" ]; then
+            echo "[steering] there is no vector '$$_vec' in the vectors folder. Fix: bash scripts/steering.sh list, or STEERING=off" >&2
+            exit 1
+          fi
+          unset QE_STEERING QE_STEER_DEFAULT QE_STEER_META
+          export QE_STEER="$$_vd/$$_vec.gguf"
+          if [ "$$_vec" = "$$_steer" ]; then
+            echo "[steering] $$_vec is ON for every request that doesn't choose otherwise (\"steering\": false turns it off)" >&2
+          else
+            export QE_STEER_DEFAULT=off
+            echo "[steering] $$_vec is loaded; only requests with \"steering\": \"<its name>\" use it" >&2
+          fi
         fi
         # Ours first, so a flag in QE_EXTRA_ARGS wins (server/app.py takes the last one).
         export QE_EXTRA_ARGS="$${_args[*]} $${QE_EXTRA_ARGS:-}"

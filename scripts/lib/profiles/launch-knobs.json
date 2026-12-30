@@ -5835,6 +5835,147 @@
      }
     }
    ]
+  },
+  "STEERING": {
+   "status": "first-batch",
+   "description": "QEngine activation steering: the vector that is on for every request that doesn't choose for itself. The published vectors make the model refuse far less.",
+   "type": "string",
+   "unset": "no steering, unless one of QEngine's own QE_STEER* / QE_STEERING variables is set in the shell",
+   "engines": [
+    "qengine"
+   ],
+   "variants": [
+    {
+     "match": {
+      "engine": [
+       "qengine"
+      ]
+     },
+     "enforced": "boot",
+     "pattern": "off|(?!(?:off|on|0|1)(?::|$))[A-Za-z0-9][A-Za-z0-9._-]*(?::on-request)?",
+     "pattern_text": "off | <vector name> | <vector name>:on-request (loaded, used only by requests that name it)",
+     "default": "",
+     "every_consumer_contains": [
+      "_vec=\"$${_steer%:on-request}\"",
+      "0|1|on|[!A-Za-z0-9]*|*[!A-Za-z0-9._-]*) _vec=: ;;",
+      "unset QE_STEERING QE_STEER QE_STEER_DIR QE_STEER_DEFAULT QE_STEER_META",
+      "export QE_STEER=\"$$_vd/$$_vec.gguf\""
+     ],
+     "source": {
+      "file": "models/qwen3.8-27b/qengine/compose/dual/redhat-int4/mtp.yml",
+      "what": "the entrypoint takes off, or a name of letters, digits, '.', '_' and '-' with an optional :on-request, and exits 1 on anything else; off unsets QEngine's own steering variables, a name exports QE_STEER=<that file> from the vectors folder or the image, and :on-request adds QE_STEER_DEFAULT=off"
+     },
+     "checks": [
+      {
+       "kind": "shell",
+       "compose": "models/qwen3.8-27b/qengine/compose/dual/redhat-int4/mtp.yml",
+       "from": "^\\s*_steer=\"\\$\\$\\{STEERING:-\\}\"\\s*$",
+       "to": "^\\s*if \\[ \"\\$\\$_vec\" = : \\]; then echo ",
+       "accept": [
+        "off",
+        "refusal_projection",
+        "qwen3.8-27b-refusal",
+        "qwen4-35b-a3b-refusal:on-request",
+        "My_own.v2"
+       ],
+       "reject": [
+        "0",
+        "1",
+        "on",
+        "off:on-request",
+        "on:on-request",
+        ":on-request",
+        "../x",
+        "a b",
+        "a/b",
+        "-x",
+        "x:1.5",
+        "x:on-request:on-request"
+       ]
+      },
+      {
+       "kind": "shell",
+       "compose": "models/qwen3.8-flash-next/qengine/compose/dual/qengine-int4/mtp.yml",
+       "from": "^\\s*_steer=\"\\$\\$\\{STEERING:-\\}\"\\s*$",
+       "to": "^\\s*if \\[ \"\\$\\$_vec\" = : \\]; then echo ",
+       "accept": [
+        "off",
+        "refusal_projection",
+        "qwen3.8-27b-refusal",
+        "qwen4-35b-a3b-refusal:on-request",
+        "My_own.v2"
+       ],
+       "reject": [
+        "0",
+        "1",
+        "on",
+        "off:on-request",
+        "on:on-request",
+        ":on-request",
+        "../x",
+        "a b",
+        "a/b",
+        "-x",
+        "x:1.5",
+        "x:on-request:on-request"
+       ]
+      },
+      {
+       "kind": "shell",
+       "compose": "models/qwen4-35b-a3b/qengine/compose/single/qengine-int4-denseint8/mtp.yml",
+       "from": "^\\s*_steer=\"\\$\\$\\{STEERING:-\\}\"\\s*$",
+       "to": "^\\s*if \\[ \"\\$\\$_vec\" = : \\]; then echo ",
+       "accept": [
+        "off",
+        "refusal_projection",
+        "qwen3.8-27b-refusal",
+        "qwen4-35b-a3b-refusal:on-request",
+        "My_own.v2"
+       ],
+       "reject": [
+        "0",
+        "1",
+        "on",
+        "off:on-request",
+        "on:on-request",
+        ":on-request",
+        "../x",
+        "a b",
+        "a/b",
+        "-x",
+        "x:1.5",
+        "x:on-request:on-request"
+       ]
+      }
+     ]
+    }
+   ],
+   "interacts": [
+    {
+     "knob": "QE_STEER",
+     "effect": "QEngine's own variables (QE_STEER, QE_STEER_DIR, QE_STEERING) also pick vectors, so a launch with one of them and a STEERING vector is refused; STEERING=off clears them",
+     "source": {
+      "file": "models/qwen3.8-27b/qengine/compose/dual/redhat-int4/mtp.yml",
+      "what": "the \"both set, and each picks a vector\" refusal in the entrypoint, checked before the running model is stopped by scripts/lib/steering.py launch"
+     }
+    }
+   ],
+   "caveats": [
+    {
+     "text": "The name must be a vector that fits the model (bash scripts/steering.sh list <slug>). A catalogued one that isn't on disk is downloaded at the launch; one measured on another model is refused.",
+     "source": {
+      "file": "scripts/lib/steering.py",
+      "what": "value_error() and cmd_launch()"
+     }
+    },
+    {
+     "text": "A steered run writes no measurement record and can't become a baseline or a BENCHMARKS.md row: it isn't the catalogued model.",
+     "source": {
+      "file": "scripts/lib/steering.py",
+      "what": "served_default(), read by measurement_record.py, submit-bench.sh and the baseline scripts"
+     }
+    }
+   ]
   }
  }
 }

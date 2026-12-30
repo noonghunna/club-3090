@@ -56,6 +56,10 @@
   "CONTEXT": {
    "applies": "never",
    "why": "the engine's context capacity is a per-compose choice: each compose fixes its own default (`CONTEXT: \"${CONTEXT:-N}\"`) and the launcher hands it to the engine (Maya: --max-context, Strata: setup's --context); left unset, a compose that does not interpolate CONTEXT serves its fixed context, which is legitimate — same class as ROPE_SCALING"
+  },
+  "STEERING": {
+   "applies": "never",
+   "why": "an opt-in feature of QEngine (activation steering), which every QEngine compose reads; test-steering holds the 20 to the same block"
   }
  },
  "models": {

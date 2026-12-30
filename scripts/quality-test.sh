@@ -1766,6 +1766,29 @@ if [[ ${#PASSTHROUGH[@]} -gt 0 ]]; then
   echo "[quality-test] pass-through (${#PASSTHROUGH[@]} arg(s)): ${PASSTHROUGH[*]}"
 fi
 
+# ---- steering: does QEngine apply a vector to this run's requests? ----------
+# The server's default, or what this run's own --extra-body asks for. It is recorded with the
+# results and stamped on the Quality: line, and no measurement record is written for it.
+source "${ROOT_DIR}/scripts/lib/steering-state.sh"
+_st_body=""
+for ((_si = 0; _si < ${#CLI_ARGS[@]}; _si++)); do
+  case "${CLI_ARGS[$_si]}" in
+    --extra-body)   _st_body="${CLI_ARGS[$((_si + 1))]:-}" ;;
+    --extra-body=*) _st_body="${CLI_ARGS[$_si]#--extra-body=}" ;;
+  esac
+done
+STEERED="$(steering_served "$URL" "$_st_body")"
+if [[ -n "$STEERED" ]]; then
+  if [[ "${QUALITY_REFUSE_STEERED:-0}" == "1" ]]; then
+    echo "✗ ${STEERED} is steering this server, so its scores can't become a baseline. Relaunch it with STEERING=off." >&2
+    exit 2
+  fi
+  steering_note "[quality-test] " "$STEERED"
+  if command grep -q -- "--run-meta" <<<"$(benchlocal-cli run --help 2>&1 || true)"; then
+    CLI_ARGS+=(--run-meta "steering=${STEERED}")
+  fi
+fi
+
 # ---- #1076: engine-restart guard ------------------------------------------
 # A fatal EngineCore error kills the engine, Docker restarts it, and the harness
 # retries against a booting engine — the run then COMPLETES AND REPORTS A
@@ -1942,6 +1965,7 @@ if [[ -f "$JSON_OUT" ]]; then
     _ql_opts+=(--server-budget "$SERVER_THINKING_BUDGET")
     if [[ -n "$SERVER_THINKING_EFFORT" ]]; then _ql_opts+=(--server-effort "$SERVER_THINKING_EFFORT"); fi
   fi
+  if [[ -n "$STEERED" ]]; then _ql_opts+=(--steering "$STEERED"); fi
   python3 "${ROOT_DIR}/scripts/lib/quality_line.py" ${_ql_opts[@]+"${_ql_opts[@]}"} "$JSON_OUT" "${PACK:-$MODE}" "${CLI_ARGS[@]}"
 fi
 
@@ -1984,7 +2008,7 @@ fi
 if [[ "$STRUCTURAL_ZERO" == "1" && "${QUALITY_RECORD:-1}" == "1" && -f "${JSON_OUT:-}" ]]; then
   echo "[quality-test] per-rig quality record NOT written: a pack scored 0/N, so this run has no citable TOTAL (#1270)."
 fi
-if [[ "$STRUCTURAL_ZERO" != "1" && "${QUALITY_RECORD:-1}" == "1" && -f "${JSON_OUT:-}" ]] && command -v python3 >/dev/null 2>&1; then
+if [[ "$STRUCTURAL_ZERO" != "1" && -z "$STEERED" && "${QUALITY_RECORD:-1}" == "1" && -f "${JSON_OUT:-}" ]] && command -v python3 >/dev/null 2>&1; then
   _qt_score="$(python3 - "$JSON_OUT" <<'PYQ' 2>/dev/null
 import json, sys
 try:

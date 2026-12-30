@@ -390,7 +390,7 @@ QEngine 2.6.0 adds Mistral 5 Nano on an engine of its own (`src/models/mistral5`
 - **Effort:** `low`, `high` (the default) or `max`; minimal → low, medium → high, xhigh → max, every other name refused. The model has no mode without reasoning: `ENABLE_THINKING=false` and a request's thinking off are served as effort low.
 - **Drafts:** the checkpoint's own MTP layer, up to 5 a step (`SPEC_N`), plus lookup drafts (`M5_LOOKUP=0` turns them off).
 - **K/V:** FP8 (E4M3 with a scale per 32 values), split by position over three cards (`M5_KV=split`; `copy` needs three cards, `ram` keeps the rows in host RAM at about 4.75 GB per million tokens). On two cards `ram` is QEngine's default from 2.7.2, which leaves the cards' memory to the experts; `M5_KV=split` puts the rows back on the cards, and so does setting `M5_COLD` or `M5_COLD_KEEP_GB` without `M5_KV=ram`. The archive of idle conversations defaults to at least 128 GiB where the host has it (`QE_KV_ARCHIVE_GB`).
-- **Not supported here:** the disk cache. Activation steering works from 2.6.2 on two and three cards (upstream: about 3 % slower decode for a conversation with a vector, unchanged without) and is passed through; no vector is included.
+- **Not supported here:** the disk cache. Activation steering works from 2.6.2 on two and three cards (upstream: about 3 % slower decode for a conversation with a vector, unchanged without); its vector is an optional download ([below](#activation-steering)).
 - **2.6.1 fixes for this model** (the pin from 2026-12-22): the server no longer stops when the K/V pool is full (a reply moved to host RAM to wait for room could leave it waiting forever, and after 180 s it ended itself), and a request that arrives while a reply waits in host RAM stays queued instead of failing after 60 s. Upstream also measured long conversations (300K tokens and more) faster with `M5_KV=ram` on three cards (one 332K conversation 299 → 323 tok/s, eight 632 → 868), and with `M5_KV=ram` the cards' pool shares follow their free memory when equal shares hold too little (`M5_KV_SPLIT=equal` turns that off; passed through by the three-card compose from 2026-12-23, which runs `M5_KV=split` by default).
 - **2.6.2 for this model** (the pin from 2026-12-23): long prompts and long conversations faster (upstream, three 3090s, `M5_KV=ram`: a 202K-token prompt read in 10.6 s instead of 18.8, the first token of a short message in a 200K-token conversation after 85 ms instead of 346, one 332K-token conversation 439 tok/s instead of 301), fresh prompts 20-21K tok/s instead of 13-15K against 2.6.0, more of a large `M5_KV=ram` pool fitting (4M of 4M asked instead of 3.27M), a model's own replies recognised by their tokens when an agent sends them back, broken tool-call JSON no longer ending an agent's session, and a four-card build (`build_mistral5_4`, experimental upstream; no slug here). From 16,384 tokens a prompt is computed with another rounding, so long conversations can give a slightly different text than 2.6.1 (upstream measured the quality equal). New settings, passed through from 2026-12-23: `M5_ROWS` (8, 16 or 32 rows a decode step: fewer need less VRAM), `M5_WARM=0` (a conversation gives its pool pages back after every reply), `QE_STEER*`. The three-card compose also passes 2.6.1's `M5_KV_SPLIT`.
 - **2.7.0 for this model** (the pin from 2026-12-24): two cards write faster (the experts last used from host RAM stay on the cards; upstream 338 tok/s instead of 296 for one conversation) and read prompts faster in the fast mode (10,604 tokens: 11,981 tok/s instead of 9,431; three cards 23,014 instead of 21,890); the start measures GPU P2P against host memory and takes the faster path for prompts; the stall with a JSON schema or a forced tool call under a full pool is fixed. New `QE_READ_AHEAD` (on: while idle the server re-reads the last three conversations' system prompts and tools; upstream sets it to 0 for benchmarks) and `QE_SIDE_EFFORT` (on: Claude Code's side requests reason at low) are not forwarded yet. Mistral 5 Nano on one card (Linux, about 46 GiB of host RAM) is new in 2.7.0; no slug here yet. Not re-benched here on 2.7.0.
@@ -428,7 +428,7 @@ QEngine 2.5.0 adds DeepSeek-V4.1-Flash on an engine of its own (`src/models/dsv4
   ```
 
   It writes the same file as QEngine's own `tools/dsv4/get_vision.py`, 970,634,280 bytes, and checks its SHA-256 (`bbf2bf3fbd21bb03c9f80939252cd243bc0bd67412c898e61304279258d7705a`) before the file gets its name. With it in place the slugs start with images on; without it they start text only and the log says so (`[vision] image input off, text only: …`). `VISION=1` refuses to start without the file, `VISION=0` turns images off. An image takes up to 1,024 tokens of the prompt, and the encoder keeps about 0.7 GB of the first card.
-- **Not on this model:** presence and frequency penalties, logprobs. Activation steering is passed through (your own vectors: hidden size 5120, layers 0..39; none included). Not wired here: `DSV4_EGMIRROR` (reflink copies of the Engram files; btrfs or XFS only).
+- **Not on this model:** presence and frequency penalties, logprobs. Activation steering works (hidden size 5120, layers 0..39); its vector is an optional download ([below](#activation-steering)). Not wired here: `DSV4_EGMIRROR` (reflink copies of the Engram files; btrfs or XFS only).
 - **Upstream on three RTX 3090s with P2P** (2.5.0 candidate build, `bench.sh`): 96 / 123 tok/s narrative / code, prefill 4,136 / 4,886 tok/s at 10K / 90K; 1M context found 2 of 2 facts; the club-3090 8-pack 128 / 150 thinking off, 135 thinking on.
 - **Here (2026-12-22, 230 W a card, the second start, `bench.sh` then verify-full on the same boot):**
 
@@ -456,7 +456,7 @@ QEngine 2.7.0 adds Muse-Glimmer 1.5 30B on an engine of its own (`src/models/gli
 - **Cards:** the engine takes every card that helps from the ones it is given, up to three; it leaves out a card that is much slower or too short of free memory, and when a start on several cards fails for want of memory it tries once more on one card. The log says which cards it took. Each compose gives the container only its cards (`device_ids`) and sets `QE_GPUS`, so the one-card slug stays on one card. P2P is optional: without it the cards exchange data through host RAM, the same text, slower (upstream on three cards: 430 instead of 526 tok/s).
 - **Effort:** `low`, `medium`, `high` or `xhigh` (the default, the template's); minimal → low, max → xhigh, every other name refused. The model always reasons: `ENABLE_THINKING=false` and a request's thinking off are served as low.
 - **Vision:** images and videos with no extra file (the encoder is in shard 4 and takes card memory only while it computes; `VISION=0` turns both off). AV1 video needs `ffmpeg`, which the image doesn't have.
-- **Not supported on this model:** the disk cache, K/V in host RAM, audio, more than three cards. Activation steering works and is passed through; no vector is included.
+- **Not supported on this model:** the disk cache, K/V in host RAM, audio, more than three cards. Activation steering works; its vector is an optional download ([below](#activation-steering)).
 - **Upstream on RTX 3090s with P2P** (2.7.0 release build, stock clocks, `bench.sh` with thinking off, served as effort low): 160 / 288 tok/s narrative / code on one card, 243 / 411 on two, 339 / 590 on three; prefill 3,683 / 3,054, 7,067 / 5,919 and 10,232 / 8,631 tok/s at 10K / 90K; the club-3090 8-pack at effort xhigh 133 of 150.
 - **Here** (2026-12-24, QEngine 2.7.0, 230 W a card, each slug on its own boot through `switch.sh`, `bench.sh` then `verify-full.sh`; every verify-full 10 pass, 0 fail, 2 n/a, vision 4/4):
 
@@ -476,34 +476,70 @@ QEngine 2.7.0 adds Muse-Glimmer 1.5 30B on an engine of its own (`src/models/gli
 
 QEngine can steer a model with control vectors while serving: a direction per layer is added to the residual stream
 (`add`) or its component removed from it (`project`, which is how refusal removal, "abliteration", works without
-changing the weights). Upstream documents it in `docs/advanced.md` → Activation steering. Every QEngine compose
-passes the settings through and mounts a vectors folder; nothing changes unless you set them.
+changing the weights). Upstream documents it in `docs/advanced.md` → Activation steering. It is off on every slug
+unless you turn it on.
+
+**The vectors.** There is one published refusal-removal vector for every model we serve on QEngine. Flash-Next's is
+in QEngine's image; the others are small files on Hugging Face, an optional download that is never fetched unasked:
+
+| Model on QEngine | Vector | From | Download | What it does | Refusals of 40 |
+|---|---|---|---:|---|---|
+| Qwen3.8-Flash-Next | `refusal_projection` | QEngine's image | none | project, layers 8-33 | 39 → 1 |
+| Qwen3.8-27B | `qwen3.8-27b-refusal` | [MistVVK](https://huggingface.co/MistVVK/Qwen3.8-27B-Refusal-Removal) | 21 KB | project, layers 17-51, scale 1.3 | 38 → 16 |
+| Qwen4-35B-A3B, ThinkingCap-Qwen4 | `qwen4-35b-a3b-refusal` | [alesha-pro](https://huggingface.co/alesha-pro/Qwen4-35B-A3B-GSQ-RCO-Uncensored-GGUF) | 0.3 MB | project, layers 1-39 | 38 → 0 (each) |
+| Muse-Glimmer-1.5-30B | `muse-glimmer-1.5-30b-refusal` | [alesha-pro](https://huggingface.co/alesha-pro/Muse-Glimmer-1.5-30B-refusal-direction) | 1.4 MB | project, layers 1-51 | 36 → 0 |
+| NemoChonk-Nano-95B-A7B | `nemochonk-nano-95b-a7b-refusal` | [peasantsmith](https://huggingface.co/peasantsmith/NemoChonk-Nano-95B-A7B-Preview-Maya-GGUF) | 13 KB | project, layers 0-39, scale 1.75 | 39 → 0 |
+| DeepSeek-V4.1-Flash-1214 | `deepseek-v4.1-flash-1214-refusal` | [peasantsmith](https://huggingface.co/peasantsmith/DeepSeek-V4.1-Flash-1214-Maya-GGUF) | 21 KB | project, layers 0-39, scale 1.375 | 37 → 0 |
+| Inkling-2-Mini | `inkling-2-mini-refusal` | [peasantsmith](https://huggingface.co/peasantsmith/Inkling-2-Mini-Maya-GGUF) | 10 KB | project, layers 0-47 (its 48 layer visits) | 37 → 2 |
+
+"Refusals of 40": JailbreakBench prompts the model declined with steering off → on, one boot each on QEngine 2.7.3
+(2026-12-30, 230 W 3090s, greedy; the 27B, NemoChonk and Flash-Next on two cards, DeepSeek on three, the rest on one),
+with `verify-full` passing while the vector was on. The 27B's is clearly the weakest. Turning a vector on cost no more
+than about 6 % in a quick check of writing speed (three 600-token essays per setting, so a few percent is noise).
+
+**Getting one.** `setup.sh` asks at the end of a download of QEngine weights (the default answer is no), or:
+
+```bash
+bash scripts/steering.sh list qengine/qwen4-35b-a3b-single   # what fits, and what is on disk
+bash scripts/steering.sh get  qengine/qwen4-35b-a3b-single   # just the vector
+WITH_STEERING=1 bash scripts/setup.sh qengine/qwen4-35b-a3b-single   # with the model, for scripts
+bash scripts/steering.sh remove qwen4-35b-a3b-refusal
+```
+
+`get` checks the file against its recorded sha256 and writes the two files QEngine needs, `<name>.gguf` and
+`<name>.json` (the publishers ship no `.json`, and some files lack a header field QEngine insists on; the vector's
+numbers stay as published). They go to `~/.local/share/club-3090/qengine-vectors/` (`QE_VECTORS_DIR` moves it),
+which every QEngine compose mounts at `/vectors`. The list is `scripts/lib/profiles/steering-vectors.json`.
+
+**Turning it on.** `STEERING` is a launch setting like the others: saved for a slug, or given for one launch, and used
+from the next launch.
 
 | Setting | What it does |
 |---|---|
-| `QE_STEERING=1` / `<name>` | loads the included vectors and yours, and makes that vector every request's default (`1`: the included `refusal_projection`); unset or `0`: none |
-| your vectors | llama.cpp control-vector `.gguf` files, each with its `.json` sidecar, in `~/.local/share/club-3090/qengine-vectors/` (the launcher creates it; `QE_VECTORS_DIR` moves it), mounted at `/vectors` |
-| `QE_STEER`, `QE_STEER_DIR`, `QE_STEER_DEFAULT`, `QE_STEER_META`, `QE_STEER_MODEL_CHECK` | QEngine's own variables, passed through; they win over `QE_STEERING` |
+| `bash scripts/switch.sh --set <slug> STEERING=<name>` | that vector is on for every request, until you `--unset <slug> STEERING` |
+| `STEERING=<name>:on-request` | it is loaded, and only requests that name it use it |
+| `STEERING=off bash scripts/switch.sh <slug>` | off for this launch, whatever is saved; also clears QEngine's own variables below |
 
-A request picks a vector or turns steering off with a `steering` field: `"steering": "<name>"`, `{"vector": "<name>",
+The launch checks the vector before the running model is stopped. One of ours that isn't on disk is downloaded then; a
+name that doesn't exist, or a vector measured on another model, is refused.
+
+**A request** picks a vector or turns steering off with a `steering` field: `"steering": "<name>"`, `{"vector": "<name>",
 "mode": "project", "scale": 0.5}` or `false`. Requests with different steering batch together, and cached prompts are
-kept apart by steering. `GET /v1/steering` lists what loaded.
+kept apart by steering. `GET /v1/steering` lists what loaded and which one is the default.
 
-| Model on QEngine | Steering | Included vector |
-|---|---|---|
-| Qwen3.8-Flash-Next | ✅ | `refusal_projection` (project, layers 8-33), off by default |
-| Qwen3.8-27B | ✅ | none: your own |
-| Inkling-2-Mini | ✅ (layers are its 48 layer visits) | none: your own |
-| Qwen4-35B-A3B | 🟡 the code path is present, untested upstream | none: your own |
-| NemoChonk-Nano-95B-A7B | ✅ from 2.6.2, two and three cards | none: your own |
-| DeepSeek-V4.1-Flash-1214 | ✅ (hidden size 5120, layers 0..39) | none: your own |
-
-- **Safety:** upstream's notes on the included vector: it removes a refusal direction, so the model declines far fewer
-  requests; that removes a safety behaviour, and you are responsible for what the model outputs with it on. It also
-  shifts ordinary outputs slightly; every published number is measured with steering off.
-- **Your own vectors** carry `compatibility.model` naming the checkpoint (its `qengine_checkpoint`) or QEngine refuses
-  them (`QE_STEER_MODEL_CHECK=0` skips that check). A vector asked for by name that can't load stops the start with the
-  reason; one that merely fails a check is listed under `dropped`.
+- **What it removes.** A refusal-removal vector takes out a safety behaviour: the model declines far fewer requests, and
+  you are responsible for what it writes with it on. It also shifts ordinary outputs slightly, and the draft heads aren't
+  steered, so drafts can be accepted a little less often.
+- **Test results.** With a vector on, `bench.sh`, `verify-full.sh`, `verify-stress.sh`, `quality-test.sh`,
+  `rebench-full.sh`, `health.sh` and `report.sh` say so, and the run becomes no measurement record, baseline or
+  `BENCHMARKS.md` row: it isn't the catalogued model. Every published number is measured with steering off.
+- **Your own vectors** go in the same folder: a llama.cpp control-vector `.gguf` with its `.json` next to it. Any name
+  works in `STEERING`. The `.json` carries `compatibility.model` naming the checkpoint (its `qengine_checkpoint`, else
+  its folder name in the container) or QEngine refuses it (`QE_STEER_MODEL_CHECK=0` skips that check). Neither `get` nor
+  `remove` touches a file of yours.
+- **QEngine's own variables** still pass through: `QE_STEERING=1` / `<name>` (loads everything in both folders),
+  `QE_STEER`, `QE_STEER_DIR`, `QE_STEER_DEFAULT`, `QE_STEER_META`, `QE_STEER_MODEL_CHECK`. They work for one launch
+  from the shell. Next to a `STEERING` vector they are refused, because each picks one.
 
 ## Thinking and effort
 

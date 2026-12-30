@@ -55,6 +55,12 @@
 #   WITH_PRISM_EAGLE3   Set to 1 to ALSO download the Prism EAGLE3 drafter when
 #                       the model registers one (setup: prism_eagle3).
 #                       Default: 0.
+#   WITH_STEERING       Set to 1 to ALSO download the model's refusal-removal steering
+#                       vector for QEngine (under 2 MB; docs/engines/QENGINE.md ->
+#                       Activation steering). With SKIP_MODEL=1, only the vector.
+#                       Default: 0; on a terminal, a download of QEngine weights that
+#                       have one ends with the question (default no). Downloading it
+#                       turns nothing on: that is STEERING, a launch setting.
 #   SETUP_FOR_LAUNCH    Set to 1 by preflight's "fetch missing weights now?" offer,
 #                       which runs in the middle of a switch.sh / launch.sh launch:
 #                       downloads as usual, then exits without the optional-drafter
@@ -183,6 +189,9 @@ usage() {
   echo "                        REQUIRED by the qwen3.8-27b super*/ultra* slugs."
   echo "  WITH_VISION           F16 mmproj vision projector, when the model registers one."
   echo "  WITH_PRISM_EAGLE3     Prism EAGLE3 drafter, when the model registers one."
+  echo "  WITH_STEERING         refusal-removal steering vector for QEngine, when the model has"
+  echo "                        one (bash scripts/steering.sh list). It stays off until you turn"
+  echo "                        it on. SKIP_MODEL=1 WITH_STEERING=1 gets only the vector."
   echo ""
   echo "Missing drafter, and you would rather not re-download? Every vLLM compose"
   echo "honours SPEC_N=0 (alias SPEC=off) to boot with speculative decoding disabled:"
@@ -861,6 +870,12 @@ need sha256sum
 echo "Setup root:   ${ROOT_DIR}"
 echo "Model dir:    ${MODEL_DIR}"
 
+# ---------- Steering vector (WITH_STEERING=1) ----------
+# Before the model, so a model without one says so now and not after 100 GB.
+if [[ "${WITH_STEERING:-0}" == "1" ]]; then
+  bash "${ROOT_DIR}/scripts/steering.sh" get "${SETUP_SLUG:-${MODEL_NAME}}" || exit 1
+fi
+
 # ---------- Model download ----------
 if [[ "${SKIP_MODEL:-0}" == "1" ]]; then
   echo "[model]   SKIP_MODEL=1 — not downloading."
@@ -1336,6 +1351,30 @@ fi
 if [[ "${SETUP_FOR_LAUNCH:-0}" == "1" ]]; then
   echo "[setup] ✓ ${WEIGHT_KEY:-${MODEL_NAME}} downloaded; back to the launch."
   exit 0
+fi
+
+# The download can be steered and its vector isn't on disk: ask on a terminal, else say how.
+# Never fatal, and "no" is the default: the model is complete without it.
+if [[ "${WITH_STEERING:-0}" != "1" ]]; then
+  while IFS=$'\t' read -r _vec _vec_size _vec_effect <&3; do
+    [[ -n "${_vec}" ]] || continue
+    _reply=""
+    if [[ -t 0 && -t 1 ]]; then
+      echo "[steering] Optional: ${_vec} (${_vec_size}), a ${_vec_effect,,} vector for QEngine. With it on, the"
+      echo "[steering] model refuses far less. It stays off until you turn it on."
+      read -rp "[steering] Download it too? [y/N] " _reply || _reply=""
+    fi
+    if [[ "${_reply}" == [yY]* ]]; then
+      if bash "${ROOT_DIR}/scripts/steering.sh" get "${_vec}"; then
+        echo "[steering] Turn it on with: bash scripts/switch.sh --set ${SETUP_SLUG:-<slug>} STEERING=${_vec}"
+      else
+        echo "[steering] WARN: the vector is missing; the model itself is complete." >&2
+      fi
+    else
+      echo "[steering] Optional, any time: bash scripts/steering.sh get ${_vec}   (${_vec_effect,,}, ${_vec_size})"
+    fi
+  done 3< <(python3 "${ROOT_DIR}/scripts/lib/steering.py" offer "${MODEL_NAME}" --slug "${SETUP_SLUG}" --weights "${PRIMARY_WEIGHT_KEY}" || true)
+  echo ""
 fi
 
 # Per-model "next steps" — different composes / served-model-name / port between

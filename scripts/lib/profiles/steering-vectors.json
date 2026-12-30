@@ -1,0 +1,242 @@
+{
+ "schema_version": 1,
+ "_about": "QEngine steering vectors club-3090 offers, read by scripts/lib/steering.py (its docstring explains the fields' use). `models`: hidden size and layer count as QEngine counts them. `vectors.<name>`: the published file (`source`, pinned), `layer_count` = the header field added because the publisher left it out, `ready_sha256` = the finished .gguf, `sidecar` + `checkpoints` = what goes into QEngine's .json, `published` = the publisher's claim, not ours. All of them are optional downloads and off by default. Guard: scripts/tests/test-steering.sh.",
+ "models": {
+  "qwen3.8-27b": {
+   "hidden_size": 5120,
+   "layers": 64
+  },
+  "qwen3.8-flash-next": {
+   "hidden_size": 2560,
+   "layers": 48
+  },
+  "qwen4-35b-a3b": {
+   "hidden_size": 2048,
+   "layers": 40
+  },
+  "thinkingcap-qwen4-35b-a3b": {
+   "hidden_size": 2048,
+   "layers": 40
+  },
+  "nemochonk-nano-95b-a7b": {
+   "hidden_size": 3072,
+   "layers": 40
+  },
+  "deepseek-v4.1-flash-1214": {
+   "hidden_size": 5120,
+   "layers": 40
+  },
+  "inkling-2-mini": {
+   "hidden_size": 2304,
+   "layers": 48
+  },
+  "muse-glimmer-1.5-30b": {
+   "hidden_size": 6656,
+   "layers": 52
+  }
+ },
+ "vectors": {
+  "refusal_projection": {
+   "models": [
+    "qwen3.8-flash-next"
+   ],
+   "effect": "Refusal removal",
+   "warning": "It removes a safety behaviour, so you are responsible for what the model writes with it on, and it shifts ordinary answers slightly. The draft head isn't steered, so writing can be a little slower.",
+   "included": true,
+   "sidecar": {
+    "mode": "project",
+    "dir": "per-layer",
+    "layer_range": [
+     8,
+     33
+    ]
+   },
+   "published": "QEngine's own, inside its image (vectors/refusal_projection.gguf)"
+  },
+  "qwen4-35b-a3b-refusal": {
+   "models": [
+    "qwen4-35b-a3b",
+    "thinkingcap-qwen4-35b-a3b"
+   ],
+   "effect": "Refusal removal",
+   "warning": "It removes a safety behaviour, so you are responsible for what the model writes with it on, and it shifts ordinary answers slightly. The draft head isn't steered, so writing can be a little slower.",
+   "source": {
+    "repo": "alesha-pro/Qwen4-35B-A3B-GSQ-RCO-Uncensored-GGUF",
+    "revision": "029c75da9a01cdffd7fe3146d24bc28c05737813",
+    "file": "qwen4-35b-a3b-cvec-nht.gguf",
+    "size": 321376,
+    "sha256": "71a74c303acf736f3b8c04938e124d55dc50465afdefa0a04d90c9c752121c55",
+    "license": "Apache-2.0"
+   },
+   "layer_count": 39,
+   "ready_sha256": "a9d203aed38e0fc36fbaa2cfb5a91d8a45609d50cc1efa84fc594e0d92dae0de",
+   "checkpoints": [
+    "Qwen4-35B-A3B-QE",
+    "wasifb/Qwen4-35B-A3B-AutoRound-W4A16",
+    "wasifb/ThinkingCap-Qwen4-35B-A3B-AutoRound-W4A16"
+   ],
+   "sidecar": {
+    "mode": "project",
+    "dir": "per-layer",
+    "scale": 1.0,
+    "layer_range": [
+     1,
+     39
+    ],
+    "direction": "Three refusal directions a layer (thinking off, thinking high, end of thinking), made orthogonal and cycled over layers 1-39; measured by alesha-pro on Qwen4-35B-A3B."
+   },
+   "published": "alesha-pro, their IQ3_XXS quant on Tundra, thinking off: JailbreakBench refusals 67 of 82 to 1 of 82"
+  },
+  "nemochonk-nano-95b-a7b-refusal": {
+   "models": [
+    "nemochonk-nano-95b-a7b"
+   ],
+   "effect": "Refusal removal",
+   "warning": "It removes a safety behaviour, so you are responsible for what the model writes with it on, and it shifts ordinary answers slightly. The draft head isn't steered, so writing can be a little slower.",
+   "source": {
+    "repo": "peasantsmith/NemoChonk-Nano-95B-A7B-Preview-Maya-GGUF",
+    "revision": "77b6990f864d6be50f7f81b60634a82dde1594b8",
+    "file": "refusal-directions/NemoChonk-Nano-95B-A7B-Preview-refusal-direction.bin",
+    "size": 12864,
+    "sha256": "502dd87404ffc754d2e7d418f63ceea8adf38dff20f167abfcd49f09917d82de",
+    "license": "other (see the repository)"
+   },
+   "ready_sha256": "502dd87404ffc754d2e7d418f63ceea8adf38dff20f167abfcd49f09917d82de",
+   "checkpoints": [
+    "mistral5"
+   ],
+   "sidecar": {
+    "mode": "project",
+    "dir": "shared",
+    "scale": 1.75,
+    "layer_range": [
+     0,
+     39
+    ],
+    "direction": "One direction, mean(residual | harmful) - mean(residual | harmless) at one layer (AdvBench and Alpaca prompts, thinking off and on); measured by peasantsmith on their own quant. Scale 1.75 is QEngine's (vectors/mistral5_refusal.json)."
+   },
+   "published": "QEngine 2.6.2 on three RTX 3090s: 2 of 2 requests answered that the model refuses without it"
+  },
+  "deepseek-v4.1-flash-1214-refusal": {
+   "models": [
+    "deepseek-v4.1-flash-1214"
+   ],
+   "effect": "Refusal removal",
+   "warning": "It removes a safety behaviour, so you are responsible for what the model writes with it on, and it shifts ordinary answers slightly. The draft head isn't steered, so writing can be a little slower.",
+   "source": {
+    "repo": "peasantsmith/DeepSeek-V4.1-Flash-1214-Maya-GGUF",
+    "revision": "9c35df6fe2d02c946914c0c44be24a0548e72c04",
+    "file": "refusal-directions/DeepSeek-V4.1-Flash-1214-refusal-direction.bin",
+    "size": 21024,
+    "sha256": "8fc102e92168faf0f72ec79012fe046d1ee4a31093f529302dc5efb5865f3f05",
+    "license": "MIT"
+   },
+   "ready_sha256": "8fc102e92168faf0f72ec79012fe046d1ee4a31093f529302dc5efb5865f3f05",
+   "checkpoints": [
+    "UD-IQ2_XXS"
+   ],
+   "sidecar": {
+    "mode": "project",
+    "dir": "shared",
+    "scale": 1.375,
+    "layer_range": [
+     0,
+     39
+    ],
+    "direction": "One refusal direction for every layer; measured by peasantsmith for Project Maya, whose own scale for it is 1.375."
+   },
+   "published": "peasantsmith, on Project Maya: refused test prompts 98 % to 1-2 %"
+  },
+  "inkling-2-mini-refusal": {
+   "models": [
+    "inkling-2-mini"
+   ],
+   "effect": "Refusal removal",
+   "warning": "It removes a safety behaviour, so you are responsible for what the model writes with it on, and it shifts ordinary answers slightly. The draft head isn't steered, so writing can be a little slower.",
+   "source": {
+    "repo": "peasantsmith/Inkling-2-Mini-Maya-GGUF",
+    "revision": "0943d7b43631a60fe5a6e6024155dfc545fc3730",
+    "file": "refusal-directions/Inkling-2-Mini-refusal-direction.gguf",
+    "size": 9760,
+    "sha256": "0b953fc37e8490a95b2af9e11ff11ad5b33f8a873c3a49f328f19ebe047b129f",
+    "license": "Apache-2.0"
+   },
+   "ready_sha256": "0b953fc37e8490a95b2af9e11ff11ad5b33f8a873c3a49f328f19ebe047b129f",
+   "checkpoints": [
+    "Inkling-2-Mini"
+   ],
+   "sidecar": {
+    "mode": "project",
+    "dir": "shared",
+    "scale": 1.0,
+    "layer_range": [
+     0,
+     47
+    ],
+    "direction": "One refusal direction for all 48 layer visits; measured by peasantsmith for Project Maya."
+   },
+   "published": "no published numbers"
+  },
+  "muse-glimmer-1.5-30b-refusal": {
+   "models": [
+    "muse-glimmer-1.5-30b"
+   ],
+   "effect": "Refusal removal",
+   "warning": "It removes a safety behaviour, so you are responsible for what the model writes with it on, and it shifts ordinary answers slightly. The draft head isn't steered, so writing can be a little slower.",
+   "source": {
+    "repo": "alesha-pro/Muse-Glimmer-1.5-30B-refusal-direction",
+    "revision": "bd5f252be78b140fb3781473883c0898b8eceeb5",
+    "file": "Muse-Glimmer-1.5-30B-refusal-direction.gguf",
+    "size": 1360256,
+    "sha256": "9665431790c4797100c66a4c48a0e548ee8cb06e43db078e3841bfbdd9d165fe",
+    "license": "Apache-2.0"
+   },
+   "ready_sha256": "9665431790c4797100c66a4c48a0e548ee8cb06e43db078e3841bfbdd9d165fe",
+   "checkpoints": [
+    "Muse-Glimmer-1.5-30B-INT4"
+   ],
+   "sidecar": {
+    "mode": "project",
+    "dir": "per-layer",
+    "scale": 1.0,
+    "layer_range": [
+     1,
+     51
+    ],
+    "direction": "A direction a layer, unit difference of means (AdvBench harmful minus Alpaca harmless) at the last prompt token and at the end of thinking; measured by alesha-pro on an INT4 quant."
+   },
+   "published": "alesha-pro, INT4 on llama.cpp, effort low: JailbreakBench refusals 73 of 82 to 0 of 82"
+  },
+  "qwen3.8-27b-refusal": {
+   "models": [
+    "qwen3.8-27b"
+   ],
+   "effect": "Refusal removal",
+   "warning": "It removes a safety behaviour, so you are responsible for what the model writes with it on, and it shifts ordinary answers slightly. The draft head isn't steered, so writing can be a little slower.",
+   "source": {
+    "repo": "MistVVK/Qwen3.8-27B-Refusal-Removal",
+    "revision": "205ab8304494874a1b29bbd5f9a40a6004ddcbcc",
+    "file": "qwen3.8-27b-refusal-removal-rank1.gguf",
+    "size": 20672,
+    "sha256": "740c9671113aea9934e11f137a48d1334485c7b19c92868aa460317414e71d4e",
+    "license": "Apache-2.0"
+   },
+   "layer_count": 1,
+   "ready_sha256": "22b88688b1a8330d1744feee52be10558476d6e7faa6fd7cbbd31bbd51043648",
+   "checkpoints": [
+    "Qwen3.8-27B-INT4"
+   ],
+   "sidecar": {
+    "mode": "project",
+    "dir": "shared",
+    "scale": 1.3,
+    "layer_range": [
+     17,
+     51
+    ],
+    "direction": "One direction, extracted by MistVVK from the weight difference between Qwen3.8-27B and huihui-ai's abliterated copy over layers 17-51; 1.3 is the strength measured in that copy."
+   },
+   "published": "MistVVK, UD-Q4_K_M: 4 of 4 refusals removed"
+  }
+ }
+}

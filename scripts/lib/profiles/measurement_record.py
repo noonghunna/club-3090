@@ -823,6 +823,18 @@ def resolve_serving(serving_url: Optional[str] = None) -> Optional[tuple[str, st
     return None
 
 
+def _steered_by(serving_url: Optional[str]) -> Optional[str]:
+    """The steering vector the server at this URL uses by default, or None."""
+    import sys
+
+    if not serving_url:
+        return None
+    if str(_REPO_ROOT) not in sys.path:
+        sys.path.insert(0, str(_REPO_ROOT))
+    from scripts.lib.steering import served_default
+    return served_default(serving_url)
+
+
 def resolve_serving_tag(serving_url: Optional[str] = None) -> Optional[str]:
     """The slug half of :func:`resolve_serving` (kept for callers that need only it)."""
     hit = resolve_serving(serving_url)
@@ -899,6 +911,12 @@ def main(argv=None) -> int:
                 "— skipping record (not an error).",
                 file=sys.stderr,
             )
+            return 0
+        # A steered server isn't the catalogued model (docs/engines/QENGINE.md).
+        steered = _steered_by(args.serving_url)
+        if steered:
+            print(f"[measurement_record] steering vector {steered} is on — skipping record (not an error).",
+                  file=sys.stderr)
             return 0
         # Auto-fill the fingerprint the scripts don't pass, so bench.sh /
         # quality-test.sh stay thin and records match rebench-full's shape.

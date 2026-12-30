@@ -759,6 +759,9 @@ PYEOF
 
 echo "Running STRESS / boundary test against ${URL}"
 echo "  model=${MODEL}  container=${CONTAINER}  engine=${ENGINE_KIND}"
+# shellcheck source=lib/steering-state.sh
+source "${ROOT_DIR}/scripts/lib/steering-state.sh"
+steering_note "  " "$(steering_served "$URL")"
 echo "  This script does the heavy stuff (longctx needle ladder + ~25K-token tool prefill)."
 echo "  NIAH rungs are a CEILING/ADDRESSABILITY check (salted uniform haystack), not a recall benchmark (#1017)."
 echo "  For the fast functional smoke (~2 min), use verify-full.sh instead."

@@ -90,6 +90,7 @@ Variant:
 | `values` | accepted strings (`enum` / `bool`); a `bool` also has `spelling: {on, off}` |
 | `aliases` | accepted value → the value it means (`high` → `xhigh`) |
 | `pattern` / `min` / `max` / `above` | numeric domain. `int` and `size_gb` imply `[0-9]+` and `[0-9]+(\.[0-9]+)?` |
+| `pattern_text` | optional: the `pattern` in words, shown to users in its place |
 | `default` | the compose's fallback, as the compose writes it (`""` = unset/off). Omit it when it varies per compose. The guard checks it against every reader. |
 | `every_consumer_contains` | literals every reader's compose must contain, e.g. its validation line. They catch a compose that drifts away from the domain. |
 | `source` | `{file, what}`: where the rule comes from and what that code does |

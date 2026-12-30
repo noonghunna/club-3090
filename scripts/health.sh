@@ -71,6 +71,8 @@ source "${ROOT_DIR}/scripts/lib/served-slots.sh"
 # lines, read in the one place report.sh reads them too (#2103)
 # shellcheck source=lib/qengine-log.sh
 source "${ROOT_DIR}/scripts/lib/qengine-log.sh"
+# shellcheck source=lib/steering-state.sh
+source "${ROOT_DIR}/scripts/lib/steering-state.sh"
 URL="${URL:-http://localhost:${_DEFAULT_ENDPOINT_PORT:-8020}}"
 CONTAINER="${CONTAINER:-}"
 LOG_LINES="${LOG_LINES:-200}"
@@ -156,6 +158,11 @@ probe() {
     *)         engine="unknown" ;;
   esac
   ok "Serving model: ${model_name}  (engine: ${engine})"
+  if [[ "$kind" == qengine ]]; then
+    local steered
+    steered="$(steering_served "$URL")"
+    if [[ -n "$steered" ]]; then warn "Steering: ${steered} is on for every request that doesn't choose otherwise"; fi
+  fi
 
   # 2. Container
   if [[ -z "$container" ]]; then

@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """quality_line.py — the compose `Quality:` one-liner from a benchlocal results JSON.
 
-    quality_line.py [--server-budget N|off [--server-effort E]] RESULTS_JSON MODE [BENCHLOCAL_ARG ...]
+    quality_line.py [--server-budget N|off [--server-effort E]] [--steering VECTOR] RESULTS_JSON MODE [BENCHLOCAL_ARG ...]
 
 Prints `Quality:   <pack scores> (<provenance suffix>)`. MODE is the wrapper's
 --quick/--medium/--full (or a pack id). The trailing arguments are the argv the
@@ -27,6 +27,12 @@ THE SERVER BUDGET STAMP
       budget=server off                    the compose booted with THINKING_BUDGETS=off, or a
                                            llama.cpp server with --reasoning-budget -1 / none
     No stamp when unknown — the line is then byte-identical to before.
+
+THE STEERING STAMP
+    `steering=<vector>` when QEngine applied a steering vector to the run's requests
+    (docs/engines/QENGINE.md -> Activation steering): those scores are not the plain model's.
+    The wrapper asks the server and passes --steering; a results JSON that recorded it in
+    run_meta wins, as with the budget.
 
 THE SAMPLER STAMP (#1579)
     Until #1579 only `sampling=server` was stamped, so a run with explicit
@@ -172,7 +178,8 @@ def budget_stamp(d: dict, server_budget: str | None = None,
 
 
 def quality_line(d: dict, mode: str, cli_args: list[str], date: str,
-                 server_budget: str | None = None, server_effort: str | None = None) -> str:
+                 server_budget: str | None = None, server_effort: str | None = None,
+                 steering: str | None = None) -> str:
     parts = []
     versions = []
     for p in d.get("packs", []):
@@ -207,6 +214,9 @@ def quality_line(d: dict, mode: str, cli_args: list[str], date: str,
     budget = budget_stamp(d, server_budget, server_effort)
     if budget:
         suffix_parts.append(budget)
+    steering = (d.get("run_meta") or {}).get("steering") or steering
+    if steering:
+        suffix_parts.append(f"steering={steering}")
     # #1396: the topology the scores were measured on (run_meta, from run_context.py).
     tp = (d.get("run_meta") or {}).get("tp")
     if tp:
@@ -250,7 +260,7 @@ def main(argv: list[str]) -> int:
     # Wrapper options come BEFORE the results path; everything after MODE is the
     # benchlocal argv, which may itself carry --flags.
     args = list(argv[1:])
-    opts = {"--server-budget": None, "--server-effort": None}
+    opts = {"--server-budget": None, "--server-effort": None, "--steering": None}
     while args and args[0] in opts:
         if len(args) < 2:
             print(f"{args[0]} needs a value", file=sys.stderr)
@@ -263,7 +273,7 @@ def main(argv: list[str]) -> int:
     with open(args[0], encoding="utf-8") as fh:
         d = json.load(fh)
     print(quality_line(d, args[1], args[2:], datetime.date.today().isoformat(),
-                       opts["--server-budget"], opts["--server-effort"]))
+                       opts["--server-budget"], opts["--server-effort"], opts["--steering"]))
     return 0
 
 
