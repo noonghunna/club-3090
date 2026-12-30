@@ -137,7 +137,7 @@
 #   This model: upstream lists the code path as present but untested, with no vector included: your own only.
 services:
   qengine-qwen4-35b-a3b-single-autoround:
-    image: ${QENGINE_IMAGE:-ghcr.io/bpx03/qengine@sha256:07906a2585cd2bd651828a83432b048a01a096487e362dc89adc6c1372299979}
+    image: ${QENGINE_IMAGE:-ghcr.io/bpx03/qengine@sha256:63267e63ef406d1bf6c740f025c95ad47e8231f08b96994133eb7ed83ba06db4}
     # qengine- is the container prefix our tooling discovers the engine by
     container_name: "${ESTATE_CONTAINER:-qengine-qwen4-35b-a3b-single-autoround}"
     user: "0:${DOCKER_GID:-1000}"

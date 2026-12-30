@@ -309,3 +309,12 @@ The `qengine` pin moves from 2.7.1 to 2.7.2 (`2.7.2-vision`, `sha256:07906a25…
 - **Speed and text otherwise the same** (upstream on two and three cards, against 2.7.1).
 
 The composes change only their image pin. Not booted on this bump: the one-slug rule boots `qengine/muse-glimmer-1.5-30b-single`.
+
+## 2026-12-30 — QEngine 2.7.3 for the `qengine/qwen38-flash-next-*` slugs
+
+The `qengine` pin moves from 2.7.2 to 2.7.3 (`2.7.3-vision`, `sha256:63267e63…`, tag v2.7.3 `f5d940ad`). For Flash-Next:
+
+- **Without drafts** (`SPEC_N=0`) a step for a single conversation now counts against its token limit and no longer uses an outdated undo.
+- **Speed about the same:** upstream on two cards 225 / 305 tok/s prose / code against 226 / 318, reading 10K / 90K tokens at 4,978 / 5,952 against 5,157 / 5,921.
+
+The composes change only their image pin. Not booted on this bump; their start commands are the same on both images.

@@ -291,7 +291,7 @@
 #   ordinary outputs slightly (upstream's own notes; every published number is with steering off).
 services:
   qengine-qwen38-flash-next-dual:
-    image: ${QENGINE_IMAGE:-ghcr.io/bpx03/qengine@sha256:07906a2585cd2bd651828a83432b048a01a096487e362dc89adc6c1372299979}
+    image: ${QENGINE_IMAGE:-ghcr.io/bpx03/qengine@sha256:63267e63ef406d1bf6c740f025c95ad47e8231f08b96994133eb7ed83ba06db4}
     # qengine- is the container prefix our tooling discovers the engine by
     container_name: "${ESTATE_CONTAINER:-qengine-qwen38-flash-next-dual}"
     user: "0:${DOCKER_GID:-1000}"

@@ -3,15 +3,15 @@
 #   Model:     NemoChonk-Nano-95B-A7B (Mistral 5 Nano), Mistral's own checkpoint as published
 #              (mistralai/NemoChonk-Nano-95B-A7B-Preview @8b1fcd46, 63.3 GB: routed experts MXFP4, FP8 layers
 #              rounded once at load, the rest BF16), read with no conversion and no extra files
-#   Engine:    QEngine 2.7.2 (bpx03), its Mistral 5 engine (src/models/mistral5, libqmistral5.so) in the author's
+#   Engine:    QEngine 2.7.3 (bpx03), its Mistral 5 engine (src/models/mistral5, libqmistral5.so) in the author's
 #              own image ghcr.io/bpx03/qengine (the :vision image: PyTorch for the image encoder)
-#   Topology:  Two 3090s, tensor parallel with QEngine's two-card build (build_mistral5_2, picked by itself when
-#              QE_GPUS lists two cards); the least-used routed experts of each layer stay in pinned host RAM and the
-#              cards read them over PCIe (upstream on 2.7.2: 28 % of them, 6.3 GiB a card), and those picked often
+#   Topology:  Two 3090s, tensor parallel (one library for one to four cards from QEngine 2.7.3, a two-card
+#              build before); the least-used routed experts of each layer stay in pinned host RAM and the
+#              cards read them over PCIe (29 % of them, 6.5 GiB a card, on 2.7.3), and those picked often
 #              change places with rarely picked ones on the cards while it serves (M5_PROMOTE, from 2.7.2);
 #              GPU-to-GPU P2P when the driver grants it (NVLink on the reference rig's pair), else through host memory
 #   Drafter:   MTP from the checkpoint's own MTP layer, up to 5 drafts a step chosen by the drafter's confidence
-#              (SPEC_N sets the most, 0 turns MTP off) + lookup drafts from the conversation (M5_LOOKUP)
+#              (SPEC_N sets the most, 0 turns all drafts off) + lookup drafts from the conversation (M5_LOOKUP)
 #   KV:        fp8_e4m3 with an E8M0 scale per 32 values, read in QEngine 2.6.0's source (src/models/mistral5/
 #              kernels/kv.cuh: a 528-byte K/V row per position and attention layer, against 1,024 in bf16, plus a
 #              132-byte row of index keys); the K/V rows lie in pinned host RAM, the index rows and a cache of
@@ -27,22 +27,23 @@
 #              are read from host RAM, and the text is not bit-identical to three cards (sums in another order;
 #              near-ties in the router). M5_KV=copy needs three cards. Upstream on two RTX 3090s with P2P
 #              (development builds of 2.7.2, fast mode, effort low via thinking off): club-3090 bench.sh 381 / 458 tok/s
-#              narrative / code; 8 / 32 conversations 814 / 962 tok/s in all. Booted here on QEngine 2.7.2 (2026-12-29, this compose, GPUs 0 and
-#              1, the NVLinked pair, 230 W): 145 of 512 routed experts per layer in pinned host RAM on each card (6.32
-#              GiB a card), the K/V rows in host RAM too, decode collectives over P2P; 23,834 MiB a card. bench.sh
-#              (thinking off, served as effort low) 332.42 / 389.57 tok/s narrative / code, TTFT 56 ms, prefill 9,224 /
-#              8,892 tok/s at 10K / 90K; verify-full 10 pass, 0 fail, 2 n/a (Genesis; no default thinking budget
-#              declared), MTP acceptance length 4.69, vision 4/4. On 2.6.2 (2026-12-23): 244.06 / 287.99, prefill 8,054
-#              / 7,978, 197 experts a layer in host RAM. Over the wire (both slugs, 2026-12-22): unset and medium are
+#              narrative / code; 8 / 32 conversations 814 / 962 tok/s in all. Booted here on QEngine 2.7.3 (2026-12-30,
+#              this compose, GPUs 0 and 1, the NVLinked pair, 230 W): 149 of 512 routed experts per layer in pinned
+#              host RAM on each card (6.49 GiB a card), the K/V rows in host RAM too, decode collectives over P2P;
+#              23,842 MiB a card. bench.sh (thinking off, served as effort low) 340.33 / 390.84 tok/s narrative / code,
+#              TTFT 57 ms, prefill 9,295 / 9,021 tok/s at 10K / 90K; verify-full 10 pass, 0 fail, 2 n/a (Genesis; no
+#              default thinking budget declared), MTP acceptance length 4.70, vision 4/4. On 2.7.2 (2026-12-29): 332.42
+#              / 389.57, 145 experts a layer in host RAM; on 2.6.2 (2026-12-23): 244.06 / 287.99, 197 experts. Over the wire (both slugs, 2026-12-22): unset and medium are
 #              high, none, minimal, low and enable_thinking false are low, xhigh and max are max, any other name is
 #              refused (400).
 #   Best for:  NemoChonk-Nano-95B-A7B on two cards with host RAM to spare, up to 32 conversations
 # ---------------------------------------------------------------------------
 # CPU-Offload-Host-RAM-GB: 38
-#   ⤷ MEASURED 2026-12-29 on QEngine 2.7.2: MemAvailable fell 33.7 GiB (36.1 GB) from 229.9 GiB idle to its low across
-#     bench.sh and verify-full, with the K/V pool filled to its last page (9.67 GB, pinned as conversations fill it);
-#     the host-resident experts are 13.6 GB of it (6.32 GiB a card), the server and the image encoder's 3.3 GB the
-#     rest. On 2.6.2 (2026-12-23), with the K/V rows on the cards, it fell 32.1 GB. Upstream recommends 48 GB or more.
+#   ⤷ 26.6 GB plus the K/V pool, MEASURED 2026-12-30 on QEngine 2.7.3: MemAvailable fell 26.6 GiB (28.6 GB) from 230.5
+#     GiB idle to its low across bench.sh and verify-full, with 2.0 GB of the pool pinned (it grows as conversations
+#     fill it). The full pool of 2,353,152 tokens is 11.2 GB, so 37.8 GB at the most. The host-resident experts are 13.9
+#     GB of it (6.49 GiB a card), the server and the image encoder's 3.3 GB the rest. On 2.7.2 (2026-12-29), with its
+#     smaller pool full (9.67 GB), it fell 36.1 GB. Upstream recommends 48 GB or more.
 #     The archive of idle conversations comes on top (QE_KV_ARCHIVE_GB: a third of the host RAM the
 #     engine's plan leaves, at least 128 GiB where that fits: 128 GiB here) and gives memory back when the
 #     host is short.
@@ -66,7 +67,7 @@
 #   REASONING_EFFORT  high (default, the model card's) | low | max: QE_REASONING_EFFORT, the default effort for
 #                     requests that send none; a request's own effort wins
 #   SPEC_N=<n>        --mtp-k, the most MTP drafts a step (QEngine's default for this model 5; the engine picks the
-#                     number below it); 0 = no MTP (lookup drafts stay on unless M5_LOOKUP=0)
+#                     number below it); 0 = no drafts of any kind (from QEngine 2.7.3; before, lookup drafts stayed on)
 #   VISION            1 (default) | 0: --vision 1 | 0, image input (OpenAI image_url, Anthropic image blocks)
 # The Mistral 5 engine's own settings, passed through when set (upstream docs/advanced.md → Mistral 5 Nano):
 #   M5_GDP            int8 (default, fast mode) | bf16 (the recurrent projections as published: ~20 % slower decode)
@@ -132,7 +133,7 @@
 # cache.
 services:
   qengine-nemochonk-nano-95b-a7b-dual:
-    image: ${QENGINE_IMAGE:-ghcr.io/bpx03/qengine@sha256:07906a2585cd2bd651828a83432b048a01a096487e362dc89adc6c1372299979}
+    image: ${QENGINE_IMAGE:-ghcr.io/bpx03/qengine@sha256:63267e63ef406d1bf6c740f025c95ad47e8231f08b96994133eb7ed83ba06db4}
     # qengine- is the container prefix our tooling discovers the engine by
     container_name: "${ESTATE_CONTAINER:-qengine-nemochonk-nano-95b-a7b-dual}"
     user: "0:${DOCKER_GID:-1000}"
@@ -161,7 +162,7 @@ services:
       # your own steering vectors (header: QE_VECTORS_DIR); QEngine's entrypoint loads /vectors when QE_STEERING is set
       - ${QE_VECTORS_DIR:-${CLUB3090_DATA_DIR:-../../../../../..}/qengine-vectors}:/vectors:ro
     environment:
-      # the cards as the container numbers them (device_ids above picks which); two cards load the two-card build
+      # the cards as the container numbers them (device_ids above picks which)
       - QE_GPUS=0,1
       - QE_PORT=8080
       - QE_MODEL=/app/models/mistral5
@@ -238,12 +239,12 @@ services:
         if [ -n "$${SPEC_N:-}" ]; then
           case "$$SPEC_N" in
             *[!0-9]*) echo "[spec] SPEC_N='$$SPEC_N' is not a non-negative integer." >&2
-                      echo "[spec] Fix: SPEC_N=<n> sets the most MTP drafts a step; SPEC_N=0 turns MTP off." >&2
+                      echo "[spec] Fix: SPEC_N=<n> sets the most MTP drafts a step; SPEC_N=0 turns drafts off." >&2
                       exit 1 ;;
           esac
           _args+=(--mtp-k "$$SPEC_N")
           if [ "$$SPEC_N" -eq 0 ]; then
-            echo "[spec] MTP OFF (SPEC_N=0); lookup drafts stay on unless M5_LOOKUP=0" >&2
+            echo "[spec] drafts OFF (SPEC_N=0), lookup drafts too: one token a step" >&2
           else
             echo "[spec] MTP ON, at most $$SPEC_N drafts a step (SPEC_N)" >&2
           fi

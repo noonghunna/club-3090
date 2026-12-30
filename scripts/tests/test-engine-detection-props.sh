@@ -89,10 +89,10 @@ check "QEngine, kind from owned_by -> fp8_e4m3" "fp8_e4m3 (QEngine's Qwen engine
   "$(kv "$QE" "python3 server/app.py --model /app/models/Qwen3.8-27B-INT4" "")"
 check "QEngine, kind from the caller -> fp8_e4m3" "fp8_e4m3 (QEngine's Qwen engines: their only KV format)" \
   "$(kv "$QE" "python3 server/app.py --model /app/models/Qwen3.8-27B-INT4" qengine)"
-# QEngine 1.6.0 added an Inkling-2-Mini engine whose K and V are bf16; every Inkling bench said fp8_e4m3
-# until the label asked which engine served. Its boot log says so first; with no log, the model folder.
-check "QEngine Inkling, no log -> bf16 from the model folder" \
-  "bf16 (QEngine's Inkling engine: its only KV format; source: the model folder in argv)" \
+# QEngine 1.6.0 added an Inkling-2-Mini engine whose K and V are bf16 (INT8 from 2.7.3); every Inkling bench said
+# fp8_e4m3 until the label asked which engine served. Its boot log says so first; with no log, the model folder.
+check "QEngine Inkling, no log -> both defaults, from the model folder" \
+  "int8 from QEngine 2.7.3, bf16 before (its Inkling engine's default; source: the model folder in argv)" \
   "$(kv "$QE" "python3 server/app.py --model /app/models/Inkling-2-Mini --served-name inkling-2-mini" qengine)"
 kvlog() {  # <port> <argv> <kind> <log file>
   bash -c 'source "$1/scripts/lib/capture.sh"; URL="http://127.0.0.1:$2"; CAP_LOG="$5"
@@ -103,15 +103,29 @@ printf '%s\n' "[ink] server pool: 2 slots, 124928 rows (7.26 GB free after the w
   > "$TMP/qe-inkling.log"
 printf '%s\n' "KV pool: 538624 tokens shared by 16 sequence slots (max context 262144)" > "$TMP/qe-qwen.log"
 cat "$TMP/qe-qwen.log" "$TMP/qe-inkling.log" > "$TMP/qe-both.log"
-check "QEngine Inkling, its boot log -> bf16, whatever the folder is called" \
-  "bf16 (QEngine's Inkling engine: its only KV format; source: boot log)" \
+check "QEngine Inkling up to 2.7.2, its boot log -> bf16, whatever the folder is called" \
+  "bf16 (QEngine's Inkling engine; source: boot log)" \
   "$(kvlog "$QE" "python3 server/app.py --model /app/models/m" qengine "$TMP/qe-inkling.log")"
 check "QEngine Qwen, its boot log -> fp8_e4m3" \
   "fp8_e4m3 (QEngine's Qwen engines: their only KV format; source: boot log)" \
   "$(kvlog "$QE" "python3 server/app.py --model /app/models/Inkling-2-Mini" qengine "$TMP/qe-qwen.log")"
 check "QEngine, a log with two boots -> the last boot's engine" \
-  "bf16 (QEngine's Inkling engine: its only KV format; source: boot log)" \
+  "bf16 (QEngine's Inkling engine; source: boot log)" \
   "$(kvlog "$QE" "python3 server/app.py --model /app/models/m" qengine "$TMP/qe-both.log")"
+# From 2.7.3 --kv-bits changes the format and three engines print the one they run (lines from real 2.7.3 starts;
+# mistral5's from its source): the label is that line's, not the engine's old default.
+ink273() { printf '%s\n' "[ink] K/V cache $1; 18752 bytes a token on this card (BF16 34880), the pool holds 229376 tokens. Sliding layers BF16" \
+  "inkling: K/V pool 229376 rows for 8 slots (every row that fits), context per conversation 229344 tokens, drafter on, 18.3 KB per row"; }
+ink273 "int8: 8 bits, a scale a row, rotated" > "$TMP/qe-ink-int8.log"
+ink273 "bf16: BF16, as the model computes it" > "$TMP/qe-ink-bf16.log"
+echo "[glimmer] K/V cache: window layers INT8, global layers 4 bits (GLIMMER_KV=8, the default)" > "$TMP/qe-glimmer.log"
+echo "mistral5: K/V cache with 8 bits (FP8, as published): 4752 bytes a token in all attention layers, and 1188 for the index keys (M5_KV_BITS)" > "$TMP/qe-m5.log"
+for row in "ink-int8|int8 (QEngine's Inkling engine; source: boot log)" "ink-bf16|bf16 (QEngine's Inkling engine; source: boot log)" \
+           "glimmer|window layers INT8, global layers 4 bits (QEngine's Glimmer engine; source: boot log)" \
+           "m5|8 bits (FP8, as published) (QEngine's Mistral 5 engine; source: boot log)"; do
+  check "QEngine 2.7.3, ${row%%|*}: the format its own start line names" "${row#*|}" \
+    "$(kvlog "$QE" "python3 server/app.py --model /app/models/m" qengine "$TMP/qe-${row%%|*}.log")"
+done
 # QEngine 2.5.0 added a DeepSeek-V4.1-Flash engine (libqdsv4) whose compressed K/V pool is bf16; its benches
 # said fp8_e4m3 (the Qwen label) because its boot log has neither line above. It prints "[dsv4] engine ready in".
 printf '%s\n' "[dsv4] engine ready in 54 s; context 262144" \

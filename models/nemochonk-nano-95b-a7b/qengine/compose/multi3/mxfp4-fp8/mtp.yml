@@ -3,12 +3,12 @@
 #   Model:     NemoChonk-Nano-95B-A7B (Mistral 5 Nano), Mistral's own checkpoint as published
 #              (mistralai/NemoChonk-Nano-95B-A7B-Preview @8b1fcd46, 63.3 GB: routed experts MXFP4, FP8 layers
 #              rounded once at load, the rest BF16), read with no conversion and no extra files
-#   Engine:    QEngine 2.7.2 (bpx03), its Mistral 5 engine (src/models/mistral5, libqmistral5.so) in the author's
+#   Engine:    QEngine 2.7.3 (bpx03), its Mistral 5 engine (src/models/mistral5, libqmistral5.so) in the author's
 #              own image ghcr.io/bpx03/qengine (the :vision image: PyTorch for the image encoder)
 #   Topology:  Three 3090s, tensor parallel, every expert in VRAM; GPU-to-GPU P2P when the driver grants it, else
 #              through host memory (same text, slower)
 #   Drafter:   MTP from the checkpoint's own MTP layer, up to 5 drafts a step chosen by the drafter's confidence
-#              (SPEC_N sets the most, 0 turns MTP off) + lookup drafts from the conversation (M5_LOOKUP)
+#              (SPEC_N sets the most, 0 turns all drafts off) + lookup drafts from the conversation (M5_LOOKUP)
 #   KV:        fp8_e4m3 with an E8M0 scale per 32 values, read in QEngine 2.6.0's source (src/models/mistral5/
 #              kernels/kv.cuh: a 528-byte K/V row per position and attention layer, against 1,024 in bf16, plus a
 #              132-byte row of index keys), split by position over the cards (M5_KV=split)
@@ -62,7 +62,7 @@
 #   REASONING_EFFORT  high (default, the model card's) | low | max: QE_REASONING_EFFORT, the default effort for
 #                     requests that send none; a request's own effort wins
 #   SPEC_N=<n>        --mtp-k, the most MTP drafts a step (QEngine's default for this model 5; the engine picks the
-#                     number below it); 0 = no MTP (lookup drafts stay on unless M5_LOOKUP=0)
+#                     number below it); 0 = no drafts of any kind (from QEngine 2.7.3; before, lookup drafts stayed on)
 #   VISION            1 (default) | 0: --vision 1 | 0, image input (OpenAI image_url, Anthropic image blocks)
 # The Mistral 5 engine's own settings, passed through when set (upstream docs/advanced.md → Mistral 5 Nano):
 #   M5_GDP            int8 (default, fast mode) | bf16 (the recurrent projections as published: ~20 % slower decode)
@@ -125,7 +125,7 @@
 # cache.
 services:
   qengine-nemochonk-nano-95b-a7b-multi3:
-    image: ${QENGINE_IMAGE:-ghcr.io/bpx03/qengine@sha256:07906a2585cd2bd651828a83432b048a01a096487e362dc89adc6c1372299979}
+    image: ${QENGINE_IMAGE:-ghcr.io/bpx03/qengine@sha256:63267e63ef406d1bf6c740f025c95ad47e8231f08b96994133eb7ed83ba06db4}
     # qengine- is the container prefix our tooling discovers the engine by
     container_name: "${ESTATE_CONTAINER:-qengine-nemochonk-nano-95b-a7b-multi3}"
     user: "0:${DOCKER_GID:-1000}"
@@ -230,12 +230,12 @@ services:
         if [ -n "$${SPEC_N:-}" ]; then
           case "$$SPEC_N" in
             *[!0-9]*) echo "[spec] SPEC_N='$$SPEC_N' is not a non-negative integer." >&2
-                      echo "[spec] Fix: SPEC_N=<n> sets the most MTP drafts a step; SPEC_N=0 turns MTP off." >&2
+                      echo "[spec] Fix: SPEC_N=<n> sets the most MTP drafts a step; SPEC_N=0 turns drafts off." >&2
                       exit 1 ;;
           esac
           _args+=(--mtp-k "$$SPEC_N")
           if [ "$$SPEC_N" -eq 0 ]; then
-            echo "[spec] MTP OFF (SPEC_N=0); lookup drafts stay on unless M5_LOOKUP=0" >&2
+            echo "[spec] drafts OFF (SPEC_N=0), lookup drafts too: one token a step" >&2
           else
             echo "[spec] MTP ON, at most $$SPEC_N drafts a step (SPEC_N)" >&2
           fi
