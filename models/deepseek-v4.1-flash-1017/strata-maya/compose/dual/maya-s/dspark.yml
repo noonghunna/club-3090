@@ -11,7 +11,7 @@
 #              an expert pool of whole experts. No NCCL, no P2P needed. MAYA_TP=2 (tensor parallel) is an option;
 #              the contributor's NVLink measurements of it are below the header
 #   Drafter:   DSpark: peasantsmith's dspark (Maya-S's own drafter, 8.0 GB)
-#   KV:        fp16 latent cache (maya-ds4 has no other)
+#   KV:        FP4, the sliding window FP8 (maya-ds4 has no other)
 #   Vision:    no (the image never fetches DeepSeek's vision tower: --vision off)
 #   Max ctx:   65536 (the slug default; 262144 booted and ran on the NVLink rig below with no measurable cost)
 #   Genesis:   N/A — Genesis is Qwen3-Next-specific

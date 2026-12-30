@@ -1430,7 +1430,7 @@ baselines:
 
   strata-maya/deepseek41-flash-1214-single-maya-xs:
     # 2026-12-22 — the compose's defaults on its SECOND start through switch.sh on the pinned v1.2.35 image (GPU0, 230 W,
-    # fp16 latent KV, DSpark drafting, vision on, 262144; ready 56 s). bench.sh first, then verify-full.sh on the same
+    # FP4 KV, DSpark drafting, vision on, 262144; ready 56 s). bench.sh first, then verify-full.sh on the same
     # boot (9 pass, 0 fail, 2 n/a: Genesis, the thinking-budget counters; vision 4/4). bench sends effort none, which
     # maya-ds4 answers in chat mode. 1,941 of 15,744 routed experts in VRAM, 13,803 (98.5 GB) pinned in RAM; 23,878 MiB
     # peak. Decode-class means; wall 43.33 / 49.22 (CV 2.1 / 3.1%); MemAvailable fell 100.7 GiB. The first start
@@ -1451,7 +1451,7 @@ baselines:
 
   strata-maya/deepseek41-flash-1214-dual-maya-xs:
     # 2026-12-21 — the compose's defaults on its own boot through switch.sh on the pinned v1.2.35 image (GPU0 + GPU1,
-    # the NVLinked pair, 230 W, fp16 latent KV, DSpark drafting, vision on, 262144; ready 56 s). bench.sh first, then
+    # the NVLinked pair, 230 W, FP4 KV, DSpark drafting, vision on, 262144; ready 56 s). bench.sh first, then
     # verify-full.sh on the same boot (9 pass, 0 fail, 2 n/a: Genesis, the thinking-budget counters; vision 4/4).
     # bench sends effort none, which maya-ds4 answers in chat mode. Layer split; 5,212 of 15,744 routed experts in
     # VRAM, 10,532 (75.3 GB) pinned in RAM; 47,502 MiB peak over both cards. Decode-class means; wall 53.25 / 68.63
@@ -1470,7 +1470,7 @@ baselines:
 
   strata-maya/deepseek41-flash-1214-multi4-maya-xs:
     # 2026-12-21 — the compose's defaults on its own boot through switch.sh on the pinned v1.2.35 image (four cards,
-    # 230 W, fp16 latent KV, DSpark drafting, vision on, 262144; ready 56 s). bench.sh first, then verify-full.sh on
+    # 230 W, FP4 KV, DSpark drafting, vision on, 262144; ready 56 s). bench.sh first, then verify-full.sh on
     # the same boot (9 pass, 0 fail, 2 n/a: Genesis, the thinking-budget counters; vision 4/4). bench sends effort
     # none, which maya-ds4 answers in chat mode. Layer split over four; 11,295 of 15,744 routed experts in VRAM,
     # 4,449 (31.8 GB) pinned in RAM; 94,758 MiB peak over the four. Decode-class means; wall 55.39 / 76.87 (CV 3.9 /
@@ -1489,7 +1489,7 @@ baselines:
 
   strata-maya/deepseek41-flash-1214-single-maya-s:
     # 2026-12-22 — the compose's defaults on its SECOND start through switch.sh on the pinned v1.2.35 image (GPU0, 230 W,
-    # fp16 latent KV, DSpark drafting, vision on, 262144; ready 72 s). bench.sh first, then verify-full.sh on the same
+    # FP4 KV, DSpark drafting, vision on, 262144; ready 72 s). bench.sh first, then verify-full.sh on the same
     # boot (9 pass, 0 fail, 2 n/a: Genesis, the thinking-budget counters; vision 4/4). bench sends effort none, which
     # maya-ds4 answers in chat mode. 1,370 of 15,744 routed experts in VRAM, 14,374 (131.1 GB) pinned in RAM; 23,878 MiB
     # peak. Decode-class means; wall 40.05 / 45.85 (CV 1.9 / 1.5%); MemAvailable fell 117.8 GiB. The first start
@@ -1509,7 +1509,7 @@ baselines:
 
   strata-maya/deepseek41-flash-1214-dual-maya-s:
     # 2026-12-22 — the compose's defaults on its own boot through switch.sh on the pinned v1.2.35 image (GPU0 + GPU1,
-    # the NVLinked pair, 230 W, fp16 latent KV, DSpark drafting, vision on, 262144; ready 64 s). bench.sh first, then
+    # the NVLinked pair, 230 W, FP4 KV, DSpark drafting, vision on, 262144; ready 64 s). bench.sh first, then
     # verify-full.sh on the same container once the engine was back up (9 pass, 0 fail, 2 n/a: Genesis, the
     # thinking-budget counters; vision 4/4). Layer split; 3,926 of 15,744 routed experts in VRAM, 11,818 (107.8 GB)
     # pinned in RAM; 47,628 MiB peak over both cards. Decode-class means; wall 54.96 / 70.64 (CV 1.6 / 4.0%);
@@ -1532,7 +1532,7 @@ baselines:
 
   strata-maya/deepseek41-flash-1214-multi4-maya-s:
     # 2026-12-21 — the compose's defaults on its own boot through switch.sh on the pinned v1.2.35 image (four cards,
-    # 230 W, fp16 latent KV, DSpark drafting, vision on, 262144; ready 68 s). bench.sh first, then verify-full.sh on
+    # 230 W, FP4 KV, DSpark drafting, vision on, 262144; ready 68 s). bench.sh first, then verify-full.sh on
     # the same boot (9 pass, 0 fail, 2 n/a: Genesis, the thinking-budget counters; vision 4/4). bench sends effort
     # none, which maya-ds4 answers in chat mode. Layer split over four; 9,025 of 15,744 routed experts in VRAM, 6,719
     # (61.3 GB) pinned in RAM; 94,986 MiB peak over the four. Decode-class means; wall 59.35 / 79.30 (CV 3.3 / 2.8%);
@@ -1551,7 +1551,7 @@ baselines:
 
   strata-maya/deepseek41-flash-1214-single-maya-m:
     # 2026-12-22 — the compose's defaults on its SECOND start through switch.sh on the pinned v1.2.35 image (GPU0, 230 W,
-    # fp16 latent KV, DSpark drafting, vision on, 262144; ready 80 s). bench.sh first, then verify-full.sh on the same
+    # FP4 KV, DSpark drafting, vision on, 262144; ready 80 s). bench.sh first, then verify-full.sh on the same
     # boot (9 pass, 0 fail, 2 n/a: Genesis, the thinking-budget counters; vision 4/4). bench sends effort none, which
     # maya-ds4 answers in chat mode. 1,229 of 15,744 routed experts in VRAM, 14,515 (153.8 GB) pinned in RAM; 23,920 MiB
     # peak. Decode-class means; wall 38.06 / 42.85 (CV 1.8 / 2.0%); MemAvailable fell 153.1 GiB (the declared host RAM).
@@ -1571,7 +1571,7 @@ baselines:
 
   strata-maya/deepseek41-flash-1214-dual-maya-m:
     # 2026-12-22 — the compose's defaults on its own boot through switch.sh on the pinned v1.2.35 image (GPU0 + GPU1,
-    # the NVLinked pair, 230 W, fp16 latent KV, DSpark drafting, vision on, 262144; ready 76 s). bench.sh first, then
+    # the NVLinked pair, 230 W, FP4 KV, DSpark drafting, vision on, 262144; ready 76 s). bench.sh first, then
     # verify-full.sh on the same container once the engine was back up (9 pass, 0 fail, 2 n/a: Genesis, the
     # thinking-budget counters; vision 4/4). Layer split; 3,432 of 15,744 routed experts in VRAM, 12,312 (130.5 GB)
     # pinned in RAM; 47,760 MiB peak over both cards. Decode-class means; wall 50.95 / 66.32 (CV 2.2 / 4.3%);
@@ -1593,7 +1593,7 @@ baselines:
 
   strata-maya/deepseek41-flash-1214-multi4-maya-m:
     # 2026-12-22 — the compose's defaults on its own boot through switch.sh on the pinned v1.2.35 image (four cards,
-    # 230 W, fp16 latent KV, DSpark drafting, vision on, 262144; ready 80 s). bench.sh first, then verify-full.sh on
+    # 230 W, FP4 KV, DSpark drafting, vision on, 262144; ready 80 s). bench.sh first, then verify-full.sh on
     # the same container (9 pass, 0 fail, 2 n/a: Genesis, the thinking-budget counters; vision 4/4). Layer split over
     # four; 7,825 of 15,744 routed experts in VRAM, 7,919 (83.9 GB) pinned in RAM; 95,276 MiB peak over the four.
     # Decode-class means; wall 56.68 / 79.35 (CV 3.8 / 2.4%); MemAvailable fell 101.3 GiB. ⚠️ No 90K figure: bench's

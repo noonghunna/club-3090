@@ -38,7 +38,7 @@ gone at the next boot. Maya's serve/server.py (the strata-maya-club3090 image, v
   CONTEXT                args: --max-context   KV capacity, a whole number >= 4096. Unset: the entrypoint's default;
                                                ds1214_prepare.py writes it, this file only checks it
 
-KV is not one of them: maya-ds4 has no --kv (its latent cache is fp16). Nor SPEC_N: DSpark's block length comes from
+KV is not one of them: maya-ds4 has no --kv (its cache is always FP4). Nor SPEC_N: DSpark's block length comes from
 the pack's geometry (ds4.txt dspark_block_size), and maya-ds4 has no depth flag.
 
 A new setting here needs its key's evidence in scripts/lib/profiles/engine-config-reads.json (where the pinned

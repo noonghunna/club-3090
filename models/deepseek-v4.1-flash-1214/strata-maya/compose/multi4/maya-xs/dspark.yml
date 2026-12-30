@@ -13,7 +13,7 @@
 #              pool of whole experts); the rest are computed on the CPU from RAM. No NCCL, no P2P needed
 #   Drafter:   DSpark: peasantsmith's 1214 dspark-xs2 (the drafter Maya's manifest gives every 1214 quant, 4.25 GB;
 #              draft block 5)
-#   KV:        fp16 latent cache (maya-ds4 has no other)
+#   KV:        FP4, the sliding window FP8 (maya-ds4 has no other)
 #   Vision:    yes (DeepSeek's BF16 tower, from Maya's repo: the pack takes it with --vision; its weights stay in
 #              RAM, about 320 MB of VRAM while a picture is read)
 #   Max ctx:   262144 (Maya's setup recommends 256K for DeepSeek wherever VRAM + RAM hold the model; the model

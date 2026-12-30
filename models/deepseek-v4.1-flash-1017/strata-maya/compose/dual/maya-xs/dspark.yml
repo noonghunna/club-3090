@@ -10,7 +10,7 @@
 #   Topology:  Dual 3090, layer split (--tp 1 on two GPUs): each card holds its own layers' dense part and an
 #              expert pool of whole experts. No NCCL, no P2P needed
 #   Drafter:   DSpark: peasantsmith's dspark-xs2 (this quant's own 2-bit drafter, 4.25 GB; draft block 5)
-#   KV:        fp16 latent cache (maya-ds4 has no other)
+#   KV:        FP4, the sliding window FP8 (maya-ds4 has no other)
 #   Vision:    no (the image never fetches DeepSeek's vision tower: --vision off)
 #   Max ctx:   262144 (Maya's setup recommends 256K for DeepSeek wherever VRAM + RAM hold the model, as here;
 #              on the ISTA sibling, the same engine and KV, 256K over 64K cost the two pools 21 experts and
