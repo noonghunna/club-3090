@@ -88,12 +88,15 @@ ARG = re.compile(
 FLAG_ARG = re.compile(r"--variant\s+([A-Za-z0-9][\w./-]*)")
 # A trailing :tag means it's a container image, never a slug.
 IMAGEISH = re.compile(r"^\S+:[\w.-]+$")
+# These save, remove or show a slug's settings and launch nothing, so they need no --force.
+SETTINGS_CALL = re.compile(r"switch\.sh\s+--(?:set|unset|explain)\s+[\w./-]+")
 
 def check_line(rel, lineno, line, sink, counters):
     """Classify one line. Appends problems to `sink`. Pure — used by the self-test."""
     if "switch.sh" not in line and "launch.sh" not in line:
         return
     has_force = "--force" in line or "FORCE=1" in line
+    launches = SETTINGS_CALL.sub("", line)
 
     cands = set()
     for m in ARG.finditer(line):
@@ -132,12 +135,12 @@ def check_line(rel, lineno, line, sink, counters):
             continue
 
         status = entry.get("status", "production")
-        if status not in FUNCTIONAL_STATUSES and not has_force:
+        if status not in FUNCTIONAL_STATUSES and not has_force and tok in launches:
             sink.append(
                 f"{rel}:{lineno}: `{tok}` is status={status} (non-functional) "
                 f"but the command has no --force — it will be refused"
             )
-        elif status not in FUNCTIONAL_STATUSES:
+        elif status not in FUNCTIONAL_STATUSES and has_force:
             counters["force_ok"] += 1
 
 
@@ -162,11 +165,15 @@ CASES = [
      "VLLM_IMAGE=vllm/vllm-openai:latest bash scripts/launch.sh --variant " + str(_prod),      False),
     ("slug in prose beside a call",
      "The retired `llamacpp/mtp` is listed by `bash scripts/switch.sh --list`.",               False),
+    ("--set on an absent slug",     "bash scripts/switch.sh --set vllm/does-not-exist A=1",    True),
 ]
 if _dep:
     CASES += [
         ("deprecated, no --force",  f"bash scripts/switch.sh {_dep}",                          True),
         ("deprecated with --force", f"bash scripts/switch.sh --force {_dep}",                  False),
+        ("--set launches nothing",  f"bash scripts/switch.sh --set {_dep} STEERING=x",         False),
+        ("--unset, --explain",      f"switch.sh --unset {_dep} A; switch.sh --explain {_dep}", False),
+        ("--set, then a launch",    f"switch.sh --set {_dep} A=1 && switch.sh {_dep}",         True),
     ]
 
 _self_fail = []
