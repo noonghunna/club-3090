@@ -332,6 +332,11 @@ out="$(bash scripts/steering.sh get gemma-4-31b 2>&1)"; rc=$?
 
 # ── the folder: next to the weights, the same one for the tool and for every compose ──
 echo "[8] the vectors folder"
+# The launch check and weights.sh read a compose's ${MODEL_DIR} mounts as its weights. An optional
+# folder among them would refuse every launch, and offer the vectors up for deletion.
+paths="$(source scripts/preflight.sh >/dev/null 2>&1; for c in models/*/qengine/compose/*/*/*.yml; do preflight_compose_weight_paths "$c" 2>/dev/null | sed "s#^#$c\t#"; done)"
+[[ "$paths" != *vectors* ]] && ok "it isn't taken for weights" || bad "read as weights: $(command grep -m1 vectors <<<"$paths")"
+[[ "$(cut -f1 <<<"$paths" | sort -u | wc -l)" == "$(ls models/*/qengine/compose/*/*/*.yml | wc -l)" ]] && ok "control: every compose's real weights are still read" || bad "a compose without weights paths: $paths"
 HAVE_COMPOSE=0; docker compose version >/dev/null 2>&1 && HAVE_COMPOSE=1
 HAVE_COMPOSE=$HAVE_COMPOSE python3 - "$ROOT" "$T/folder" <<'PY' || fail=1
 import contextlib, io, os, subprocess, sys

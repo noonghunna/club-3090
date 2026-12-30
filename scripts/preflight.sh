@@ -1515,8 +1515,9 @@ preflight_compose_weight_paths() {
     [[ -n "$path" ]] || continue
     printf 'volume\t%s\n' "$path"
   # Comment lines are skipped, as in the vLLM extractor above: a compose header
-  # that MENTIONS `${MODEL_DIR}/sub` was otherwise checked as a mount.
-  done < <(command grep -hv '^[[:space:]]*#' "${compose_files[@]}" 2>/dev/null | command grep -oE '\$\{MODEL_DIR[^}]*\}/[^"[:space:]]+' || true)
+  # that MENTIONS `${MODEL_DIR}/sub` was otherwise checked as a mount. So is QEngine's
+  # /vectors mount: optional steering vectors that sit next to the weights but aren't weights.
+  done < <(command grep -hvE '^[[:space:]]*#|:/vectors:ro[[:space:]]*$' "${compose_files[@]}" 2>/dev/null | command grep -oE '\$\{MODEL_DIR[^}]*\}/[^"[:space:]]+' || true)
 
   # bucko-vllm mounts the whole ${MODEL_DIR} at /models and names the model (and
   # the Swift slug's drafter) as bare exec-form `command:` arguments, with no flag,
