@@ -873,7 +873,7 @@ echo "Model dir:    ${MODEL_DIR}"
 # ---------- Steering vector (WITH_STEERING=1) ----------
 # Before the model, so a model without one says so now and not after 100 GB.
 if [[ "${WITH_STEERING:-0}" == "1" ]]; then
-  bash "${ROOT_DIR}/scripts/steering.sh" get "${SETUP_SLUG:-${MODEL_NAME}}" || exit 1
+  MODEL_DIR="${MODEL_DIR}" bash "${ROOT_DIR}/scripts/steering.sh" get "${SETUP_SLUG:-${MODEL_NAME}}" || exit 1
 fi
 
 # ---------- Model download ----------
@@ -1365,7 +1365,7 @@ if [[ "${WITH_STEERING:-0}" != "1" ]]; then
       read -rp "[steering] Download it too? [y/N] " _reply || _reply=""
     fi
     if [[ "${_reply}" == [yY]* ]]; then
-      if bash "${ROOT_DIR}/scripts/steering.sh" get "${_vec}"; then
+      if MODEL_DIR="${MODEL_DIR}" bash "${ROOT_DIR}/scripts/steering.sh" get "${_vec}"; then
         echo "[steering] Turn it on with: bash scripts/switch.sh --set ${SETUP_SLUG:-<slug>} STEERING=${_vec}"
       else
         echo "[steering] WARN: the vector is missing; the model itself is complete." >&2
@@ -1373,7 +1373,7 @@ if [[ "${WITH_STEERING:-0}" != "1" ]]; then
     else
       echo "[steering] Optional, any time: bash scripts/steering.sh get ${_vec}   (${_vec_effect,,}, ${_vec_size})"
     fi
-  done 3< <(python3 "${ROOT_DIR}/scripts/lib/steering.py" offer "${MODEL_NAME}" --slug "${SETUP_SLUG}" --weights "${PRIMARY_WEIGHT_KEY}" || true)
+  done 3< <(MODEL_DIR="${MODEL_DIR}" python3 "${ROOT_DIR}/scripts/lib/steering.py" offer "${MODEL_NAME}" --slug "${SETUP_SLUG}" --weights "${PRIMARY_WEIGHT_KEY}" || true)
   echo ""
 fi
 

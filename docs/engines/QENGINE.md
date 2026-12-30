@@ -508,8 +508,9 @@ bash scripts/steering.sh remove qwen4-35b-a3b-refusal
 
 `get` checks the file against its recorded sha256 and writes the two files QEngine needs, `<name>.gguf` and
 `<name>.json` (the publishers ship no `.json`, and some files lack a header field QEngine insists on; the vector's
-numbers stay as published). They go to `~/.local/share/club-3090/qengine-vectors/` (`QE_VECTORS_DIR` moves it),
-which every QEngine compose mounts at `/vectors`. The list is `scripts/lib/profiles/steering-vectors.json`.
+numbers stay as published). They go next to the weights, to `$MODEL_DIR/qengine-vectors/` (`QE_VECTORS_DIR` moves it),
+which every QEngine compose mounts at `/vectors`. Until 2026-12-30 that was `~/.local/share/club-3090/qengine-vectors/`:
+files you left there are no longer loaded, and the launch and `list` print the command that moves them. The list is `scripts/lib/profiles/steering-vectors.json`.
 
 **Turning it on.** `STEERING` is a launch setting like the others: saved for a slug, or given for one launch, and used
 from the next launch.

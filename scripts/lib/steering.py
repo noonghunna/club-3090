@@ -7,8 +7,8 @@ serves (docs/engines/QENGINE.md → Activation steering). The published ones in
 nothing here downloads or turns one on by itself, except a launch whose own saved
 setting already names the vector.
 
-THE FOLDER   ``<data dir>/qengine-vectors`` (``QE_VECTORS_DIR`` moves it), mounted by every
-QEngine compose at /vectors. One vector is two files, ``<name>.gguf`` and the
+THE FOLDER   ``$MODEL_DIR/qengine-vectors``, next to the weights (``QE_VECTORS_DIR`` moves it),
+mounted by every QEngine compose at /vectors. One vector is two files, ``<name>.gguf`` and the
 ``<name>.json`` description QEngine requires. A vector from the catalogue and one you
 put there yourself sit side by side; ours carry a ``club3090`` key in the .json, and
 nothing here ever overwrites or deletes a file without it.
@@ -133,20 +133,44 @@ def catalogue_problems(cat: dict) -> list[str]:
 
 
 # ── the folder ────────────────────────────────────────────────────────────────
+def _with_saved(env, root) -> dict:
+    """`env` plus the saved settings behind the folder. The shell wins, even when empty, as in a launch."""
+    env = dict(os.environ if env is None else env)
+    keys = {k: env[k] for k in ("CLUB3090_CONFIG_DIR", "XDG_CONFIG_HOME", "HOME") if k in env}
+    try:
+        files = club_config.resolve(root, keys)
+    except Exception:                                            # noqa: BLE001 — an unreadable file: the defaults
+        files = {}
+    for key in ("QE_VECTORS_DIR", "MODEL_DIR", "CLUB3090_DATA_DIR"):
+        if key not in env and files.get(key, ("", ""))[1]:
+            env[key] = files[key][1]
+    return env
+
+
 def vectors_dir(env=None, root=ROOT) -> Path:
-    """Where the vectors live: QE_VECTORS_DIR (shell, then saved settings), else the data dir."""
-    env = os.environ if env is None else env
-    val = env.get("QE_VECTORS_DIR") or ""
-    if not val:
-        keys = {k: env[k] for k in ("CLUB3090_CONFIG_DIR", "XDG_CONFIG_HOME", "HOME") if k in env}
-        try:
-            files = club_config.resolve(root, keys)
-        except Exception:                                        # noqa: BLE001 — an unreadable file: the default
-            files = {}
-        val = files.get("QE_VECTORS_DIR", ("", ""))[1]
-        if not val and "CLUB3090_DATA_DIR" not in env and files.get("CLUB3090_DATA_DIR", ("", ""))[1]:
-            env = {**env, "CLUB3090_DATA_DIR": files["CLUB3090_DATA_DIR"][1]}
-    return Path(val) if val else club_config.data_dir(env) / "qengine-vectors"
+    """Where the vectors live, the way every QEngine compose mounts it: QE_VECTORS_DIR, else
+    qengine-vectors in the models folder (MODEL_DIR, else the checkout's models-cache/)."""
+    env = _with_saved(env, root)
+    if env.get("QE_VECTORS_DIR"):
+        return Path(env["QE_VECTORS_DIR"])
+    return Path(os.path.abspath(env.get("MODEL_DIR") or Path(root) / "models-cache")) / "qengine-vectors"
+
+
+def left_behind(env=None, root=ROOT) -> str:
+    """"" or one line: vectors in <data dir>/qengine-vectors, the default until 2026-12-30, that
+    are missing from the folder in use. We never move them: they may be the user's own."""
+    env = _with_saved(env, root)
+    if env.get("QE_VECTORS_DIR"):
+        return ""
+    old, new = club_config.data_dir(env) / "qengine-vectors", vectors_dir(env, root)
+    try:
+        names = sorted(p.stem for p in old.glob("*.gguf") if not (new / p.name).exists())
+    except OSError:
+        return ""
+    if not names or os.path.realpath(old) == os.path.realpath(new):
+        return ""
+    return (f"{_listing(names)}: still in {old}, which is no longer used (vectors now live in the models folder). "
+            f"Move: mkdir -p '{new}' && mv -n '{old}'/*.gguf '{old}'/*.json '{new}'/")
 
 
 def _sidecar(d: Path, name: str) -> tuple[Path, dict | None]:
@@ -518,7 +542,9 @@ def value_error(value: str, model: str, slug_text: str = "", slug: str = "", env
     gguf = d / f"{name}.gguf"
     if not gguf.is_file():
         fits = [x.name for x in for_model(model, d, cat)]
-        return f"there is no vector '{name}' in {d} or in the catalogue (for {model}: {_listing(fits)})"
+        old = left_behind(env, root)
+        return (f"there is no vector '{name}' in {d} or in the catalogue (for {model}: {_listing(fits)})"
+                + (f". {old}" if old else ""))
     side_path, side = _sidecar(d, name)
     try:
         raw = gguf.read_bytes()
@@ -616,7 +642,8 @@ def get(name: str, env=None, root=ROOT, cat: dict | None = None) -> tuple[bool, 
         _write(d / f"{name}.gguf", raw)
         _write(d / f"{name}.json", (json.dumps(side, indent=1, ensure_ascii=False) + "\n").encode("utf-8"))
     except OSError as exc:
-        fix = f" Fix: sudo chown \"$(id -u):$(id -g)\" {d}" if d.is_dir() and not os.access(d, os.W_OK) else ""
+        fix = (f" Fix: sudo chown \"$(id -u):$(id -g)\" {d}" if d.is_dir() and not os.access(d, os.W_OK)
+               else " Keep vectors elsewhere: bash scripts/settings.sh set QE_VECTORS_DIR=<folder>")
         raise SteeringError(f"cannot write to {d}: {exc.strerror}.{fix}") from None
     return True, f"{name} downloaded to {d}"
 
@@ -698,6 +725,9 @@ def cmd_list(a) -> int:
     if any(v.warning for vs in rows.values() for v in vs):
         print("\nA refusal-removal vector takes out a safety behaviour: you are responsible for what the model writes with it on.")
     print(f"\nFolder: {vectors_dir(root=a.root)}")
+    old = left_behind(root=a.root)
+    if old:
+        print(f"Not used: {old}")
     print("Turn one on:  bash scripts/switch.sh --set <slug> STEERING=<name>      off:  STEERING=off")
     return 0
 

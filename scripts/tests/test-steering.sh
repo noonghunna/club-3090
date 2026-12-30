@@ -327,4 +327,90 @@ offer() { QE_VECTORS_DIR="$T/none" python3 scripts/lib/steering.py offer "$@"; }
 out="$(bash scripts/steering.sh get gemma-4-31b 2>&1)"; rc=$?
 [[ $rc -ne 0 && "$out" == *"neither a slug nor a model"* ]] && ok "WITH_STEERING=1 on a model without one stops with a reason" || bad "gemma: rc=$rc $out"
 
+[[ "$(command grep -c 'steering\.\(sh" get\|py" offer\)' scripts/setup.sh)" == 3 && "$(command grep -c 'MODEL_DIR="${MODEL_DIR}" .*steering\.\(sh" get\|py" offer\)' scripts/setup.sh)" == 3 ]] \
+  && ok "each call gets the models folder picked at the prompt, saved or not" || bad "setup.sh calls steering without its MODEL_DIR"
+
+# ── the folder: next to the weights, the same one for the tool and for every compose ──
+echo "[8] the vectors folder"
+HAVE_COMPOSE=0; docker compose version >/dev/null 2>&1 && HAVE_COMPOSE=1
+HAVE_COMPOSE=$HAVE_COMPOSE python3 - "$ROOT" "$T/folder" <<'PY' || fail=1
+import contextlib, io, os, subprocess, sys
+from pathlib import Path
+ROOT, T = Path(sys.argv[1]), Path(sys.argv[2])
+sys.path.insert(0, str(ROOT))
+from scripts.lib import club_config, engine_cache as ec, steering as st
+failed = False
+def check(cond, msg, got=""):
+    global failed
+    print(f"  ✓ {msg}" if cond else f"  ✗ {msg}: {got}", file=sys.stdout if cond else sys.stderr)
+    failed |= not cond
+(T / "cfg").mkdir(parents=True); (T / "models").mkdir()
+LINE = "- ${QE_VECTORS_DIR:-${MODEL_DIR:-../../../../../../models-cache}/qengine-vectors}:/vectors:ro"
+composes = sorted((ROOT / "models").glob("*/qengine/compose/*/*/*.yml"))
+drift = [str(c.relative_to(ROOT)) for c in composes if c.read_text(encoding="utf-8").count(LINE) != 1]
+check(len(composes) >= 20 and not drift, f"all {len(composes)} QEngine composes mount it the same way", drift)
+
+base = {"HOME": str(T), "PATH": os.environ["PATH"], "CLUB3090_CONFIG_DIR": str(T / "cfg"), "CLUB3090_DATA_DIR": str(T / "data")}
+compose = ROOT / "models/qwen3.8-27b/qengine/compose/dual/redhat-int4/mtp.yml"
+have = os.environ["HAVE_COMPOSE"] == "1"
+if not have:
+    print("  - SKIP: no docker compose here, so only the tool's half is checked")
+def saved(**kv):
+    (T / "cfg/club3090.env").write_text("".join(f"{k}={v}\n" for k, v in kv.items()), encoding="utf-8")
+def launch_env(env):
+    env = {**base, **env}; club_config.load(ROOT, env, warn=False); return env
+M, V = str(T / "models"), str(T / "mine")
+for what, files, shell, want in (
+        ("nothing set", {}, {}, ROOT / "models-cache/qengine-vectors"),
+        ("MODEL_DIR in the shell", {}, {"MODEL_DIR": M}, T / "models/qengine-vectors"),
+        ("a saved MODEL_DIR", {"MODEL_DIR": M}, {}, T / "models/qengine-vectors"),
+        ("QE_VECTORS_DIR over MODEL_DIR", {"MODEL_DIR": M, "QE_VECTORS_DIR": V}, {}, T / "mine"),
+        ("an empty QE_VECTORS_DIR in the shell over a saved one", {"MODEL_DIR": M, "QE_VECTORS_DIR": V}, {"QE_VECTORS_DIR": ""}, T / "models/qengine-vectors")):
+    saved(**files)
+    tool = st.vectors_dir({**base, **shell}, ROOT)
+    mount = ec.vectors_source(ec.render([compose], ["docker", "compose"], launch_env(shell))) if have else want
+    check(tool == mount == want, f"{what}: the tool and the container use {'the same folder' if have else 'the folder expected'}", (tool, mount, want))
+
+def prepare(**env):
+    err = io.StringIO()
+    with contextlib.redirect_stderr(err):
+        out = ec.prepare([compose], env=launch_env(env), docker_cmd=("false",), pull=False, repo_root=ROOT)
+    return out, err.getvalue()
+saved(); new, old = T / "models/qengine-vectors", T / "data/qengine-vectors"
+if have:
+    out, err = prepare(MODEL_DIR=M)
+    check(new.is_dir() and new.stat().st_uid == os.getuid() and "QE_VECTORS_DIR" not in out and "[steering]" not in err,
+          "a launch creates it as you, and says nothing about it", (out, err))
+    prepare(MODEL_DIR=str(T / "unmounted"))
+    check(not (T / "unmounted").exists(), "but never the models folder itself: the disk may not be mounted")
+    ro = T / "ro"; ro.mkdir(); ro.chmod(0o555)
+    if os.getuid():
+        out, err = prepare(MODEL_DIR=str(ro))
+        check(out.get("QE_VECTORS_DIR") == str(old) and old.is_dir() and "couldn't create" in err,
+              "a models folder you can't write to doesn't stop the launch: it mounts the data folder's, and says so", (out, err))
+        sh = subprocess.run(["bash", "-c", '. scripts/lib/engine-cache.sh; club_engine_cache_export "$1" "$2" --root "$PWD" --docker false --no-pull; '
+                             'printf %s "${QE_VECTORS_DIR-<unset>}"', "_", str(compose.parent), compose.name],
+                            cwd=ROOT, env={**base, "MODEL_DIR": str(ro)}, capture_output=True, encoding="utf-8")
+        check(sh.stdout == str(old), "and switch.sh's half passes that on to docker", (sh.stdout, sh.stderr[-300:]))
+        out, _ = prepare(MODEL_DIR=M, QE_VECTORS_DIR=str(ro / "x"))
+        check("QE_VECTORS_DIR" not in out, "control: a folder you chose yourself is never swapped", out)
+    ro.chmod(0o755)
+
+# Vectors in the folder that was the default before: said, with a command that works; never moved.
+new.mkdir(exist_ok=True); old.mkdir(parents=True, exist_ok=True)
+env = {**base, "MODEL_DIR": M}
+check(st.left_behind(env, ROOT) == "", "an empty old folder isn't mentioned")
+for f in ("mine.gguf", "mine.json"): (old / f).write_text("x", encoding="utf-8")
+note = st.left_behind(env, ROOT)
+check("mine" in note and str(old) in note and (old / "mine.gguf").exists(), "vectors still in the old folder are named, and left there", note)
+check(st.left_behind({**env, "QE_VECTORS_DIR": V}, ROOT) == "", "control: not when you chose a folder of your own")
+if have:
+    check("Move: " in prepare(MODEL_DIR=M)[1], "the launch says it")
+why = st.value_error("mine", "qwen3.8-27b", env=env, root=ROOT)
+check(why and "Move: " in why, "so does the refusal of a vector that is only there", why)
+subprocess.run(["bash", "-c", note.split("Move: ", 1)[1]], check=False)
+check(sorted(p.name for p in new.iterdir()) == ["mine.gguf", "mine.json"] and st.left_behind(env, ROOT) == "", "the command it prints moves them, and the note is gone")
+sys.exit(1 if failed else 0)
+PY
+
 if [[ $fail == 0 ]]; then echo "test-steering: PASS"; else echo "test-steering: FAIL" >&2; exit 1; fi
