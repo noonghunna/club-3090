@@ -6,7 +6,7 @@
 #              95.2B total / 6.7B active MoE (512 routed experts top-10 + 1 shared, 28 latent-768 shortcut-MoE layers,
 #              32 GDP recurrent mixers, 8 NoPE sparse-MQA/DSA layers).
 #   Engine:    Strata (the release engines/strata.yml pins) — upstream's own image ghcr.io/niko1221/strata:<release>-cuda13,
-#              pinned by digest, running its strata-nemochonk shape engine (0.1.97 in 0.2.45's image; 0.2.42 was the first
+#              pinned by digest, running its strata-nemochonk shape engine (0.1.99 in 0.2.47's image; 0.2.42 was the first
 #              release that offers this build); club-3090's launcher (models/qwen3.8-flash-next/strata/launcher/) applies the launch settings
 #   Topology:  Single 3090 (GPU0; ESTATE_GPUS picks another). The experts that don't fit on the card stay in host RAM
 #   Drafter:   DMTP5 — NemoChonk-Nano-95B-A7B-DMTP5.strata (1.08 GB), Strata's built-in Fast Partial-MTP shard, named by
@@ -25,23 +25,23 @@
 #              (temperature 1.0, top_p 1.0, min_p 0.005), penalties refused by the engine. Host needs NVIDIA driver
 #              >= 580 (CUDA 13) and an AVX2 CPU; x86-64 only. Model license: Mistral 5 Ecosystem Open-Weight License
 #              (modified MIT; Model-as-a-Service or > $1B 12-month revenue needs Mistral's separate commercial license).
-#              The launcher keeps the whole KV cache on the card (kv_resident: 0). From 0.2.45 Strata would keep all but
+#              The launcher keeps the whole KV cache on the card (kv_resident: 0). 0.2.45 would keep all but
 #              32,768 positions a layer in host RAM at this context, and with drafting on that gives wrong answers once a
-#              chat goes past those positions, with no error (docs/UPSTREAM.md, Niko1221/Strata#12302).
-#              MEASURED 2026-12-29 on one 3090 (GPU0) at 230 W, 0.2.45's image (strata-nemochonk 0.1.97), a boot of its
-#              own: 52% of the 14,336 routed experts on the card (88% of expert reads by Strata's own estimate),
-#              23,994 MiB. bench.sh (effort none): decode 115.89 / 135.12 tok/s narrative / code (CV 2.0 / 2.0%),
-#              124.5 / 111.1 at 10K / 90K depth, prefill 2,548 / 2,452 tok/s at 10K / 90K, 68% of drafts kept.
-#              verify-full on the same boot: 9 pass, 0 fail, 2 n/a (Genesis, the thinking-budget counters), draft
-#              acceptance 0.92, vision 4/4. verify-stress on a boot of its own: all checks passed, recall up to
-#              240,895 tokens. On 0.2.44 the same slug and card read 117.47 / 137.17, 110.4 / 95.2 at depth, prefill
-#              1,724 / 1,677.
+#              chat goes past those positions, with no error (docs/UPSTREAM.md, Niko1221/Strata#12302). 0.2.47's
+#              source fixes both; the setting stays until the slug is tested without it.
+#              MEASURED 2026-12-30 on one 3090 (GPU0) at 230 W, 0.2.47's image (strata-nemochonk 0.1.99), a boot of its
+#              own on a fresh data volume: 52% of the 14,336 routed experts on the card, 23,994 MiB. bench.sh (effort
+#              none): decode 113.61 / 139.15 tok/s narrative / code (CV 1.3 / 1.5%), 110.7 / 111.2 at 10K / 90K depth,
+#              prefill 2,673 / 2,565 tok/s at 10K / 90K, 70% of drafts kept. verify-full on the same boot: 9 pass, 0 fail,
+#              2 n/a (Genesis, the thinking-budget counters), draft acceptance 0.93, vision 4/4; 0 of 90 lines wrong in
+#              the test for #12302. On 0.2.45 (2026-12-29, same card) 115.89 / 135.12, 124.5 / 111.1 at depth, prefill
+#              2,548 / 2,452; verify-stress there, on a boot of its own: all checks passed, recall up to 240,895 tokens.
 # CPU-Offload-Host-RAM-GB: 43
 #   ⤷ MEASURED 2026-12-25 on 0.2.42: MemAvailable fell 39.0 GiB (41.9 GB decimal) to its lowest reading on a bench +
 #     verify-full boot. The engine pins all 33.2 GiB of routed experts in RAM, the ones on the card too, so this is
 #     about twice the 21 GiB Strata's setup prints. From 0.2.44 the engine also parks conversations in RAM, in at most
 #     40% of what is free once the model is loaded and at most 8 GiB (off when that is under 1 GiB), so the fall was
-#     45.6 GB on 2026-12-26 and on 2026-12-29 (0.2.45). That part shrinks with the host, so it isn't in the number above.
+#     45.6 GB on 2026-12-26 and on 2026-12-29 (0.2.45), 46.3 GB on 2026-12-30 (0.2.47). That part shrinks with the host, so it isn't in the number above.
 #   Best for:  NemoChonk-Nano-95B-A7B on ONE 3090 on Strata (vision, long context)
 # ---------------------------------------------------------------------------
 # Strata (github.com/Niko1221/Strata) runs NemoChonk-Nano-95B-A7B's GSQ-RCO GGUFs on its strata-nemochonk shape engine,
@@ -57,7 +57,7 @@
 # `strata_config.py validate nemochonk` refuses them before setup.
 services:
   strata:
-    image: ${STRATA_IMAGE:-ghcr.io/niko1221/strata@sha256:e0828cfba867cc5a56256ec9e535f8bc94563aabd478363a426993bf4299bbee}
+    image: ${STRATA_IMAGE:-ghcr.io/niko1221/strata@sha256:3e046a99994c3cf5f7d198845f3abec5b8e49ff4e9f2b2a56cb74f3dcd533f69}
     container_name: ${ESTATE_CONTAINER:-strata-nemochonk-nano-95b-a7b-iq3s-single}
     restart: ${CLUB3090_RESTART:-unless-stopped}
     # root, with the launcher's group: what Strata writes to the data volume stays

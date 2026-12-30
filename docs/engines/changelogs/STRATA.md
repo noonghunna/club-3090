@@ -4,6 +4,77 @@ What each Strata pin changes for the catalog's slugs. The engine page, [STRATA.m
 state: the pin and its rollback, the settings, the caveats. Pins before 0.2.24 are listed in the engine profile's
 `# pin-earlier:` line (`scripts/lib/profiles/engines/strata.yml`); their notes are in their pin PRs.
 
+## 0.2.47 (pinned 2026-12-30; rollback 0.2.45)
+
+`ghcr.io/niko1221/strata:0.2.47-cuda13` at `sha256:3e046a99…` (upstream `03bfd7fa`), over 0.2.46, which fixed AMD and Mac
+faults and shipped 0.2.45's NVIDIA engines. Compared by SHA-256 of each component's binaries against 0.2.45's image:
+- **Changed, all to 0.1.99:** `strata-glimmer`, `strata-q4-lite`, `strata-nemochonk`, `strata-hy4` and `strata-dsv41` (from
+  0.1.97), `strata-inkling` and `strata-ling32` (from 0.1.83).
+- **Byte-identical:** the main `strata` engine (0.1.97) and its picture reader. The Flash-Next slugs run what they ran.
+
+**What reaches our slugs** (NVIDIA Linux; from the release notes and the source, not measured here unless "Boot" says so).
+Every workaround of 0.2.45 is kept, each until its slug is tested without it (`docs/UPSTREAM.md`, Strata):
+- **Hy4.1-Flash would no longer start.** Its package now holds two programs, and Strata starts a GGUF with the wrong one
+  ([#12611](https://github.com/Niko1221/Strata/issues/12611)). The launcher names the right one (`STRATA_BIN`).
+- **NemoChonk's wrong answers with the KV cache split over card and RAM are fixed**
+  ([#12302](https://github.com/Niko1221/Strata/issues/12302)), and Strata no longer splits it by itself at 256K on a 24 GB
+  card. The release's "67 to 150 tok/s" on one RTX 3090 is that split going away: the slugs never had it, so they don't
+  gain it (Boot).
+- **NemoChonk keeps its drafter** when its run config is made again
+  ([#12332](https://github.com/Niko1221/Strata/issues/12332)).
+- **Pictures are read on the card whatever its size**, some experts moving to host RAM for the time it takes. For
+  NemoChonk the launcher keeps them on the CPU below 40 GB.
+- **`GPU_ROLES` leaves other models' run configs alone** ([#12331](https://github.com/Niko1221/Strata/issues/12331)). The
+  two-card Qwen4 slug keeps its own folder.
+- **Qwen4's GGUF read directly starts again, but isn't safe yet:** a user had a 75,234-token prompt refused that way
+  ([#12320](https://github.com/Niko1221/Strata/issues/12320)). The launcher keeps the trunk view.
+- **Qwen4 on one card keeps chats on disk**, at most 32 GiB in the data volume, across restarts
+  ([#12619](https://github.com/Niko1221/Strata/issues/12619)). [STRATA.md](../STRATA.md) has the folder and the limits. The
+  two-card slug writes none.
+- **Qwen4 may read prompts slowly while it answers another chat**
+  ([#12598](https://github.com/Niko1221/Strata/issues/12598), open). The two-card slug takes up to three requests at once;
+  the boot below sent one at a time.
+- **Hy4.1-Flash locks more of its experts in RAM:** 40.4 of 41.4 GiB, where 0.2.45 stopped after 30 seconds, at 30.5. Free RAM fell
+  46.3 GiB instead of 33.2 on the reference rig, within the 64 GB the slug declares.
+- **Not catalogued:** Strata's smaller n-gram file for Hy4.1-Flash (33.2 GiB, IQ4_NL), and that model on two cards.
+
+**Checked:**
+- `strata launch --kv` still offers fp16, int8, q4_0 and k8v4 (new: fp8 and k8v8); `strata-inkling --kv` and Muse-Glimmer's
+  KV formats are unchanged; `--spec` still says setup writes 4.
+- The entrypoint still reads the nine settings the launcher sets, and the image reads all 12 settings keys
+  (`engine_config_reads verify strata --record`).
+- Setup's `ram_gb` values for Flash-Next, its RAM rule for the n-gram table and `rotational_disk()` are unchanged.
+
+**Boot** on the reference rig (RTX 3090s at 230 W, a data volume made for this pin), one slug per engine, each on its own
+boot, `bench.sh` then `verify-full`; one boot each, so a few percent either way is noise. 0.2.45's figures are from
+2026-12-29, same cards and limit. Decode at 10K depth read lower on NemoChonk and Qwen4: NemoChonk's is within that
+figure's usual spread (110 to 125 over earlier boots, two answers each), Qwen4's 8% has one boot on either side:
+
+| | Hy4.1-Flash, one card, 0.2.45 | 0.2.47 | NemoChonk, one card, 0.2.45 | 0.2.47 | Qwen4 UD-Q4_K_XL, two cards, 0.2.45 | 0.2.47 |
+|---|---|---|---|---|---|---|
+| Decode narrative / code (tok/s) | 39.70 / 46.00 | 42.28 / 50.08 | 115.89 / 135.12 | 113.61 / 139.15 | 238.29 / 289.37 | 238.69 / 289.58 |
+| Decode at 10K / 90K depth (tok/s) | 35.1 / 36.9 | 37.3 / 35.7 | 124.5 / 111.1 | 110.7 / 111.2 | 234.3 / 188.2 | 214.6 / 185.7 |
+| Prefill at 10K / 90K (tok/s) | 1,053 / 1,036 | 1,057 / 1,040 | 2,548 / 2,452 | 2,673 / 2,565 | 4,540 / 6,912 | 5,520 / 7,032 |
+| Drafts kept | 69% | 72% | 68% | 70% | 69% | 69% |
+| On the cards (MiB) | 23,456 | 23,584 | 23,994 | 23,994 | 21,210 / 22,298 | 19,018 / 22,290 |
+
+| | Muse-Glimmer, one card, 0.2.42 (2026-12-24) | 0.2.47 | Inkling-2-Mini, one card, 0.2.23 (2026-11-28) | 0.2.47 | Flash-Next UD-IQ4_XS, two cards, 0.2.47 |
+|---|---|---|---|---|---|
+| Decode narrative / code (tok/s) | 51.22 / 86.74 | 51.80 / 87.66 | 74.67 / 91.72 | 74.15 / 92.19 | 114.82 / 156.07 |
+| Decode at 10K / 90K depth (tok/s) | 49.6 / 53.5 | 49.2 / 52.6 | 62.6 / 42.3 | 65.3 / 43.2 | 88.9 / 94.1 |
+| Prefill at 10K / 90K (tok/s) | 1,052 / 972 | 1,072 / 991 | 1,730 / 1,181 | 1,605 / 1,122 | 2,418 / 3,619 |
+| Drafts kept | 12.3% | 12.3% | 47.1% | 47.0% | 56.7% |
+| On the cards (MiB) | 20,548 | 20,548 | 22,892 | 22,722 | 23,440 / 23,552 |
+
+- **`verify-full`:** no failure on any of the six. NemoChonk, Qwen4, Muse-Glimmer and Inkling 9 ✓ / 2 skipped, all with
+  vision 4/4; Hy4.1-Flash and Flash-Next 8 ✓ / 3 skipped (text only). None decoded slower after its picture; Muse-Glimmer
+  holds 2,420 MiB more on the card from then on (not recorded on earlier pins, so perhaps not new).
+- **The test for #12302** (repeat 90 lines of code with a rename after a 46,733-token prompt) on NemoChonk, with the whole
+  cache on the card: 0 lines wrong.
+- **Inkling's** earlier figures are 24 releases old, so its 5 to 7% slower prefill can't be put down to this pin.
+- **Flash-Next** was last measured on 0.2.11, on other cards, so it has no column to compare with.
+- **Not booted on this pin:** one-card Qwen4, two-card NemoChonk (IQ3_S and Compact) and the other Flash-Next slugs.
+
 ## 0.2.45 (pinned 2026-12-29; rollback 0.2.44)
 
 `ghcr.io/niko1221/strata:0.2.45-cuda13` at `sha256:e0828cfb…` (upstream `233fe3b3`), no release skipped. Most of the
