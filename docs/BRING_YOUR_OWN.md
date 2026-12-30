@@ -90,6 +90,10 @@ cards). Custom all-reduce is decided at boot by `detect_nvlink.sh` (off on PCIe 
 
 ### C — Swap a curated model for a fine-tune / abliterated variant  →  reuse its compose
 
+> **Only want it uncensored?** If we serve the model on QEngine, you don't need another download: a small steering
+> vector does it, and you can turn it off again, in c3 or with `switch.sh`
+> ([QENGINE.md → Activation steering](engines/QENGINE.md#activation-steering)).
+
 If your model is the **same architecture** as one we already ship (e.g. an
 abliterated or fine-tuned Qwen3.6-27B — config arch `Qwen3_5ForConditionalGeneration`),
 `pull.sh --profile-like` will **refuse** it:

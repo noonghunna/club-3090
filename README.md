@@ -72,6 +72,9 @@ classes, power limits, NVLink, PCIe).
 generation alongside a chat model, driven from Open WebUI. The image bundle is one command:
 `bash scripts/setup-image-studio.sh`.
 
+**[Uncensored models](docs/FAQ.md#can-i-run-a-model-uncensored).** On QEngine, a small steering vector stops a model from
+refusing. It is off by default; turn it on or off per model in `c3` or with `switch.sh`.
+
 ## Where things live
 
 ```
