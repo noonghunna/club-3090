@@ -29,6 +29,14 @@ CLUB3090_ENGINE_CACHE_DIR is recomputed on every launch; to move the caches, set
 CLUB3090_CACHE_DIR instead. test-compose-cache-ownership.sh holds the composes to
 this shape.
 
+QEngine's composes also mount the steering vectors, from the models folder by default:
+
+    - ${QE_VECTORS_DIR:-${MODEL_DIR:-../../../../../../models-cache}/qengine-vectors}:/vectors:ro
+
+prepare() creates that folder too, but not the models folder above it: a disk that isn't
+mounted must not be written to. Where it can't (a read-only share), it hands the compose
+<data dir>/qengine-vectors for that launch, because docker would refuse to start.
+
 THE KEY
 -------
 ``<image reference, sanitised>-<first 12 hex digits of the local image ID>``, e.g.
@@ -87,7 +95,8 @@ from scripts.lib import club_config  # noqa: E402
 CACHE_VAR = "CLUB3090_ENGINE_CACHE_DIR"
 DATA_VAR = "CLUB3090_DATA_DIR"
 GID_VAR = "DOCKER_GID"
-OUTPUT_VARS = (CACHE_VAR, DATA_VAR, GID_VAR)
+VECTORS_VAR, VECTORS_TARGET = "QE_VECTORS_DIR", "/vectors"      # QEngine's steering vectors
+OUTPUT_VARS = (CACHE_VAR, DATA_VAR, GID_VAR, VECTORS_VAR)
 # Absolute stand-ins rendered in place of the two variables, so the rendered compose
 # shows which mounts hang off them (docker compose leaves absolute paths alone).
 SENTINELS = {CACHE_VAR: "/__club3090_engine_cache__", DATA_VAR: "/__club3090_data__"}
@@ -205,6 +214,15 @@ def scan(cfg: dict):
                 else:
                     data.add(rel)
     return cache, data
+
+
+def vectors_source(cfg: dict) -> Optional[Path]:
+    """The host folder a rendered QEngine compose mounts at /vectors."""
+    for svc in (cfg.get("services") or {}).values():
+        for v in svc.get("volumes") or []:
+            if isinstance(v, dict) and v.get("type", "bind") == "bind" and v.get("target") == VECTORS_TARGET:
+                return Path(str(v.get("source") or "")) if v.get("source") else None
+    return None
 
 
 # ── the directories ──────────────────────────────────────────────────────────
@@ -356,6 +374,28 @@ def _prepare(compose_files, *, env=None, render_env=None, env_file=None, compose
                              "vLLM's tier has no size cap; KV_OFFLOAD_DIR puts it on another disk.")
         except PrepareError as e:
             notes.append(f"[kv-offload] {e}; this launch uses the compose's in-repo default")
+    vectors = vectors_source(cfg)
+    if vectors:
+        try:
+            if not vectors.exists() and vectors.parent.is_dir():
+                vectors.mkdir()
+        except OSError as e:
+            chosen = env.get(VECTORS_VAR) or (render_env or {}).get(VECTORS_VAR)
+            notes.append(f"[steering] couldn't create {vectors}: {e.strerror or e}")
+            if not chosen:
+                try:
+                    spare = _absolute(club_config.data_dir(env), "CLUB3090_DATA_DIR") / "qengine-vectors"
+                    _make([spare])
+                    out[VECTORS_VAR] = str(spare)
+                    notes[-1] += (f"; this launch mounts {spare}. To keep vectors there: "
+                                  f"{SETTINGS_CMD} set {VECTORS_VAR}={spare}")
+                except PrepareError as e2:
+                    notes.append(f"[steering] {e2}")
+    if vectors:
+        from scripts.lib import steering
+        old = steering.left_behind(env, repo_root or REPO_ROOT)
+        if old:
+            notes.append(f"[steering] {old}")
     if "${" + GID_VAR in text and not (env.get(GID_VAR) or (render_env or {}).get(GID_VAR)):
         gid = docker_gid(env)
         if gid:
