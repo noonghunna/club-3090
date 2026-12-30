@@ -68,6 +68,7 @@ cat > "$T/stub.py" <<'PY'
 import http.server, json, sys
 BODY = json.dumps({"data": [
     {"model_group": "qwen3.8-27b", "max_input_tokens": 163840.0, "max_output_tokens": 32768.0},
+    {"model_group": "qwen3.8-27b-steered", "max_input_tokens": 163840.0, "max_output_tokens": 163840.0},
     {"model_group": "gemma-4-31b", "max_input_tokens": 131072.0, "max_output_tokens": 8192.0, "supports_reasoning": False},
     {"model_group": "my-cloud-model", "max_input_tokens": None},
 ]}).encode()
@@ -120,6 +121,7 @@ chk "$H" 'models["qwen3.8-27b"]["maxTokens"]' "32768" "qwen3.8-27b must pin maxT
 # 4. gateway up: its windows are carried over; a route without model_info is skipped
 run --gateway "$STUB" >/dev/null 2>&1 || bad "a run against the stub gateway failed"
 chk "$H" 'models["qwen3.8-27b"]["contextWindow"]' "163840" "the gateway's window must be used"
+chk "$H" 'models["qwen3.8-27b-steered"]["maxTokens"]' "32768" "a steered Qwen3.8 route gets the settings of the model it steers"
 chk "$H" 'models["gemma-4-31b"]["maxTokens"]' "8192" "a non-Qwen route takes the gateway's reply cap"
 chk "$H" '"reasoningEfforts" in models["gemma-4-31b"]' "False" "a non-Qwen route must not get the Qwen3.8 efforts"
 chk "$H" '"my-cloud-model" in models' "False" "a route without model_info (not a local engine) must be skipped"

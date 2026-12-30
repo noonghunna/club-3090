@@ -69,6 +69,7 @@ auto, ext_dir, root = sys.argv[5] == "1", sys.argv[6], sys.argv[7]
 # the registry reader before the block below that needs them.
 sys.path.insert(0, os.path.join(root, "scripts", "lib"))
 from effort_families import compute_families, route_names, validate_model_families
+from steering import STEERED_SUFFIX
 from litellm_sync import registry_variants
 
 # --auto-switching needs the gateway on THIS machine. The club-live extension
@@ -332,6 +333,13 @@ for _fam in MODEL_FAMILIES:
             "effort block in the profiles; a route whose default reaches no nameable rung "
             "needs REASONING_EFFORT in the serving compose, or the pair's default_when_unset."
             % (", ".join(_models), ", ".join(_missing)))
+
+# A QEngine server with a steering vector loaded gets a second route, <name>-steered
+# (litellm_sync.steered_route): the same model on the same server, so the same settings.
+# Without them omp would send that name no effort.
+_qengine = {n for v in variants if v.get("engine") == "qengine" for n in route_names(root, v)[0]}
+for f in FAMILIES:
+    f["ids"] = f["ids"] + [n + STEERED_SUFFIX for n in f["ids"] if n in _qengine]
 
 def override(mid: str, fam: dict) -> str:
     c = fam["compat"]

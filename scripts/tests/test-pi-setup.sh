@@ -43,6 +43,7 @@ cat > "$T/stub.py" <<'PY'
 import http.server, json, sys
 BODY = json.dumps({"data": [
     {"model_group": "qwen3.8-27b", "max_input_tokens": 163840.0, "max_output_tokens": 32768.0},
+    {"model_group": "qwen3.8-27b-steered", "max_input_tokens": 163840.0, "max_output_tokens": 163840.0},
     {"model_group": "gemma-4-31b", "max_input_tokens": 131072.0, "max_output_tokens": 8192.0, "supports_reasoning": False},
     {"model_group": "my-cloud-model", "max_input_tokens": None},
 ]}).encode()
@@ -85,10 +86,12 @@ bash "$ROOT/scripts/pi-setup.sh" --gateway "$DOWN" >/dev/null 2>&1 || bad "a run
 # 4. gateway up: its windows are carried over; a route without model_info is skipped
 bash "$ROOT/scripts/pi-setup.sh" --gateway "$STUB" >/dev/null 2>&1 || bad "a run against the stub gateway failed"
 [ "$(jq_ providers/club/models/0/contextWindow)" = "163840" ] || bad "the gateway's window must be used (got '$(jq_ providers/club/models/0/contextWindow)')"
+[ "$(jq_ providers/club/models/2/id)" = "qwen3.8-27b-steered" ] && [ "$(jq_ providers/club/models/2/maxTokens)" = "32768" ] \
+  || bad "a steered Qwen3.8 route gets the settings of the model it steers"
 [ "$(jq_ providers/club/models/1/id)" = "gemma-4-31b" ] || bad "every engine route the gateway serves must be listed"
 [ "$(jq_ providers/club/models/1/maxTokens)" = "8192" ] || bad "a non-Qwen route takes the gateway's reply cap"
 [ "$(jq_ providers/club/models/1/compat)" = "" ] || bad "a non-Qwen route must not get the Qwen3.8 template kwargs"
-[ "$(jq_ providers/club/models/2/id)" = "" ] || bad "a route without model_info (not a local engine) must be skipped"
+[ "$(jq_ providers/club/models/3/id)" = "" ] || bad "a route without model_info (not a local engine) must be skipped"
 
 # 5. existing file with another provider: kept exactly, mode kept, backup taken
 cat > "$M" <<'EOF'

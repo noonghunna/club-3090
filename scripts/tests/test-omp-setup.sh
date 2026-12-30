@@ -241,6 +241,9 @@ PER_ID_ENGINES = {
     "muse-glimmer-1.5-30b": {"llama-cpp-local", "qengine"},
     "nemochonk-nano-95b-a7b": {"qengine", "strata-maya"},
 }
+# A QEngine server with a steering vector loaded gets a second route, <name>-steered: the
+# same model on the same server, so the same ladder, default, cap and pins.
+PER_ID.update({n + "-steered": PER_ID[n] for n, e in PER_ID_ENGINES.items() if "qengine" in e})
 
 def group(name):
     return PER_ID[name][2]
@@ -333,6 +336,8 @@ for model_dir in ("qwen3.8-27b", "thinkingcap-qwen3.8-27b", "qwen3.8-flash-next"
                 got.add(m.group(1))
         by_file[f] = got
         served |= got
+        if engine == "qengine":
+            served |= {n + "-steered" for n in got}
 # A compose that declares NO name is served under the name the registry declares for it —
 # the one place a route takes its name from the registry (HyperQwen today; the gateway's
 # booting placeholder is the only other user, and the ready render renames it). The
@@ -351,6 +356,8 @@ for _v in registry_variants(root):
         _sid = _v.get("served_name") or _v.get("model")
         if _sid:
             served.add(_sid)
+            if _v.get("engine") == "qengine":    # its second route when a steering vector is loaded
+                served.add(_sid + "-steered")
 if not served:
     sys.exit("the compose scan found no served names — the scan itself is broken")
 mo = yaml.safe_load(open(printed, encoding="utf-8"))["providers"]["club"]["modelOverrides"]

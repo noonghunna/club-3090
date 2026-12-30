@@ -31,9 +31,11 @@ from typing import NamedTuple
 try:                                    # run as a file from scripts/lib (litellm-sync.sh)
     import litellm_local
     import club_config
+    import steering
 except ImportError:                     # imported as scripts.lib.litellm_sync
     from scripts.lib import litellm_local
     from scripts.lib import club_config
+    from scripts.lib import steering
 
 BEGIN = "  # === BEGIN GENERATED LOCAL BLOCK"
 END = "  # === END GENERATED LOCAL BLOCK ==="
@@ -74,6 +76,9 @@ class Live(NamedTuple):
     # The engine's own output ceiling, tri-state: -1 = it explicitly declared
     # "no cap" (null), a positive int = its declared cap, None = it never said.
     out_cap: "int | None" = None
+    # The steering vector this server has loaded (QEngine), "" without one: the model
+    # gets a second route that uses it — see steered_route.
+    steer: str = ""
 
 
 def bearer(req: urllib.request.Request, key: str) -> urllib.request.Request:
@@ -128,8 +133,10 @@ def probe(port: int, declared_budget: int = 0) -> list[Live]:
         return []
     try:
         owned_by = next((str(m["owned_by"]) for m in data if m.get("owned_by")), "")
-        if engine_kind_from_owned_by(owned_by) == "exllamav3":
+        kind = engine_kind_from_owned_by(owned_by)
+        if kind == "exllamav3":
             data = loaded_model(port) or data
+        steer = loaded_vector(port) if kind == "qengine" else ""
         first_id = next((str(m["id"]) for m in data if m.get("id")), "")
         native = (serves_messages(port, first_id, key, declared_budget)
                   if first_id else False)
@@ -153,7 +160,7 @@ def probe(port: int, declared_budget: int = 0) -> list[Live]:
                 out_cap = int(oc)
             else:
                 out_cap = None
-            out.append(Live(port, m["id"], ml, native, responses, key, out_cap))
+            out.append(Live(port, m["id"], ml, native, responses, key, out_cap, steer))
         return out
     except Exception:
         return []
@@ -401,6 +408,21 @@ def keeps_system_in_place(port: int, model: str, key: str = "") -> bool:
     return bool(front) and cached > front // 2
 
 
+def loaded_vector(port: int) -> str:
+    """The steering vector a QEngine server has loaded, for the model's steered route: the
+    server's default, or the only one there is. "" for none, and for several with no default
+    (QE_STEERING / QE_STEER_DIR by hand), where a name would be a guess. Nothing it meets
+    may cost the model its own route (probe), so any surprise is "" too."""
+    try:
+        state = steering.served_state(f"http://127.0.0.1:{port}")
+    except Exception:
+        return ""
+    if state is None:
+        return ""
+    default, names = state
+    return default or (names[0] if len(names) == 1 else "")
+
+
 def serves_responses(port: int, key: str = "") -> bool:
     """Whether the engine serves the Responses API itself. omp talks Responses to
     every gateway route, and LiteLLM turns Claude Code's /v1/messages into a
@@ -450,8 +472,8 @@ def live_routes(ports: list[int],
     # `+noresponses` one without /v1/responses, `+keyed=<key>` one that requires
     # that key, and `+outcap=none|<n>` the output ceiling the engine declares in
     # its own /v1/models — `none` for the explicit null QEngine sends, a number to
-    # pin an engine that reports one (flags combine:
-    # `+messages+noresponses+keyed=k+outcap=none`).
+    # pin an engine that reports one, and `+steer=<vector>` a loaded steering vector
+    # (flags combine: `+messages+noresponses+keyed=k+outcap=none`).
     # Deliberately env-only and undocumented in --help: it is for tests, not
     # operators.
     fake = os.environ.get("C3_LITELLM_FAKE_LIVE")
@@ -470,11 +492,12 @@ def live_routes(ports: list[int],
                     out_cap = -1          # the engine declared "no cap"
                 elif oc and oc.isdigit():
                     out_cap = int(oc)
+                steer = next((f[len("steer="):] for f in flags if f.startswith("steer=")), "")
                 if p.strip().isdigit():
                     out.append(Live(int(p.strip()), mid.strip(),
                                     int(ml) if ml.strip().isdigit() else None,
                                     "messages" in flags, "noresponses" not in flags,
-                                    key, out_cap))
+                                    key, out_cap, steer))
         return out
     found: list[Live] = []
     budgets = budgets or {}
@@ -802,6 +825,29 @@ def primary_port(live: list[Live], current: "str | None") -> "int | None":
     return int(m.group(1)) if m and int(m.group(1)) in serving else None
 
 
+def steered_route(r: Live, api_key: str, facts: dict) -> list[str]:
+    """<model>-steered: the same model on the same server, each request naming the loaded
+    vector (docs/engines/QENGINE.md → Activation steering). It sits right after the model's
+    own route, so it is never the first one, which `live` and the omp extension follow.
+
+    The vector goes in `extra_body`, which reaches the engine on chat completions and on the
+    Responses bridge. It does NOT on /v1/messages forwarded untranslated: LiteLLM drops it
+    there without a word, and Claude Code would talk to the unsteered model. So this route
+    never lists /v1/messages (MESSAGES_ENDPOINTS), and Claude Code's requests are translated
+    to chat completions, where the field arrives. A client's own `steering` field still wins."""
+    info = model_info(r.ctx, facts, False, r.out_cap)
+    return [
+        f"  - model_name: {r.model}{steering.STEERED_SUFFIX}",
+        "    litellm_params:",
+        f"      model: openai/{r.model}",
+        f"      api_base: http://host.docker.internal:{r.port}/v1",
+        f"      api_key: {api_key}",
+        *ROUTE_PARAMS,
+        *([] if r.responses else [RESPONSES_BRIDGE]),
+        f"      extra_body: {{steering: {json.dumps(r.steer)}}}",
+    ] + info
+
+
 def render_block(live: list[Live], facts: "dict[int, dict] | None" = None,
                  root: str = "", warnings: "list | None" = None,
                  taken: "set[str] | None" = None,
@@ -842,6 +888,9 @@ def render_block(live: list[Live], facts: "dict[int, dict] | None" = None,
         if first is None:
             first = route
         lines += route + [""]
+        if r.steer and r.model + steering.STEERED_SUFFIX not in seen:
+            seen.add(r.model + steering.STEERED_SUFFIX)
+            lines += steered_route(r, ak, facts.get(r.port, {})) + [""]
     if not seen:
         # `live` may be non-empty with every route skipped (a saved key no
         # container uses): something serves, yet the block has no local routes.

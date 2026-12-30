@@ -160,7 +160,10 @@ async def test_an_untouched_card_adds_nothing_to_the_command(root, tool):
     app, _, _ = _app(root, Q4)
     async with app.run_test(size=(140, 50)) as pilot:
         card, sent = await _card(pilot)
-        await pilot.press("v", "v")                                  # on, and back to the saved "off"
+        await pilot.press("v", "v")                                  # on, then only when asked
+        assert "steering only when asked, this launch only" in _body(card)
+        assert "ending in -steered" in _body(card)
+        await pilot.press("v")                                       # and back to the saved "off"
         assert "steering off · [v] on" in _body(card)
         card._commit(force=False)
         await _settle(pilot)
@@ -178,7 +181,7 @@ async def test_V_saves_what_switch_sh_reads_and_a_saved_value_shows(root, tool):
         assert _stored() == {Q4: {"STEERING": VEC}}
         assert "steering ON, saved for this slug" in _body(card)
         assert card.check_action("save_steering", ()) is False
-        await pilot.press("v")                                       # off, for one launch
+        await pilot.press("v", "v")                                  # past "only when asked": off, for one launch
         assert "steering off, this launch only" in _body(card)
         card._commit(force=False)
         await _settle(pilot)
@@ -300,6 +303,10 @@ async def test_the_screen_downloads_uses_turns_off_and_removes(root, tool):
         await pilot.press("enter")
         await _settle(pilot)
         assert _rows(s)[VEC][1:] == ["downloaded", "ON", "—"] and _stored() == {Q4: {"STEERING": VEC}}
+        await pilot.press("a")
+        await _settle(pilot)
+        assert _rows(s)[VEC][1:] == ["downloaded", "only when asked", "—"]
+        assert _stored() == {Q4: {"STEERING": f"{VEC}:on-request"}} and "ending in -steered" in _text(s, "#st-now")
         await pilot.press("x")
         await _settle(pilot)
         assert _files() == [] and f"still turned on for {Q4}" in _text(s, "#st-status")

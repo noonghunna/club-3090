@@ -92,7 +92,7 @@ def live_routes():
 def model(mid, route):
     m = {"id": mid, "name": f"{mid} (club-3090)",
          "contextWindow": int(route["max_input_tokens"]) if route else FALLBACK_WINDOW}
-    if mid in QWEN38_IDS:
+    if mid.removesuffix("-steered") in QWEN38_IDS:      # the same model with a steering vector (QEngine)
         m.update(reasoning=True, thinkingLevelMap=QWEN38_LEVELS, maxTokens=REPLY_CAP, compat=QWEN38_COMPAT)
     elif route:
         if route.get("max_output_tokens"):

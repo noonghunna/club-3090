@@ -1,7 +1,7 @@
 # shellcheck shell=bash
 # steering-state.sh — is the server under test steered (docs/engines/QENGINE.md → Activation steering)?
 #
-#   steering_served <url> [<extra-body JSON>]   the vector the run's requests use, or nothing
+#   steering_served <url> [<extra-body JSON>] [<model>]   the vector the run's requests use, or nothing
 #   steering_note   <prefix> <vector>           one line saying so, or nothing
 #
 # A steered run doesn't measure the catalogued model, so every test script says it is one, and
@@ -13,7 +13,7 @@ export PYTHONUTF8="${PYTHONUTF8:-1}"
 _STEERING_LIB="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)"
 
 steering_served() {
-  python3 "${_STEERING_LIB}/steering.py" served "$1" ${2:+--extra-body "$2"} 2>/dev/null || true
+  python3 "${_STEERING_LIB}/steering.py" served "$1" ${2:+--extra-body "$2"} ${3:+--model "$3"} 2>/dev/null || true
 }
 
 steering_note() {

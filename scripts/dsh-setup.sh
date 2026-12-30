@@ -117,7 +117,7 @@ def model_lines(mid, route):
     q = json.dumps  # a JSON string is a valid YAML scalar, whatever the id contains
     out = [f"          - id: {q(mid)}",
            f"            contextWindow: {int(route['max_input_tokens']) if route else FALLBACK_WINDOW}"]
-    if mid in QWEN38_IDS:
+    if mid.removesuffix("-steered") in QWEN38_IDS:      # the same model with a steering vector (QEngine)
         # The Qwen3.8 template takes reasoning_effort low | medium | xhigh as a template
         # kwarg — the field both vLLM and SGLang hand to it. With thinkingFormat
         # chat-template, the empty `off` sends enable_thinking: false. Quoted: a YAML 1.1

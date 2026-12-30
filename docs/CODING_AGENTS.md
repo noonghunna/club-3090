@@ -58,12 +58,13 @@ Each live route gets:
 | `api_key` | `EMPTY` on a keyless engine; on a keyed one (Strata 0.2+) an `os.environ/STRATA_API_KEY` reference — the literal only for the public default every strata compose ships, and no route at all (with a warning) when the saved setting differs from the key the container runs | The probe starts keyless; a 401 resolves the container's key through the `engine-auth.sh` rule and retries — without it Strata 0.2+ renders no route at all (#1794). A user's key stays in 0600 settings; an unstored one renders the reference and the sync warns to save it. A saved key that is not the container's is never referenced: the gateway must not send the user's secret to a server that does not use it. |
 | `allowed_openai_params` | `[reasoning_effort]` | Without it the `openai` provider answers a top-level `reasoning_effort` with HTTP 400 before the request reaches the engine. |
 | `use_chat_completions_api` | `true` on a route whose engine has no `/v1/responses` (tabbyAPI; the sync checks with an empty-body request); left out elsewhere | omp's Responses calls and Claude Code's translated `/v1/messages` reach the engine as chat completions instead of a 404 — which would also lock every client out of the model for 5 s. Reasoning crosses the bridge both ways — see *Wire format*. |
+| `extra_body` | `{steering: "<vector>"}`, only on the second route, `<served id>-steered`, that a QEngine server with a steering vector loaded gets ([QENGINE.md](engines/QENGINE.md#activation-steering)) | The same model on the same server, each request naming the vector. It never lists `/v1/messages` below: LiteLLM forwards those untranslated and would drop the field without saying so. |
 | `model_info.max_input_tokens` | the booted server's context: vLLM/SGLang `max_model_len`, llama.cpp `n_ctx`; else the registry's configured context | Clients size compaction against the real window of *this* boot. |
 | `model_info.max_output_tokens` | 32,768, or half the context if that is smaller; the whole context when the engine's own `/v1/models` declares `max_output_tokens: null` (QEngine); the engine's number, up to the context, when it declares one | The reply cap (thinking + answer). An engine that reports nothing keeps half the window at most, so a long prompt still fits: vLLM, for one, rejects a request whose prompt plus reply is over the window. QEngine instead ends the reply where the window ends, so the whole window is usable there (#1911). |
 | `model_info.supports_function_calling` | `true` | |
 | `model_info.supports_reasoning` | set only where the slug declares a thinking sampler profile | Left out when unknown — a wrong `false` would make a client turn thinking off on a thinking model. |
 | `model_info.supports_vision` | from the registry | |
-| `model_info.supported_endpoints` | `["/v1/chat/completions", "/v1/responses", "/v1/messages"]` on a vLLM or SGLang route whose own `/v1/messages` keeps a mid-conversation `system` message in place (the sync checks with `count_tokens`); left out elsewhere | LiteLLM then forwards Claude Code's Anthropic requests to the engine's own endpoint untranslated, so the model's reasoning reaches Claude Code — see *Claude Code*. |
+| `model_info.supported_endpoints` | `["/v1/chat/completions", "/v1/responses", "/v1/messages"]` on a route whose engine's own `/v1/messages` keeps a mid-conversation `system` message in place (the sync checks with `count_tokens`); left out elsewhere | LiteLLM then forwards Claude Code's Anthropic requests to the engine's own endpoint untranslated, so the model's reasoning reaches Claude Code — see *Claude Code*. |
 
 Gateway-wide (`litellm_settings`): `request_timeout: 1800` — the client owns the
 real timeout, and a long cold prefill plus a long reply outlasts short defaults —
@@ -1126,8 +1127,8 @@ Claude Code talks to the same gateway through its Anthropic-compatible
 
 | Slug | The gateway… | The model's reasoning | Follow-up turns |
 |---|---|---|---|
-| Qwen3.8 on vLLM or SGLang | forwards the request untouched to the engine's own `/v1/messages` | comes back as thinking blocks; Claude Code sends them back on the next request | 97–99 % of the prompt from the prefix cache |
-| any other slug | translates it (LiteLLM → the engine's Responses API) | not returned — only the answer and tool calls | — |
+| Qwen3.8 on vLLM or SGLang, and any other route that lists `/v1/messages` (Qwen4 on QEngine, for one) | forwards the request untouched to the engine's own `/v1/messages` | comes back as thinking blocks; Claude Code sends them back on the next request | 97–99 % of the prompt from the prefix cache |
+| any other slug, and a `-steered` name on any slug ([QENGINE.md](engines/QENGINE.md#activation-steering)) | translates it (LiteLLM → the engine's Responses API, or chat completions where the engine has none) | not returned — only the answer and tool calls | — |
 
 LiteLLM's translation builds thinking blocks only from a reasoning *summary*, which
 neither engine produces, so on that path Claude Code never sees the reasoning and

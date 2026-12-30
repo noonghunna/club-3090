@@ -590,7 +590,7 @@ quick_banner() {
 if [[ "$QUICK" == "1" ]]; then quick_banner; fi
 # shellcheck source=lib/steering-state.sh
 source "${ROOT_DIR}/scripts/lib/steering-state.sh"
-steering_note "[bench] " "$(steering_served "$URL")"
+steering_note "[bench] " "$(steering_served "$URL" "" "$MODEL")"
 
 server_reasoning_on() {
   if curl -sf -m 3 "${URL}/props" 2>/dev/null | python3 -c '
