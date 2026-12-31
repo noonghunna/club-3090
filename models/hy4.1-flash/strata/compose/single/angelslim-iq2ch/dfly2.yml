@@ -34,7 +34,8 @@
 # CPU-Offload-Host-RAM-GB: 64
 #   ⤷ On 0.2.47 (2026-12-30) MemAvailable fell 46.3 GiB (49.8 GB) through bench and verify-full; on 0.2.45 33.2 GiB, because
 #     that engine stopped locking the experts in RAM after 30 s, at 31,232 MiB, where 0.2.47 locks 41,400.
-#   ⤷ From 0.2.45 Strata also keeps conversations on disk, at most 32 GiB in the data volume: docs/engines/STRATA.md.
+#   ⤷ From 0.2.45 Strata also keeps conversations on disk, at most 32 GiB in the data volume; SAVE_CHATS=off turns
+#     that off: docs/engines/STRATA.md.
 # ---------------------------------------------------------------------------
 # Strata (github.com/Niko1221/Strata) runs Hy4.1-Flash on its strata-hy4 engine: see docs/engines/STRATA.md. The same
 # model on Project Maya, with more sizes and two- and four-card slugs: ../../../../strata-maya/compose/.
@@ -67,6 +68,8 @@ services:
       DRAFTING: "${DRAFTING:-auto}"
       STRATA_START_GPUS: "${STRATA_START_GPUS:-0}"
       API_KEY: "${STRATA_API_KEY:-club-3090-strata-local-key}"
+      # off = no chat is written to the data volume; unset = Strata keeps them there (docs/engines/STRATA.md)
+      SAVE_CHATS:
       # Not settings here: forwarded so that one set in the shell stops the boot instead of doing nothing (strata_config.py)
       TEMP:
       TOP_P:

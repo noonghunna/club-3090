@@ -60,6 +60,9 @@ STRATA_ENTRYPOINT_ENV = ("MODEL", "FAMILY", "MODEL_PATH", "CONTEXT", "KV", "VISI
 
 STRATA_CONFIG = "models/qwen3.8-flash-next/strata/launcher/strata_config.py"
 INKLING_ENGINE_GLOB = "/opt/strata/components/shapes/inkling2/engine/*/strata-inkling"   # the image's Inkling engine
+# What SAVE_CHATS=off relies on, and the server file that reads it: a release that drops one would keep writing chats to
+# disk with the setting off, and nothing would say so.
+SAVE_CHATS_READS = (("--conversation-spill-mib", "serve/qwen4_kind.py"), ("STRATA_HY4_FLASH_SESSION_DIR", "serve/hy4_kind.py"))
 MAYA_PREPARE = "models/glm-5.3-flash/strata-maya/launcher/maya_prepare.py"
 STRATA_DOC = "docs/engines/STRATA.md"
 
@@ -225,13 +228,20 @@ def strata_checks(root: Path, ref: str) -> list[str]:
     gone = [v for v in STRATA_ENTRYPOINT_ENV if not re.search(r"\$\{?" + v + r"\b", entry)]
     if gone:
         raise Failed(f"/opt/strata/entrypoint.sh no longer reads {', '.join(gone)}, which our launcher sets")
+    chat = _in_image(ref, "cd /opt/strata/terminal && " + "; ".join(
+        f"grep -qF -e {word} {path} && echo 'save-chats {word}'" for word, path in SAVE_CHATS_READS) + "; true")
+    lost = [f"{word} ({path})" for word, path in SAVE_CHATS_READS if f"save-chats {word}" not in chat.splitlines()]
+    if lost:
+        raise Failed(f"Strata's server no longer reads {', '.join(lost)}, which SAVE_CHATS=off relies on: chats would be "
+                     "written to disk with the setting off")
     new = sorted(offered - set(kv_formats))
     return [f"`strata launch --kv` still offers {', '.join(kv_formats)}" + (f" (new: {', '.join(new)})" if new else ""),
             f"strata-inkling --kv still takes {', '.join(ink_formats)}",
             f"Muse-Glimmer's KV formats still include {', '.join(glim_formats)}",
             f"--spec help still says setup writes {setup_spec}"
             + (f" (the engine's --help exits {help_rc} after printing it; read up to there)" if help_rc else ""),
-            f"the entrypoint still reads {', '.join(STRATA_ENTRYPOINT_ENV)}"]
+            f"the entrypoint still reads {', '.join(STRATA_ENTRYPOINT_ENV)}",
+            f"the server still reads {' and '.join(w for w, _ in SAVE_CHATS_READS)} (SAVE_CHATS=off)"]
 
 
 def maya_checks(root: Path, ref: str) -> list[str]:
