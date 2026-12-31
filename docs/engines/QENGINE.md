@@ -161,7 +161,11 @@ The shutdown saved the conversation (1.89 GB) in 11.8 s. The next start listed 1
 | Slug | Model and weights | Port | |
 |---|---|---|---|
 | `qengine/qwen38-27b-dual` | Qwen3.8-27B, `RedHatAI/Qwen3.8-27B-INT4` (`redhat-int4`) | 8197 | 16 slots (QEngine's default and, from 1.5, the README's two-card setting; `QE_MAX_SEQS=32` seats 32 on a smaller KV pool), 262K context, MTP up to 7 drafts a step |
+| `qengine/qwen38-27b-multi3` | the same weights | 8202 | three cards, as the dual; 262K context; 🧪 community-validated, not booted on the reference rig yet |
+| `qengine/qwen38-27b-multi4` | the same weights | 8204 | four cards, as the dual; 262K context; upstream's card table lists 27B on 1–3 cards, so four is community-only; 🧪 not booted on the reference rig yet |
 | `qengine/qwen38-flash-next-dual` | Qwen3.8-Flash-Next, `bpx03/Qwen3.8-Flash-Next-QEngine` (`qengine-int4`, 129 GB) | 8198 | 8 slots (QEngine's default is 16; fewer leave VRAM to the expert cache, which measured faster here, see the compose's `FLASH_MAX_SEQS` line), 262K context, MTP up to 3 drafts a step; about half the expert groups in pinned host RAM, ~130 GB of host RAM at the defaults (upstream's figure) |
+| `qengine/qwen38-flash-next-multi3` | the same weights | 8203 | three cards (QEngine's tuned count), as the dual; 262K context; 🐣 community-validated, not booted on the reference rig yet |
+| `qengine/qwen38-flash-next-multi4` | the same weights | 8205 | four cards, as the dual; 262K context; 🐣 community-validated, not booted on the reference rig yet |
 | `qengine/inkling-2-mini-single` | Inkling-2-Mini, `thinkingmachines/Inkling-2-Mini` (`nvfp4-mxfp8`, shared with the vLLM slugs) + `bpx03/Inkling-2-Mini-QEngine` (`qengine-int8-dspark`, 1.29 GB) | 8231 | one card, up to 229,344 tokens a conversation (INT8 K/V, QEngine 2.7.3's default; 122,848 with bf16 before), up to 8 conversations sharing the pool, DSpark drafts, text only; 🐣 Incubating, QEngine 1.6.0+ |
 | `qengine/qwen4-35b-a3b-single` | Qwen4-35B-A3B, `bpx03/Qwen4-35B-A3B-INT4-DenseINT8-QEngine` (`qengine-int4-denseint8`, 45.9 GB) | 8232 | one card, 16 slots over one 262K window, MTP up to 2 drafts a step |
 | `qengine/qwen4-35b-a3b-dual` | the same weights | 8233 | two cards: TP2 decode and D3 prefill, 16 slots over a pool of 831,488 tokens with the DFlash2 drafter, MTP up to 2 drafts a step |
