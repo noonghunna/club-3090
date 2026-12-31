@@ -40,11 +40,11 @@ Every engine declares how it relates to the engines we already ship. Lineage dec
 
 | Class | Meaning | Inherits from its base | Must add | On master |
 |---|---|---|---|---|
-| **stock** | upstream's official release image, unmodified | everything; it *is* the base | the profile | `vllm-stable`, `sglang-stable`, `llama-cpp-local` |
-| **patched** | a stock image plus **our** patches, mounted at boot | everything; the patches fall under [PATCH_POLICY.md](PATCH_POLICY.md) | `patches.yml` entries and drift guards | `vllm-gemma-stable`, `vllm-diffusion-gemma` |
-| **derivative** | upstream engine pinned at a version, plus a **third party's** patch set or launcher, shipped as its own image | log format, metrics and API, but only for what it keeps unchanged | every difference: launcher env names, port, log wording, template handling | `vllm-lmcache` |
-| **fork** | a separately maintained source tree branched from an engine, with its own releases | whatever it hasn't diverged on; check, don't assume | everything it changed, plus the fork chain | `llamacpp-club3090-*`, `llama-cpp-prism` |
-| **new** | an independent codebase | nothing | the whole tooling contract below | `exllamav3` (TabbyAPI), `strata` |
+| **stock** | upstream's official release image, unmodified. A recipe may still mount our patches onto it, tracked in `patches.yml` | everything; it *is* the base | the profile | `vllm-stable`, `sglang-stable`, `llama-cpp-local` |
+| **patched** | a stock image on a pin of its own, kept for **our** patches, which are mounted at boot | everything; the patches fall under [PATCH_POLICY.md](PATCH_POLICY.md) | `patches.yml` entries and drift guards | `vllm-gemma-stable` (only deprecated slugs still use it) |
+| **derivative** | upstream engine pinned at a version, plus a **third party's** patch set or launcher, shipped as its own image | log format, metrics and API, but only for what it keeps unchanged | every difference: launcher env names, port, log wording, template handling | `vllm-lmcache`, `vllm-hyperqwen`, `bucko-vllm` |
+| **fork** | a separately maintained source tree branched from an engine, with its own releases | whatever it hasn't diverged on; check, don't assume | everything it changed, plus the fork chain | `llamacpp-club3090-*`, `llama-cpp-prism`, `strata-maya` |
+| **new** | an independent codebase | nothing | the whole tooling contract below | `exllamav3` (TabbyAPI), `strata`, `qengine` |
 
 The loader validates the field (`compat.py → _lineage`): unknown keys, an unknown relation, an unquoted numeric version and a malformed `chain` are refused. `test-engine-lineage` holds every curated profile to it.
 
@@ -76,12 +76,12 @@ Several of our tools identify an engine's family by **prefix**. The engine-kind 
 
 | Thing | Rule | Precedent |
 |---|---|---|
-| Engine id | `<family>-<name>` for a derivative or fork. `scripts/lib/engine-kind.sh` matches ids by prefix (`vllm*`, `sglang*`/`sgl-*`, `exllamav3*`/`exl3*`, `llama-cpp*`/`llamacpp*`/`ik-llama*`/`beellama*`), and falls back to the profile's `type` for any other id | `vllm-lmcache`, `llamacpp-club3090-v1.6` |
+| Engine id | `<family>-<name>` for a derivative or fork. `scripts/lib/engine-kind.sh` matches ids by prefix (`vllm*`, `sglang*`/`sgl-*`, `exllamav3*`/`exl3*`, `strata*`, `qengine*`, `llama-cpp*`/`llamacpp*`/`ik-llama*`/`beellama*`), and falls back to the profile's `type` for any other id | `vllm-lmcache`, `llamacpp-club3090-v1.6`, `strata-maya` |
 | Profile filename | equals the id: `engines/<id>.yml`. Several tools open a profile by filename (c3, `generate_compose.py`, `list-image-pins.sh`, `test-engine-label-matches-compose`), so a misnamed profile is silently skipped by all of them; the `profile-filename` catalog rule refuses one | every core profile (the last exception, `llama-cpp-mainline.yml` → `llama-cpp-local.yml`, was renamed 2026-10-12) |
 | Slug prefix | a derivative or fork may keep its family's prefix or take its engine id. switch.sh's hardware and GPU-fit preflights follow the slug's engine kind (`engine_kind_from_slug`), not its prefix (since 2026-10-14; before that they ran only for `vllm/` slugs) | `vllm/…` on `vllm-lmcache`; `vllm-hyperqwen/…`, `bucko-vllm/…`; `llamacpp-club3090/…`, `llama-cpp-prism/…` |
 | Compose directory | `models/<model>/<engine-dir>/compose/…`, one directory per engine profile family | `vllm-lmcache/`, `llamacpp-club3090/`, `llama-cpp-prism/` |
-| `container_name` | starts with the family's container prefix (`vllm-`, `sglang-`, `llama-cpp-`, `tabbyapi-`, …), so discovery and the kind resolver recognise it | — |
-| Internal port | the family's standard port: vLLM 8000, SGLang 30000, llama.cpp 8080, TabbyAPI 5000 (see [Discovery](#2-discovery--container-name-and-internal-port)) | — |
+| `container_name` | starts with the family's container prefix (`vllm-`, `sglang-`, `llama-cpp-`, `tabbyapi-`, `strata-`, `qengine-`, …), so discovery and the kind resolver recognise it | — |
+| Internal port | the family's standard port: vLLM 8000, SGLang 30000, TabbyAPI 5000, and 8080 for llama.cpp, Strata and QEngine (see [Discovery](#2-discovery--container-name-and-internal-port)) | — |
 
 ## CONTRACT — image provenance
 
@@ -94,13 +94,11 @@ Several of our tools identify an engine's family by **prefix**. The engine-kind 
 - **Pin by digest.** Anything that isn't upstream's own release image (derivatives and forks) is pinned `@sha256:` ("tags move, digests do not", #940). Stock and patched engines may pin an upstream release tag (`vllm/vllm-openai:v0.31.0`), but never `nightly-*` or `latest`, because upstream purges nightly tags.
 - **Bumps depend on the maintainer.** We bump only to images the maintainer has published. An engine whose maintainer stops publishing can't be bumped and heads for deprecation, so weigh that in the proposal.
 - **Images we build ourselves** are exceptions:
+  - `strata-maya-club3090` (Project Maya, a Strata fork): Maya publishes no image and no Linux engine; its repository only has a recipe for building one yourself, adapted from ours. The maintainer builds each release we take on the reference rig, with our own Dockerfile, and checks the result before pushing. Recipe and checks: [`models/glm-5.3-flash/strata-maya/image/`](../models/glm-5.3-flash/strata-maya/image/README.md).
   - `llamacpp-prism` (a wrapper around PrismML's release) predates this rule.
-  - `tabbyapi-club3090` (TabbyAPI / exllamav3, 2026-09-17 to 2026-10-30) is no longer one: TabbyAPI's CI publishes `ghcr.io/theroyallab/tabbyapi:cu13` from the same `docker/Dockerfile.cu13` we built, and the `exllamav3` engine pins it.
-  - `strata-club3090` (Strata, 2026-10-13 to 2026-10-20) is no longer one: from 0.2.1 Strata publishes its own Docker images, and the `strata` engine pins them. While Strata published no Linux image, the maintainer built upstream's Dockerfile on the reference rig at each release commit we took, with ggml's CPU code built for an AVX2 baseline.
-  - `strata-maya-club3090` (Project Maya, a Strata fork for GLM-5.3-Flash, 2026-10-15): Maya publishes no image and no Linux engine (from v1.1.53 its repository has a recipe for building an image yourself, adapted from ours), and releases several times a day. The maintainer builds each release we take on the reference rig with our own Dockerfile (the engine compiled as Maya's setup compiles it, with upstream's `STRATA_PORTABLE` option for an AVX2 baseline and a fixed arch list) and checks the result before pushing. Recipe and checks: [`models/glm-5.3-flash/strata-maya/image/`](../models/glm-5.3-flash/strata-maya/image/README.md).
-  - `vllm-inkling-club3090` (Inkling-2-Mini on RTX 3090s, 2026-11-21 to 2026-12-28, **retired**): vLLM's own Inkling image (`vllm/vllm-openai:inkling-2-mini`) refused anything below Hopper, and its compiled ops carried no sm_86 code, so a mount couldn't make it run. The maintainer built that launch image with two op libraries rebuilt for sm_86 and our `inkling2-sm86.diff` baked in. The slugs left it when stock vLLM ran the model on sm_86 with FP8 KV at full speed (v0.36.0). The recipe stays as a worked example: [`models/inkling-2-mini/vllm-inkling/image/`](../models/inkling-2-mini/vllm-inkling/image/README.md).
   - `llamacpp-club3090` is our own fork. We're its maintainer, so it already meets the rule.
-  - `ghcr.io/noonghunna/fa2-fp8kv-sm86` (2026-11-10) isn't an engine but a patch artifact: the FA2 FP8-KV kernels and vLLM plugin that the Qwen3.8-27B and ThinkingCap DFlash2 composes install on `vllm-stable`. Its author published images only for vLLM 0.29's PyTorch and has been idle since 2026-10-04, so from vLLM 0.33 on we build it in our fork ([noonghunna/fa2-fp8kv-sm86](https://github.com/noonghunna/fa2-fp8kv-sm86), branch `club-3090`) and build it with the author's own Dockerfile and checks. The changes are kept as PR-ready branches for the author. `docs/UPSTREAM.md` (FA2 rows) records what is in it.
+  - `ghcr.io/noonghunna/fa2-fp8kv-sm86` isn't an engine but a patch artifact: the FA2 FP8-KV kernels and vLLM plugin that the Qwen3.8-27B and ThinkingCap DFlash2 composes install on `vllm-stable`. Its author published images only for vLLM 0.29's PyTorch, so from vLLM 0.33 on we build it in our fork ([noonghunna/fa2-fp8kv-sm86](https://github.com/noonghunna/fa2-fp8kv-sm86), branch `club-3090`) with the author's own Dockerfile and checks. The changes are kept as PR-ready branches for the author. `docs/UPSTREAM.md` (FA2 rows) records what is in it.
+  - **Three we no longer build.** `strata-club3090` (until 2026-10-20) and `tabbyapi-club3090` (until 2026-10-30) ended when we could pin the images Strata and TabbyAPI publish themselves. `vllm-inkling-club3090` (until 2026-12-28) ended when stock vLLM could run Inkling-2-Mini on RTX 3090s; its recipe stays as a worked example of rebuilding an image's compiled ops for sm_86: [`models/inkling-2-mini/vllm-inkling/image/`](../models/inkling-2-mini/vllm-inkling/image/README.md).
 - **Our patches are mounted, not baked.** Changes we carry on top of a stock image go through [PATCH_POLICY.md](PATCH_POLICY.md) (mounted onto the pinned image, tracked in `patches.yml`, guarded against drift). A community-authored engine patch is carried only under the "upstream first" rule in `AGENTS.md`.
 - **The profile is the source of truth for the image.** The launchers inject `install.spec` through the engine's `image_env`, overriding the compose's `image:` default. Write `install.spec` as one unquoted token on exactly one `spec:` line, because `engine-pin-bump.sh` and `resolved_config.py` parse it that way. The compose's first `image:` must read `${<IMAGE_ENV>:-<the same spec>}`; `test-engine-label-matches-compose` checks it.
 - **A new `image_env` variable must be allowlisted in both launchers.** That's the `case` arm in `export_variant_engine_pin()`, present in both `scripts/switch.sh` and `scripts/launch.sh`. Without it, the launch exits with `unexpected engine pin export`.
@@ -115,23 +113,25 @@ Pin engine images when **either** trigger holds: (1) we vendor patches into the 
 
 **Pins are a maintenance liability — bump them on a cadence.** A stale stability-pin silently costs quality, not just features: the b9246→b9967 llama.cpp A/B (2026-07-11, #680) was think-OFF-neutral but **+4 think-ON** with 3 scenario-level flips. `scripts/engine-pin-bump.sh <engine-id> <tag> --check` does the mechanical half (spec + compose defaults + a bucketed report of fixtures/claims needing hands); the judgment half (re-validation, live boot) is the checklist it prints at the end of its report.
 
+Chat templates we mount are data files, not engine patches, so the table leaves them out.
+
 | Engine (profile) | Patches we vendor | Pin |
 |---|---|---|
-| vLLM (`vllm-stable` and the other stock or patched `vllm-*` profiles) | Marlin pad, KV/loader overlays — `scripts/lib/profiles/patches.yml` is the source of truth | **release tag** of `vllm/vllm-openai` (read `engines/vllm-stable.yml`) — **never `nightly-*`/`latest`**: upstream purges nightly tags, orphaning the pin. The four `vllm-nightly-*` profiles predate this and no live slug uses them |
+| vLLM (`vllm-stable` and the other stock or patched `vllm-*` profiles) | thinking budgets, drafter and Mamba/KV fixes, W4A8 kernels, the FA2 FP8-KV add-on — `scripts/lib/profiles/patches.yml` is the source of truth | **release tag** of `vllm/vllm-openai` (read `engines/vllm-stable.yml`) — **never `nightly-*`/`latest`**: upstream purges nightly tags, orphaning the pin. The four `vllm-nightly-*` profiles predate this and are archived |
 | SGLang (`sglang-stable`) | two install scripts of ours, on every SGLang compose: the AutoRound W4A8 kernel and the effort thinking budget — `scripts/lib/profiles/patches.yml` | **release tag** of `lmsysorg/sglang` |
 | llama.cpp mainline (`llama-cpp-local`) | none | **digest** of ggml-org's official image — trigger (2): stability-pinned after the #187 rolling-tag crash-loop; zero patches, so bumps are cheap (`engine-pin-bump.sh llama-cpp-local ghcr.io/ggml-org/llama.cpp@sha256:<digest>`) |
 | moe-cache llama.cpp (`llamacpp-club3090-*`) | none (our fork *is* the delta; one profile per release) | **digest** of our own `ghcr.io/noonghunna/llamacpp-club3090` |
-| PrismML llama.cpp (`llama-cpp-prism`) | none | **digest** of `ghcr.io/noonghunna/llamacpp-prism`, a wrapper we build around PrismML's release (an image-provenance exception, `docs/ADDING_ENGINES.md`) |
+| PrismML llama.cpp (`llama-cpp-prism`) | none | **digest** of `ghcr.io/noonghunna/llamacpp-prism`, a wrapper we build around PrismML's release (an [image-provenance](#contract--image-provenance) exception) |
 | ExLlamaV3 / TabbyAPI (`exllamav3`) | none | **digest** of theroyallab's official `ghcr.io/theroyallab/tabbyapi:cu13`, which their CI builds from `docker/Dockerfile.cu13` on every push to main (until 2026-10-30 we built `tabbyapi-club3090` ourselves from the same Dockerfile) |
 | bucko-vllm (`bucko-vllm`, a third-party vLLM derivative) | `bucko-default-thinking-budget` (`patches.yml`) | **digest** of DominikBucko's official `ghcr.io/dominikbucko/qwen38-flash-next-2x3090` release image |
 | HyperQwen (`vllm-hyperqwen`, a third-party vLLM derivative) | none | **digest** of syv-ai's official `ghcr.io/syv-ai/hyperqwen`, which their CI builds per commit (`:sha-<7>`; no versioned releases) |
 | Strata (`strata`, its own engine) | none (one launcher, not a patch: `models/qwen3.8-flash-next/strata/launcher/`) | **digest** of upstream's official `ghcr.io/niko1221/strata` image (`<release>-cuda13`, published from 0.2.1 on; until 2026-10-20 we built `strata-club3090` ourselves) |
-| QEngine (`qengine`, its own engines for Qwen3.8-27B and Qwen3.8-Flash-Next INT4 on RTX 3090s) | none | **digest** of the author's own `ghcr.io/bpx03/qengine` (its `org.opencontainers.image.revision` label is the source commit) |
-| Project Maya (`strata-maya`, a Strata fork: GLM-5.3-Flash on its `maya` engine, MiniMax-M3.1-Flash on `maya-mm3`, DeepSeek-V4.1-Flash-1017 on `maya-ds4`, Hy4-Flash on `maya-hy4`, Inkling-2-Mini on `maya-ik2`, Qwen4-35B-A3B on `maya-qwen4moe`: Qwen4 engine by Peasant Smith / Project Maya - https://github.com/mw00/project-maya) | none (a launcher per model, not patches) | **digest** of `ghcr.io/noonghunna/strata-maya-club3090`, which we build from each upstream release with our own Dockerfile (an image-provenance exception, `docs/ADDING_ENGINES.md`; built and pushed from the maintainer's rig, recipe in `models/glm-5.3-flash/strata-maya/image/`) |
+| QEngine (`qengine`, a set of C++/CUDA engines, one per model family, tuned for RTX 3090s) | none in the engine. The four slugs that run our AutoRound Qwen4 and ThinkingCap checkpoints mount a converter (`qengine-qwen4-autoround-convert`) | **digest** of the author's own `ghcr.io/bpx03/qengine` (its `org.opencontainers.image.revision` label is the source commit) |
+| Project Maya (`strata-maya`, a Strata fork: GLM-5.3-Flash on its `maya` engine, MiniMax-M3.1-Flash on `maya-mm3`, DeepSeek-V4.1-Flash-1017 and -1214 on `maya-ds4`, Hy4-Flash and Hy4.1-Flash on `maya-hy4`, Inkling-2-Mini on `maya-ik2`, Qwen4-35B-A3B on `maya-qwen4moe`: Qwen4 engine by Peasant Smith / Project Maya - https://github.com/mw00/project-maya, NemoChonk-Nano-95B-A7B on `maya-nemochonk`: Mistral 5 Nano engine by Peasant Smith / Project Maya - https://github.com/mw00/project-maya) | none (a launcher per model, not patches) | **digest** of `ghcr.io/noonghunna/strata-maya-club3090`, which we build from each upstream release with our own Dockerfile (an [image-provenance](#contract--image-provenance) exception; built and pushed from the maintainer's rig) |
 | vLLM + LMCache (`vllm-lmcache`, a third-party derivative) | none | **digest** of `lmcache/vllm-openai` (its tag was re-pushed) |
 | beellama.cpp (`beellama-local`) | none (the fork *is* the delta) | **digest** of Anbeeld's official image. Engine retired 2026-07-27; every slug is deprecated and the profile is in `engines/_archived/` |
 
-A new engine follows [`docs/ADDING_ENGINES.md`](#contract--image-provenance) → "CONTRACT — image provenance": a derivative or fork is pinned by digest, to an image its own maintainer publishes.
+A new engine follows [Image provenance](#contract--image-provenance): a derivative, a fork or a new engine is pinned by digest, to an image its own maintainer publishes.
 
 When adding the first vendored patch to a previously-rolling engine: pin in the same commit. When dropping the last patch: unpin in the same commit — unless the engine holds a trigger-(2) stability pin, which outlives its patches. Bump pins via PR with a `verify-full.sh` + `bench.sh` re-run, never silently.
 
@@ -159,8 +159,9 @@ A retired engine, one that no live slug runs any more, moves to `scripts/lib/pro
 | `features` | `{name: value}`, tested for truthiness against a slug's `required_engine_features` | C15 |
 | `feature_provenance` | `{feature: {author, source, status, upstream}}`, or `{feature: <patch id>}` as a plain string, for attribution | (record only) |
 | `vendored_overlays` | overlays baked into the image (`image_baked: true`) or delivered from `patches/` | diagnose-profile [6/6] |
-| `required_genesis`, `required_overlays` | vLLM/Genesis legacy | C6, diagnose-profile |
-| `lineage` | see above | (draft; this proposal) |
+| `required_genesis`, `genesis_pin`, `required_overlays` | vLLM/Genesis legacy | C6, diagnose-profile |
+| `effort` | what the engine does with a request's reasoning effort: `off_switch`, `supports_none` and `unknown_name` for the engine, `by_model.<model_id>` for what was measured on one model. Rules: [ADDING_MODELS.md](ADDING_MODELS.md#contract--the-effort-block-thinking-models--1951) | the gateway's effort levels (`litellm_sync.py`), `omp-setup.sh`; `test-effort-profiles` |
+| `lineage` | [see above](#contract--engine-lineage) | `test-engine-lineage`, `catalog_rules.py` |
 | `notes` | prose: why this engine, how the image was built, traps | (record only) |
 
 The loader checks keys below the top level too: `install:` (`method`, `spec`), each `vendored_overlays` entry, and each mapping-form `feature_provenance` entry, besides `lineage:` and `effort:`. A typo there (for example `install.sepc`) fails the load and names the closest valid key. `features:` stays open: its keys are feature names. A local engine profile (`profiles-local/engines.d/`) gets a one-line warning for these nested keys and for an unknown `type` or `stability` (`type: llama-cpp` says to use `llama.cpp`) and still loads; that becomes a load error in the next minor release. `switch.sh` prints those warnings when it brings a slug up, and `diagnose-profile` shows them as ⚠ lines for the engine it checks. An `install:` or `feature_provenance:` that is not a mapping fails both layers, as it always did, now with a clear message. Unknown top-level, `lineage:` and `effort:` keys fail a local profile too, as before.
@@ -181,7 +182,7 @@ A derivative or fork that resolves to its base family's kind, and keeps the base
 
 ### 1. Engine kind — `scripts/lib/engine-kind.sh`
 
-This is the one place engine classification lives. Each entry point prints `vllm | llamacpp | sglang | exllamav3 | strata | unknown`. Consumers gather their own evidence and decide only through this file.
+This is the one place engine classification lives. Each entry point prints `vllm | llamacpp | sglang | exllamav3 | strata | qengine | unknown`. Consumers gather their own evidence and decide only through this file.
 
 | Entry point | Evidence |
 |---|---|
@@ -190,9 +191,10 @@ This is the one place engine classification lives. Each entry point prints `vllm
 | `engine_kind_from_image` | the image ref, matched as a substring |
 | `engine_kind_from_fingerprint` | the response's `system_fingerprint` |
 | `engine_kind_from_owned_by` | `/v1/models` `owned_by` |
+| `engine_kind_from_build_info` | `/props` `build_info`, the only name Strata and Project Maya give themselves |
 | `engine_kind_from_slug` | the registry entry (core and local) → the id function |
 
-**Make every one of them resolve your engine.** A derivative or fork needs to map to its base: its profile's `type` covers the id-based entry points, and the [naming](#contract--naming) rules cover the container- and image-based ones. A new family needs a new kind value, arms in all six functions, a `type` mapping in `_engine_kind_from_profile_type`, and probes added to `scripts/tests/test-engine-kind-resolver.sh`. Never add a classifier anywhere else: that test fails on a private `startswith("vllm")` or on a hand-listed container prefix in `scripts/`.
+**Make every one of them resolve your engine.** A derivative or fork needs to map to its base: its profile's `type` covers the id-based entry points, and the [naming](#contract--naming) rules cover the container- and image-based ones. A new family needs a new kind value, an arm in every function its server gives evidence for (Strata sends no fingerprint and no `owned_by`, so it has none in those two), a `type` mapping in `_engine_kind_from_profile_type`, and probes added to `scripts/tests/test-engine-kind-resolver.sh`. Never add a classifier anywhere else: that test fails on a private `startswith("vllm")` or on a hand-listed container prefix in `scripts/`.
 
 What `unknown` costs, by consumer:
 
@@ -205,7 +207,7 @@ What `unknown` costs, by consumer:
 | `health.sh` | no runtime details (KV usage, acceptance, throughput) |
 | `verify-full.sh`, `report.sh`, `bench.sh` | treat it as "might be vLLM": vLLM probes, vLLM log greps |
 | `report.sh` resolved config, `quality-test.sh` run metadata | no engine startup dump parsed |
-| `cache-share.sh`, `litellm_sync.py` | no cached-token counters; no native `/v1/messages` passthrough |
+| `cache-share.sh` | no cached-token counters |
 
 ### 2. Discovery — container name and internal port
 
@@ -230,18 +232,22 @@ Two kinds of parser read the logs.
 
 **Some branch on kind:**
 - `health.sh` (one branch per family);
-- `verify-full.sh` `check_mtp_acceptance`;
+- `verify-full.sh` `check_mtp_acceptance`, and `verify-stress.sh`'s context and VRAM-margin steps;
 - `spec-sweep.sh` arms;
-- `bench.sh`'s prefill scrape (`Avg prompt throughput:`);
+- `bench.sh`'s prefill scrape (`Avg prompt throughput:`), RAM-offload block and interconnect block;
+- `report.sh`'s calibration, offload and interconnect sections;
+- the slot and context readers: `lib/served-slots.sh`, `lib/served_context.py`, `lib/concurrency_probe.py`;
 - `rebench-full.sh`'s boot-log capture;
 - `resolved_config.py` `_DUMP_PATTERNS`;
 - `run_context.py`.
+
+An engine whose log and metrics look like nobody else's gets readers of its own: `lib/qengine-log.sh` and `lib/qengine_metrics.py`, `lib/strata-log.sh` and `lib/strata_metrics.py`. `git grep -nwE 'qengine|strata' -- scripts tools ':!scripts/tests' ':!scripts/lib/profiles'` shows where the tooling handles the two newest families.
 
 A vLLM derivative inherits all of it **only if it keeps upstream vLLM's log lines and `vllm:` Prometheus metric names**. A renamed line produces no error, just "no metrics" or a skipped check. When nothing parses, `bench.sh` says so ("this engine words its acceptance line differently"); teach the parser rather than ignoring it. A new family has to add an arm to each of the files above.
 
 ### 4. Launch knobs
 
-Our standard knobs are catalogued in `scripts/lib/profiles/launch-knobs.json`, one `engines:` list of kinds per knob: `REASONING_EFFORT`, `ENABLE_THINKING`, `THINKING_BUDGET_*`, `SPEC_N`, `KV_OFFLOAD_*` and others. `switch.sh --set <slug> KNOB=…` refuses a knob the slug's compose doesn't read.
+Our standard knobs are catalogued in `scripts/lib/profiles/launch-knobs.json`, one `engines:` list of kinds per knob: `REASONING_EFFORT`, `ENABLE_THINKING`, `THINKING_BUDGET_*`, `SPEC_N`, `KV_OFFLOAD_*`, `STEERING` (QEngine's steering vectors) and others. `switch.sh --set <slug> KNOB=…` refuses a knob the slug's compose doesn't read.
 
 - **A wrapper launcher with its own env names** (for example `MAX_LEN` instead of `MAX_MODEL_LEN`) must map each catalogued knob it supports onto them in the compose's `environment:`.
 - **Which knobs a compose must read** is in `scripts/lib/profiles/knob-conformance.json`. A knob applies by the model's own chat template (`enable_thinking`, `reasoning_effort`, Qwen3.8's effort levels for the per-effort budgets) or by the slug's drafter (`SPEC_N`). A new model needs a classification there, with the template as evidence. A compose that doesn't read an applicable knob fails `test-launch-knobs` unless the manifest says why: an `unsupported` entry when the engine can't take it, citing a repo file that says so (it matches by engine and model), or an entry in the `not_wired` backlog, which only shrinks. Don't add to the backlog: wire the knob.
@@ -251,7 +257,8 @@ Our standard knobs are catalogued in `scripts/lib/profiles/launch-knobs.json`, o
 
 ### 5. Reasoning, effort, chat template
 
-- **Thinking budgets are per engine.** `lib/thinking-budget.sh` verifies and shapes them per kind, and `lib/effort_budget.py` (`FLOOR_ENV`, `shell-env --engine`) supports vllm and sglang.
+- **Thinking budgets are per engine.** `lib/thinking-budget.sh` verifies and shapes them per kind, and `lib/effort_budget.py` (`shell-env --engine`) turns our budget knobs into the engine's own setting. It supports vllm, sglang and qengine: the first two get a map and a floor variable (`FLOOR_ENV`), QEngine takes the whole map in `QE_THINKING_BUDGET`.
+- **Fill in the profile's `effort:` block from a probe on this engine,** not from another engine's. The gateway and `omp-setup.sh` advertise what it says.
 - **The vLLM effort-budget hook patches the vLLM source by anchor.** A derivative whose vLLM source lacks the anchor can't use it, and the boot refuses. Ship without budgets and say so in `Caveats:`, rather than skipping the line.
 - **The registry `chat_template` must name what the compose actually serves.**
   - `native` means the checkpoint's own template.
@@ -263,7 +270,7 @@ Our standard knobs are catalogued in `scripts/lib/profiles/launch-knobs.json`, o
 
 - **Every LiteLLM route is `openai/…`.** The engine kind only decides the Responses bridge (`NO_RESPONSES_KINDS` in `litellm-emit.sh`, today `exllamav3`).
 - **The served name is parsed from `--served-model-name` / `--alias` in the compose.** A launcher that sets it some other way needs `served_name=` on the registry entry.
-- **Native `/v1/messages` passthrough** needs `owned_by` to resolve to vllm or sglang.
+- **Native `/v1/messages` passthrough is measured on the running server**, not decided by the engine's name (`litellm_sync.py` → `serves_messages`). The engine must answer `/v1/messages` itself, and must keep a `system` message sent mid-conversation where it is. Otherwise the gateway translates the request, which still works but can drop the thinking.
 
 ### 7. Launchers and c3
 
@@ -338,7 +345,7 @@ The compose layout, header and registry contract are the same as in [ADDING_MODE
 6. ☐ Discovery: standard internal port, or every mirrored port set updated
 7. ☐ Throughput and acceptance parsing verified on a live boot (`bench.sh` and `health.sh` show acceptance)
 8. ☐ Launch knobs mapped or declared unsupported; hardware-injection names mapped
-9. ☐ Template, default effort and thinking budgets match the model's other slugs, or are documented
+9. ☐ Template, default effort and thinking budgets match the model's other slugs, or are documented; the profile's `effort:` block is filled in from a probe
 10. ☐ Composes follow the conventions above, including the unguarded ones
 11. ☐ Registry entries for the first slugs ([ADDING_MODELS.md](ADDING_MODELS.md)), then `preflight-add-model.sh` green for each. Registered locally first (`catalog.sh register-engine`, [BRING_YOUR_OWN.md §4](BRING_YOUR_OWN.md#4-catalog-it-on-your-own-rig--the-local-layer))? `export_pr.py` with `{"engine_id": "<id>"}` bundles the profile, the first slugs and a filled `engine.md` body ([BRING_YOUR_OWN.md §5](BRING_YOUR_OWN.md#5-share-it--contribute-it-back))
 12. ☐ Boot each slug with `switch.sh <slug>` from the branch; record `docker inspect --format '{{.Image}}'`; `verify-full`, then `rebench-full`
@@ -360,7 +367,7 @@ The compose layout, header and registry contract are the same as in [ADDING_MODE
 | Non-standard internal port | `verify*.sh`, `bench.sh` and `health.sh` can't find the server without `URL=` and `CONTAINER=` | the family's standard port |
 | Classifier written outside `engine-kind.sh` | the seventh and eighth private classifiers (#1341; #1247 skipped the weights check on 30 slugs) | delegate to `engine-kind.sh` |
 | Registry `chat_template` doesn't match what the compose serves | a later system message raises; tool keys unsorted; effort defaults differ | mount and `--chat-template`, or label it `native` and document it |
-| Profile filename ≠ id | four tools open profiles by filename and silently skip it | filename == id |
+| Profile filename ≠ id | several tools open profiles by filename and silently skip it | filename == id |
 | Trialling an image through a *saved* `*_IMAGE` setting | the profile pin overrides saved values, so an A/B "on v0.30.0" actually ran v0.29.0 | export it in the shell for that launch (switch.sh announces it), or bump `install.spec` in a worktree; `docker inspect` the container either way |
 | Root-owned compile caches | `~/.cache/club-3090` needs sudo to clean | `user:` GID line plus `umask 0002` |
 | "The engine commit is done" | exl3 needed about a dozen follow-ups across discovery, parsers, ports and the gateway | work the tooling contract above before the first PR |
@@ -376,6 +383,9 @@ The compose layout, header and registry contract are the same as in [ADDING_MODE
     - port 5000 and `/v1/model` detection (`0dab6d9c`, #1360);
     - the gateway Responses bridge.
   - That follow-up list is this page's checklist in practice.
+- **New family, the author's own image: `qengine`.** Registered with no slug first (`9a3e338d`), then two slugs a day later. It speaks an API shaped like llama.cpp's, so several tools took it for llama.cpp until they asked the server its name (`f7ef1727`). The other follow-ups were the container prefix (`be7f738d`), slots and context from the boot log (`ae4d0edb`), `health.sh`, `bench.sh` and c3 (`ad8434a5`), `report.sh` (`af710a68`) and the effort-to-budget map (`49d995fa`).
+- **New family, tooling first: `strata`.** The engine kind and its parsers landed in one PR (`8c8366b0`) before the engine and its two slugs (`51cf956b`). Copy this order: fewer checks read `unknown` on the first boot. We built its image until upstream published one.
+- **Fork, third party, no published image: `strata-maya`.** Its id starts with `strata`, so it inherits that family's handling. It is the one engine we build an image for at every release, and two of its engines carry an attribution licence: their notice has to appear wherever we describe them ([STRATA_MAYA.md → Licence](engines/STRATA_MAYA.md#licence)). Read the licence of every part of an engine before proposing it.
 - **Stock, registered first: `sglang-stable` (#1228).** The profile and patch contract landed with no compose targeting it yet: "registered but not wired".
 - **Fork, our own: `llamacpp-club3090-*`.** Digest-pinned images built from the fork branch, one profile per build (`-v1.5`, `-v1.6`) because slugs stay on different builds; attribution of the upstream moe-cache work in the engine page.
 - **Derivative, third party: `vllm-lmcache`.** The maintainer's own image, pinned by digest because its tag is mutable; id `vllm-…`, slugs `vllm/…`, its own compose directory.

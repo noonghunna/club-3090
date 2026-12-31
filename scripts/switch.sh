@@ -1308,7 +1308,7 @@ export_variant_engine_pin() {
       # precedence: the shell first; docs/UPSTREAM.md documents VLLM_IMAGE as the
       # full-image override). This arm used to re-export the pin over it silently.
       # A SAVED value (club3090.env, secrets.env, repo .env) does not win: one var
-      # serves several engines (nine vLLM engine profiles declare VLLM_IMAGE), so
+      # serves several engines (several vLLM engine profiles declare VLLM_IMAGE), so
       # a saved image would repoint all of them and outlive every pin bump. The loader
       # records the keys it exported in CLUB3090_CONFIG_SOURCE; any other value
       # is the shell's. Empty counts as unset, so the pin applies.
