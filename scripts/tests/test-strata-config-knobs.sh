@@ -39,8 +39,9 @@
 #  14. Muse-Glimmer 1.5 30B: its own KV formats, effort ladder with no off (none / thinking off -> low), sampler
 #      defaults a removed setting returns to, penalties read, refused settings, args left alone, and an unset KV putting
 #      the run config's --kv back to auto.
-#  17. SAVE_CHATS: on / off for Qwen4-35B-A3B and Hy4.1-Flash, refused for the other families; off writes
-#      --conversation-spill-mib 0 (Qwen4) or sets Strata's own variable (Hy4.1-Flash), and nothing of it outlives the setting.
+#  17. SAVE_CHATS: on / off for Qwen4-35B-A3B, Hy4.1-Flash and Inkling-2-Mini, refused for the other families; off writes
+#      a size of 0 (Qwen4, Inkling) or sets Strata's own variable (Hy4.1-Flash), nothing of it outlives the setting, and a
+#      size or folder the person set stays unless off is given.
 set -uo pipefail
 export CLUB3090_CONFIG_DIR=/nonexistent/club-3090-test-config   # tests never read your real settings (#1466)
 export PYTHONUTF8="${PYTHONUTF8:-1}"
@@ -737,8 +738,8 @@ PY
 command grep -qx "sent True" <<<"$out" && ok "one completion, with the server's key" || bad "warm-up request: $out"
 command grep -qx "long True" <<<"$out" && ok "its prompt is longer than two read steps and starts unlike a chat" || bad "warm-up prompt: $out"
 command grep -qx "dead True" <<<"$out" && ok "a server that never answers: a warning and exit 1" || bad "warm-up without a server: $out"
-echo "== 17. SAVE_CHATS: Qwen4-35B-A3B and Hy4.1-Flash; off reaches the engine, unset or on leaves nothing behind"
-for fam in qwen4-35b-a3b hy4-flash; do
+echo "== 17. SAVE_CHATS: Qwen4-35B-A3B, Hy4.1-Flash and Inkling-2-Mini; off reaches the engine, unset or on leaves nothing behind"
+for fam in qwen4-35b-a3b hy4-flash inkling-2-mini; do
   CMD=(validate $fam)
   for v in on off; do run SAVE_CHATS=$v >/dev/null && ok "$fam takes SAVE_CHATS=$v" || bad "$fam refuses SAVE_CHATS=$v"; done
   for v in 0 false OFF none; do
@@ -746,45 +747,65 @@ for fam in qwen4-35b-a3b hy4-flash; do
     [[ $r -eq 2 && "$err" == *"expected on or off"* ]] && ok "$fam refuses SAVE_CHATS=$v" || bad "$fam SAVE_CHATS=$v: rc=$r $err"
   done
 done
-for fam in qwen inkling-2-mini nemochonk glimmer; do
+for fam in qwen nemochonk glimmer; do
   CMD=(validate $fam); err="$(run SAVE_CHATS=off 2>&1)"; r=$?
   [[ $r -eq 2 && "$err" == *SAVE_CHATS* ]] && ok "$fam refuses SAVE_CHATS, which would do nothing there" || bad "$fam SAVE_CHATS: rc=$r $err"
 done
-spill_of() { python3 -c "import json,sys; a=json.load(open(sys.argv[1])).get(sys.argv[2]) or []; f='--conversation-spill-mib'; print(a[a.index(f)+1] if f in a else '-')" "$1" "$2"; }
-CMD=(apply "$work/q4.json" "$work/q4-off.json"); out="$(run SAVE_CHATS=off)" || bad "apply failed: $out"
-[[ "$(spill_of "$work/q4-off.json" args)" == 0 ]] && ok "off writes --conversation-spill-mib 0 into args" || bad "args: $(cat "$work/q4-off.json")"
-command grep -q "chats saved before stay" <<<"$out" && ok "the start log says that chats saved before stay" || bad "off's log line: $out"
-CMD=(effective "$work/q4-off.json")
-[[ "$(run)" == *'"--conversation-spill-mib": "0"'* ]] && ok "effective reports it" || bad "effective: $(run)"
-CMD=(apply "$work/q4.json" "$work/q4-on.json"); run SAVE_CHATS=on >/dev/null
-same "$work/q4.json" "$work/q4-on.json" && ok "on: the run config is setup's own" || bad "on changed the run config: $(cat "$work/q4-on.json")"
-# setup's next run folds ours into user_args and args_written, as it does the other options
-python3 - "$work/q4-off.json" "$work/q4-folded.json" <<'PY'
+opt_of() { python3 -c "import json,sys; a=json.load(open(sys.argv[1])).get(sys.argv[2]) or []; f=sys.argv[3]; print(a[a.index(f)+1] if f in a else '-')" "$1" "$2" "$3"; }
+with_opts() {  # <in> <out> <keys, comma-separated> <options...>: the options added to those lists of the config
+  python3 - "$@" <<'PY'
 import json, sys
-c = json.load(open(sys.argv[1])); f = ["--conversation-spill-mib", "0"]
-c["user_args"] = list(f); c["args_written"] = c["args_written"] + f
+c = json.load(open(sys.argv[1]))
+for k in sys.argv[3].split(","):
+    c[k] = (c.get(k) or []) + sys.argv[4:]
 json.dump(c, open(sys.argv[2], "w"))
 PY
-CMD=(apply "$work/q4-folded.json" "$work/q4-unset.json"); run >/dev/null
-same "$work/q4.json" "$work/q4-unset.json" && ok "unset after off: gone from args, args_written and user_args, the rest is setup's own" \
-  || bad "off outlived the setting: $(cat "$work/q4-unset.json")"
-python3 - "$work/q4.json" "$work/q4-cap.json" <<'PY'
-import json, sys
-c = json.load(open(sys.argv[1])); f = ["--conversation-spill-mib", "8192"]
-c["user_args"] = list(f); c["args"] = c["args"] + f
-json.dump(c, open(sys.argv[2], "w"))
-PY
-CMD=(apply "$work/q4-cap.json" "$work/q4-cap-out.json"); run >/dev/null
-same "$work/q4-cap.json" "$work/q4-cap-out.json" && ok "a disk cap the person set in the run config stays" || bad "their cap: $(cat "$work/q4-cap-out.json")"
-CMD=(apply "$work/q4-cap.json" "$work/q4-cap-off.json"); run SAVE_CHATS=off >/dev/null
-CMD=(effective "$work/q4-cap-off.json")
-[[ "$(run)" == *'"--conversation-spill-mib": "0"'* ]] && ok "off wins over it" || bad "off over a person's cap: $(run)"
-cp "$work/q4-folded.json" "$work/q4-launch.json"
-CMD=(effective "$work/q4-launch.json"); e_before="$(run)"
-CMD=(forget "$work/q4-launch.json"); run >/dev/null
-CMD=(effective "$work/q4-launch.json")
-[[ "$(spill_of "$work/q4-launch.json" user_args)" == - && "$(run)" == "$e_before" ]] \
-  && ok "forget moves a folded one out of the launch config's user_args, what it starts unchanged" || bad "forget: $(cat "$work/q4-launch.json")"
+}
+for m in "q4 --conversation-spill-mib 8192" "ink-kv-out --conversation-cache-gb 20"; do
+  read -r base flag size <<<"$m"
+  in="$work/$base.json"; w="$work/save-$base"
+  CMD=(apply "$in" "$w-off.json"); out="$(run SAVE_CHATS=off)" || bad "$base: apply failed: $out"
+  [[ "$(opt_of "$w-off.json" args $flag)" == 0 ]] && ok "$base: off writes $flag 0 into args" || bad "$base args: $(cat "$w-off.json")"
+  command grep -q "chats saved before stay" <<<"$out" && ! command grep -q "taken out" <<<"$out" \
+    && ok "$base: the start log says that chats saved before stay" || bad "$base: off's log line: $out"
+  CMD=(effective "$w-off.json")
+  [[ "$(run SAVE_CHATS=off)" == *"\"$flag\": \"0\""* && "$(run)" == *"\"$flag\": \"0\""* ]] && ok "$base: effective reports it, also after the setting is gone" || bad "$base effective: $(run)"
+  CMD=(apply "$in" "$w-on.json"); run SAVE_CHATS=on >/dev/null
+  same "$in" "$w-on.json" && ok "$base: on: the run config is setup's own" || bad "$base: on changed the run config: $(cat "$w-on.json")"
+  # setup's next run folds ours into user_args and args_written, as it does the other options
+  with_opts "$w-off.json" "$w-folded.json" user_args,args_written $flag 0
+  CMD=(apply "$w-folded.json" "$w-unset.json"); run >/dev/null
+  same "$in" "$w-unset.json" && ok "$base: unset after off: gone from args, args_written and user_args, the rest is setup's own" \
+    || bad "$base: off outlived the setting: $(cat "$w-unset.json")"
+  with_opts "$in" "$w-cap.json" user_args,args $flag $size
+  CMD=(apply "$w-cap.json" "$w-cap-out.json"); run >/dev/null
+  same "$w-cap.json" "$w-cap-out.json" && ok "$base: a disk cap the person set in the run config stays" || bad "$base: their cap: $(cat "$w-cap-out.json")"
+  CMD=(apply "$w-cap.json" "$w-cap-off.json"); out="$(run SAVE_CHATS=off)"
+  CMD=(effective "$w-cap-off.json")
+  [[ "$(run SAVE_CHATS=off)" == *"\"$flag\": \"0\""* && "$out" == *"$flag $size taken out"* ]] && ok "$base: off wins over it and says so" || bad "$base: off over a person's cap: $(run) $out"
+  # the launch config: what forget does to an off of ours, and to a person's cap (saved by Strata's own page, say)
+  cp "$w-folded.json" "$w-launch.json"
+  CMD=(effective "$w-launch.json"); e_before="$(run)"
+  CMD=(forget "$w-launch.json"); run >/dev/null
+  CMD=(effective "$w-launch.json")
+  [[ "$(opt_of "$w-launch.json" user_args $flag)" == - && "$(run)" == "$e_before" ]] \
+    && ok "$base: forget moves a folded one out of the launch config's user_args, what it starts unchanged" || bad "$base forget: $(cat "$w-launch.json")"
+  cp "$w-cap.json" "$w-launch-cap.json"
+  CMD=(forget "$w-launch-cap.json"); run >/dev/null
+  same "$w-cap.json" "$w-launch-cap.json" && ok "$base: forget leaves a person's cap in the launch config" || bad "$base: forget took their cap: $(cat "$w-launch-cap.json")"
+  run SAVE_CHATS=off >/dev/null
+  [[ "$(opt_of "$w-launch-cap.json" user_args $flag)" == - ]] && ok "$base: with off it takes it out, so the run config's 0 counts" || bad "$base: forget with off: $(cat "$w-launch-cap.json")"
+done
+# Inkling's engine goes back to 8 GB when a folder follows the size, so off takes a person's folder out as well
+dir=--conversation-cache-dir
+with_opts "$work/ink-kv-out.json" "$work/ink-dir.json" user_args,args,args_written $dir /data/mine
+CMD=(apply "$work/ink-dir.json" "$work/ink-dir-out.json"); run >/dev/null
+same "$work/ink-dir.json" "$work/ink-dir-out.json" && ok "Inkling: a folder the person set stays" || bad "their folder: $(cat "$work/ink-dir-out.json")"
+CMD=(apply "$work/ink-dir.json" "$work/ink-dir-off.json"); out="$(run SAVE_CHATS=off)"
+command grep -q -- $dir "$work/ink-dir-off.json" && bad "off left their folder: $(cat "$work/ink-dir-off.json")" || ok "Inkling: off takes it out of args, args_written and user_args"
+[[ "$out" == *"$dir /data/mine taken out"* ]] && ok "Inkling: and says so" || bad "off's log line: $out"
+cp "$work/ink-dir.json" "$work/ink-dir-launch.json"; CMD=(forget "$work/ink-dir-launch.json"); run SAVE_CHATS=off >/dev/null
+[[ "$(opt_of "$work/ink-dir-launch.json" user_args $dir)" == - ]] && ok "Inkling: forget with off takes it out of the launch config's user_args" || bad "forget with off: $(cat "$work/ink-dir-launch.json")"
 # Hy4.1-Flash's run config is written anew at every start, so the entrypoint's own block carries the setting to Strata
 E="models/qwen3.8-flash-next/strata/launcher/strata-entrypoint.sh"
 frag="$(sed -n '/if \[ "${SAVE_CHATS:-}" = off \]; then/,/^ *fi$/p' "$E")"
@@ -795,7 +816,8 @@ done
 a="$(command grep -n '^if \[ "$FAMILY" = hy4-flash \]' "$E" | cut -d: -f1)"; b="$(command grep -n 'STRATA_HY4_FLASH_SESSION_DIR=off' "$E" | cut -d: -f1)"
 c="$(awk -v a="$a" 'NR > a && /^  start / {print NR; exit}' "$E")"
 [[ -n "$a" && -n "$b" && -n "$c" && $a -lt $b && $b -lt $c ]] && ok "it is set inside the Hy4.1-Flash block, before the server starts" || bad "order in $E: block $a, setting $b, start $c"
-for f in models/qwen4-35b-a3b/strata/compose/single/strata-balanced/mtp.yml models/hy4.1-flash/strata/compose/single/angelslim-iq2ch/dfly2.yml; do
+for f in models/qwen4-35b-a3b/strata/compose/single/strata-balanced/mtp.yml models/hy4.1-flash/strata/compose/single/angelslim-iq2ch/dfly2.yml \
+  models/inkling-2-mini/strata/compose/single/strata-sq20/base.yml; do
   command grep -qE '^      SAVE_CHATS:$' "$f" && ok "$f forwards it" || bad "$f doesn't forward SAVE_CHATS"
 done
 if [[ "$rc" -eq 0 ]]; then echo "test-strata-config-knobs: ok"; else echo "test-strata-config-knobs: FAILED" >&2; fi

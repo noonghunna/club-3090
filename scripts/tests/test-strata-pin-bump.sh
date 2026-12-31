@@ -125,7 +125,7 @@ TXT
   echo 'KV: auto fp16 q8_0 q5_0 q4_1 nvfp4 q4_0' > "$STUB_DIR/glimmer-kv.txt"   # glimmer_family.KV_FORMATS, 0.2.38
   printf '%s\n' 'm="${MODEL:-}"' 'f="$FAMILY"' 'p="${MODEL_PATH:-}"' 'c="${CONTEXT:-}"' 'k="${KV:-}"' \
     'v="${VISION:-}"' 'g="${GPUS:-}"' 'r="${PRESET:-}"' 'a="${API_KEY:-}"' > "$STUB_DIR/entrypoint.sh"
-  printf 'save-chats %s\n' --conversation-spill-mib STRATA_HY4_FLASH_SESSION_DIR > "$STUB_DIR/save-chats.txt"
+  printf 'save-chats %s\n' --conversation-spill-mib STRATA_HY4_FLASH_SESSION_DIR --conversation-cache-gb > "$STUB_DIR/save-chats.txt"
   echo '["EXL3-3.05bpw", "Maya-L", "Maya-M", "Maya-S-v2-IQ2_XXS", "Maya-S24"]' > "$STUB_DIR/maya-models.json"
   local rtag="v${ver#v}"
   cat > "$STUB_DIR/releases.json" <<JSON
@@ -239,7 +239,7 @@ stubs strata 9.9.9; sed -i '/--serve/s/|fp8//' "$STUB_DIR/inkling-help.txt"
 expect 1 "strata-inkling --serve --kv lost fp8" "$(fresh)" strata 9.9.9 --no-boot
 stubs strata 9.9.9; sed -i 's/ q5_0//' "$STUB_DIR/glimmer-kv.txt"
 expect 1 "glimmer_family.KV_FORMATS lost q5_0" "$(fresh)" strata 9.9.9 --no-boot
-for w in conversation-spill-mib STRATA_HY4_FLASH_SESSION_DIR; do
+for w in conversation-spill-mib STRATA_HY4_FLASH_SESSION_DIR conversation-cache-gb; do
   stubs strata 9.9.9; sed -i "/$w/d" "$STUB_DIR/save-chats.txt"
   expect 1 "the server lost $w (SAVE_CHATS=off)" "$(fresh)" strata 9.9.9 --no-boot
   [[ "$OUT" == *"no longer reads"*"$w"* ]] || fail "lost $w: the message doesn't name it: $OUT"
