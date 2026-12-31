@@ -942,7 +942,7 @@ run_bench() {   # $1=scenario $2=port $3=outfile [extra bench env ...]
   PATH="$TMP/bin:$PATH" PREFLIGHT_NO_AUTODETECT=1 CONTAINER=none \
     SERVER_LOG="$SRV_LOG" SERVER_PID="$SRV_PID" URL="http://127.0.0.1:$port" \
     MODEL=fake-model RUNS=2 WARMUPS=1 PREFILL_PROBE=0 \
-    env "$@" timeout 300 bash "$BENCH" > "$out" 2>"${out}.err" || true
+    env "$@" timeout 300 bash "$BENCH" > "$out" 2>"${out}.err" && BENCH_RC=0 || BENCH_RC=$?
   kill "$SRV_PID" 2>/dev/null || true; wait "$SRV_PID" 2>/dev/null || true; SRV_PID=""
   # The fingerprint must describe the server this run actually drove. If the pid
   # ever fails to reach capture.sh again, this catches it on the next run instead
@@ -960,6 +960,7 @@ run_bench() {   # $1=scenario $2=port $3=outfile [extra bench env ...]
 # --- 1. healthy: the always-on captures all fire ----------------------------
 run_bench healthy "$((PORT_BASE))" "$TMP/healthy.out"
 H="$TMP/healthy.out"
+[[ "$BENCH_RC" == 0 ]] || fail "a healthy run must exit 0, got $BENCH_RC"
 for want in \
   "CONFIG FINGERPRINT" "KV cache type  : q8_0" "CPU offload    : DETECTED" \
   "moe-cache cfg  : moe_cache_cap=8192" "RESERVE_MB=1536" "ADMIT_AFTER=1/64" \
@@ -1540,6 +1541,9 @@ echo "  ✓ decode at depth: counted only at the forced length; a short run swit
 # "exceeds the served context", so a 422 that named a position skipped silently.
 run_bench stream_error "$((PORT_BASE+25))" "$TMP/serr.out" ONLY=narr RUNS=2 WARMUPS=0
 X="$TMP/serr.out"
+[[ "$BENCH_RC" == 91 ]] || fail "stream_error: failed measured prompts must exit 91, got $BENCH_RC"
+command grep -q '^✗ measured prompts that failed: narrative 2$' "$X" \
+  || fail "stream_error: the failed prompts must be named at the end: $(command grep '✗' "$X")"
 command grep -qE 'run-1 +FAIL: the server ended the stream with an error: server_error: the engine stopped this answer' "$X" \
   || fail "stream_error: the error chunk must fail the run with the server's reason: $(command grep -m1 -E 'run-1 ' "$X")"
 command grep -q 'status: REQ_ERRORS' "$X" \
@@ -1547,6 +1551,14 @@ command grep -q 'status: REQ_ERRORS' "$X" \
 run_bench engine_422 "$((PORT_BASE+26))" "$TMP/e422.out" \
   ONLY=narr RUNS=1 WARMUPS=0 PREFILL_PROBE=1 PREFILL_DEPTHS=2000 PREFILL_RUNS=1
 Y="$TMP/e422.out"
+# A depth whose every run failed used to go missing from the summary, with exit 0 and "status: OK".
+[[ "$BENCH_RC" == 91 ]] || fail "engine_422: a depth that only failed must exit 91, got $BENCH_RC"
+command grep -q 'summary \[prefill-2k\] (n=0)' "$Y" && command grep -q 'no numbers: 1 of 1 run(s) failed' "$Y" \
+  || fail "engine_422: the summary must say the depth has no numbers: $(command grep 'summary \[' "$Y")"
+command grep -qE '✗ measured prompts that failed:.*prefill-2k 1' "$Y" \
+  || fail "engine_422: the failed depth must be named at the end: $(command grep '✗' "$Y")"
+command grep -q 'status: REQ_ERRORS' "$Y" \
+  || fail "engine_422: a failed prefill prompt must classify REQ_ERRORS: $(command grep -m1 'status:' "$Y")"
 command grep -qE 'warm-1 +FAIL: HTTP 422: the engine stopped at position 14003' "$Y" \
   || fail "engine_422: the prefill warm-up must FAIL with the reason: $(command grep -m1 -E 'warm-1 |SKIP:' "$Y")"
 command grep -q 'exceeds the served context' "$Y" \
@@ -1557,6 +1569,17 @@ run_bench ctx_400 "$((PORT_BASE+27))" "$TMP/ctx400.out" \
   ONLY=narr RUNS=1 WARMUPS=0 PREFILL_PROBE=1 PREFILL_DEPTHS=2000 PREFILL_RUNS=1
 command grep -q 'SKIP: 2000 tokens exceeds the served context (HTTP 400: the request exceeds the available context size' "$TMP/ctx400.out" \
   || fail "control: an over-context 400 must still SKIP: $(command grep -m1 -E 'warm-1 |SKIP:' "$TMP/ctx400.out")"
+command grep -q 'prefill-2k' <<<"$(command grep '✗' "$TMP/ctx400.out")" \
+  && fail "control: a depth that doesn't fit the context is a skip, not a failed prompt"
+# That stub refuses the short prompt too. Here only the depth is too long, and the server
+# publishes no window to clamp to: nothing failed, so the exit code stays 0. Ports +34.
+SRV_EXTRA_ENV=(NO_PROPS=1 FAKE_OVERFLOW_TOKS=1500)
+run_bench healthy "$((PORT_BASE+34))" "$TMP/deep400.out" \
+  ONLY=narr RUNS=1 WARMUPS=0 PREFILL_PROBE=1 PREFILL_DEPTHS=2000 PREFILL_RUNS=1
+SRV_EXTRA_ENV=()
+command grep -q 'SKIP: 2000 tokens exceeds the served context' "$TMP/deep400.out" \
+  || fail "deep400: a depth the server refuses must SKIP: $(command grep -m1 -E 'warm-1 |SKIP:|FAIL:' "$TMP/deep400.out")"
+[[ "$BENCH_RC" == 0 ]] || fail "deep400: a depth that doesn't fit the context must still exit 0, got $BENCH_RC: $(command grep '✗' "$TMP/deep400.out")"
 # and the healthy run (case 1) carries no failed request
 command grep -qE 'FAIL: ' "$H" && fail "control: the healthy run must have no failed request"
 echo "  ✓ an engine's error fails the run (stream chunk → REQ_ERRORS; a 422 is not 'exceeds context'); over-context 400 still skips"

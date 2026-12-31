@@ -270,6 +270,11 @@ bench.sh is env-driven; see the header block of this file for the full knob list
              the arm was confirmed at 2 reps.
 
   -h, --help Print this and exit.
+
+Exit code: 0 when every measured prompt was answered. 91 when one or more failed
+(their FAIL lines carry the reason; the numbers cover the others). 90 when the
+engine restarted during the run. A depth that doesn't fit the served context is
+skipped, not failed. Anything else: bench.sh itself couldn't run.
 USAGE
 }
 
@@ -864,6 +869,7 @@ fi
 export BENCH_ENDPOINT="${BENCH_ENDPOINT:-$ENDPOINT}"
 export BENCH_SHORT_EOS_FRAC="${BENCH_SHORT_EOS_FRAC:-$SHORT_EOS_FRAC}"
 
+set +e   # its exit code is read right after it
 CLUB_SCRIPTS_LIB="${ROOT_DIR}/scripts/lib" python3 - "$URL" "$MODEL" "$WARMUPS" "$RUNS" "$QUIET" "$ONLY" \
             "$CONTAINER" "$PP_MODE" "$PP_FALLBACK_TOKENS" "$PP_MAX_TOKENS" \
             "$ENABLE_THINKING" "$FORCE_TOKENS" \
@@ -1388,6 +1394,16 @@ def scrape_prompt_throughput(container, n):
     ]
     return vals[-max(n, 1):]
 
+# Measured prompts the server did not answer: {label: how many}. A failed WARM-UP is only
+# printed: the measured runs after it decide. Any entry here ends bench.sh with exit code 91.
+FAILED_RUNS = {}
+BENCH_EXIT_FAILED = 91
+
+
+def note_failed(label):
+    FAILED_RUNS[label] = FAILED_RUNS.get(label, 0) + 1
+
+
 def run_set(label, prompt, max_tokens):
     print(f"\n========== {label.upper()} (prompt={len(prompt)} chars, max_tokens={max_tokens}) ==========")
     print(f"=== warmups ({WARMUPS}) ===")
@@ -1429,6 +1445,7 @@ def run_set(label, prompt, max_tokens):
             toks_seen.append(k); ptoks_seen.append(ptk)
         except Exception as e:
             errors += 1
+            note_failed(label)
             print(f"  run-{i+1}  FAIL: {e}")
             progress(f"[bench] {label} run {i+1}/{RUNS}: FAIL: {e}")
     mark_phase("decode", phase_t0)
@@ -1554,6 +1571,7 @@ def run_pp_fallback():
                  f"{pp:.1f} PP tok/s, ttft {ttft*1000:.0f}ms")
         pp_vals.append(pp); ttfts.append(ttft)
     except Exception as e:
+        note_failed("prompt-processing")
         print(f"  run-1      FAIL: {e}")
         progress(f"[bench] prompt-processing run 1/1: FAIL: {e}")
     mark_phase("prefill", phase_t0)
@@ -1801,9 +1819,13 @@ def run_prefill_probe():
                     progress(f"[bench] {label} run {i+1}/{n}: SKIP: served context overflow at request "
                              f"{request_tokens}")
                     break
+                note_failed(label)
                 print(f"  run-{i+1}    FAIL: {e}")
                 progress(f"[bench] {label} run {i+1}/{n}: FAIL: {e}")
         mark_phase("prefill", phase_t0)
+        if FAILED_RUNS.get(label) and not pps:
+            # Without this line the depth just goes missing from the summaries.
+            print(f"\n=== summary [{label}] (n=0) ===\n  no numbers: {FAILED_RUNS[label]} of {n} run(s) failed")
         if pps:
             print(f"\n=== summary [{label}] (n={len(pps)}) ==="
                   + (f"  (clamped to {_clamp_to} tokens)" if _clamp_to else ""))
@@ -1867,7 +1889,7 @@ def run_prefill_probe():
                           "measurement for this depth")
             _pm = s.mean(pps)
             SUMMARY["shapes"][label] = {
-                "n": len(pps), "n_usable": len(pps), "errors": 0,
+                "n": len(pps), "n_usable": len(pps), "errors": FAILED_RUNS.get(label, 0),
                 "prefill_tps_mean": _pm,
                 "prefill_tps_cv": ((s.stdev(pps) / _pm * 100) if len(pps) > 1 and _pm > 0 else 0.0),
                 "ttft_mean_ms": s.mean(ttfts) * 1000,
@@ -1893,7 +1915,7 @@ if SUMMARY_JSON:
     try:
         tot = sum(sum(v.get("tokens", [])) for v in SUMMARY["shapes"].values())
         SUMMARY["total_tokens"] = tot
-        SUMMARY["total_errors"] = sum(v.get("errors", 0) for v in SUMMARY["shapes"].values())
+        SUMMARY["total_errors"] = sum(FAILED_RUNS.values())   # not from shapes: a depth that only failed has none
         SUMMARY["token_ratio"] = _TOKEN_RATIO[0]
         tmp = SUMMARY_JSON + ".tmp"
         with open(tmp, "w", encoding="utf-8") as fh:
@@ -1901,7 +1923,18 @@ if SUMMARY_JSON:
         os.replace(tmp, SUMMARY_JSON)     # atomic; a failed encode leaves no half-file
     except Exception as e:
         sys.stderr.write(f"[bench] capture: summary hand-off failed ({e})\n")
+
+if FAILED_RUNS:
+    print("\n✗ measured prompts that failed: " + ", ".join(f"{k} {v}" for k, v in FAILED_RUNS.items()))
+    sys.exit(BENCH_EXIT_FAILED)
 PYEOF
+_BENCH_PY_RC=$?
+set -e
+# 91 = the bench ran, but measured prompts failed: finish the report below, then exit with it.
+# Anything else is the bench itself breaking, which stops here as it always did.
+if [[ "$_BENCH_PY_RC" != "0" && "$_BENCH_PY_RC" != "91" ]]; then
+  exit "$_BENCH_PY_RC"
+fi
 
 # ===========================================================================
 # CAPTURE REPORT — everything below is additive to the historical output.
@@ -2774,12 +2807,21 @@ fi
 # container and skip cleanly via the guard's own unavailable path.
 if [[ -z "${BENCH_MOCK:-}" ]]; then
   restart_guard_check "${_RESTARTS_BEFORE:-}" "${CONTAINER:-}" "bench" || _RESTART_RC=$?
-  # ⚠️ An `if`, NOT `[[ … ]] && exit 90`. This is the script's LAST command, so the
-  # bare `&&` form's status IS bench.sh's exit code — and it is 1 whenever there
+  # ⚠️ An `if`, NOT `[[ … ]] && exit 90`, here and in the block below. The script's LAST
+  # command sets bench.sh's exit code, and the bare `&&` form's is 1 whenever there
   # was no restart. Every clean bench exited 1 from 39343b46 (2026-09-20) until this
   # was fixed, and report.sh rendered each one FAIL. test-engine-restart-guard runs
   # this exact block (the mock path above skips it, which is how it went unseen).
   if [[ "${_RESTART_RC:-0}" == "1" ]]; then
     exit 90
   fi
+fi
+
+# ---- failed prompts end the bench with an error ------------------------------
+# It used to print FAIL per prompt and exit 0, and a depth whose every run failed only went
+# missing from the summary (Project Maya v1.2.41, three of three 10K prompts, 2026-12-25).
+if [[ "${_BENCH_PY_RC:-0}" == "91" ]]; then
+  echo ""
+  echo "✗ bench.sh: one or more measured prompts failed (the FAIL lines above say why). The numbers cover only the ones that were answered."
+  exit 91
 fi
