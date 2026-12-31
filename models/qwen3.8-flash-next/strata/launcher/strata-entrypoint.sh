@@ -76,7 +76,9 @@
 # $XDG_STATE_HOME/strata/launch/<PRESET>.json from the run config at every start and keeps that file's
 # user_args from one launch to the next. Before every start `strata_config.py forget` takes our --spec
 # and rope flags out of them, or a value that setup once folded in would win over every later setting
-# (#1958 follow-up). After the start the launch config is what the check reads.
+# (#1958 follow-up). It also takes out the name, the thinking budget and the sampling values the last start left there,
+# which Strata would copy over the run config's; a value saved on Strata's own Settings page stays while its setting is
+# unset. After the start the launch config is what the check reads.
 set -eu
 umask 0002                   # group-writable, so the launcher's user can clear /data
 
@@ -167,8 +169,8 @@ preset="${XDG_CONFIG_HOME:-/data/config}/strata/launch-presets/$PRESET.json"   #
 SETUP_PORT=8090                              # the first start's setup serves here, unpublished
 
 apply() {
+  if [ -f "$launch" ]; then "$PY" "$knobs" forget "$launch" "$inst"; fi   # first: it reads the run config as the last start left it
   "$PY" "$knobs" apply "$inst" "$inst"
-  if [ -f "$launch" ]; then "$PY" "$knobs" forget "$launch"; fi
   if [ -f "$preset" ]; then "$PY" "$knobs" preset "$preset"; fi
   sha256sum "$inst" > "$mark"
 }
@@ -261,5 +263,6 @@ if [ -f "$inst" ] && ! sha256sum -c "$mark" >/dev/null 2>&1; then
 elif [ -f "$inst" ] && [ "$(running)" != "$("$PY" "$knobs" effective "$inst")" ]; then
   echo "[strata-recipe] WARNING: Strata runs $(running)" >&2
   echo "[strata-recipe]          where the settings give $("$PY" "$knobs" effective "$inst")" >&2
+  echo "[strata-recipe]          (a value saved on Strata's own Settings page stays while its setting here is unset)" >&2
 fi
 wait "$child"

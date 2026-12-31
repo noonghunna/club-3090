@@ -83,6 +83,13 @@ figure's usual spread (110 to 125 over earlier boots, two answers each), Qwen4's
   there: three chats of 48,000 tokens (one replaced in its slot, one still loaded at the stop) and `verify-full` (9 ✓ / 2
   skipped, vision 4/4) wrote none either. Turning saving back on was checked with Strata's own start code on the files that
   launch left, not by a launch.
+- **Settings that didn't take effect, fixed 2026-12-31 (our launcher, not this pin):** a changed or removed `SERVED_NAME`,
+  `THINKING_BUDGET`, `TEMP`, `TOP_P`, `TOP_K` or `MIN_P` was overridden by the last start's value, which Strata copies into
+  each new start ([STRATA.md](../STRATA.md)). One launch of the Muse-Glimmer slug on files as the old launcher leaves them
+  (another name, a budget of 256, temperature 1.0): with `TEMP=0.7`, a new name and no budget, the file the server starts
+  from held exactly those, and `verify-full` passed (9 ✓ / 2 skipped, vision 4/4). A `top_p` saved through the Settings
+  page's own request went into that file alone. That it stays over later starts and loses to a given `TOP_P`, and the
+  other models, were checked with Strata's own start code, not by launches.
 - **Not booted on this pin:** two-card NemoChonk (IQ3_S and Compact) and the other Flash-Next slugs.
 
 ## 0.2.45 (pinned 2026-12-29; rollback 0.2.44)

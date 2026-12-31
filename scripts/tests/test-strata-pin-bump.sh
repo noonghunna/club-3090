@@ -64,6 +64,7 @@ case "$1" in
            *"save-chats"*)           cat "$STUB_DIR/save-chats.txt" ;;
            *"strata-inkling"*)       cat "$STUB_DIR/inkling-help.txt" ;;
            *"glimmer_family"*)       cat "$STUB_DIR/glimmer-kv.txt" ;;
+           *"WEB_SETTINGS_KEYS"*)    cat "$STUB_DIR/carried.txt" ;;
            *"--help 2>&1"*)          cat "$STUB_DIR/engine-help.txt" ;;
            *"maya.MODELS"*)          cat "$STUB_DIR/maya-models.json" ;;
            *) echo "stub docker: unexpected run $*" >&2; exit 97 ;;
@@ -126,6 +127,8 @@ TXT
   printf '%s\n' 'm="${MODEL:-}"' 'f="$FAMILY"' 'p="${MODEL_PATH:-}"' 'c="${CONTEXT:-}"' 'k="${KV:-}"' \
     'v="${VISION:-}"' 'g="${GPUS:-}"' 'r="${PRESET:-}"' 'a="${API_KEY:-}"' > "$STUB_DIR/entrypoint.sh"
   printf 'save-chats %s\n' --conversation-spill-mib STRATA_HY4_FLASH_SESSION_DIR --conversation-cache-gb > "$STUB_DIR/save-chats.txt"
+  printf '%s\n' 'carried: reasoning_budget_tokens fit_max_tokens conversation_cache_gb aliases idle_unload_s' \
+    'carried sampling: temperature top_p top_k min_p' > "$STUB_DIR/carried.txt"   # runner.py WEB_SETTINGS_KEYS (part), WEB_SAMPLING_KEYS, 0.2.47
   echo '["EXL3-3.05bpw", "Maya-L", "Maya-M", "Maya-S-v2-IQ2_XXS", "Maya-S24"]' > "$STUB_DIR/maya-models.json"
   local rtag="v${ver#v}"
   cat > "$STUB_DIR/releases.json" <<JSON
@@ -243,6 +246,11 @@ for w in conversation-spill-mib STRATA_HY4_FLASH_SESSION_DIR conversation-cache-
   stubs strata 9.9.9; sed -i "/$w/d" "$STUB_DIR/save-chats.txt"
   expect 1 "the server lost $w (SAVE_CHATS=off)" "$(fresh)" strata 9.9.9 --no-boot
   [[ "$OUT" == *"no longer reads"*"$w"* ]] || fail "lost $w: the message doesn't name it: $OUT"
+done
+for e in 's/ aliases//' 's/min_p/min_p presence_penalty/' '/sampling/d'; do
+  stubs strata 9.9.9; sed -i "$e" "$STUB_DIR/carried.txt"
+  expect 1 "the keys a launch copies from the last start changed ($e)" "$(fresh)" strata 9.9.9 --no-boot
+  [[ "$OUT" == *"copies from the last start changed"* ]] || fail "$e: the message doesn't say so: $OUT"
 done
 stubs strata 9.9.9; sed -i 's/writes 4/writes 3/' "$STUB_DIR/engine-help.txt"
 expect 1 "--spec help changed" "$(fresh)" strata 9.9.9 --no-boot

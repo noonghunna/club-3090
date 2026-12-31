@@ -235,6 +235,18 @@ def strata_checks(root: Path, ref: str) -> list[str]:
     if lost:
         raise Failed(f"Strata's server no longer reads {', '.join(lost)}, which SAVE_CHATS=off relies on: chats would be "
                      "written to disk with the setting off")
+    # The keys a launch copies from the last start over the run config's: our launcher takes exactly these out first
+    # (strata_config.py forget_carried), so one more or one fewer changes which settings reach the server.
+    lists = {n: ast.literal_eval(re.search(rf"^{n} = (\([^)]*\))", src, re.M).group(1))
+             for n in ("MANAGED", "MANAGED_SAMPLING", "CARRIED", "CARRIED_SAMPLING")}
+    out = _in_image(ref, """cd /opt/strata/terminal && /opt/strata/terminal/python/bin/python3 -c 'from strata_cli.launch import runner as r; print("carried:", *r.WEB_SETTINGS_KEYS); print("carried sampling:", *r.WEB_SAMPLING_KEYS)' 2>&1""")
+    for ours, all_ours, word in (("CARRIED", "MANAGED", "carried"), ("CARRIED_SAMPLING", "MANAGED_SAMPLING", "carried sampling")):
+        m = re.search(rf"^{word}: (.*)$", out, re.M)
+        theirs = set(m.group(1).split()) & set(lists[all_ours]) if m else None
+        if theirs != set(lists[ours]):
+            raise Failed(f"the keys `strata launch` copies from the last start changed (strata_config.py {ours}: "
+                         f"{', '.join(lists[ours])}; of our settings the image copies "
+                         f"{', '.join(sorted(theirs)) or 'none' if m else 'an unreadable list'})")
     new = sorted(offered - set(kv_formats))
     return [f"`strata launch --kv` still offers {', '.join(kv_formats)}" + (f" (new: {', '.join(new)})" if new else ""),
             f"strata-inkling --kv still takes {', '.join(ink_formats)}",
@@ -242,7 +254,8 @@ def strata_checks(root: Path, ref: str) -> list[str]:
             f"--spec help still says setup writes {setup_spec}"
             + (f" (the engine's --help exits {help_rc} after printing it; read up to there)" if help_rc else ""),
             f"the entrypoint still reads {', '.join(STRATA_ENTRYPOINT_ENV)}",
-            f"the server still reads {', '.join(w for w, _ in SAVE_CHATS_READS)} (SAVE_CHATS=off)"]
+            f"the server still reads {', '.join(w for w, _ in SAVE_CHATS_READS)} (SAVE_CHATS=off)",
+            f"a launch still copies {', '.join(lists['CARRIED'] + lists['CARRIED_SAMPLING'])} from the last start (the launcher takes them out first)"]
 
 
 def maya_checks(root: Path, ref: str) -> list[str]:

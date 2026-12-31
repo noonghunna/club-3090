@@ -42,6 +42,8 @@
 #  17. SAVE_CHATS: on / off for Qwen4-35B-A3B, Hy4.1-Flash and Inkling-2-Mini, refused for the other families; off writes
 #      a size of 0 (Qwen4, Inkling) or sets Strata's own variable (Hy4.1-Flash), nothing of it outlives the setting, and a
 #      size or folder the person set stays unless off is given.
+#  18. a changed or removed SERVED_NAME, THINKING_BUDGET or TEMP / TOP_P / TOP_K / MIN_P reaches the next start, although
+#      Strata copies those from the last one; a value saved on Strata's own Settings page stays while its setting is unset.
 set -uo pipefail
 export CLUB3090_CONFIG_DIR=/nonexistent/club-3090-test-config   # tests never read your real settings (#1466)
 export PYTHONUTF8="${PYTHONUTF8:-1}"
@@ -275,7 +277,7 @@ json.dump(launch, open(w + "/launch.json", "w")); json.dump(run, open(w + "/run.
 PY
 chmod 600 "$work/launch.json"
 CMD=(effective "$work/launch.json"); e_before="$(run)"
-CMD=(forget "$work/launch.json"); run >/dev/null || bad "forget failed"
+CMD=(forget "$work/launch.json" "$work/run.json"); run >/dev/null || bad "forget failed"
 CMD=(effective "$work/launch.json")
 [[ "$(run)" == "$e_before" ]] && ok "what the launch config starts is unchanged" || bad "forget changed what it starts: $(run)"
 [[ "$(stat -c %a "$work/launch.json")" == 600 ]] && ok "its mode stays 600 (it holds the API key)" || bad "mode: $(stat -c %a "$work/launch.json")"
@@ -322,7 +324,7 @@ for b in bad:
     print("  ✗ " + b)
 sys.exit(1 if bad else 0)
 PY
-h="$(sha256sum < "$work/launch.json")"; CMD=(forget "$work/launch.json"); run >/dev/null
+h="$(sha256sum < "$work/launch.json")"; CMD=(forget "$work/launch.json" "$work/run.json"); run >/dev/null
 [[ "$h" == "$(sha256sum < "$work/launch.json")" ]] && ok "forget on a clean launch config leaves the bytes alone" || bad "forget rewrote a clean file"
 
 echo "== 8. Inkling: setup's --draft off goes only when the DFlash 2 file named by STRATA_INK_DFLASH2 is there"
@@ -468,7 +470,7 @@ import json, sys
 c = json.load(open(sys.argv[1])); json.dump(c, open(sys.argv[2], "w"))
 PY
 CMD=(effective "$work/ink-launch.json"); e_before="$(run)"
-CMD=(forget "$work/ink-launch.json"); run >/dev/null
+CMD=(forget "$work/ink-launch.json" "$work/ink-ch.json"); run >/dev/null
 CMD=(effective "$work/ink-launch.json")
 python3 -c "import json,sys; c=json.load(open(sys.argv[1])); sys.exit(0 if '--chunk' not in (c.get('user_args') or []) else 1)" "$work/ink-launch.json" \
   && [[ "$(run)" == "$e_before" ]] && ok "forget moves a folded --chunk out of the launch config's user_args, what it starts unchanged" \
@@ -786,12 +788,12 @@ for m in "q4 --conversation-spill-mib 8192" "ink-kv-out --conversation-cache-gb 
   # the launch config: what forget does to an off of ours, and to a person's cap (saved by Strata's own page, say)
   cp "$w-folded.json" "$w-launch.json"
   CMD=(effective "$w-launch.json"); e_before="$(run)"
-  CMD=(forget "$w-launch.json"); run >/dev/null
+  CMD=(forget "$w-launch.json" "$in"); run >/dev/null
   CMD=(effective "$w-launch.json")
   [[ "$(opt_of "$w-launch.json" user_args $flag)" == - && "$(run)" == "$e_before" ]] \
     && ok "$base: forget moves a folded one out of the launch config's user_args, what it starts unchanged" || bad "$base forget: $(cat "$w-launch.json")"
   cp "$w-cap.json" "$w-launch-cap.json"
-  CMD=(forget "$w-launch-cap.json"); run >/dev/null
+  CMD=(forget "$w-launch-cap.json" "$in"); run >/dev/null
   same "$w-cap.json" "$w-launch-cap.json" && ok "$base: forget leaves a person's cap in the launch config" || bad "$base: forget took their cap: $(cat "$w-launch-cap.json")"
   run SAVE_CHATS=off >/dev/null
   [[ "$(opt_of "$w-launch-cap.json" user_args $flag)" == - ]] && ok "$base: with off it takes it out, so the run config's 0 counts" || bad "$base: forget with off: $(cat "$w-launch-cap.json")"
@@ -804,7 +806,7 @@ same "$work/ink-dir.json" "$work/ink-dir-out.json" && ok "Inkling: a folder the 
 CMD=(apply "$work/ink-dir.json" "$work/ink-dir-off.json"); out="$(run SAVE_CHATS=off)"
 command grep -q -- $dir "$work/ink-dir-off.json" && bad "off left their folder: $(cat "$work/ink-dir-off.json")" || ok "Inkling: off takes it out of args, args_written and user_args"
 [[ "$out" == *"$dir /data/mine taken out"* ]] && ok "Inkling: and says so" || bad "off's log line: $out"
-cp "$work/ink-dir.json" "$work/ink-dir-launch.json"; CMD=(forget "$work/ink-dir-launch.json"); run SAVE_CHATS=off >/dev/null
+cp "$work/ink-dir.json" "$work/ink-dir-launch.json"; CMD=(forget "$work/ink-dir-launch.json" "$work/ink-dir.json"); run SAVE_CHATS=off >/dev/null
 [[ "$(opt_of "$work/ink-dir-launch.json" user_args $dir)" == - ]] && ok "Inkling: forget with off takes it out of the launch config's user_args" || bad "forget with off: $(cat "$work/ink-dir-launch.json")"
 # Hy4.1-Flash's run config is written anew at every start, so the entrypoint's own block carries the setting to Strata
 E="models/qwen3.8-flash-next/strata/launcher/strata-entrypoint.sh"
@@ -819,6 +821,50 @@ c="$(awk -v a="$a" 'NR > a && /^  start / {print NR; exit}' "$E")"
 for f in models/qwen4-35b-a3b/strata/compose/single/strata-balanced/mtp.yml models/hy4.1-flash/strata/compose/single/angelslim-iq2ch/dfly2.yml \
   models/inkling-2-mini/strata/compose/single/strata-sq20/base.yml; do
   command grep -qE '^      SAVE_CHATS:$' "$f" && ok "$f forwards it" || bad "$f doesn't forward SAVE_CHATS"
+done
+echo "== 18. a changed or removed setting reaches the next start, a value saved on Strata's own page stays"
+# start <dir> <settings...>: one start, with the entrypoint's own apply(), then Strata's launch reduced to what decides
+# these keys: the launch config is the run config, with the last start's values over it (runner.py carry_settings)
+frag="$(sed -n '/^apply() {$/,/^}$/p' "$E")"
+start() {
+  local d="$1"; shift
+  env $(for v in $SETTINGS; do printf -- '-u %s ' "$v"; done) "$@" PY=python3 knobs="$H" inst="$d/inst.json" launch="$d/launch.json" \
+    preset="$d/none" mark="$d/mark" sh -euc "$frag"'; apply' > "$d/log" 2>&1 || bad "apply() failed: $(cat "$d/log")"
+  python3 - "$d" <<'PY'
+import json, os, sys
+d = sys.argv[1]; c = json.load(open(d + "/inst.json")); prev = json.load(open(d + "/launch.json")) if os.path.exists(d + "/launch.json") else {}
+for k in ("reasoning_budget_tokens", "aliases"):
+    if k in prev:
+        c[k] = prev[k]
+keep = {k: v for k, v in (prev.get("sampling") or {}).items() if k in ("temperature", "top_p", "top_k", "min_p")}
+if keep:
+    c["sampling"] = {**(c.get("sampling") or {}), **keep}
+json.dump(c, open(d + "/launch.json", "w"))
+PY
+}
+runs() { python3 -c 'import json,sys; c=json.load(open(sys.argv[1]+"/launch.json")); s=c.get("sampling") or {}; print(s.get("temperature","-"), s.get("top_k","-"), (c.get("aliases") or ["-"])[0], c.get("reasoning_budget_tokens","-"))' "$1"; }
+page() { python3 - "$@" <<'PY'
+import json, sys
+p = sys.argv[1] + "/launch.json"; c = json.load(open(p)); c.update(json.loads(sys.argv[2]))
+if len(sys.argv) > 3: c.setdefault("sampling", {}).update(json.loads(sys.argv[3]))
+json.dump(c, open(p, "w"))
+PY
+}
+want() { local got; got="$(runs "$1")"; [[ "$got" == "$2" ]] && ok "$3: temperature, top_k, name, budget = $got" || bad "$3: $got, expected $2"; }
+for m in "setup.orig -" "nemo.json 1.0" "glim.json 1.0"; do   # setup's own temperature: none, or the model card's
+  read -r f t <<<"$m"; d="$work/start-${f%%.*}"; mkdir -p "$d"; cp "$work/$f" "$d/inst.json"
+  k=-; [[ $f == glim.json ]] && k=64                         # and its top_k
+  start "$d"; want "$d" "$t $k - -" "$f, nothing set"
+  start "$d" TEMP=0.7 TOP_K=20 SERVED_NAME=a THINKING_BUDGET=256; want "$d" "0.7 20 a 256" "$f, four settings given after a start without"
+  start "$d" TEMP=0.5 TOP_K=20 SERVED_NAME=b THINKING_BUDGET=512; want "$d" "0.5 20 b 512" "$f, three changed"
+  start "$d" TEMP=0.5; want "$d" "0.5 $k - -" "$f, three removed"
+  start "$d"; want "$d" "$t $k - -" "$f, all removed"
+  page "$d" '{"aliases": ["mine"], "reasoning_budget_tokens": 99}' '{"temperature": 0.3}'
+  start "$d"; start "$d"; want "$d" "0.3 $k mine 99" "$f, saved on Strata's page, two starts later"
+  start "$d" TEMP=0.6; want "$d" "0.6 $k mine 99" "$f, a given setting wins over the page's, the others stay"
+  page "$d" '{}' '{"temperature": 0.4}'
+  start "$d"; want "$d" "0.4 $k mine 99" "$f, saved on the page while TEMP was given, then TEMP removed"
+  start "$d" SERVED_NAME=c THINKING_BUDGET=64; want "$d" "0.4 $k c 64" "$f, a given name and budget win over the page's too"
 done
 if [[ "$rc" -eq 0 ]]; then echo "test-strata-config-knobs: ok"; else echo "test-strata-config-knobs: FAILED" >&2; fi
 exit "$rc"
