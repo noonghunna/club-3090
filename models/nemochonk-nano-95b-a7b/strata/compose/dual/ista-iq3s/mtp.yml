@@ -6,7 +6,7 @@
 #              95.2B total / 6.7B active MoE (512 routed experts top-10 + 1 shared, 28 latent-768 shortcut-MoE layers,
 #              32 GDP recurrent mixers, 8 NoPE sparse-MQA/DSA layers).
 #   Engine:    Strata (the release engines/strata.yml pins) — upstream's own image ghcr.io/niko1221/strata:<release>-cuda13,
-#              pinned by digest, running its strata-nemochonk shape engine (0.1.97 in 0.2.45's image; 0.2.42 was the first
+#              pinned by digest, running its strata-nemochonk shape engine (0.1.99 in 0.2.47's image; 0.2.42 was the first
 #              release that offers this build); club-3090's launcher (models/qwen3.8-flash-next/strata/launcher/) applies the launch settings
 #   Topology:  Dual 3090, both cards on the CUDA peer path (--peer-device: every expert resident across the
 #              two cards; no NCCL or NVLink needed)
@@ -29,9 +29,10 @@
 #              With a GGUF on two cards Strata's expert dedup freezes the engine on the first real request (seen on 0.2.42
 #              and 0.2.44); it is off by default on a 24 GB Ampere card from 0.2.44, and NCX_IQ_DEDUP=0 below keeps it off
 #              (docs/UPSTREAM.md, Niko1221/Strata#11547).
-#              The launcher keeps the whole KV cache on the cards (kv_resident: 0): from 0.2.45 Strata would move most of
+#              The launcher keeps the whole KV cache on the cards (kv_resident: 0). 0.2.45 would move most of
 #              it to host RAM at this context, which slows decoding deep in a long prompt and, with drafting on, can
-#              give wrong answers there without an error (docs/UPSTREAM.md, Niko1221/Strata#12302).
+#              give wrong answers there without an error (docs/UPSTREAM.md, Niko1221/Strata#12302). 0.2.47's source fixes
+#              both; the setting stays until the slug is tested without it. Not booted on 0.2.47.
 #              MEASURED 2026-12-29 on two 3090s (GPU0 + GPU1, the NVLinked pair) at 230 W, 0.2.45's image
 #              (strata-nemochonk 0.1.97), a boot of its own: every routed expert on the cards (PEER EP-2, P2P direct),
 #              18,548 / 23,646 MiB. bench.sh (effort none): decode 147.19 / 187.45 tok/s narrative / code (CV 4.4 /
@@ -58,7 +59,7 @@
 # `strata_config.py validate nemochonk` refuses them before setup.
 services:
   strata:
-    image: ${STRATA_IMAGE:-ghcr.io/niko1221/strata@sha256:e0828cfba867cc5a56256ec9e535f8bc94563aabd478363a426993bf4299bbee}
+    image: ${STRATA_IMAGE:-ghcr.io/niko1221/strata@sha256:3e046a99994c3cf5f7d198845f3abec5b8e49ff4e9f2b2a56cb74f3dcd533f69}
     container_name: ${ESTATE_CONTAINER:-strata-nemochonk-nano-95b-a7b-iq3s-dual}
     restart: ${CLUB3090_RESTART:-unless-stopped}
     # root, with the launcher's group: what Strata writes to the data volume stays

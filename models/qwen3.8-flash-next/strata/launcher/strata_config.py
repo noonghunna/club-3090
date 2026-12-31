@@ -514,11 +514,12 @@ def drafter_unblocked(cfg):
 def nemochonk_kv_on_cards(cfg):
     """Keep NemoChonk's whole KV cache in VRAM. Returns whether the config says so because of us.
 
-    From Strata 0.2.45 a 256K start on a 24 GB card keeps 32,768 positions a layer in VRAM and the rest in host RAM
+    On Strata 0.2.45 a 256K start on a 24 GB card keeps 32,768 positions a layer in VRAM and the rest in host RAM
     (`--kv-resident 32768`, nemochonk_fit.auto_kv_resident_cells). With drafting on, that gives wrong answers once a
     chat has gone past those positions, with no error: a rejected draft's KV rows stay in the VRAM copy (Strata #12302,
-    docs/UPSTREAM.md). It also slows decoding deep in a long prompt (docs/engines/STRATA.md). 0 is Strata's own word
-    for off, read by its server (serve/nemochonk_kind.py engine_args). A person's --kv-resident or --kv-grow wins."""
+    docs/UPSTREAM.md). It also slows decoding deep in a long prompt (docs/engines/STRATA.md). 0.2.47's source
+    fixes both; this stays until a slug is tested without it. 0 is Strata's own word for off, read by its server
+    (serve/nemochonk_kind.py engine_args). A person's --kv-resident or --kv-grow wins."""
     if any(g[0] in ("--kv-resident", "--kv-grow", "--no-kv-grow") for g in groups(cfg.get("user_args"))):
         return False
     if cfg.get("kv_grow") is not None or cfg.get("kv_resident") not in (None, 0):

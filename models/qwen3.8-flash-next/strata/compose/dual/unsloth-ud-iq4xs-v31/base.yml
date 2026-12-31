@@ -37,7 +37,10 @@
 #              Measured 2026-11-07 on two 3090s at 230 W, Strata 0.2.11 (engine 0.1.57): verify-full all pass
 #              (vision n/a: off); bench.sh on its own boot 108.7 / 155.2 decode, 1,428 / 2,762 prefill
 #              @10K/@90K (90K n=1), draft acceptance 57.6%, 23,636 / 23,724 MiB a card (BENCHMARKS.md,
-#              Qwen3.8-Flash-Next / Strata). The UD-IQ3_XXS slug measured faster on every row.
+#              Qwen3.8-Flash-Next / Strata). The UD-IQ3_XXS slug measured faster on every row. On 0.2.47 (2026-12-30, GPU0 +
+#              GPU1, the NVLinked pair, at 230 W; the main engine is still 0.1.97, 0.2.45's): bench.sh 114.82 / 156.07
+#              decode, 2,418 / 3,619 prefill, 88.9 / 94.1 at depth, 56.7% of drafts kept, 23,440 / 23,552 MiB; verify-full
+#              all pass (vision n/a: off)
 # CPU-Offload-Host-RAM-GB: 101
 #   ⤷ MEASURED 2026-11-07 (0.2.11, the reference rig's rotational model disk, sampled every 2 s with the page cache
 #     dropped first): MemAvailable fell 96.0 GB at ready on the first start and 100.7 GB at its lowest on
@@ -64,7 +67,7 @@
 #   cache; switch.sh's generation probe (one token) is the real gate.
 services:
   strata:
-    image: ${STRATA_IMAGE:-ghcr.io/niko1221/strata@sha256:e0828cfba867cc5a56256ec9e535f8bc94563aabd478363a426993bf4299bbee}
+    image: ${STRATA_IMAGE:-ghcr.io/niko1221/strata@sha256:3e046a99994c3cf5f7d198845f3abec5b8e49ff4e9f2b2a56cb74f3dcd533f69}
     container_name: ${ESTATE_CONTAINER:-strata-qwen38-flash-next-ud-iq4xs}
     restart: ${CLUB3090_RESTART:-unless-stopped}
     # root, with the launcher's group: what Strata writes to the data volume stays

@@ -593,7 +593,7 @@ err="$(run PRESENCE_PENALTY=1.5 2>&1)"; r=$?
 [[ $r -eq 2 && "$err" == *PRESENCE_PENALTY* ]] && ok "NemoChonk apply refuses PRESENCE_PENALTY" || bad "NemoChonk apply refusal: rc=$r $err"
 
 # Strata 0.2.45 moves the KV cache of a 256K start on a 24 GB card to host RAM, where drafting then reads stale rows
-# (Strata #12302); ours keeps it in VRAM, on one card as on two
+# (Strata #12302, fixed in 0.2.47's source); ours keeps it in VRAM, on one card as on two
 nemo_kvres() {   # nemo_kvres <args as JSON, added to both lists> [<other keys as JSON>]: what apply leaves in kv_resident
   python3 - "$work/nemo.json" "$work/nemo-kv.json" "$1" "${2:-{\}}" <<'PY'
 import json, sys

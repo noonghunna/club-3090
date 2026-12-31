@@ -60,6 +60,8 @@
 #     0.1.75.1, one card, sampled every 5 s from before the start through bench, verify-full and verify-stress):
 #     MemAvailable fell 28.0 GB at its lowest; the engine locks the 20.3 GiB Q8_0 n-gram table and pins 3.3 GiB of
 #     experts, and its RSS was 26.4 GB after verify-stress. Registry `host_ram_gb` is 34 as well: the host this slug needs.
+#   ⤷ From 0.2.47 Strata also keeps this slug's chats on disk, at most 32 GiB in the data volume (by its source; the slug
+#     wasn't booted on it): docs/engines/STRATA.md.
 #   Best for:  Qwen4-35B-A3B on ONE 3090 on Strata's own build
 # ---------------------------------------------------------------------------
 # Strata (github.com/Niko1221/Strata) runs Qwen4-35B-A3B's .strata builds on its standalone strata-q4-lite engine, one
@@ -79,7 +81,7 @@
 # it themselves.
 services:
   strata:
-    image: ${STRATA_IMAGE:-ghcr.io/niko1221/strata@sha256:e0828cfba867cc5a56256ec9e535f8bc94563aabd478363a426993bf4299bbee}
+    image: ${STRATA_IMAGE:-ghcr.io/niko1221/strata@sha256:3e046a99994c3cf5f7d198845f3abec5b8e49ff4e9f2b2a56cb74f3dcd533f69}
     container_name: ${ESTATE_CONTAINER:-strata-qwen4-35b-a3b-balanced-single}
     restart: ${CLUB3090_RESTART:-unless-stopped}
     # root, with the launcher's group: what Strata writes to the data volume stays

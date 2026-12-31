@@ -115,9 +115,9 @@ case "$FAMILY/$SET" in
     # It builds that draft layer once from the mtp.* tensors of Qwen/Qwen4-35B-A3B (a pinned revision, read by
     # range requests) and fetches the tokenizer, so Hugging Face stays reachable (STRATA_SOURCE: no ModelScope probe)
     no_proxy_list="$no_proxy_list,huggingface.co,.huggingface.co,.hf.co"
-    # From 0.2.45 setup reads this GGUF directly instead of writing a trunk view (24.1 GB) first, but the pack it then
-    # makes lacks the merged projections and the engine stops on two cards ("tensor absent from canonical table:
-    # blk.0.attn_qkv.weight", docs/UPSTREAM.md). 0 is Strata's own switch back to the trunk view
+    # From 0.2.45 setup reads this GGUF directly instead of writing a trunk view (24.1 GB) first. On 0.2.45 the pack it
+    # then made lacked the merged projections and the engine stopped on two cards; on 0.2.47 a user still had a
+    # 75,000-token prompt refused (docs/UPSTREAM.md, Niko1221/Strata#12320). 0 is Strata's own switch back to the trunk view
     export STRATA_QWEN4_DIRECT_GGUF=0
     export STRATA_SOURCE=huggingface ;;
 esac
@@ -132,8 +132,9 @@ esac
 if [ "$FAMILY" = nemochonk ]; then
   # Strata 0.2.45 moved its own cut-off for reading pictures on the card from 40 GB to 24 GB. The encoder takes 1.6 GiB
   # there: on one 24 GB card that is room for experts, and on two the IQ3_S experts may no longer fit, in which case the
-  # engine runs on the first card alone, with a line in its log and no error (Niko1221/Strata#12150). So the cut-off stays
-  # at 40 GB here: below it (or when the size can't be read) pictures are read on the CPU.
+  # engine runs on the first card alone, with a line in its log and no error (Niko1221/Strata#12150). 0.2.47 reads them on
+  # any card and makes room for each one, which isn't tested on the slugs yet. So the cut-off stays at 40 GB here: below it (or
+  # when the size can't be read) pictures are read on the CPU.
   vram="$(nvidia-smi --query-gpu=memory.total --format=csv,noheader,nounits 2>/dev/null | sort -n | head -n 1 | tr -dc '0-9')" || vram=""
   if [ "${vram:-0}" -lt 40000 ]; then export VISION=cpu; fi
 fi
@@ -144,7 +145,7 @@ case "$FAMILY/$GPUS" in
     # entrypoint, which drops a run config whose card differs from GPUS, would drop it at every start, and the draft layer
     # DRAFTING=mtp names (built at the start after the first, from an installed model that lacks it) would never come.
     # GPU_ROLES names the same cards without that check: the last card Main (Strata's own pick for identical cards, the
-    # highest number), the others Helper. From 0.2.45 the entrypoint also deletes every saved run config in the folder that
+    # highest number), the others Helper. 0.2.45's entrypoint also deletes every saved run config in the folder that
     # lacks these roles, whatever the model, so this slug's compose has a folder of its own (dual-qwen4).
     main="${GPUS##*,}"
     roles="$main=main"
@@ -199,6 +200,8 @@ if [ "$FAMILY" = hy4-flash ]; then
   #     1,024 tokens) fails long prompts with "invalid device ordinal": off;
   #  4. the server refuses every picture for this engine, so the vision file isn't loaded (VISION=off, above);
   #  5. the engine's first pass can compute garbage: the warm-up below.
+  # From 0.2.47 the engine package holds two programs, and Strata gives a GGUF to the one that reads .strata packs, which
+  # stops on its options (Niko1221/Strata#12611). STRATA_BIN is Strata's own setting for the program to use.
   view=/data/club3090/hy4-flash-iq2_ch
   rm -rf "$view"
   mkdir -p "$view"
@@ -213,6 +216,9 @@ if [ "$FAMILY" = hy4-flash ]; then
   [ "$workers" -ge 4 ] || workers=4
   export MODEL_PATH="$view/Hy4.1-flash-IQ2_CH-00001-of-00002.gguf"
   export STRATA_SET="STRATA_HY4_FLASH_CPU_WORKERS=$workers STRATA_HY4_FLASH_PREFILL_BORROW=0"
+  for f in /opt/strata/components/shapes/hy4/engine/*/strata-hy4-gguf; do
+    if [ -x "$f" ]; then export STRATA_BIN="$f"; fi
+  done
   # Strata's saved choices would win over a setting that is no longer given (its expert budget and drafter path are
   # among them), so every start begins without them
   rm -f "$preset" "$launch"
