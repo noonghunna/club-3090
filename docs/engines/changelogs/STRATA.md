@@ -79,7 +79,10 @@ figure's usual spread (110 to 125 over earlier boots, two answers each), Qwen4's
   4,156, depth 135.1 / 112.0. After a restart its chats were found again on the disk.
 - **`SAVE_CHATS=off`** was launched once on one-card Qwen4 and once on Hy4.1-Flash (2026-12-31), on a data volume that already
   held chats of both: a 45,555- and a 39,000-token chat, 45 idle seconds, `verify-full` (no failure) and a stop wrote no chat
-  to the volume, and the files saved before were unchanged.
+  to the volume, and the files saved before were unchanged. The same day it was added for Inkling-2-Mini and launched once
+  there: three chats of 48,000 tokens (one replaced in its slot, one still loaded at the stop) and `verify-full` (9 ✓ / 2
+  skipped, vision 4/4) wrote none either. Turning saving back on was checked with Strata's own start code on the files that
+  launch left, not by a launch.
 - **Not booted on this pin:** two-card NemoChonk (IQ3_S and Compact) and the other Flash-Next slugs.
 
 ## 0.2.45 (pinned 2026-12-29; rollback 0.2.44)

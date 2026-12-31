@@ -19,9 +19,9 @@
 #                          value stops the boot. ROPE_SCALING/ROPE_SCALE extend RoPE past the model's
 #                          trained 262144 (see the CONTEXT note above: raising CONTEXT re-runs setup,
 #                          which picks yarn itself; these knobs override that at every boot).
-#   SAVE_CHATS             on | off, for Qwen4-35B-A3B on one card and Hy4.1-Flash: off writes no chat to the data volume
-#                          (unset = Strata's own: chats are kept there and found again after a restart). Qwen4's goes into
-#                          the run config (strata_config.py), Hy4.1-Flash's is set in its block below
+#   SAVE_CHATS             on | off, for Qwen4-35B-A3B on one card, Hy4.1-Flash and Inkling-2-Mini: off writes no chat to the
+#                          data volume (unset = Strata's own: chats are kept there and found again after a restart). Qwen4's
+#                          and Inkling's go into the run config (strata_config.py), Hy4.1-Flash's is set in its block below
 #
 # Its arguments are the model family and Strata's name for the set, fixed by the compose (not settings,
 # so a saved value can never point a slug at another model's files): qwen (ISTA-DASLab's GSQ-RCO of the

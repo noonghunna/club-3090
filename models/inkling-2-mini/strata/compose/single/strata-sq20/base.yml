@@ -64,6 +64,8 @@
 #     the DFlash 2 drafter keeps 59,136 in VRAM and maps 203,008 (6.3 GB); at chunk 1024 on FP8 (the default since
 #     2026-11-29), 107,008 and 155,136 (the engine's 2,500 MiB; FP16: 57,600 and 204,544, 6,392 MiB); MemAvailable
 #     not re-measured. Registry `host_ram_gb` (12) must stay <= this.
+#   ⤷ Strata keeps chats on disk for this model, at most 8 GB in the data volume, and finds them again after a restart;
+#     SAVE_CHATS=off turns that off: docs/engines/STRATA.md.
 #   Best for:  Inkling-2-Mini on ONE 3090 at the full 262K context, with vision
 # ---------------------------------------------------------------------------
 # Strata (github.com/Niko1221/Strata) runs Inkling-2-Mini on its own strata-inkling engine: see
@@ -104,6 +106,7 @@ services:
       PRESENCE_PENALTY:
       REPEAT_PENALTY:
       SERVED_NAME:
+      SAVE_CHATS:
       # The DFlash 2 drafter (Strata 0.2.23's only Inkling drafter), from its own folder below. A path to no file
       # (the folder not downloaded) starts Strata with no drafter.
       STRATA_INK_DFLASH2: "/companions/dflash2/Inkling-2-Mini-DFlash2-mix.safetensors"
