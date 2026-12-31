@@ -519,7 +519,7 @@ baselines:
         tier: submitted
 
   vllm/qwen-27b-multi-max:
-    # Cross-rig submission only — 4-card; our 2-card reference rig can't run it.
+    # Cross-rig submission only — 4-card; our reference rig had two cards then.
     # FRESH v0.24.0 fp8/e4m3-KV gate (the #584 re-test the header requested) —
     # supersedes @Whamp's doubly-stale #446 (int8-PTH KV, pre-v0.24.0, 85/102).
     # Promoted vllm/qwen-27b-multi-max → ✅ Production on this report (2026-07-07).

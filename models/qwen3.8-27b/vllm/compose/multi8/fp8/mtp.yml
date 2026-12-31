@@ -21,8 +21,8 @@
 #              following a bf16 model dtype IS the 16-bit KV path, and matches
 #              `kv_format="bf16"` in the registry.)
 #   Vision:    ⚠️ UNPROBED ON THIS TOPOLOGY — the 2-card slug of this same weight
-#              variant measured working 2026-09-06; this multi-GPU topology cannot
-#              be booted on a 2-GPU rig, so it is inference, not measurement.
+#              variant measured working 2026-09-06; this 8-card topology cannot be booted on
+#              the four-GPU reference rig, so it is inference, not measurement.
 #              Probe: three solid-colour 256x256 PNGs (red/blue/green), temp=0,
 #              thinking off, "answer with one word: what colour is this image?".
 #              All three tiers answered 3/3 DISTINCT and 3/3 CORRECT:
@@ -72,10 +72,8 @@
 #                  Engine compatibility is NO LONGER an inference: the v0.27.1 pin
 #                  predates this model, though it does serve the same
 #                  Qwen3_5ForConditionalGeneration arch (qwen3.6-27b FP8, Tess-4-27B).
-#              (2) ⛔ 8-CARD IS COMMUNITY-VALIDATED BY DESIGN — a PERMANENT property
-#                  of this slug on the reference rig, NOT pending work. The
-#                  maintainer rig has exactly TWO 3090s, so TP=8 can never boot here
-#                  and nobody should file it as an open task. The on-rig proxy is
+#              (2) ⛔ 8-CARD IS COMMUNITY-VALIDATED BY DESIGN: the reference rig has four
+#                  3090s, so TP=8 can't boot here. The on-rig proxy is
 #                  vllm/qwen38-27b-dual-max: the SAME serving config at TP=2, which
 #                  is what will be exercised locally. Everything TP=8-specific
 #                  (NCCL topology across 8 PCIe cards, the 8-way weight shard, the

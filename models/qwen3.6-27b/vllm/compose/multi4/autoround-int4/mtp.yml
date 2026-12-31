@@ -42,7 +42,7 @@
 # AutoRound INT4 weights + MTP n=3 + fp8_e4m3 KV + vision. The serving config is
 # identical to the 2-card vllm/dual (≡ vllm/qwen-27b-dual-fast) — only the
 # tensor-parallel size and the required gpu-count bump to 4. vllm/dual at TP=2 is
-# the on-rig proxy (this dev rig has 2 cards). Promoted to ✅ Production 2026-07-05
+# the on-rig proxy (the dev rig had 2 cards then). Promoted to ✅ Production 2026-07-05
 # on the cross-rig validation the header required — #584 (@ryanmpelletier, 4× 3090
 # Proxmox VM): verify-full 9/9, verify-stress needles clean to 240K, soak-continuous
 # PASS, bench n=5 (decode 74.8/90.8, KV pool 1.77M/6.77×). See BENCHMARKS.md.

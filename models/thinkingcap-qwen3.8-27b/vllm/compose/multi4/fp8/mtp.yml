@@ -25,8 +25,8 @@
 #              following a bf16 model dtype IS the 16-bit KV path, and matches
 #              `kv_format="bf16"` in the registry.)
 #   Vision:    ⚠️ UNPROBED ON THIS TOPOLOGY — the 2-card slug of this same weight
-#              variant measured working 2026-09-06; this multi-GPU topology cannot
-#              be booted on a 2-GPU rig, so it is inference, not measurement.
+#              variant measured working 2026-09-06; this 4-card topology has not been booted
+#              on the reference rig, so it is inference, not measurement.
 #              Probe: three solid-colour 256x256 PNGs (red/blue/green), temp=0,
 #              thinking off, "answer with one word: what colour is this image?".
 #              All three tiers answered 3/3 DISTINCT and 3/3 CORRECT:

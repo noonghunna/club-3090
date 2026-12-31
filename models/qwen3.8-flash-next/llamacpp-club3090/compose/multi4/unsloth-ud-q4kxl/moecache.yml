@@ -65,8 +65,9 @@
 #     • ⚠️ Expert BYTE-SIZE (900–1,700 KiB here) is the master variable
 #       for residency, not the quant name.
 #       See learnings/moe-cache-engine.md section 2.
-#     • ⚠️⚠️ NEVER BOOTED — this rig has TWO GPUs, so 4-card topologies are
-#       COMMUNITY-VALIDATED BY DESIGN; a permanent property, NOT a TODO.
+#     • ⚠️ NOT BOOTED ON THE REFERENCE RIG YET: it had two 3090s when this slug was added
+#       and has had four since 2026-12-19, so a boot here is open work. A community 4× 3090
+#       rig passed verify-full, verify-stress and soak on it (#1547, 2026-10-03).
 #     • ⛔ EVERY NUMBER HERE WAS MEASURED ON 2×24 GB and is INHERITED. Pools
 #       WILL differ at 4 cards — re-derive before quoting anything.
 #     • ⭐ `-ot ...=CPU` DISABLES PIPELINE PARALLELISM (learnings/

@@ -19,8 +19,9 @@
 #                size below are MEASURED on 2×24 GB (see the block near the
 #                bottom of this header), and the 2×24 GB grant was booted. The
 #                32 GB / 4-card projections in this header are ARITHMETIC from
-#                those measurements — the reference rig has 2× 24 GB cards
-#                permanently, so a bigger-card grant cannot be booted here.
+#                those measurements — the reference rig has 24 GB cards only, so a
+#                bigger-card grant cannot be booted here (a 4-card one can since 2026-12-19,
+#                and has not been).
 #                Treat any non-24 GB number as a starting point to validate.
 #              • ⚠️ PICK THIS ONLY IF YOU ARE HOST-RAM BOUND. Where
 #                `moecache.yml` runs, it is FASTER — measured, not assumed:

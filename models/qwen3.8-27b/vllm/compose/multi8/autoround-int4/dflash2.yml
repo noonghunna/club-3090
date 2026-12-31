@@ -3,9 +3,8 @@
 #   Model:     Qwen3.8-27B (Frozenlock AutoRound INT4 — 4-bit, group 128, sym;
 #              ~18 GiB. Served W4A16; lm_head bf16, required by the DFlash2 drafter.)
 #   Topology:  8× 3090 PCIe (TP=8, no NVLink)
-#              ⛔ 8-CARD IS COMMUNITY-VALIDATED BY DESIGN and PERMANENT: the
-#              maintainer rig has exactly two 3090s, so TP=8 can never boot here
-#              and must never be filed as pending work. NOTHING on this slug has
+#              ⛔ 8-CARD IS COMMUNITY-VALIDATED BY DESIGN: the reference rig has four 3090s,
+#              so TP=8 can't boot here. NOTHING on this slug has
 #              booted. On-rig proxy = vllm/qwen38-27b-dual-ultrafast (same config at
 #              TP=2); its numbers transfer on TOPOLOGY ONLY.
 #   Drafter:   DFlash2 EXTERNAL block-drafter n=7 (syv-ai W4A16, method=dflash).
@@ -72,7 +71,8 @@
 #
 # ⚠️ MAX_NUM_SEQS=2 here vs the dual's 1: at TP=8 weights fall enough
 #   (~2.3 GiB/card) that the drafter + 2 streams SHOULD fit — but THAT IS UNTESTED
-#   (can't boot on 2 GPUs). OOM -> lower MAX_NUM_SEQS or SPEC_N=0, and report it.
+#   (8 cards can't boot on the reference rig). OOM -> lower MAX_NUM_SEQS or SPEC_N=0, and
+#   report it.
 # ⚠️ GPU_MEMORY_UTILIZATION 0.95 vs the dual's 0.90 — same untested-headroom bet.
 # ⚠️ Spec-decode exposed to OPEN vllm#50021; SPEC_N=0 mitigates. docs/UPSTREAM.md.
 # ⚠️ Launch requires --force (experimental).
@@ -194,7 +194,7 @@ services:
       # Flipped ON 2026-09-14 to match the fast/superfast tiers. The measurement
       # behind it is the DUAL ultrafast A/B (+46% prefill @10K, +0.3% code decode);
       # like every other number on this slug it transfers on TOPOLOGY ONLY — this
-      # config has never booted on the 2-GPU reference rig.
+      # config has never booted on the reference rig.
       - W4A8=${W4A8:-1}
       # W4A8 runs on humming since vLLM v0.34.0, which removed Marlin's int8 path
       # (#65542) and refuses to start if VLLM_MARLIN_INPUT_DTYPE is set at all, so

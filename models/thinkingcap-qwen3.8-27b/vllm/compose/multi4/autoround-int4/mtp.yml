@@ -14,8 +14,8 @@
 #              Toggle: SPEC_N=<n> sets depth; SPEC_N=0 (or SPEC=off) disables
 #   KV:        fp8 -> e4m3 (KV_CACHE_DTYPE override)
 #   Vision:    ⚠️ UNPROBED ON THIS TOPOLOGY — the 2-card slug of this same weight
-#              variant measured working 2026-09-06; this multi-GPU topology cannot
-#              be booted on a 2-GPU rig, so it is inference, not measurement.
+#              variant measured working 2026-09-06; this 4-card topology has not been booted
+#              on the reference rig, so it is inference, not measurement.
 #              Probe: three solid-colour 256x256 PNGs (red/blue/green), temp=0,
 #              thinking off, "answer with one word: what colour is this image?".
 #              All three tiers answered 3/3 DISTINCT and 3/3 CORRECT:
@@ -114,8 +114,9 @@
 #    `fla/ops/fused_sigmoid_gating.py` returns NOT FOUND — which reads as "fixed".
 #    The kernel moved to vllm/third_party/flash_linear_attention/ops/ and Site 1 is
 #    byte-identical at the same line 106. Mitigate with SPEC_N=0. docs/UPSTREAM.md.
-# ⚠️⚠️ NOTHING ON THIS SLUG HAS EVER BOOTED, and that is PERMANENT: the
-#   reference rig has exactly two 3090s. The on-rig proxy is
+# ⚠️⚠️ NOTHING ON THIS SLUG HAS EVER BOOTED. The reference rig had two 3090s when this slug
+#   was added and has had four since 2026-12-19, so a boot here is open work. The on-rig
+#   proxy is
 #   vllm/qwen38-27b-dual-fast (same config at TP=2) — its numbers transfer on
 #   topology only. First community boot IS the validation.
 # ⚠️ GPU_MEMORY_UTILIZATION is 0.95 here vs the dual's 0.90. Rationale: weights

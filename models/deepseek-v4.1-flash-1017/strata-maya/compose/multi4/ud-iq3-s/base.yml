@@ -14,8 +14,9 @@
 #   Max ctx:   65536
 #   Genesis:   N/A — Genesis is Qwen3-Next-specific
 #   Status:    🐣 Incubating
-#   Caveats:   Not gate-passing yet: one request at a time, and NEVER BOOTED on the reference rig (2 GPUs):
-#              multi4 is community-validated by design; its numbers come from community reports
+#   Caveats:   Not gate-passing yet: one request at a time, and NOT BOOTED on the reference
+#              rig yet (four cards since 2026-12-19: open work); its numbers come from
+#              community reports
 #              (numbers-from-your-rig). The dual slug's measurements and 8-pack are in its header (same weights,
 #              same engine). ⚠️ Host RAM: Maya copies the CPU lane's experts into RAM only when they all fit with
 #              8 GiB to spare beside 8 GiB for the system (--mmap-experts auto; DS4_RAM_MARGIN_GB and MMAP_EXPERTS as

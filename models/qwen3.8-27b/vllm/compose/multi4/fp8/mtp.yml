@@ -19,8 +19,8 @@
 #              following a bf16 model dtype IS the 16-bit KV path, and matches
 #              `kv_format="bf16"` in the registry.)
 #   Vision:    ⚠️ UNPROBED ON THIS TOPOLOGY — the 2-card slug of this same weight
-#              variant measured working 2026-09-06; this multi-GPU topology cannot
-#              be booted on a 2-GPU rig, so it is inference, not measurement.
+#              variant measured working 2026-09-06; this 4-card topology has not been booted
+#              on the reference rig, so it is inference, not measurement.
 #              Probe: three solid-colour 256x256 PNGs (red/blue/green), temp=0,
 #              thinking off, "answer with one word: what colour is this image?".
 #              All three tiers answered 3/3 DISTINCT and 3/3 CORRECT:
@@ -58,7 +58,7 @@
 # ⚠️ What DOES survive: vllm#35387 — a real spec tax that scales with drafter DEPTH, not
 #    context (29K: no-spec 57.0 -> n=1 40.6 / n=2 36.0 / n=3 32.7 tok/s), profiled to the
 #    cudagraph downgrade FULL_AND_PIECEWISE -> PIECEWISE. A steady tax, not a cliff.
-#   Caveats:   TWO independent reasons, and neither is a TODO that this rig can close.
+#   Caveats:   TWO independent reasons.
 #              (1) CLOSED by the first community boot, 2026-11-12 (#2060, white1golf:
 #                  4× RTX 3090 on PCIe 3.0 at mixed widths, no NVLink, P2P refused,
 #                  vLLM v0.33.0, the official FP8 weights 66/66 SHA-verified):
@@ -68,10 +68,9 @@
 #                  code, MTP n=3 acceptance length 2.94-3.06 (BENCHMARKS.md,
 #                  Qwen3.8-27B four-card vLLM table). Still unmeasured: the 8-pack,
 #                  so there is deliberately no `Quality:` field yet.
-#              (2) ⛔ 4-CARD IS COMMUNITY-VALIDATED BY DESIGN — a PERMANENT property
-#                  of this slug on the reference rig, NOT pending work. The
-#                  maintainer rig has exactly TWO 3090s, so TP=4 can never boot here
-#                  and nobody should file it as an open task. The on-rig proxy is
+#              (2) ⚠️ NOT BOOTED ON THE REFERENCE RIG YET: it had two 3090s when this slug
+#                  was added and has had four since 2026-12-19, so a boot here is open work.
+#                  The on-rig proxy is
 #                  vllm/qwen38-27b-dual-max: the SAME serving config at TP=2, which
 #                  is what will be exercised locally. Everything TP=4-specific
 #                  (NCCL topology across 4 PCIe cards, the 4-way weight shard, the

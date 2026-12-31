@@ -106,7 +106,7 @@
 #   2026-08-20 (bf16/FA2 @200K): ✅ verify-full 9/9 · bench 132 narr / 227 code TPS
 #      (3 warm + 5) · collapse soak clean to 21k gen (0 crashes) · KV pool 212,977
 #      tok, 20.4 GiB/card. ❌ No NIAH at 200K, no 8-pack, no n-sweep past n=7.
-#      TP=4/8 unbooted (2-GPU rig — community-validated by design).
+#      TP=4/8 unbooted (the rig had two GPUs then).
 #   2026-09-14 (shipped fp8-KV + FA2-plugin config @262144): FOUR alternating boots,
 #      each arm reproducing within 1% — bench 122.7 narr / 219.5 code (canonical
 #      sampler, 3 warm + 5), KV pool 421,970 tok (1.61×); @10K/@90K prefill arms in

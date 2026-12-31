@@ -14,8 +14,8 @@
 #              Toggle: SPEC_N=<n> sets depth; SPEC_N=0 (or SPEC=off) disables
 #   KV:        fp8 -> e4m3 (KV_CACHE_DTYPE override)
 #   Vision:    ⚠️ UNPROBED ON THIS TOPOLOGY — the 2-card slug of this same weight
-#              variant measured working 2026-09-06; this multi-GPU topology cannot
-#              be booted on a 2-GPU rig, so it is inference, not measurement.
+#              variant measured working 2026-09-06; this 4-card topology has not been booted
+#              on the reference rig, so it is inference, not measurement.
 #              Probe: three solid-colour 256x256 PNGs (red/blue/green), temp=0,
 #              thinking off, "answer with one word: what colour is this image?".
 #              All three tiers answered 3/3 DISTINCT and 3/3 CORRECT:
@@ -73,7 +73,7 @@
 #      family's "n>=4 unstable / n=6-8 regress" guidance did NOT reproduce here.
 #
 # ⭐ W4A8 (int8 activations) IS THE SHIPPED DEFAULT since 2026-08-16 — set W4A8=0
-# for the W4A16 path. Measured on the DUAL (this slug has never booted; see the
+# for the W4A16 path. Measured on the DUAL (this slug has not booted here; see the
 # community-validated note above), MTP OFF, single variable: +41.8% prefill /
 # -28.6% TTFT@10K, and -8% decode on BOTH prompt shapes; verify-full 9/9 either way.
 #   ⚠️ THE DECODE COST IS REAL AND IS NOW ON BY DEFAULT, and it does NOT match the
@@ -124,10 +124,12 @@
 #    `fla/ops/fused_sigmoid_gating.py` returns NOT FOUND — which reads as "fixed".
 #    The kernel moved to vllm/third_party/flash_linear_attention/ops/ and Site 1 is
 #    byte-identical at the same line 106. Mitigate with SPEC_N=0. docs/UPSTREAM.md.
-# ⚠️⚠️ NOTHING ON THIS SLUG HAS EVER BOOTED, and that is PERMANENT: the
-#   reference rig has exactly two 3090s. The on-rig proxy is
-#   vllm/qwen38-27b-dual-fast (same config at TP=2) — its numbers transfer on
-#   topology only. First community boot IS the validation.
+# ⚠️ NOT BOOTED ON THE REFERENCE RIG YET: it had two 3090s when this slug was added and has
+#   had four since 2026-12-19, so a boot here is open work. A community 4× 3090 rig ran it
+#   on 2026-09-27: soak PASS, recall right to 240K, about 1 GB of VRAM left at the ceiling
+#   (#1452, BENCHMARKS.md). The on-rig
+#   proxy is
+#   vllm/qwen38-27b-dual-fast (same config at TP=2) — its numbers transfer on topology only.
 # ⚠️ GPU_MEMORY_UTILIZATION is 0.95 here vs the dual's 0.90. Rationale: weights
 #   fall far enough per card that the transient prefill peak which OOM'd the dual
 #   has ample room, and prefill shards N ways. ⚠️ UNVALIDATABLE ON THIS RIG — if

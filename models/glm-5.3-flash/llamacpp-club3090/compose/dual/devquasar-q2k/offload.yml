@@ -129,7 +129,7 @@
 #   ⚠️ THESE RULES ARE FOR 2x24 GB AND FOR THIS QUANT. Re-derive for other card
 #   sizes or quants -- bundle size differs per quant (q2k 2,502 / q3km 3,276 MiB)
 #   and a rule that overshoots OOMs the card at load. multi4/multi8 are NOT
-#   derived here: this rig has 2 GPUs, so pick them from the same principle
+#   derived here (measured on 2 GPUs only), so pick them from the same principle
 #   (card0 may take roughly one extra bundle because it never pays the drafter).
 #
 #   ⚠️ CONTEXT TRADES DIRECTLY AGAINST HOST RAM ON THIS TIER -- unlike moecache.
@@ -216,7 +216,7 @@
 #   state 231 + compute 5313 + unacc 896), with the card-splitting terms
 #   (non-expert 3.90 GiB + KV ~3.9 GiB) divided by 2 and the
 #   per-card terms (compute ~5300, unacc ~900) held constant.
-#   ⚠️ DERIVED, NOT MEASURED, for multi4/multi8 -- this rig has 2 GPUs.
+#   ⚠️ DERIVED, NOT MEASURED, for multi4/multi8 -- measured on 2 GPUs only.
 # CPU-Offload-Draft-Reserve-MiB: 2342
 # CPU-Offload-Draft-Card: 1
 #   The drafter is pinned to CUDA1 by `-devd CUDA1`, so ONLY card 1 pays the

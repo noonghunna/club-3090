@@ -3,7 +3,8 @@
 #   Model:     Qwen3.8-27B (official Qwen FP8, ~29 GiB; lm_head + embed bf16).
 #              FIDELITY series (higher-quality weights than the int4 speed tiers).
 #   Topology:  4× 3090 PCIe (TP=4, no NVLink)
-#              ⛔ 4-CARD IS COMMUNITY-VALIDATED BY DESIGN (2-GPU rig). On-rig proxy =
+#              ⚠️ NOT BOOTED HERE YET (two cards when added, four since 2026-12-19: open
+#              work). On-rig proxy =
 #              vllm/qwen38-27b-dual-supermax; transfers on topology only.
 #   Drafter:   DFlash2 EXTERNAL block-drafter n=7 (syv-ai W4A16, method=dflash).
 #              Valid on the fp8 target: lm_head/embed are bf16 (the drafter shares

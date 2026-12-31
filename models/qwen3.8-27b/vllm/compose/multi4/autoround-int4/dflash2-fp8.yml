@@ -3,7 +3,9 @@
 #   Model:     Qwen3.8-27B (Frozenlock AutoRound INT4, ~18 GiB; lm_head bf16).
 #              Served W4A8 (int8 activations, W4A8=0 for W4A16). SPEED series.
 #   Topology:  4× 3090 PCIe (TP=4, no NVLink)
-#              ⛔ 4-CARD IS COMMUNITY-VALIDATED BY DESIGN (2-GPU rig). On-rig proxy =
+#              ⚠️ NOT BOOTED HERE YET (two cards when added, four since 2026-12-19: open
+#              work). A community 4× 3090 rig ran it on 2026-10-02 (#1529, BENCHMARKS.md).
+#              On-rig proxy =
 #              vllm/qwen38-27b-dual-superfast; transfers on topology only.
 #   Drafter:   DFlash2 EXTERNAL block-drafter n=7 (syv-ai W4A16, method=dflash).
 #   KV:        fp8_e4m3 → FlashInfer (fp8 KV can't use FLASH_ATTN on Ampere).

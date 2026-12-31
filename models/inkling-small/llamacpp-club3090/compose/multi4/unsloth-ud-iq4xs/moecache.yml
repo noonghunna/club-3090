@@ -59,7 +59,7 @@
 #                CPU-Offload-Host-RAM-GB block near the bottom of this header.
 #                A host-RAM-bound owner wants the dual `residency.yml` instead,
 #                which PINS bundles into VRAM (no 4-card sibling of it exists —
-#                the reference rig has 2 cards, so nothing 4-card is derivable).
+#                the reference rig had 2 cards then, so nothing 4-card was derivable).
 #              • Load takes several minutes (--no-mmap).
 #              • ⚠️⚠️ NOTHING IN THIS FILE WAS MEASURED ON 4 CARDS. Every number,
 #                and every tuning constant, is INHERITED from the validated dual

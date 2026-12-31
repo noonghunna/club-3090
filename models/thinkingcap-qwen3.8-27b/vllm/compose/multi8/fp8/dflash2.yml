@@ -9,7 +9,8 @@
 #              else in this header is the SIBLING's text — its numbers are for BASE
 #              Qwen3.8 (Frozenlock INT4 / official FP8), NOT for ThinkingCap.
 #   Topology:  8× 3090 PCIe (TP=8, no NVLink)
-#              ⛔ 8-CARD IS COMMUNITY-VALIDATED BY DESIGN (2-GPU rig). On-rig proxy =
+#              ⛔ 8-CARD IS COMMUNITY-VALIDATED BY DESIGN (the reference rig has four GPUs).
+#              On-rig proxy =
 #              vllm/qwen38-27b-dual-ultramax; transfers on topology only.
 #   Drafter:   DFlash2 EXTERNAL block-drafter n=7 (syv-ai W4A16, method=dflash).
 #              Valid on fp8 (bf16 lm_head/embed; base-arch-keyed drafter). Output

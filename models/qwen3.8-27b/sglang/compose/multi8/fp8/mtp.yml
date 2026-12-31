@@ -230,9 +230,8 @@
 #   against CONTEXT_LENGTH before believing the header.
 # ---------------------------------------------------------------------------
 # ---------------------------------------------------------------------------
-#   ⛔⛔ 8-CARD IS COMMUNITY-VALIDATED BY DESIGN, AND THAT IS PERMANENT.
-#   The maintainer rig has exactly TWO 3090s, so TP=8 can NEVER boot here and
-#   must NEVER be filed as pending work. NOTHING on this slug has booted.
+#   ⛔ 8-CARD IS COMMUNITY-VALIDATED BY DESIGN. The reference rig has four 3090s, so TP=8
+#   can't boot here. NOTHING on this slug has booted.
 #   The first community boot on 8 cards IS the validation — report via the
 #   `numbers-from-your-rig` issue template.
 #

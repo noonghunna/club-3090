@@ -37,8 +37,8 @@
 #              6,407 expert slots on the CPU lane against maya-s v2's 6,653 on the same cards — the Q4_K
 #              attention leaves more room in VRAM, and that is where the +15% decode over maya-s v2 comes
 #              from (s-v2 read 78.24 / 80.30 at this cell), at level quality (s-v2 read 108/150 and
-#              115/150 on two runs). NEVER BOOTED on the reference rig (2 GPUs): multi4 is
-#              community-validated by design; its numbers come from community reports
+#              115/150 on two runs). NOT BOOTED on the reference rig yet (four cards since
+#              2026-12-19: open work); its numbers come from community reports
 #              (numbers-from-your-rig).
 # CPU-Offload-Host-RAM-GB: 68
 #   ⤷ The dual slug's measured 68 GB is the upper bound, as four cards keep more experts in VRAM and

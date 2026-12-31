@@ -11,7 +11,7 @@
 | Your setup | Answer |
 |---|---|
 | One graphics card | No. |
-| Your cards are joined by an NVLink bridge | No, NVLink already does this job, and faster. (If only some of your cards are bridged, P2P still helps the others.) |
+| Your cards are joined by an NVLink bridge | No, NVLink already does this job, and faster. (If only some of your cards are bridged, QEngine also uses P2P between the others. vLLM and SGLang use only the bridge.) |
 | You only run llama.cpp | No. It made no measurable difference there. |
 | Two or more cards with vLLM, SGLang or QEngine | Worth considering. They start using P2P by themselves once the driver allows it. (So do some two-card Strata and Maya recipes.) |
 
@@ -268,7 +268,7 @@ An `OK` from the driver is only a promise, so do all four checks. The first two 
 |---|---|
 | vLLM | `bash scripts/settings.sh set NVLINK_MODE=force_off` |
 | SGLang | `bash scripts/settings.sh set NCCL_P2P_DISABLE=1` |
-| QEngine | `bash scripts/settings.sh set QE_P2P=0` (not read by the DeepSeek recipes) |
+| QEngine | `bash scripts/settings.sh set QE_P2P=0`; for the DeepSeek recipes `bash scripts/settings.sh set DSV4_NOP2P=1` |
 
 To undo that, use `unset` and the name, for example `bash scripts/settings.sh unset NVLINK_MODE`.
 

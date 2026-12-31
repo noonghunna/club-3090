@@ -1439,7 +1439,7 @@ class CockpitData:
             if not b:
                 continue
             # Slice 3 (revised): a submission-only entry (no on-rig primary — e.g.
-            # 4-card slugs our 2-card rig can't bench) surfaces its BEST cross-rig
+            # 8-card slugs our 4-card rig can't bench) surfaces its BEST cross-rig
             # submission so the catalog isn't blank, tagged submission_rig so
             # tps_label renders it ⑂-labelled (a submission is NOT this rig's own
             # bar; the ⑂ marker + the detail panel keep it honest).

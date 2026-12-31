@@ -264,7 +264,7 @@ class Measurement:
     # pin, None = undeterminable / not a baseline measurement.
     stale: Optional[bool] = None
     # Slice 3: set when this row is a CROSS-RIG submission surfaced because the
-    # slug has NO on-rig primary (e.g. 4-card slugs our 2-card rig can't run) —
+    # slug has NO on-rig primary (e.g. 8-card slugs our 4-card rig can't run) —
     # the rig_class it came from.  The catalog cell then renders it ⑂-labelled so
     # it's never mistaken for this rig's own bar.  None = a normal on-rig row.
     submission_rig: Optional[str] = None

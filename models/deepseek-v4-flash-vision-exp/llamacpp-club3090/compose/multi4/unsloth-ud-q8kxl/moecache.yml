@@ -4,7 +4,7 @@
 #              MXFP4 experts + BF16 attention, 161.9 GB across 5 shards)
 #   Engine:    llamacpp-club3090-v1.6 (fork: leloch's MoE expert cache v2 + our
 #              L1/L3/E ports, plus @danielhanchen's indexer key-cache commits)
-#   Topology:  4x 24 GB (layer-split, no NVLink) - not bootable on this 2-GPU rig
+#   Topology:  4x 24 GB (layer-split, no NVLink) - not booted on the reference rig yet
 #   Drafter:   none wired - DSpark 0731 is tokenizer-compatible, acceptance UNMEASURED
 #   KV:        fp16 (llama.cpp default - MLA + single KV head keep it small)
 #   Vision:    ⛔ not in THIS GGUF — the model has it, the conversion lost it

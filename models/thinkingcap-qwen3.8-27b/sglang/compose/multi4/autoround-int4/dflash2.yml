@@ -175,9 +175,9 @@
 #   rank. Budget for it before blaming a KV-pool shortfall.
 # ---------------------------------------------------------------------------
 # ---------------------------------------------------------------------------
-#   ⛔⛔ 4-CARD IS COMMUNITY-VALIDATED BY DESIGN, AND THAT IS PERMANENT.
-#   The maintainer rig has exactly TWO 3090s, so TP=4 can NEVER boot here and
-#   must NEVER be filed as pending work. NOTHING on this slug has booted. The
+#   ⚠️ NOT BOOTED ON THE REFERENCE RIG YET. It had two 3090s when this slug was added and
+#   has had four since 2026-12-19, so a boot here is open work. NOTHING on this slug has
+#   booted. The
 #   first community boot on 4 cards IS the validation — report via the
 #   `numbers-from-your-rig` issue template.
 #

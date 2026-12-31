@@ -27,7 +27,7 @@
 #              out; the container keeps loading). Maya sizes its RAM tier from free memory: drop the page
 #              cache first on a box that just read big files. Host needs NVIDIA driver >= 580 (CUDA 13) and
 #              an AVX2 CPU; x86-64 only.
-#              NEVER BOOTED on the reference rig (2 GPUs): multi4 is community-validated by design;
+#              NOT BOOTED on the reference rig yet (four cards since 2026-12-19: open work);
 #              its numbers come from community reports (numbers-from-your-rig).
 # CPU-Offload-Host-RAM-GB: 131
 #   ⤷ NOT MEASURED (never booted here): the dual slug's 129 GB is the upper bound, as

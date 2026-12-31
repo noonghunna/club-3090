@@ -136,9 +136,8 @@
 #                were all measured on **2×24 GB**. On 4 cards the per-card free VRAM,
 #                the compute-buffer swing, and the pool/compute balance are ALL
 #                different. Re-derive before trusting any of them.
-#              • ⚠️ NEVER BOOTED. This rig has 2 GPUs; 4-card topologies are
-#                COMMUNITY-VALIDATED BY DESIGN. "Never booted here" is a permanent
-#                property of this slug, not a TODO.
+#              • ⚠️ NEVER BOOTED. The reference rig had two 3090s when this slug was added
+#                and has had four since 2026-12-19, so a boot here is open work.
 #              • ✅ IMAGE PUBLISHED 2026-08-29 and pinned by DIGEST (tags move,
 #                digests do not). Package is PRIVATE — you need read access to
 #                ghcr.io/noonghunna/llamacpp-club3090 to pull it.

@@ -393,8 +393,8 @@ compatible_drafters:
 # UNMEASURED; the compose header says so too.
 #
 # TP=4 was added 2026-08-14 alongside vllm/qwen38-27b-multi4-max. Neither the 4-
-# nor the 8-card entry is a claim that it has RUN: the reference rig has two 3090s,
-# so both are community-validated by design. Removing them would make the compat
+# nor the 8-card entry is a claim that it has RUN on the reference rig, which had two 3090s
+# until 2026-12-19 and has four since. Removing them would make the compat
 # gate reject those slugs outright (fits() C2), so the "never booted" caveat lives
 # in the slug status (🐣 incubating) and the compose header, not in this list.
 #

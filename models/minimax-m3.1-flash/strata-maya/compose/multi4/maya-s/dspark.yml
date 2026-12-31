@@ -19,8 +19,9 @@
 #   Max ctx:   204800 (the model reaches 1M; Maya has run 256K end to end)
 #   Genesis:   N/A — Genesis is Qwen3-Next-specific
 #   Status:    🐣 Incubating
-#   Caveats:   Not gate-passing yet: quality unmeasured here (8-pack pending), one request at a time, and NEVER
-#              BOOTED on the reference rig (2 GPUs): multi4 is community-validated by design; its numbers come
+#   Caveats:   Not gate-passing yet: quality unmeasured here (8-pack pending), one request
+#              at a time, and NOT BOOTED on the reference rig yet (four cards since
+#              2026-12-19: open work); its numbers come
 #              from community reports (numbers-from-your-rig). The dual slug's measurements are in its header.
 #              ⚠️ The MiniMax Community License (LICENSE.minimax-m31 in Maya's repo, LICENSE in the weights' repo):
 #              free for non-commercial use, commercial use has conditions. The FIRST start SHA-256-checks the 14

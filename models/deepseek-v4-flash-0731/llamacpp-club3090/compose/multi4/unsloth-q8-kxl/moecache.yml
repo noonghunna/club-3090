@@ -24,7 +24,8 @@
 #                Procedure: boot with `-lv 4` + `GGML_CUDA_MOE_CACHE_STATS=50`,
 #                read the compute-buffer swing, set RESERVE above it, then sweep
 #                on WALL-CLOCK (never on hit rate).
-#              • ⚠️ NOT VALIDATED ON THIS RIG. The reference rig has 2 cards.
+#              • ⚠️ NOT VALIDATED ON THE REFERENCE RIG: it had 2 cards when this was added,
+#                and has had 4 since 2026-12-19.
 #                Every number in the dual sibling is 2×3090; nothing here has
 #                been booted. This file is scaffolding pending 4-card rig time.
 #              • ⚠️ BLACKWELL (sm_120) IS UNVERIFIED. The cache has a compute
