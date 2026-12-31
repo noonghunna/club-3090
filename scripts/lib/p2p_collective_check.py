@@ -137,7 +137,8 @@ def read_arm(out, ids, timed_out):
     started, results, group_of, paths = {}, {}, {}, {}
     for line in out.splitlines():
         if m := re.search(r"P2PCHECK START (\d+) (\d+) (\d+)", line):
-            started.setdefault(int(m[1]), set()).add(int(m[2])); group_of[m[3]] = int(m[1])
+            started.setdefault(int(m[1]), set()).add(int(m[2]))
+            group_of[m[3]] = int(m[1])
         elif m := re.search(r"P2PCHECK RESULT (\d+) (\d+) (\d+) (\S+) (\S+) (\d+)", line):
             results[int(m[1]), int(m[2]), int(m[3])] = (m[4], m[5], int(m[6]))
         # NCCL's own log says how it connected two cards ("host:pid:tid [0] NCCL INFO Channel … via P2P/CUMEM").
@@ -216,8 +217,8 @@ def _arm(name, extra_env, port):
     if timed_out:
         print(f"    HUNG — no result in {TIMEOUT_S}s (killed)")
     if status == "ERROR":
-        errors = [l.strip()[:150] for l in out.splitlines() if "error" in l.lower() and "NCCL INFO" not in l]
-        print("\n".join(f"    {l}" for l in errors[-6:]) or "    (no error text)")
+        errors = [ln.strip()[:150] for ln in out.splitlines() if "error" in ln.lower() and "NCCL INFO" not in ln]
+        print("\n".join(f"    {ln}" for ln in errors[-6:]) or "    (no error text)")
         print(f"    (arm did not report every result; exit={proc.returncode})")
     return status, direct
 
@@ -324,7 +325,7 @@ def _bandwidth_on_pairs():
     except (subprocess.TimeoutExpired, OSError):
         return []
     rows = []
-    for name, line in zip(names, (l for l in proc.stdout.splitlines() if l.startswith("BW="))):
+    for name, line in zip(names, (ln for ln in proc.stdout.splitlines() if ln.startswith("BW="))):
         try:
             direct, staged = (float(v) for v in line[3:].split(","))
         except ValueError:
@@ -359,7 +360,7 @@ def main():
     if len(gpus.splitlines()) < 2:
         print("\n  Only one GPU visible — a collective needs two. Nothing to check.")
         return EXIT_UNUSABLE
-    listed = [l.split(",")[0].strip() for l in gpus.splitlines()]
+    listed = [ln.split(",")[0].strip() for ln in gpus.splitlines()]
     global GPUS
     GPUS = ",".join(gpu_ids() or listed)
     ids = gpu_ids()
@@ -374,7 +375,7 @@ def main():
     topo = _sh(["nvidia-smi", "topo", "-p2p", "r"])
     if topo:
         print("\n  topo -p2p r:")
-        print("  " + "\n  ".join(l for l in topo.splitlines()[:len(listed) + 1] if l.strip()))
+        print("  " + "\n  ".join(ln for ln in topo.splitlines()[:len(listed) + 1] if ln.strip()))
     lic = _sh(["modinfo", "-F", "license", "nvidia"])
     if lic:
         flavour = "OPEN — P2P-capable" if "MIT" in lic else "proprietary — refuses P2P on GeForce"
