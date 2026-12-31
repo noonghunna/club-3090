@@ -278,6 +278,8 @@ EPYC (and multi-socket Xeon) can expose the socket as 1 or 4 NUMA nodes — `NPS
 **Set `NPS1`** (one NUMA node per socket) so both GPUs share a domain and report `PHB` — the cleanest single-socket layout for TP=2. On a true multi-socket box, keep both GPUs on the **same socket** (otherwise you get `SYS`, the worst case).
 
 > **`SYS` may not be a hard stop (2026-12-31).** This page and `report.sh` used to call P2P between sockets impossible. The patched driver's own README shows it enabled between all nine cards of a dual-socket EPYC 9575F server, at about 55.6 GB/s. Nobody has tested that on this stack.
+>
+> Our vLLM and SGLang recipes wouldn't use it yet: on PCIe they ask NCCL for P2P up to `PHB` (`NCCL_P2P_LEVEL=PHB`), which stops at the socket. Traffic between sockets keeps going through host memory, even when `scripts/p2p-validate.sh` says P2P works there.
 
 ---
 
