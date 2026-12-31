@@ -1,11 +1,13 @@
 # Three or more GPUs — what to run
 
-For **3, 4 or 8 cards**. The 3-card slugs are QEngine's, which runs its own tensor parallel and is tuned for
-three cards. With any other engine, run the 2-card slugs on 3 cards and the 4-card ones on 5, 6 or 7, and
-leave the rest idle: see [card counts](#card-counts-that-work) below.
+For **3, 4 or 8 cards**. The 3-card slugs are QEngine's, which is tuned for three cards, and Project Maya's
+for Hy4-Flash; both run their own tensor parallel. With any other engine or model, run the 2-card slugs on 3
+cards and the 4-card ones on 5, 6 or 7, and leave the rest idle: see [card counts](#card-counts-that-work) below.
 
-⚠️ The maintainer's rig has two GPUs, so every slug on this page was validated on a community rig
-or not yet at all. If you have the hardware, your run is the validation:
+⚠️ The maintainer's rig has had four RTX 3090s since 2026-12-19 (two before that). So far only 3- and 4-card
+slugs of DeepSeek-V4.1-Flash-1214, NemoChonk-Nano-95B-A7B, Muse-Glimmer 1.5 and Hy4.1-Flash have been booted
+there. The other slugs on this page, and every 8-card one, were validated on a community rig or not yet at all;
+each compose's header says how far it has been tested. If you have the hardware, your run is the validation:
 [Run the evals yourself](RUN_EVALS.md).
 
 > 📣 **Newest first:** new slugs, numbers and caveats are posted in
@@ -23,9 +25,11 @@ or not yet at all. If you have the hardware, your run is the validation:
   [#1418](https://github.com/noonghunna/club-3090/discussions/1418).
 - **Qwen3.6-27B:** `vllm/qwen-27b-multi-fast` and `vllm/qwen-27b-multi-max` (⚠️) are the older
   generation, validated on several community rigs.
-- **QEngine** (bpx03's own engine; MIT from 1.3.5.8, PolyForm Noncommercial up to 1.3.5.7): Qwen3.8-27B (🧪) and Qwen3.8-Flash-Next (🐣)
-  on 3 cards, its tuned setup, and on 4, `qengine/qwen38-27b-multi3` and the like. Copies of the 2-card
-  slugs; the headers give upstream's own 3-card numbers. Engine page: [engines/QENGINE.md](engines/QENGINE.md).
+- **QEngine** (bpx03's own engine; MIT from 1.3.5.8, PolyForm Noncommercial up to 1.3.5.7): on 3 cards, its tuned setup,
+  Qwen3.8-27B (🧪), Qwen3.8-Flash-Next, Muse-Glimmer 1.5, NemoChonk-Nano-95B-A7B and DeepSeek-V4.1-Flash-1214 (🐣),
+  `qengine/qwen38-27b-multi3` and the like; on 4, the 27B, Flash-Next and DeepSeek. The 27B and Flash-Next ones are
+  copies of the 2-card slugs, and their headers give upstream's own 3-card numbers. Engine page:
+  [engines/QENGINE.md](engines/QENGINE.md).
 - **Very large MoE models on 4–8 cards** (GLM-5.3-Flash, DeepSeek-V4-Flash, Qwen3.8-Flash-Next):
   [#1117](https://github.com/noonghunna/club-3090/discussions/1117). They still need a lot of system
   RAM (Notes column).
@@ -184,9 +188,9 @@ Tensor parallelism has to divide the model's attention heads. Qwen3.6/3.8-27B ha
 and 4 KV heads, so it runs at **TP = 1, 2, 4 or 8**. With 3 cards use 2; with 5–7 use 4; with 9 or 10
 use 8. Other models have other head counts: check the model's `config.json`.
 
-QEngine is the exception: its own tensor parallel runs Qwen3.8-27B and Qwen3.8-Flash-Next on 3 cards
-(its tuned setup), so its slugs come in `multi3` too. Its engine profile lists the card counts it
-runs (`valid_tp_by_family` in `scripts/lib/profiles/engines/qengine.yml`).
+QEngine and Project Maya's Hy4-Flash engine are the exceptions: their own tensor parallel runs on 3 cards, so
+they have `multi3` slugs too. QEngine's profile lists the card counts it runs for each model
+(`valid_tp_by_family` in `scripts/lib/profiles/engines/qengine.yml`).
 
 ## More
 
