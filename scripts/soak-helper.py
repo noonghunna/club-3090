@@ -463,6 +463,25 @@ def cmd_request_continuous(model, state_path, turn, req_path):
     pathlib.Path(state_path).write_text(json.dumps(state, indent=2) + "\n")
 
 
+def _normalize_tool_call_arguments(raw_args):
+    """Ensure tool_call function.arguments is valid JSON before history replay.
+
+    Upstream llama.cpp (common/chat.cpp, workaround::func_args_not_string)
+    re-parses assistant tool_calls[].function.arguments on subsequent turns
+    for templates with supports_object_arguments (e.g. GLM-5.3-Flash) and
+    throws HTTP 500 on malformed JSON. Wrapping unparseable arguments in a
+    JSON object preserves the raw text while preventing poisoned history from
+    cascading across remaining turns in a session (club-3090#1195).
+    """
+    if not isinstance(raw_args, str):
+        return raw_args, False
+    try:
+        json.loads(raw_args)
+        return raw_args, False
+    except (json.JSONDecodeError, ValueError):
+        return json.dumps({"_malformed_arguments": raw_args}), True
+
+
 def cmd_ingest(state_path, metrics_path, turn):
     """Continuous mode — append assistant response + synthetic tool result(s) to state.
 
@@ -480,9 +499,21 @@ def cmd_ingest(state_path, metrics_path, turn):
     # in the OpenAI message schema; if both present, both fields populate.
     assistant_msg = {"role": "assistant"}
     if metrics.get("tool_calls"):
-        assistant_msg["tool_calls"] = metrics["tool_calls"]
+        sanitized_calls = []
+        malformed_count = 0
+        for tc in metrics["tool_calls"]:
+            fn = tc.get("function")
+            if isinstance(fn, dict) and "arguments" in fn:
+                norm_args, was_malformed = _normalize_tool_call_arguments(fn["arguments"])
+                if was_malformed:
+                    malformed_count += 1
+                    tc = {**tc, "function": {**fn, "arguments": norm_args}}
+            sanitized_calls.append(tc)
+        assistant_msg["tool_calls"] = sanitized_calls
         assistant_msg["content"] = metrics.get("content") or None
-        state["tool_calls_seen"] = state.get("tool_calls_seen", 0) + len(metrics["tool_calls"])
+        state["tool_calls_seen"] = state.get("tool_calls_seen", 0) + len(sanitized_calls)
+        if malformed_count:
+            state["malformed_tool_call_args"] = state.get("malformed_tool_call_args", 0) + malformed_count
     else:
         assistant_msg["content"] = metrics.get("content") or "(empty response)"
     state["messages"].append(assistant_msg)
