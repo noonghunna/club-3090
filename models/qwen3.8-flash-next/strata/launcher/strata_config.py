@@ -105,12 +105,22 @@ a changed or removed SPEC_N / ROPE_* never reached the engine, even across later
 out of the launch config before every start, keeping what it starts unchanged, so the next launch takes them from
 the run config again.
 
+The same launch config keeps some keys too: `aliases`, `reasoning_budget_tokens` and temperature / top_p / top_k / min_p
+(CARRIED, CARRIED_SAMPLING). Strata's own Settings page saves into that file, so each launch copies them from the last
+one over the run config's (runner.py carry_settings), and a changed or removed SERVED_NAME, THINKING_BUDGET or TEMP never
+reached the server after the first start; where setup writes a sampling block (NemoChonk, Muse-Glimmer) not even the first
+TEMP did. `forget` takes such a key out when its setting is given, and, when it isn't, if the last start ran the value the
+run config still holds, which is ours or setup's. Any other value was saved on that page and stays. So `forget` reads
+the run config as the last start left it: it runs before `apply`.
+
   strata_config.py validate [<family>]    check the settings in the environment (exit 2 on a bad one); the
                                           family (the entrypoint's first argument) picks the KV formats
   strata_config.py apply <in> <out>       write <out> = <in> with the settings (<in> = <out>: in place;
                                           an unchanged result is not written, so its bytes stay put)
-  strata_config.py forget <launch config> take our flags out of the launch config's user_args (in place;
-                                          the file keeps its mode, and an unchanged one its bytes)
+  strata_config.py forget <launch config> <run config>
+                                          take our flags out of the launch config's user_args, and the keys Strata
+                                          would carry over the run config's (in place; the file keeps its mode, and
+                                          an unchanged one its bytes). The run config as the last start left it
   strata_config.py preset <launch preset> KV unset: clear the KV the saved launch preset keeps (in place; the
                                           file keeps its mode, and an unchanged one its bytes)
   strata_config.py effective <config>     print what the server runs of our settings: --spec, the rope pair and --chunk (with
@@ -175,6 +185,10 @@ def managed_flags(cfg, args):
 
 MANAGED = ("reasoning_effort", "reasoning_budget_tokens", "aliases")
 MANAGED_SAMPLING = ("temperature", "top_p", "top_k", "min_p", "presence_penalty", "repetition_penalty")
+# Of those, the ones Strata's launch copies from the last start's launch config (runner.py WEB_SETTINGS_KEYS and
+# WEB_SAMPLING_KEYS). The effort isn't: it is copied only while the run config's is unchanged since (effort_moved).
+CARRIED = ("reasoning_budget_tokens", "aliases")
+CARRIED_SAMPLING = ("temperature", "top_p", "top_k", "min_p")
 
 
 class Bad(ValueError):
@@ -508,7 +522,7 @@ def apply(in_cfg):
     qwen4 = in_cfg.get("arch") == QWEN4_ARCH
     nemochonk = in_cfg.get("arch") == NEMOCHONK_ARCH
     glimmer = in_cfg.get("arch") == GLIMMER_ARCH
-    keys, sampling, spec, flags, notes = settings(inkling, qwen4, nemochonk, glimmer)
+    keys, sampling, spec, flags, notes = model_settings(in_cfg)
     cfg = strip_managed(json.loads(json.dumps(in_cfg)), args_too=not (qwen4 or glimmer),   # a deep copy: the input is never touched
                         sampling_baseline=NEMOCHONK_SAMPLING_DEFAULTS if nemochonk
                         else GLIMMER_SAMPLING_DEFAULTS if glimmer else None)
@@ -644,8 +658,33 @@ def preset_kv_reset(preset):
     return old
 
 
-def forget(cfg):
-    """The launch config (/data/state/strata/launch/<preset>.json) without our flags in its user_args.
+def model_settings(cfg):
+    """settings() for the model this run or launch config is for."""
+    arch = cfg.get("arch")
+    return settings(arch == INKLING_ARCH, arch == QWEN4_ARCH, arch == NEMOCHONK_ARCH, arch == GLIMMER_ARCH)
+
+
+def forget_carried(cfg, run):
+    """Take the keys out of the launch config `cfg` that Strata would carry over the run config's although nobody saved
+    them on its Settings page: a key whose setting is given, or whose value is still the one in `run`, the run config the
+    last start was made from (ours, or setup's own)."""
+    keys, sampling = model_settings(run)[:2]
+    for k in CARRIED:
+        if k in cfg and (k in keys or cfg[k] == run.get(k)):
+            del cfg[k]
+    block, last = cfg.get("sampling"), run.get("sampling")
+    if isinstance(block, dict):
+        last = last if isinstance(last, dict) else {}
+        for k in CARRIED_SAMPLING:
+            if k in block and (k in sampling or block[k] == last.get(k)):
+                del block[k]
+        if not block:
+            del cfg["sampling"]
+
+
+def forget(cfg, run=None):
+    """The launch config (/data/state/strata/launch/<preset>.json) without our flags in its user_args, and with `run`, the
+    run config as the last start left it, without the keys Strata would carry over it (forget_carried).
 
     Strata 0.2.11's launch builds this file from the run config plus the previous launch config's user_args and hand
     edits (args changed since args_written), and those win (strata_control/arg_layers.py). A --spec or rope flag of
@@ -667,6 +706,8 @@ def forget(cfg):
     if isinstance(cfg.get("args_written"), list):    # our flags' groups exactly as in args: Strata compares each flag's whole list of groups
         cfg["args_written"] = [t for g in [g for g in groups(cfg["args_written"]) if g[0] not in flags]
                                + [g for g in groups(cfg.get("args")) if g[0] in flags] for t in g]
+    if run is not None:
+        forget_carried(cfg, run)
     return cfg
 
 
@@ -709,9 +750,9 @@ def main(argv):
             cfg = json.load(open(argv[2], encoding="utf-8"))
             print(json.dumps(effective(cfg), sort_keys=True))
             return 0
-        if cmd == "forget" and len(argv) == 3:
+        if cmd == "forget" and len(argv) == 4:
             cur = json.load(open(argv[2], encoding="utf-8"))
-            cfg = forget(json.loads(json.dumps(cur)))
+            cfg = forget(json.loads(json.dumps(cur)), json.load(open(argv[3], encoding="utf-8")))
             if cfg != cur:
                 write_in_place(argv[2], cfg)
             return 0
@@ -739,7 +780,7 @@ def main(argv):
     except Bad as e:
         print(f"[strata-recipe] {e}", file=sys.stderr)
         return 2
-    print("usage: strata_config.py validate [<family>] | apply <in.json> <out.json> | forget <launch.json> | preset <preset.json> | effective <config.json>",
+    print("usage: strata_config.py validate [<family>] | apply <in.json> <out.json> | forget <launch.json> <run.json> | preset <preset.json> | effective <config.json>",
           file=sys.stderr)
     return 64
 
