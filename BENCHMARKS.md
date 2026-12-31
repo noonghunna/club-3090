@@ -561,8 +561,8 @@ A greedy depth sweep on the MTP slug (`/completion`, temp 0, top_k 1; 2026-09-19
 
 Community submissions from two rigs: @alexanderjacuna's four 3090s at 350 W, each on its own PCIe root
 complex, so peer-to-peer is unavailable and the stack ran with P2P off and custom all-reduce off; and @white1golf's
-(the `multi4-max` row), on PCIe 3.0 with P2P refused. The reference rig has two cards, so these are the only
-measurements of these composes, and @alexanderjacuna's 2-card `dual-ultrafast` row in the dual table above is a
+(the `multi4-max` row), on PCIe 3.0 with P2P refused. The reference rig had two cards until 2026-12-19 and
+hasn't run these composes since, so these are the only measurements of them, and @alexanderjacuna's 2-card `dual-ultrafast` row in the dual table above is a
 same-rig, same-day comparison.
 
 | Compose | Rig | KV | Max ctx | Narr / Code TPS | PP tok/s | Peak VRAM | Date | Notes |

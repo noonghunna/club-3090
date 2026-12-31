@@ -1,4 +1,4 @@
-# Strata — an engine for Qwen3.8-Flash-Next, Inkling-2-Mini, Qwen4-35B-A3B, NemoChonk-Nano-95B-A7B, Muse-Glimmer 1.5 30B and Hy4.1-Flash on one or two cards
+# Strata — an engine for Qwen3.8-Flash-Next, Inkling-2-Mini, Qwen4-35B-A3B, NemoChonk-Nano-95B-A7B, Muse-Glimmer 1.5 30B and Hy4.1-Flash on one or two cards (Flash-Next on four too)
 
 **Engine id:** `strata` · **Slug prefix:** `strata/` · **Status of its slugs:** 🐣 Incubating · **Requires:** NVIDIA compute capability 7.5+, driver ≥ 580 (CUDA 13), an x86-64 CPU with AVX2, and host RAM by slug (each compose's `CPU-Offload-Host-RAM-GB` header): 12 GB for Inkling-2-Mini, 34 GB / 60 GB for the Qwen4-35B-A3B single / dual, 32 GB for NemoChonk-Nano-95B-A7B Compact, 43 / 8 GB for its IQ3_S single / dual, 64 GB for Hy4.1-Flash, ~93 GB for Flash-Next IQ3_S when the 28.8 GB n-gram table lands in RAM (on a rotational disk setup writes `--ple-io ram` by disk type; on an SSD the engine's free-RAM policy may lock it — `STRATA_PLE_AUTO_RAM=0` turns that second path off)
 
@@ -36,7 +36,7 @@ From 0.2.1 Strata publishes its own Docker images, built by its `docker-images` 
 | `strata/qwen3.8-flash-next-iq3s-single` | 1 | 8019 | the same model, on one card (its own topology folder) |
 | `strata/qwen3.8-flash-next-swift15-abliterated-iq3s-dual` | 2, layer split | 8024 | SC117's abliterated Swift 1.5 |
 | `strata/qwen3.8-flash-next-swift15-abliterated-iq3s-single` | 1 | 8025 | the same model, on one card (its own topology folder) |
-| `strata/qwen3.8-flash-next-swift15-abliterated-iq3s-multi4` | 4, layer split | 8046 | the same model on cards 0–3; never booted here (two cards): community-validated |
+| `strata/qwen3.8-flash-next-swift15-abliterated-iq3s-multi4` | 4, layer split | 8046 | the same model on cards 0–3; never booted here (the reference rig had two cards until 2026-12-19): community-validated |
 | `strata/qwen3.8-flash-next-ud-iq4xs-dual` | 2, layer split | 8200 | Unsloth's Dynamic v3.1 UD-IQ4_XS (Strata's `UD-IQ4_XS-v31`) |
 | `strata/qwen3.8-flash-next-ud-iq3xxs-dual` | 2, layer split | 8201 | Unsloth's Dynamic v3.1 UD-IQ3_XXS |
 | `strata/inkling-2-mini-sq20-single` | 1 | 8229 | Inkling-2-Mini, Strata's own SQ-20 build, on its `strata-inkling` engine: 262K on one card with the KV of the global layers in host RAM (below) |

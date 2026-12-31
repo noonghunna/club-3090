@@ -9,9 +9,9 @@ age visibly; a newer pin can move a number, so measure on your own rig before qu
 This page replaces `KERNEL_MATRIX.md` (last updated 2026-05-15). Its main 3090 tip, "use FlashInfer
 wherever possible", no longer holds on vLLM: see rows 1.2 and 1.3.
 
-**Whose hardware.** The reference rig is 2× RTX 3090 (Ampere, sm_86). Since 2026-11-25 the two cards
-are joined by a 4-slot NVLink bridge; before that the rig was PCIe-only, so first-party rows dated
-earlier were measured without NVLink. Community rows name their own rig. Rows marked **sm_86** are
+**Whose hardware.** The reference rig is 4× RTX 3090 (Ampere, sm_86) since 2026-12-19, 2× before that. One
+pair has been joined by a 4-slot NVLink bridge since 2026-11-25; before that the rig was PCIe-only, so
+first-party rows dated earlier were measured without NVLink. Community rows name their own rig. Rows marked **sm_86** are
 Ampere specifics. On another card, check your class in `scripts/lib/profiles/hardware/*.yml` before
 applying one, and don't copy a reference-rig workaround onto a rig that may not need it
 ([`AGENTS.md`](../AGENTS.md#hardware-truths)).

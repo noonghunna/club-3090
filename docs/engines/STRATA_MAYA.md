@@ -62,7 +62,7 @@ a build whose notice no longer matches the one above. Maya's own map of which pa
 | **Maya-L** (`maya-l`, IQ3_S experts, 156.3 GB) | `strata-maya/glm53-flash-single-maya-l` · 8044 | `strata-maya/glm53-flash-dual-maya-l` · 8043 | `strata-maya/glm53-flash-multi4-maya-l` · 8045 |
 
 - **Weights:** Maya's own quants from `peasantsmith/GLM-5.3-Flash-Maya-GGUF` (revision `f16ee4ba`), one folder per quant under `glm-5.3-flash-maya-gguf/`. Each carries the MTP draft block. Upstream's quality figures (KL against the FP8 model on held-out text, its own harness): Maya-L 0.188, Maya-M 0.291, Maya-S 0.428. Smaller quants fit more experts in VRAM, so they decode faster.
-- **multi4 is never booted on the reference rig** (two cards): community-validated by design. Its numbers come from community reports.
+- **GLM's multi4 slugs haven't been booted on the reference rig**, which had two cards until 2026-12-19. Their numbers come from community reports.
 - **One card has no drafting:** GLM's MTP block runs only on two or more GPUs (Hy4-Flash and Hy4.1-Flash draft on one card too).
 
 **Data volume:** `strata-maya-data` under the data directory (`~/.local/share/club-3090` by default; `STRATA_MAYA_DATA_DIR` overrides), one folder per quant: a symlink per shard, Maya's pack (its index of the model files, ~1 GB, written next to the shards as the engine expects) and the config.

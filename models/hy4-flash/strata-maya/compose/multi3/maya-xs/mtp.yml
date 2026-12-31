@@ -24,8 +24,8 @@
 #              240,107 tokens on the dual Maya-XS slug, Maya v1.1.69; the model reaches 1M, and CONTEXT sets another)
 #   Genesis:   N/A — Genesis is Qwen3-Next-specific
 #   Status:    🐣 Incubating
-#   Caveats:   Not gate-passing: never booted on the reference rig (two GPUs): multi-card slugs are community-validated by design;
-#              a report through the numbers-from-your-rig template validates it.
+#   Caveats:   Not gate-passing: never booted on the reference rig, which had two GPUs when this slug was added (four
+#              since 2026-12-19); a report through the numbers-from-your-rig template validates it.
 #              Prompts are read 1,008 tokens at a time (the launcher's --chunk): with the engine's own chunk, Maya
 #              v1.2.41 fails a prompt whose last chunk is 1,024-1,536 or 2,048-3,584 tokens on one or two 3090s
 #              ("a kernel failed"). Seen on Hy4.1-Flash, which has the same attention heads; neither the failure nor
