@@ -1320,7 +1320,7 @@ except Exception:
   }
   local ask="List every shape in this image with its colour, and read any number shown. Be literal and brief."
   local resp
-  resp="$(curl -s -m "${TMO_VISION}" "${URL}/v1/chat/completions" \
+  resp="$(curl -s -m "${TMO_VISION}" -w '\n%{http_code}' "${URL}/v1/chat/completions" \
     -H "Content-Type: application/json" \
     -d "{
       \"model\": \"${MODEL}\",
@@ -1329,24 +1329,42 @@ except Exception:
       \"messages\": [{\"role\": \"user\", \"content\": [
         {\"type\": \"text\", \"text\": \"${ask}\"},
         {\"type\": \"image_url\", \"image_url\": {\"url\": \"data:image/png;base64,${b64}\"}}]}]
-    }" 2>/dev/null)"
+    }" 2>/dev/null)" || true          # no answer at all: curl still writes its code, 000
+  local http="${resp##*$'\n'}"
+  resp="${resp%$'\n'*}"
 
   local verdict
   verdict="$(printf '%s' "$resp" | python3 -c '
-import sys, json
+import json, re, sys
+http = sys.argv[1]
+raw = sys.stdin.read()
+if http == "000":
+    print("FAILED|no answer: the connection broke or timed out"); raise SystemExit
 try:
-    d = json.load(sys.stdin)
+    d = json.loads(raw)
 except Exception:
+    d = None
+if http.startswith("5") or (isinstance(d, dict) and d.get("error")):
+    msg = (json.dumps(d["error"]) if isinstance(d, dict) and d.get("error") else raw.strip())[:200]
+    # The code alone decides nothing: llama.cpp refuses pictures with a 500, and Maya v1.2.41 sent a
+    # CUDA fault as an invalid_request_error. A GPU fault always fails; "I take no pictures" is a
+    # skip, whatever its code; any other 5xx is the server breaking on the picture.
+    broken = re.search(r"cuda\w*\(|cuda error|illegal memory|out of memory|kernel failed|device-side assert", msg, re.I)
+    pic = r"(image|vision|picture|multi.?modal)"
+    refused = re.search(r"mmproj|text.?only|at most 0 image|(does not|cannot) read (image|picture)|without the %s encoder"
+                        r"|%s.{0,60}(not support|unsupported)|(not support|unsupported|not a|\bno\b).{0,60}%s" % (pic, pic, pic), msg, re.I)
+    print(("FAILED|HTTP %s: " % http if broken or (http.startswith("5") and not refused) else "NOVISION|") + msg)
+    raise SystemExit
+if d is None:
     print("ERR|unparseable response"); raise SystemExit
-if isinstance(d, dict) and d.get("error"):
-    msg = json.dumps(d["error"])[:200]
-    print("NOVISION|" + msg); raise SystemExit
 try:
     c = (d.get("choices", [{}])[0].get("message", {}) or {}).get("content") or ""
 except Exception:
     c = ""
 if not c.strip():
-    print("ERR|empty content"); raise SystemExit
+    # Cut off by max_tokens = it was still thinking. Anything else is an empty answer: 0 of 4.
+    cut = ((d.get("choices") or [{}])[0] or {}).get("finish_reason") == "length"
+    print("ERR|empty content, finish=length" if cut else "SCORE|0|everything (the reply was empty)"); raise SystemExit
 t = c.lower()
 facts = {
     "red circle":     ("red" in t and ("circle" in t or "ellipse" in t)),
@@ -1356,7 +1374,7 @@ facts = {
 }
 missed = [k for k, v in facts.items() if not v]
 print("SCORE|%d|%s" % (sum(facts.values()), ",".join(missed) if missed else "-"))
-' 2>/dev/null)"
+' "$http" 2>/dev/null)"
 
   local kind="${verdict%%|*}"
   local rest="${verdict#*|}"
@@ -1369,6 +1387,10 @@ print("SCORE|%d|%s" % (sum(facts.values()), ",".join(missed) if missed else "-")
       fi
       skip "endpoint is not multimodal (${rest})"
       return 0 ;;
+    FAILED)
+      fail "the picture request failed (${rest})" \
+           "Text requests passed, so the picture path broke the server or hung. Check the server logs."
+      return 1 ;;
     SCORE)
       local score="${rest%%|*}" missed="${rest#*|}"
       if [[ "$score" == "4" ]]; then
@@ -1427,7 +1449,7 @@ if [[ "$RUN_BENCH" == "1" && "$FAILED" == "0" ]]; then
   echo "=========================================="
   SCRIPT_DIR="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)"
   URL="${URL}" MODEL="${MODEL}" CONTAINER="${CONTAINER}" \
-    bash "${SCRIPT_DIR}/bench.sh"
+    bash "${SCRIPT_DIR}/bench.sh" || _BENCH_RC=$?   # kept for the exit code; the record below is still written
 fi
 
 # --- per-rig #249 record: a functional (smoke) record, no TPS -----------------
@@ -1443,4 +1465,5 @@ if [[ "${VERIFY_FULL_RECORD:-1}" == "1" ]] && command -v python3 >/dev/null 2>&1
     --smoke-status "$_vf_status" --extension "verify=${_vf_ext}" >/dev/null 2>&1 || true
 fi
 
+[[ "$FAILED" != "0" ]] || exit "${_BENCH_RC:-0}"
 exit "$FAILED"

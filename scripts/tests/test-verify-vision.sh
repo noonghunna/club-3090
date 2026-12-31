@@ -28,9 +28,23 @@ BODIES = {
     "noise":   "our ze ze ze ze ze ze ze",
     "ignored": "I can't see an image. Please attach it.",
     "nousage": "I can't see an image. Please attach it.",
+    "empty":   "",
+    "thinking": "",
 }
 # Prompt tokens an image adds, per mode. "ignored" adds a few for the template's placeholder.
-ADDED = {"noise": 280, "ignored": 4}
+ADDED = {"noise": 280, "ignored": 4, "empty": 280}
+# An error on a picture, as (code, message). The refusals and the CUDA fault are real answers, from
+# saved verify-full logs; the fault came as an invalid_request_error (Maya v1.2.41, 2026-12-25).
+ERRORS = {
+    "broken500":  (500, "failed to allocate memory: cannot place the image embedding"),
+    "fault400":   (400, "cudaStreamSynchronize(hg.s): an illegal memory access was encountered"),
+    "llamacpp":   (500, "image input is not supported - hint: if this is unexpected, you may need to provide the mmproj"),
+    "gateway":    (500, "litellm.InternalServerError: InternalServerError: OpenAIException - image input is not supported - hint: if this is unexpected, you may need to provide the mmproj"),
+    "vllm":       (400, "At most 0 image(s) may be provided in one prompt. (parameter=image)"),
+    "strata500":  (500, "this Hy4-Flash engine does not read images yet; send the text of the picture, or update Strata"),
+    "qengine500": (500, "this server was started without the vision encoder (run setup again and choose 'vision'), so it cannot read images"),
+    "maya500":    (500, "inkling-2-mini on maya-ik2 reads text only without the image encoder"),
+}
 TEXT_TOKENS = 33
 class H(BaseHTTPRequestHandler):
     def log_message(self, *a): pass
@@ -47,11 +61,16 @@ class H(BaseHTTPRequestHandler):
         has_image = "image_url" in raw
         if has_image and MODE == "novision":
             return self._send(400, {"error": {"message": "model does not support image input"}})
+        if has_image and MODE in ERRORS:
+            code, msg = ERRORS[MODE]
+            return self._send(code, {"error": {"type": "invalid_request_error", "message": msg}})
+        if has_image and MODE == "dropped":
+            self.close_connection = True; self.connection.close(); return
         if has_image:
             usage = {"completion_tokens": 20}
             if MODE in ADDED: usage["prompt_tokens"] = TEXT_TOKENS + ADDED[MODE]
             return self._send(200, {"choices": [{"message": {"content": BODIES[MODE]},
-                                    "finish_reason": "stop"}], "usage": usage})
+                                    "finish_reason": "length" if MODE == "thinking" else "stop"}], "usage": usage})
         return self._send(200, {"choices": [{"message": {"content": "Paris"},
                                 "finish_reason": "stop"}],
                                 "usage": {"completion_tokens": 5, **({"prompt_tokens": TEXT_TOKENS} if MODE in ADDED else {})}})
@@ -96,6 +115,15 @@ expect novision '⊘.*not multimodal'          "non-multimodal endpoint -> SKIP 
 expect noise    '✗.*vision 0/4.*280 prompt'   "image read as noise (0/4, 280 tokens added) -> FAIL, not a text-only skip"
 expect ignored  '⊘.*added 4 prompt tokens'    "image ignored (0/4, no tokens added) -> SKIP"
 expect nousage  '⊘.*no prompt token count'    "0/4 without token counts -> SKIP that says so"
+# a picture request that FAILED is not "not multimodal" and not "inconclusive": all of these were skips
+expect broken500 '✗.*picture request failed \(HTTP 500' "the server breaks on the picture (500) -> FAIL"
+expect fault400 '✗.*picture request failed \(HTTP 400: .*illegal memory'  "a CUDA fault sent as a bad request -> FAIL"
+for engine in llamacpp gateway vllm strata500 qengine500 maya500; do
+  expect "$engine" '⊘.*not multimodal'       "a refusal in $engine's words -> SKIP, whatever its code"
+done
+expect dropped  '✗.*picture request failed \(no answer'  "the connection dies on the picture -> FAIL"
+expect empty    '✗.*vision 0/4.*280 prompt'   "an empty reply to a picture that was read -> FAIL"
+expect thinking '⊘.*inconclusive.*length'      "cut off by max_tokens while thinking -> SKIP"
 
 echo ""
 if [[ "$FAILED" == "0" ]]; then echo "test-verify-vision: PASS"; exit 0

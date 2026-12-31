@@ -119,16 +119,34 @@ BENCH_TAIL="$(awk '/^# ---- #1076: did the engine restart during this bench/{f=1
 if [[ -z "$BENCH_TAIL" ]]; then
   bad "bench.sh tail" "the #1076 marker is gone from scripts/bench.sh — this leg can no longer find the block it guards"
 else
-  for case in "0:0:clean run" "2:0:guard unavailable" "1:90:engine restarted"; do
-    guard_rc="${case%%:*}"; rest="${case#*:}"; want="${rest%%:*}"; label="${rest#*:}"
+  # guard's return : the Python part's exit code : bench.sh's exit code : name. 91 = a measured
+  # prompt failed; a restart is the likelier cause of that, so 90 wins.
+  for case in "0:0:0:clean run" "2:0:0:guard unavailable" "1:0:90:engine restarted" \
+              "0:91:91:a measured prompt failed" "2:91:91:prompt failed, guard unavailable" "1:91:90:prompt failed and engine restarted"; do
+    IFS=: read -r guard_rc py_rc want label <<<"$case"
     got=0
     env -u BENCH_MOCK bash -c "set -euo pipefail
+_BENCH_PY_RC=$py_rc
 restart_guard_check() { return $guard_rc; }
 $BENCH_TAIL" >/dev/null 2>&1 || got=$?
     if [[ "$got" == "$want" ]]; then ok "bench.sh tail: $label ⇒ exit $want"
     else bad "bench.sh tail: $label" "got exit $got, expected $want"; fi
   done
 fi
+
+# --- 9. verify-full --bench passes bench.sh's exit code on --------------------
+# verify-full's REAL last lines, beside a stub bench.sh. A failed check of its own keeps its count.
+VF_DIR="$(mktemp -d)"
+{ echo 'set -uo pipefail; URL=x MODEL=x CONTAINER=none RUN_BENCH=1 VERIFY_FULL_RECORD=0 FAILED="$1"'
+  awk '/^if \[\[ "\$RUN_BENCH" == "1" && "\$FAILED" == "0" \]\]; then/{f=1} f' "$ROOT_DIR/scripts/verify-full.sh"; } > "$VF_DIR/tail.sh"
+for case in "0:0:0:bench ok" "0:91:91:a bench prompt failed" "0:90:90:engine restarted during the bench" "2:91:2:two checks failed, no bench"; do
+  IFS=: read -r failed bench_rc want label <<<"$case"
+  echo "exit $bench_rc" > "$VF_DIR/bench.sh"
+  got=0; bash "$VF_DIR/tail.sh" "$failed" >/dev/null 2>&1 || got=$?
+  if [[ "$got" == "$want" ]]; then ok "verify-full --bench: $label ⇒ exit $want"
+  else bad "verify-full --bench: $label" "got exit $got, expected $want"; fi
+done
+rm -rf "${VF_DIR:?}"
 
 printf '\n  PASS=%d FAIL=%d\n' "$PASS" "$FAIL"
 [[ "$FAIL" -eq 0 ]]
