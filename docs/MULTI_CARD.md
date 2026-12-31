@@ -175,7 +175,8 @@ bash scripts/switch.sh --list            # what your machine can run (--all adds
   made prefill at 90K tokens 62% faster, while generation speed per stream barely moved (#773).
 - **Pick the best-connected cards.** Check `nvidia-smi topo -m` (prefer `NV#` > `PIX` > `PXB` >
   `PHB` > `SYS`) and pin them with `CUDA_VISIBLE_DEVICES`. Mixing VRAM sizes wastes the bigger cards,
-  because the KV pool is sized from the smallest one. More in [PCIE_P2P.md](PCIE_P2P.md).
+  because the KV pool is sized from the smallest one. More in
+  [PCIE_P2P_REFERENCE.md](PCIE_P2P_REFERENCE.md) §1 to §3.
 - **Custom all-reduce is off at 3+ cards on PCIe** ([#786](https://github.com/noonghunna/club-3090/issues/786));
   the composes handle it.
 - **fp8 KV cache with two or more streams** on the FlashAttention-plugin composes crashed the engine

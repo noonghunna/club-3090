@@ -160,8 +160,8 @@ bash scripts/switch.sh --list            # what your machine can run (--all adds
 ## More
 
 - **[Run the evals yourself](RUN_EVALS.md)**: measure a slug on your rig and post the numbers.
-- [BENCHMARKS.md](../BENCHMARKS.md) (every measured row) · [PCIE_P2P.md](PCIE_P2P.md) (topology and
-  P2P) · [KV_MATH.md](KV_MATH.md) · [FAQ.md](FAQ.md) · [PULL.md](PULL.md) (bring any Hugging Face
+- [BENCHMARKS.md](../BENCHMARKS.md) (every measured row) · [PCIE_P2P.md](PCIE_P2P.md) (faster card-to-card
+  copies without NVLink) · [KV_MATH.md](KV_MATH.md) · [FAQ.md](FAQ.md) · [PULL.md](PULL.md) (bring any Hugging Face
   model)
 - [DUAL_CARD.history.md](DUAL_CARD.history.md): the previous long version of this page, with the
   sampling notes, VRAM budget and older measurements.

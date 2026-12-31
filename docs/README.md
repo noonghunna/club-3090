@@ -29,7 +29,8 @@ Start here if you want to run a model.
 | [`BRING_YOUR_OWN.md`](BRING_YOUR_OWN.md) | Serve + tune + validate **your own** model/compose (any engine, single or dual) without touching the catalog. |
 | [`engines/QENGINE.md` → Activation steering](engines/QENGINE.md#activation-steering) | **Run a model uncensored** on QEngine: turn refusal removal on or off, in c3 or with `switch.sh`. Off by default. |
 | [`HARDWARE.md`](HARDWARE.md) | Card-class questions — 4090/5090, power caps, NVLink, laptop EC power. |
-| [`PCIE_P2P.md`](PCIE_P2P.md) | PCIe-only multi-GPU — read your `topo -m`, and optionally enable P2P over PCIe without NVLink. |
+| [`PCIE_P2P.md`](PCIE_P2P.md) | Two or more cards without NVLink: **turn on P2P step by step**, on a normal PC or in a Proxmox VM, so long prompts are read faster. |
+| [`PCIE_P2P_REFERENCE.md`](PCIE_P2P_REFERENCE.md) | The detail behind it: reading `topo -m`, slots and risers, BIOS, virtual machines, every P2P measurement and failure. |
 | [`GLOSSARY.md`](GLOSSARY.md) | TPS / KV / MTP / TP and the rest of the vocabulary. |
 | [`FAQ.md`](FAQ.md) | Common setup and operational questions. |
 | [`CODING_AGENTS.md`](CODING_AGENTS.md) | Use the local models from a coding agent (omp, pi, Hermes Agent, Claude Code) through the LiteLLM gateway: one-command omp, pi and Hermes setup, the settings a local GPU needs (effort per role, compaction, concurrency, timeouts), and which slug to serve for agent work. |

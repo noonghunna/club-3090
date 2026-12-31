@@ -139,7 +139,7 @@ then `bash scripts/launch.sh --gpus 1,2` as normal (the composes pass `CUDA_VISI
 - Without NVLink or a driver-confirmed PCIe P2P grant, `--disable-custom-all-reduce` is passed to vLLM and `NCCL_P2P_DISABLE=1` is set. With NVLink, NCCL uses the NVLink path and custom all-reduce is enabled (SGLang's only over a full NVLink mesh; vLLM vetoes its own above two GPUs without one). A PCIe P2P grant on a patched driver turns on the peer transport and vLLM's kernel too ([PCIE_P2P.md](PCIE_P2P.md) §0c).
 - `DISABLE_CUSTOM_ALL_REDUCE=1` is an opt-in override: it drops only the kernel and keeps the peer transport. The reference rig (four RTX 3090s since 2026-12-19, two of them on a 4-slot NVLink bridge since 2026-11-25) keeps it set in its own settings by the maintainer's choice; it is not a repo default.
 - **If you have NVLink installed and working**, single-stream TPS on dual-card will be ~1.6-1.8× single-card (vs ~1.05× without). Two community A/Bs on 2× 3090 (same rig, NVLink vs PCIe) measured +14.5–33% decode and +44–110% prefill, one boot per arm, with custom all-reduce switching on alongside the bridge ([BENCHMARKS.md](../BENCHMARKS.md), Qwen3.8-27B). See [BENCHMARKS.md](../BENCHMARKS.md) for cross-rig data.
-- **No NVLink?** You can still enable GPU↔GPU P2P over the PCIe bus on a patched driver for a workload-dependent gain — and learn why `nvidia-smi topo -m` reports `PHB` instead of `PIX` — in [PCIE_P2P.md](PCIE_P2P.md).
+- **No NVLink?** You can still turn on P2P over the PCIe bus with a patched driver, mostly for faster prompt reading: [PCIE_P2P.md](PCIE_P2P.md) has the steps for a normal PC and for Proxmox. Why `nvidia-smi topo -m` reports `PHB` instead of `PIX` is in [PCIE_P2P_REFERENCE.md](PCIE_P2P_REFERENCE.md) §1.
 
 ---
 
