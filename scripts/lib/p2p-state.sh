@@ -478,10 +478,10 @@ p2p_transfer_verdict() {
 # two cards and no P2P actually has: "could it be, and is it worth it?".
 #
 # Deliberately tiered rather than one line, because the naive "you could enable
-# P2P!" is WRONG for most rigs that would see it: cards on separate root
-# complexes can never peer regardless of driver, and a BAR1 smaller than VRAM
-# cannot back the patched module's static full-VRAM mapping (#734) — telling
-# either of those users to build a DKMS module wastes their evening. The
+# P2P!" is WRONG for most rigs that would see it: between cards on separate root
+# complexes it is the slowest and nobody here has tested it, and a BAR1 smaller
+# than VRAM cannot back the patched module's static full-VRAM mapping (#734) —
+# sending either of those users to build a DKMS module may waste their evening. The
 # reference 2x3090 is itself the BAR1 case, which is why B outranks A.
 #
 # Prints ONE informational line, or nothing. Never a warning: not having P2P is
@@ -489,7 +489,7 @@ p2p_transfer_verdict() {
 
 # GPU-GPU link class from `topo -m`: "same_root" (PHB/PIX/PXB — peer traffic can
 # stay below the CPU) | "split" (SYS/NODE — crosses the SMP/host-bridge boundary,
-# unreachable for P2P) | "unknown". Off-diagonal cells only.
+# the slowest layout and untested here) | "unknown". Off-diagonal cells only.
 p2p_topology_class() {
   nvidia-smi topo -m 2>/dev/null | awk '
     NR == 1 { for (i = 1; i <= NF; i++) if ($i ~ /^GPU[0-9]+$/) ngpu++; next }
@@ -549,7 +549,7 @@ p2p_opportunity_hint() {
 
   local topo; topo="$(p2p_topology_class)"
   if [[ "$topo" == "split" ]]; then
-    echo "ℹ interconnect: ${count} GPUs, but they sit on SEPARATE root complexes (topo -m: SYS/NODE) — peer-to-peer is unreachable on this layout regardless of driver or BIOS, so there is nothing to enable here. If you can re-slot them onto the same root complex, docs/PCIE_P2P.md §1-§2 covers what to aim for."
+    echo "ℹ interconnect: ${count} GPUs, but some sit on SEPARATE root complexes (topo -m: SYS/NODE), the slowest layout for peer-to-peer. The patched driver's author shows it working between the cards of a dual-socket EPYC server; club-3090 hasn't tested it. If you can, first move the cards to slots on the same root complex. docs/PCIE_P2P.md explains both."
     return 0
   fi
   [[ "$topo" == "same_root" ]] || return 0     # unknown topology: say nothing

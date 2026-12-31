@@ -418,10 +418,13 @@ MEM_BIG="$(_mem 1 32768)$(_mem 3 32768)"    # full-size aperture
 
 hint() { PATH="$TMP:$PATH" bash -c 'source scripts/lib/p2p-state.sh; p2p_opportunity_hint "$(p2p_gpu_count)" "$(p2p_host_capability)"'; }
 
-# (a) separate root complexes -> unreachable; must NOT sell the patched module
+# (a) separate root complexes -> slowest and untested here; must NOT call it impossible (the
+# patched driver's author runs it across two sockets), nor sell the patched module
 mk_smi "$L2" "$TOPO_SYS" "$P2P_CNS" "$MEM_BIG"
 out="$(hint)"
 assert_contains "$out" "SEPARATE root complexes"
+assert_contains "$out" "club-3090 hasn't tested it"
+[[ "$out" != *"unreachable"* && "$out" != *"nothing to enable"* ]] || fail "split-topology hint still calls P2P impossible: $out"
 [[ "$out" != *"§5"* ]] || fail "split-topology hint must not point at the patched-module path"
 
 # (b) same root + CNS + SMALL BAR1 -> firmware gate wins over the driver gate

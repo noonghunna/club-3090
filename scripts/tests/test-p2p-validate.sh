@@ -142,7 +142,7 @@ spec.loader.exec_module(m)
 m.GPUS = "0,3"
 m._sh = lambda cmd: ("0, RTX 3090\n1, RTX 3090\n2, RTX 3090\n3, RTX 3090"
                      if "--query-gpu=index,name" in cmd else "")
-m._arm = lambda name, extra_env, port: "PASS"
+m._arm = lambda name, extra_env, port: ("PASS", {"0,3": "DISABLE" not in str(extra_env)})
 measured = []
 def fake_bw(*a, **k):                                   # measured in THIS process
     measured.append(os.environ.get("CUDA_VISIBLE_DEVICES")); return (12.5, 6.25)
@@ -169,6 +169,123 @@ PY
 )"
 [[ "$out" == "ok" ]] && pass "bandwidth probe runs on the --gpus pair, not cuda:0<->cuda:1 (#1620)" \
   || bad "bandwidth probe ignores --gpus (#1620): $out"
+
+# --- every named card is tested, and a fault is pinned on the right cards -----
+# The check used to all-reduce between the first two cards only, whatever --gpus said, and to take the
+# first card's result for both: wrong data on only the second card came out as HEALTHY. The lines below
+# are the format of a real run on 3x 3090 (NCCL 2.30.7), one fault edited in per case.
+out="$(python3 - "$PAYLOAD" <<'PY' 2>&1
+import contextlib, importlib.util, io, os, sys
+os.environ.pop("CUDA_VISIBLE_DEVICES", None)
+spec = importlib.util.spec_from_file_location("p2p", sys.argv[1]); m = importlib.util.module_from_spec(spec)
+spec.loader.exec_module(m)
+
+def raw(n, path="P2P/CUMEM", wrong=(), stuck=None, silent=()):
+    """What the workers print for n cards. wrong: {(group, rank)}; stuck: the group that never ends."""
+    groups, lines, blocked = m.rank_groups(n), [], set()
+    for gi, ranks in enumerate(groups):
+        for r in ranks:
+            if r not in blocked:
+                lines.append(f"P2PCHECK START {gi} {r} {100 + r}")
+                if gi not in silent:
+                    lines.append(f"1697b667af4b:{100 + r}:{100 + r} [{r}] NCCL INFO Channel 00/0 : 0[0] -> 1[1] via {path}")
+        if gi == stuck or blocked & set(ranks):
+            blocked |= set(ranks); continue
+        want = float(sum(r + 1 for r in ranks))
+        for si in range(len(m.SIZES)):
+            for r in ranks:
+                bad = (gi, r) in wrong
+                lines.append(f"P2PCHECK RESULT {gi} {r} {si} {want} {want + bad} {int(bad)}")
+    return "\n".join(lines)
+
+assert m.rank_groups(2) == [(0, 1)], m.rank_groups(2)
+assert m.rank_groups(4) == [(0, 1), (0, 2), (0, 3), (1, 2), (1, 3), (2, 3), (0, 1, 2, 3)], m.rank_groups(4)
+
+def line(lines, cards):
+    return next(l for l in lines if l.split()[1] == cards)
+
+ids = ["0", "1", "3"]                                         # physical cards, not ranks
+s, lines, direct = m.read_arm(raw(3), ids, False)
+assert s == "PASS" and direct == {"0,1": True, "0,3": True, "1,3": True, "0,1,3": True}, (s, direct)
+s, lines, _ = m.read_arm(raw(3, wrong={(1, 2)}), ids, False)
+assert s == "WRONG" and "WRONG on GPU 3" in line(lines, "0,3") and "OK" in line(lines, "0,1"), (s, lines)
+s, lines, _ = m.read_arm(raw(2, wrong={(0, 1)}), ["0", "2"], False)
+assert s == "WRONG" and all("WRONG on GPU 2" in l for l in lines[:2]), ("only the second card is wrong", s, lines)
+# 0,1 hangs: rank 2 already waits in 0,3 and 1,3, which proves nothing about those
+s, lines, _ = m.read_arm(raw(3, stuck=0), ids, True)
+assert s == "HANG" and "HUNG" in line(lines, "0,1"), (s, lines)
+assert all("not reached" in line(lines, c) for c in ("0,3", "1,3", "0,1,3")), lines
+assert m.read_arm("Traceback ... RuntimeError", ids, False)[0] == "ERROR"
+assert m.read_arm("", ids, False)[0] == "ERROR"
+s, _, direct = m.read_arm(raw(3, path="SHM/direct/direct"), ids, False)
+assert s == "PASS" and not any(direct.values()) and len(direct) == 4, (s, direct)
+
+# main(): no --gpus = every card; results that never went card to card are not "healthy"
+listing = "\n".join(f"{i}, RTX 3090" for i in range(4))
+m._sh = lambda cmd: listing if "--query-gpu=index,name" in cmd else ""
+m._bandwidth_on_pairs = lambda: []
+def run(gpus, arm_a, **kw):
+    m.GPUS, seen = gpus, []
+    def arm(name, extra_env, port):
+        seen.append((m.GPUS, extra_env))
+        out = arm_a if len(seen) == 1 else raw(len(m.gpu_ids()), path="SHM/direct/direct")
+        s, _, direct = m.read_arm(out, m.gpu_ids(), False); return s, direct
+    m._arm = arm
+    buf = io.StringIO()
+    with contextlib.redirect_stdout(buf):
+        rc = m.main()
+    return rc, buf.getvalue(), seen
+rc, text, seen = run("", raw(4))
+assert rc == m.EXIT_HEALTHY and seen[0][0] == "0,1,2,3", (rc, seen)
+assert seen[0][1] == {"NCCL_P2P_LEVEL": "SYS"}, seen           # else NCCL itself skips P2P past two cards
+rc, text, _ = run("0,1,2,3", raw(4, path="SHM/direct/direct"))
+assert rc == m.EXIT_INCONCLUSIVE and "NOT IN USE" in text and "HEALTHY" not in text, (rc, text)
+rc, text, _ = run("0,1,2,3", raw(4, silent={2}))               # one pair with no path in the log: say so
+assert rc == m.EXIT_HEALTHY and "how it connected GPUs 0,3:" in text, (rc, text)
+for bad in ("0", "1,1", "0,7"):
+    rc, text, seen = run(bad, "")
+    assert rc == m.EXIT_UNUSABLE and not seen, (bad, rc, text)
+print("ok")
+PY
+)"
+[[ "$out" == "ok" ]] && pass "every pair is tested; wrong data, a hang and an unused P2P path are pinned on the right cards" \
+  || bad "per-pair check: $out"
+
+# --- the image is one that can run the check, not one with "vllm" in its name --
+# A local kernel add-on tagged `fa2-kernels:vllm036-local` was picked and died with
+# `exec: "python3": executable file not found`. Stub docker so only one image has torch.
+tmp="$(mktemp -d)"; trap 'rm -rf "${tmp:?}"' EXIT
+cat > "$tmp/python3" <<'SH'
+#!/usr/bin/env bash
+exit 1
+SH
+cat > "$tmp/docker" <<'SH'
+#!/usr/bin/env bash
+if [[ "$1" == images ]]; then
+  printf '%s\n' redis:7 fa2-kernels:vllm036-local 'vllm/vllm-openai:<none>' vllm/vllm-openai:v9 lmsysorg/sglang:v8
+  exit 0
+fi
+printf '%s\n' "$*" >> "$DOCKER_LOG"
+[[ -n "${GOOD_IMAGE:-}" && " $* " == *" $GOOD_IMAGE "* ]] || exit 127
+SH
+chmod +x "$tmp/python3" "$tmp/docker"
+export DOCKER_LOG="$tmp/log"
+: > "$DOCKER_LOG"
+env -u IMAGE -u GPUS GOOD_IMAGE=vllm/vllm-openai:v9 PATH="$tmp:$PATH" bash "$WRAPPER" >"$tmp/out" 2>&1; rc=$?
+last="$(tail -1 "$DOCKER_LOG")"
+[[ $rc -eq 0 && "$last" == *"vllm/vllm-openai:v9 /p2p_collective_check.py" ]] \
+  && pass "an image without Python is skipped for the next one that has torch" \
+  || bad "image choice: rc=$rc, last docker call: $last"
+command grep -q -- '--pull=never' "$DOCKER_LOG" && pass "looking for an image never downloads one" \
+  || bad "the image probe may pull"
+: > "$DOCKER_LOG"
+env -u IMAGE -u GPUS PATH="$tmp:$PATH" bash "$WRAPPER" >"$tmp/out" 2>&1; rc=$?
+[[ $rc -eq 5 ]] && command grep -q -- '--image' "$tmp/out" && ! command grep -q 'p2p_collective_check' "$DOCKER_LOG" \
+  && pass "no usable image: exit 5 and says how to name one" \
+  || bad "no usable image: rc=$rc, $(cat "$tmp/out")"
+help="$(bash "$WRAPPER" --help)"
+[[ "$help" == *"4 inconclusive"* && "$help" != *"set -uo"* ]] && pass "--help prints the whole header and no code" \
+  || bad "--help: $help"
 
 [[ $fail -eq 0 ]] && echo "== PASS ==" || echo "== FAIL =="
 exit $fail

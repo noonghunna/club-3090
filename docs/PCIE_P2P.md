@@ -243,13 +243,15 @@ An `OK` from the driver is only a promise, so do all four checks. The first two 
    nvidia-smi topo -p2p r
    ```
 
-3. **The data arrives correctly.** Stop your model first, then run this in your club-3090 folder. It takes about 15 seconds and must say `HEALTHY`. The `peer` and `host-staged` speeds below that show what P2P gains you:
+3. **The data arrives correctly.** Stop your model first, then run this in your club-3090 folder. It takes 15 to 30 seconds and must say `HEALTHY`. The `peer` and `host-staged` speeds below that show what P2P gains you:
 
    ```bash
-   bash scripts/p2p-validate.sh --gpus 0,1
+   bash scripts/p2p-validate.sh
    ```
 
-   It tests two cards at a time. With three or more cards, repeat it for the other pairs: `--gpus 0,2`, `--gpus 1,2` and so on. It needs a vLLM or SGLang image; if it complains about `python3` or finds no image, name one that `docker images` lists: `--image vllm/vllm-openai:v0.36.0`.
+   It tests every pair of cards, then all of them together. To test only some, name them: `--gpus 0,2`. It needs a vLLM or SGLang image on your computer and finds one by itself.
+
+   `P2P NOT IN USE` means the driver still refuses: go back to check 2.
 
 4. **Your model still answers properly.** Start the model you normally use, then run these and read an answer or two yourself:
 
