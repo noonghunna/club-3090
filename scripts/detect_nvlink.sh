@@ -18,7 +18,7 @@
 #                between all pairs — i.e. a patched consumer-GPU driver (tinygrad/geohot/
 #                aikitoria) on a P2P-capable layout (shared root complex / switch). Neither
 #                => P2P off. NOTE: stock GeForce drivers software-disable P2P (report CNS),
-#                and cards on separate root complexes can't P2P — both correctly stay off.
+#                so it stays off there. The PHB level doesn't reach between sockets (topo SYS).
 #   force_on   — assert NVLink present (NCCL_P2P_LEVEL=NVL).
 #   force_off  — no P2P at all (NCCL_P2P_DISABLE=1).
 #   pcie_p2p   — FORCE the PCIe P2P config on (NCCL_P2P_LEVEL=PHB or your own,

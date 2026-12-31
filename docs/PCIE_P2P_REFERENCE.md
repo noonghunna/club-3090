@@ -67,7 +67,7 @@ fixing one gate and expecting the whole stack to work.
 
 ```mermaid
 flowchart TD
-    L0["<b>0 · Topology</b><br/>PIX / PXB / PHB = workable<br/>SYS (cross-socket) = no"]
+    L0["<b>0 · Topology</b><br/>PIX / PXB / PHB = workable<br/>SYS (cross-socket) = slowest, untested here"]
     L1["<b>1 · BAR1 aperture</b><br/>needed by the <i>patched-module</i> path only<br/>NOT needed by the clique path"]
     L2["<b>2 · Driver grant</b><br/>four demonstrated routes"]
     L3["<b>3 · Transfers actually work</b><br/>destination-owner bytes + checked collective"]
@@ -84,7 +84,7 @@ flowchart TD
     R1 & R2 & R3 & R4 --> L3 --> L4 --> L5
     L5 --> WIN["P2P pays off"]
 
-    F0["SYS: stop"]:::f
+    F0["SYS: move a card<br/>if you can"]:::f
     F2["CNS"]:::f
     F3["<b>OK but hangs</b><br/>false grant"]:::f
     F4["no effect<br/>(flag never set)"]:::f
@@ -101,7 +101,7 @@ flowchart TD
 
 | gate | fails as | where |
 |---|---|---|
-| 0 Topology | cross-socket is unfixable | §1, §2 |
+| 0 Topology | cross-socket: slowest, untested here | §1, §2 |
 | 1 BAR1 | patched path unreachable | §4, §4a |
 | 2 Driver grant | **`CNS`** | §4a |
 | 3 Transfers | `OK` that **hangs** | §4a, §7 |
@@ -277,7 +277,7 @@ EPYC (and multi-socket Xeon) can expose the socket as 1 or 4 NUMA nodes — `NPS
 
 **Set `NPS1`** (one NUMA node per socket) so both GPUs share a domain and report `PHB` — the cleanest single-socket layout for TP=2. On a true multi-socket box, keep both GPUs on the **same socket** (otherwise you get `SYS`, the worst case).
 
-> **`SYS` may not be a hard stop (added 2026-12-31).** This page and `report.sh` treat P2P between sockets as impossible. The patched driver's own README shows it enabled between all nine cards of a dual-socket EPYC 9575F server, at about 55.6 GB/s. Nobody has tested that on this stack.
+> **`SYS` may not be a hard stop (2026-12-31).** This page and `report.sh` used to call P2P between sockets impossible. The patched driver's own README shows it enabled between all nine cards of a dual-socket EPYC 9575F server, at about 55.6 GB/s. Nobody has tested that on this stack.
 
 ---
 
@@ -803,7 +803,7 @@ other hosts — the XCP-ng/L40 and OpenStack reports suggest it does. But **it d
 
 ## 5. Enabling P2P on consumer GPUs
 
-> **Not sure whether your rig is even a candidate?** `bash scripts/report.sh` answers that under *GPU hardware → NVLink*. On a 2+-card PCIe rig with peer access off it prints one line naming **which gate you're actually behind**: cards on separate root complexes (unreachable regardless of driver — §1–§2), a BAR1 too small to back the static full-VRAM mapping (fix §4 / the VBIOS **first**; this section can't help until then), or the stock driver's `CNS` refusal — which is the one case this section fixes. It stays silent on single-card rigs, NVLink rigs, and rigs where P2P is already on, so a line appearing means there's something real to decide.
+> **Not sure whether your rig is even a candidate?** `bash scripts/report.sh` answers that under *GPU hardware → NVLink*. On a 2+-card PCIe rig with peer access off it prints one line naming **which gate you're actually behind**: cards on separate root complexes (the slowest layout, untested here — §1–§2), a BAR1 too small to back the static full-VRAM mapping (fix §4 / the VBIOS **first**; this section can't help until then), or the stock driver's `CNS` refusal — which is the one case this section fixes. It stays silent on single-card rigs, NVLink rigs, and rigs where P2P is already on, so a line appearing means there's something real to decide.
 
 Two hard truths set expectations before you start:
 
