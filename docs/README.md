@@ -31,7 +31,6 @@ Start here if you want to run a model.
 | [`HARDWARE.md`](HARDWARE.md) | Card-class questions — 4090/5090, power caps, NVLink, laptop EC power. |
 | [`PCIE_P2P.md`](PCIE_P2P.md) | Two or more cards without NVLink: **turn on P2P step by step**, on a normal PC or in a Proxmox VM, so long prompts are read faster. |
 | [`PCIE_P2P_REFERENCE.md`](PCIE_P2P_REFERENCE.md) | The detail behind it: reading `topo -m`, slots and risers, BIOS, virtual machines, every P2P measurement and failure. |
-| [`GLOSSARY.md`](GLOSSARY.md) | TPS / KV / MTP / TP and the rest of the vocabulary. |
 | [`FAQ.md`](FAQ.md) | Common setup and operational questions. |
 | [`CODING_AGENTS.md`](CODING_AGENTS.md) | Use the local models from a coding agent (omp, pi, Hermes Agent, Claude Code) through the LiteLLM gateway: one-command omp, pi and Hermes setup, the settings a local GPU needs (effort per role, compaction, concurrency, timeouts), and which slug to serve for agent work. |
 | [`TROUBLESHOOTING.md`](TROUBLESHOOTING.md) | Generate a paste-ready report (`report.sh`), and boot a compose directly when the launcher won't. |

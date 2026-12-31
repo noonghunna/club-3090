@@ -384,7 +384,7 @@ python3 -c "from scripts.lib.profiles.compose_registry import curated_default_ta
 
 Applies to any model served with `-ot …ffn_(gate|up|down)_exps\.weight=CPU` on the
 `llamacpp-club3090` engines. These are gates only — the **mechanism** for every one lives in
-[`learnings/moe-cache-engine.md`](../../learnings/moe-cache-engine.md); do not restate it here.
+[`engines/LLAMACPP_CLUB3090.md`](engines/LLAMACPP_CLUB3090.md); do not restate it here.
 
 | # | Gate | Why it exists |
 |---|---|---|
@@ -582,4 +582,4 @@ Then check what the model's recommendation is now: [Default-resolver knobs](#def
 
 ## Worked example
 
-Qwen 3.6 35B-A3B (MoE) is the canonical walkthrough: 40 layers, 10 growing (README pattern), 2 KV heads × 256 head dim, K/V untied, 128 experts @ 8 active — predicted dual-card peak ~19.7 GB at fp8 TP=2. See [KV_MATH.md](KV_MATH.md) §per-card budget components for the arithmetic and `learnings/qwen3.6-35b-a3b.md` for the as-shipped result.
+Qwen 3.6 35B-A3B (MoE) is the canonical walkthrough: 40 layers, 10 growing (README pattern), 2 KV heads × 256 head dim, K/V untied, 128 experts @ 8 active — predicted dual-card peak ~19.7 GB at fp8 TP=2. See [KV_MATH.md](KV_MATH.md) §per-card budget components for the arithmetic and [`BENCHMARKS.md`](../BENCHMARKS.md) for the as-shipped result.
