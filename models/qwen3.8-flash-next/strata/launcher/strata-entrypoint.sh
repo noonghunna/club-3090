@@ -19,6 +19,9 @@
 #                          value stops the boot. ROPE_SCALING/ROPE_SCALE extend RoPE past the model's
 #                          trained 262144 (see the CONTEXT note above: raising CONTEXT re-runs setup,
 #                          which picks yarn itself; these knobs override that at every boot).
+#   SAVE_CHATS             on | off, for Qwen4-35B-A3B on one card and Hy4.1-Flash: off writes no chat to the data volume
+#                          (unset = Strata's own: chats are kept there and found again after a restart). Qwen4's goes into
+#                          the run config (strata_config.py), Hy4.1-Flash's is set in its block below
 #
 # Its arguments are the model family and Strata's name for the set, fixed by the compose (not settings,
 # so a saved value can never point a slug at another model's files): qwen (ISTA-DASLab's GSQ-RCO of the
@@ -59,7 +62,7 @@
 # validate glimmer` refuses them before setup.
 # hy4-flash is Hy4.1-Flash (models/hy4.1-flash/strata/, Strata 0.2.44+): Tencent's IQ2_CH GGUF on Strata's strata-hy4
 # engine, with Strata's DFly2.1 drafter beside it. It has no setup step: Strata builds a small pack once and writes the
-# run config anew at every start, so nothing can be written into it, and only CONTEXT, KV and DRAFTING are settings
+# run config anew at every start, so nothing can be written into it, and only CONTEXT, KV, DRAFTING and SAVE_CHATS are settings
 # (`strata_config.py validate hy4-flash` refuses the others). The hy4-flash block below starts it.
 #
 # The first start for a model in a topology (its own folder on the data volume) runs setup before there
@@ -219,6 +222,9 @@ if [ "$FAMILY" = hy4-flash ]; then
   for f in /opt/strata/components/shapes/hy4/engine/*/strata-hy4-gguf; do
     if [ -x "$f" ]; then export STRATA_BIN="$f"; fi
   done
+  if [ "${SAVE_CHATS:-}" = off ]; then
+    export STRATA_HY4_FLASH_SESSION_DIR=off     # Strata's own word for no chat folder (serve/hy4_kind.py resolve_session_cache_dir)
+  fi
   # Strata's saved choices would win over a setting that is no longer given (its expert budget and drafter path are
   # among them), so every start begins without them
   rm -f "$preset" "$launch"

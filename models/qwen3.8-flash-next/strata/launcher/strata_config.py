@@ -34,6 +34,8 @@ its config (serve/server.py; engine_config_reads.py re-checks that on every bump
                                                 llama-server's --alias): /v1/models lists it after setup's own
                                                 name, and an answer to a request that names it carries it.
                                                 One name, no spaces
+  SAVE_CHATS=off         args: --conversation-spill-mib 0
+                                                Qwen4-35B-A3B only: no chat goes to the data volume (see below)
 
 A new setting here needs its key's evidence in scripts/lib/profiles/engine-config-reads.json (where the
 pinned server reads it): test-strata-config-knobs fails until it has some.
@@ -55,8 +57,16 @@ setup again for a KV change alone for this family.
 
 Hy4.1-Flash uses it with the `hy4-flash` family argument (Strata's strata-hy4 engine, 0.2.44+), for `validate` only:
 Strata writes that model's run config anew at every start (strata_cli/launch/runner.py ensure_model), so a key written
-into it would be lost. CONTEXT and KV (HY4_FLASH_KV_FORMATS) are its settings here; every other one stops the boot, since
+into it would be lost. CONTEXT, KV (HY4_FLASH_KV_FORMATS) and SAVE_CHATS are its settings here; every other one stops the boot, since
 effort, thinking and sampling are per request (Strata's defaults: thinking on at high, temperature 0.9, top_p 1.0).
+
+SAVE_CHATS (on | off) is for the two models whose chats Strata keeps on the data volume and finds again after a restart:
+Qwen4-35B-A3B on one card (from 0.2.47) and Hy4.1-Flash (from 0.2.45). Unset or on is Strata's own behaviour. For Qwen4 off
+is the engine option --conversation-spill-mib 0: Strata's server then gives the engine no chat folder (serve/qwen4_kind.py
+conversation_spill_args) and the engine writes none. The run config's `conversation_spill_persist: false` would only end the
+keeping: the engine would still write chats to a folder of its own while it runs. For Hy4.1-Flash the entrypoint
+sets STRATA_HY4_FLASH_SESSION_DIR=off, since a key written here would be lost; it is only checked here. Chats saved before
+stay on the disk either way (docs/engines/STRATA.md says where).
 
 MAX_TOKENS is not one of them: Strata reads no default output cap from the run config (its max_tokens
 there is the vision encoder's); a default cap comes only from the Chat settings its web page saves.
@@ -96,7 +106,8 @@ the run config again.
                                           the file keeps its mode, and an unchanged one its bytes)
   strata_config.py preset <launch preset> KV unset: clear the KV the saved launch preset keeps (in place; the
                                           file keeps its mode, and an unchanged one its bytes)
-  strata_config.py effective <config>     print what the server runs of our settings: --spec, the rope pair and --chunk
+  strata_config.py effective <config>     print what the server runs of our settings: --spec, the rope pair and --chunk (Qwen4:
+                                          and --conversation-spill-mib)
                                           (user_args over args, as the server merges them; not args_written)
                                           and the managed keys; the entrypoint compares the launch config's
                                           with the run config's after the start
@@ -134,8 +145,16 @@ HY4_FLASH_REFUSED = ("REASONING_EFFORT", "ENABLE_THINKING", "THINKING_BUDGET", "
 ROPE_METHODS = ("none", "linear", "yarn")      # `strata --help`: --rope-scaling choices (setup.py's resolve_rope set)
 ROPE_FLAGS = ("--rope-scaling", "--rope-scale")
 CHUNK_FLAG = "--chunk"                         # strata-inkling's prefill chunk (PREFILL_CHUNK); setup never writes it
+SPILL_FLAG = "--conversation-spill-mib"        # the disk space for saved chats (SAVE_CHATS=off writes 0), Qwen4-35B-A3B only; setup never writes it
 MANAGED_FLAGS = ("--spec",) + ROPE_FLAGS + (CHUNK_FLAG,)   # the engine options our settings write (SPEC_N, ROPE_SCALING, ROPE_SCALE, PREFILL_CHUNK)
 TRAINED_CTX = 262144                           # the model's trained length: setup.py picks yarn past it (factor ctx/262144, min 1) and refuses none; --yarn-orig-ctx's default
+
+
+def managed_flags(cfg):
+    """MANAGED_FLAGS, and for a Qwen4-35B-A3B config SAVE_CHATS's option too (another model's is the person's own)."""
+    return MANAGED_FLAGS + ((SPILL_FLAG,) if cfg.get("arch") == QWEN4_ARCH else ())
+
+
 MANAGED = ("reasoning_effort", "reasoning_budget_tokens", "aliases")
 MANAGED_SAMPLING = ("temperature", "top_p", "top_k", "min_p", "presence_penalty", "repetition_penalty")
 
@@ -171,7 +190,7 @@ def as_float(name, v, ok, rule):
 
 def settings(inkling=False, qwen4=False, nemochonk=False, glimmer=False, hy4flash=False):
     """The settings in the environment, checked: (config keys, sampling keys, spec, engine flags {flag: value} -- the rope
-    pair and --chunk --, notes).
+    pair, --chunk and --conversation-spill-mib --, notes).
     `inkling`: the slug runs Inkling-2-Mini, whose KV formats are strata-inkling's, not the Qwen engine's.
     `qwen4`: the slug runs Qwen4-35B-A3B, whose KV formats are its own, and whose run config keeps effort and thinking in
     keys of its own (qwen4_family.effort_keys) and the draft window and rope in setup's arguments: none of the settings
@@ -183,8 +202,8 @@ def settings(inkling=False, qwen4=False, nemochonk=False, glimmer=False, hy4flas
     `glimmer`: the slug runs Meta Muse-Glimmer 1.5 30B, whose KV formats (GLIMMER_KV_FORMATS) and effort levels (low,
     medium, high, xhigh; no off, so none runs as low) are its own; its drafter and context have no setting here, so
     SPEC_N, ROPE_* and PREFILL_CHUNK stop the boot.
-    `hy4flash`: the slug runs Hy4.1-Flash, whose run config Strata rewrites at every start: only CONTEXT and KV
-    (HY4_FLASH_KV_FORMATS) are settings, and each of HY4_FLASH_REFUSED stops the boot."""
+    `hy4flash`: the slug runs Hy4.1-Flash, whose run config Strata rewrites at every start: only CONTEXT, KV
+    (HY4_FLASH_KV_FORMATS) and SAVE_CHATS are settings, and each of HY4_FLASH_REFUSED stops the boot."""
     keys, sampling, notes = {}, {}, []
     spec = None
     if qwen4:
@@ -210,7 +229,7 @@ def settings(inkling=False, qwen4=False, nemochonk=False, glimmer=False, hy4flas
             if env(name) is not None:
                 raise Bad(f"{name}={env(name)!r}: not a setting of the Hy4.1-Flash slug on Strata, which rewrites this model's "
                           f"run config at every start. Send effort (reasoning_effort: high or none), sampling and penalties "
-                          f"with the request; CONTEXT, KV and DRAFTING are the slug's settings")
+                          f"with the request; CONTEXT, KV, DRAFTING and SAVE_CHATS are the slug's settings")
     effort = env("REASONING_EFFORT")
     if effort is not None:
         efforts = NEMOCHONK_EFFORTS if nemochonk else GLIMMER_EFFORTS if glimmer else EFFORTS
@@ -307,6 +326,17 @@ def settings(inkling=False, qwen4=False, nemochonk=False, glimmer=False, hy4flas
     key = env("API_KEY")                              # read by Strata's own entrypoint; here only checked
     if key is not None and len(key) < 16:
         notes.append(f"API_KEY is {len(key)} characters; Strata warns below 16 (openssl rand -hex 24 makes one)")
+    save = env("SAVE_CHATS")
+    if save is not None:
+        if not (qwen4 or hy4flash):
+            raise Bad(f"SAVE_CHATS={save!r}: it is for Qwen4-35B-A3B on one card and Hy4.1-Flash, not for this model")
+        if save not in ("on", "off"):
+            raise Bad(f"SAVE_CHATS={save!r}: expected on or off")
+        if save == "off":
+            notes.append("SAVE_CHATS=off: no chat is written to the data volume from here on; chats saved before stay "
+                         "there until you delete them (docs/engines/STRATA.md)")
+            if qwen4:
+                rope[SPILL_FLAG] = "0"
     chunk = env("PREFILL_CHUNK")
     if chunk is not None:
         if not inkling:
@@ -391,8 +421,8 @@ def setup_rope(cfg):
 
 def strip_managed(cfg, args_too=True, sampling_baseline=None):
     """Take out what an earlier apply wrote: the managed keys, --spec back to setup's own value, and the rope pair back
-    to setup's own for the context. `args_too=False` (a Qwen4-35B-A3B run config) leaves the arguments alone: no setting
-    writes one there, and setup's own --chunk and --spec are in them.
+    to setup's own for the context. `args_too=False` (a Qwen4-35B-A3B or Muse-Glimmer run config) leaves setup's arguments
+    alone, its own --chunk and --spec among them; only SAVE_CHATS=off's --conversation-spill-mib 0 goes, from a Qwen4 one.
 
     Strata 0.2's setup keeps an option it doesn't choose itself as user_args (what args has beyond
     args_written) and folds it into both at its next run, so an --spec of ours is recognised by user_args.
@@ -411,6 +441,12 @@ def strip_managed(cfg, args_too=True, sampling_baseline=None):
         cfg["sampling"] = sampling
     else:
         cfg.pop("sampling", None)
+    if cfg.get("arch") == QWEN4_ARCH:                  # SAVE_CHATS=off's 0: setup never writes one; another size is the person's own cap
+        for key in ("args", "args_written", "user_args"):
+            if arg_value(cfg.get(key) or [], SPILL_FLAG) == "0":
+                cfg[key] = del_arg(cfg[key], SPILL_FLAG)
+        if cfg.get("user_args") == []:
+            cfg.pop("user_args")
     if not args_too:
         return cfg
     user = list(cfg.get("user_args") or [])
@@ -465,6 +501,8 @@ def apply(in_cfg):
         cfg["args"] = set_arg(cfg.get("args") or [], "--spec", str(spec))
     for flag, value in flags.items():                 # ours: setup keeps them as user_args at its next run
         cfg["args"] = set_arg(cfg.get("args") or [], flag, value)
+        if flag == SPILL_FLAG and flag in (cfg.get("user_args") or []):   # the person's own cap would win over off
+            cfg["user_args"] = del_arg(cfg["user_args"], flag)
     unblocked = drafter_unblocked(cfg)
     kv_on_cards = nemochonk and nemochonk_kv_on_cards(cfg)
     kv_left = inkling_kv_reset(cfg) if inkling else glimmer_kv_reset(cfg) if glimmer else None
@@ -589,19 +627,20 @@ def forget(cfg):
     one's value moves into args, so what this file starts is unchanged (user_args over args gives the same), and
     args_written agrees with args on our flags, so the next launch sees no hand edit and takes them from the run
     config. The person's other user_args stay."""
+    flags = managed_flags(cfg)
     ug = groups(cfg.get("user_args"))
-    ours = [g for g in ug if g[0] in MANAGED_FLAGS]
+    ours = [g for g in ug if g[0] in flags]
     if ours:
         args = [g for g in groups(cfg.get("args")) if g[0] not in {g[0] for g in ours}] + ours
         cfg["args"] = [t for g in args for t in g]
-        rest = [t for g in ug if g[0] not in MANAGED_FLAGS for t in g]
+        rest = [t for g in ug if g[0] not in flags for t in g]
         if rest:
             cfg["user_args"] = rest
         else:
             cfg.pop("user_args", None)
     if isinstance(cfg.get("args_written"), list):    # our flags' groups exactly as in args: Strata compares each flag's whole list of groups
-        cfg["args_written"] = [t for g in [g for g in groups(cfg["args_written"]) if g[0] not in MANAGED_FLAGS]
-                               + [g for g in groups(cfg.get("args")) if g[0] in MANAGED_FLAGS] for t in g]
+        cfg["args_written"] = [t for g in [g for g in groups(cfg["args_written"]) if g[0] not in flags]
+                               + [g for g in groups(cfg.get("args")) if g[0] in flags] for t in g]
     return cfg
 
 
@@ -609,7 +648,7 @@ def effective(cfg):
     """What the server runs of our settings: --spec and the rope pair as it starts the engine (user_args over args), and
     the managed keys. A run config and the launch config made from it give the same when nothing kept a value of ours."""
     args = merged(cfg.get("args") or [], cfg.get("user_args"))
-    return {"args": {f: arg_value(args, f) for f in MANAGED_FLAGS}, **{k: cfg.get(k) for k in ("sampling", *MANAGED)}}
+    return {"args": {f: arg_value(args, f) for f in managed_flags(cfg)}, **{k: cfg.get(k) for k in ("sampling", *MANAGED)}}
 
 
 def write_in_place(path, cfg):

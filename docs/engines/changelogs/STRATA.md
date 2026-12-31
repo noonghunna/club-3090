@@ -29,8 +29,8 @@ Every workaround of 0.2.45 is kept, each until its slug is tested without it (`d
 - **Qwen4's GGUF read directly starts again, but isn't safe yet:** a user had a 75,234-token prompt refused that way
   ([#12320](https://github.com/Niko1221/Strata/issues/12320)). The launcher keeps the trunk view.
 - **Qwen4 on one card keeps chats on disk**, at most 32 GiB in the data volume, across restarts
-  ([#12619](https://github.com/Niko1221/Strata/issues/12619)). [STRATA.md](../STRATA.md) has the folder and the limits. The
-  two-card slug writes none.
+  ([#12619](https://github.com/Niko1221/Strata/issues/12619)). [STRATA.md](../STRATA.md) has the folder, the limits
+  and the setting that turns it off (`SAVE_CHATS=off`, added 2026-12-31). The two-card slug writes none.
 - **Qwen4 may read prompts slowly while it answers another chat**
   ([#12598](https://github.com/Niko1221/Strata/issues/12598), open). The two-card slug takes up to three requests at once;
   the boot below sent one at a time.
@@ -73,7 +73,14 @@ figure's usual spread (110 to 125 over earlier boots, two answers each), Qwen4's
   cache on the card: 0 lines wrong.
 - **Inkling's** earlier figures are 24 releases old, so its 5 to 7% slower prefill can't be put down to this pin.
 - **Flash-Next** was last measured on 0.2.11, on other cards, so it has no column to compare with.
-- **Not booted on this pin:** one-card Qwen4, two-card NemoChonk (IQ3_S and Compact) and the other Flash-Next slugs.
+- **Qwen4 on one card** was booted a day later (2026-12-31, a new pack, 230 W): decode 152.73 / 183.95 tok/s narrative /
+  code, prefill 4,344 / 4,016 tok/s at 10K / 90K, decode at depth 141.3 / 134.3, 70.3% of drafts kept, 23,622 MiB;
+  `verify-full` 9 ✓ / 2 skipped, vision 4/4. On 0.2.37 (2026-12-21, same card and limit): 133.88 / 166.73, prefill 4,438 /
+  4,156, depth 135.1 / 112.0. After a restart its chats were found again on the disk.
+- **`SAVE_CHATS=off`** was launched once on one-card Qwen4 and once on Hy4.1-Flash (2026-12-31), on a data volume that already
+  held chats of both: a 45,555- and a 39,000-token chat, 45 idle seconds, `verify-full` (no failure) and a stop wrote no chat
+  to the volume, and the files saved before were unchanged.
+- **Not booted on this pin:** two-card NemoChonk (IQ3_S and Compact) and the other Flash-Next slugs.
 
 ## 0.2.45 (pinned 2026-12-29; rollback 0.2.44)
 

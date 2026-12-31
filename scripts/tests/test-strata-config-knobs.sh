@@ -39,6 +39,8 @@
 #  14. Muse-Glimmer 1.5 30B: its own KV formats, effort ladder with no off (none / thinking off -> low), sampler
 #      defaults a removed setting returns to, penalties read, refused settings, args left alone, and an unset KV putting
 #      the run config's --kv back to auto.
+#  17. SAVE_CHATS: on / off for Qwen4-35B-A3B and Hy4.1-Flash, refused for the other families; off writes
+#      --conversation-spill-mib 0 (Qwen4) or sets Strata's own variable (Hy4.1-Flash), and nothing of it outlives the setting.
 set -uo pipefail
 export CLUB3090_CONFIG_DIR=/nonexistent/club-3090-test-config   # tests never read your real settings (#1466)
 export PYTHONUTF8="${PYTHONUTF8:-1}"
@@ -62,7 +64,7 @@ cat > "$work/setup.json" <<'JSON'
  "model_name": "qwen3.8-flash-next-iq3_s", "port": 8080, "gpu": [0, 1], "gpus_asked": true, "layer_split": "auto"}
 JSON
 cp "$work/setup.json" "$work/setup.orig"
-SETTINGS="PREFILL_CHUNK REASONING_EFFORT ENABLE_THINKING THINKING_BUDGET SPEC_N ROPE_SCALING ROPE_SCALE MAX_TOKENS TEMP TOP_P TOP_K MIN_P PRESENCE_PENALTY REPEAT_PENALTY SERVED_NAME CONTEXT KV API_KEY STRATA_INK_DFLASH2"
+SETTINGS="SAVE_CHATS PREFILL_CHUNK REASONING_EFFORT ENABLE_THINKING THINKING_BUDGET SPEC_N ROPE_SCALING ROPE_SCALE MAX_TOKENS TEMP TOP_P TOP_K MIN_P PRESENCE_PENALTY REPEAT_PENALTY SERVED_NAME CONTEXT KV API_KEY STRATA_INK_DFLASH2"
 export CLUB3090_STRATA_SETUP_SPEC_FILE="$work/setup-spec"
 run() { env $(for v in $SETTINGS; do printf -- '-u %s ' "$v"; done) "$@" python3 "$H" "${CMD[@]}"; }
 get() { python3 -c "import json,sys; c=json.load(open('$work/cfg.json')); print(eval(sys.argv[1]))" "$1"; }
@@ -735,5 +737,66 @@ PY
 command grep -qx "sent True" <<<"$out" && ok "one completion, with the server's key" || bad "warm-up request: $out"
 command grep -qx "long True" <<<"$out" && ok "its prompt is longer than two read steps and starts unlike a chat" || bad "warm-up prompt: $out"
 command grep -qx "dead True" <<<"$out" && ok "a server that never answers: a warning and exit 1" || bad "warm-up without a server: $out"
+echo "== 17. SAVE_CHATS: Qwen4-35B-A3B and Hy4.1-Flash; off reaches the engine, unset or on leaves nothing behind"
+for fam in qwen4-35b-a3b hy4-flash; do
+  CMD=(validate $fam)
+  for v in on off; do run SAVE_CHATS=$v >/dev/null && ok "$fam takes SAVE_CHATS=$v" || bad "$fam refuses SAVE_CHATS=$v"; done
+  for v in 0 false OFF none; do
+    err="$(run SAVE_CHATS=$v 2>&1)"; r=$?
+    [[ $r -eq 2 && "$err" == *"expected on or off"* ]] && ok "$fam refuses SAVE_CHATS=$v" || bad "$fam SAVE_CHATS=$v: rc=$r $err"
+  done
+done
+for fam in qwen inkling-2-mini nemochonk glimmer; do
+  CMD=(validate $fam); err="$(run SAVE_CHATS=off 2>&1)"; r=$?
+  [[ $r -eq 2 && "$err" == *SAVE_CHATS* ]] && ok "$fam refuses SAVE_CHATS, which would do nothing there" || bad "$fam SAVE_CHATS: rc=$r $err"
+done
+spill_of() { python3 -c "import json,sys; a=json.load(open(sys.argv[1])).get(sys.argv[2]) or []; f='--conversation-spill-mib'; print(a[a.index(f)+1] if f in a else '-')" "$1" "$2"; }
+CMD=(apply "$work/q4.json" "$work/q4-off.json"); out="$(run SAVE_CHATS=off)" || bad "apply failed: $out"
+[[ "$(spill_of "$work/q4-off.json" args)" == 0 ]] && ok "off writes --conversation-spill-mib 0 into args" || bad "args: $(cat "$work/q4-off.json")"
+command grep -q "chats saved before stay" <<<"$out" && ok "the start log says that chats saved before stay" || bad "off's log line: $out"
+CMD=(effective "$work/q4-off.json")
+[[ "$(run)" == *'"--conversation-spill-mib": "0"'* ]] && ok "effective reports it" || bad "effective: $(run)"
+CMD=(apply "$work/q4.json" "$work/q4-on.json"); run SAVE_CHATS=on >/dev/null
+same "$work/q4.json" "$work/q4-on.json" && ok "on: the run config is setup's own" || bad "on changed the run config: $(cat "$work/q4-on.json")"
+# setup's next run folds ours into user_args and args_written, as it does the other options
+python3 - "$work/q4-off.json" "$work/q4-folded.json" <<'PY'
+import json, sys
+c = json.load(open(sys.argv[1])); f = ["--conversation-spill-mib", "0"]
+c["user_args"] = list(f); c["args_written"] = c["args_written"] + f
+json.dump(c, open(sys.argv[2], "w"))
+PY
+CMD=(apply "$work/q4-folded.json" "$work/q4-unset.json"); run >/dev/null
+same "$work/q4.json" "$work/q4-unset.json" && ok "unset after off: gone from args, args_written and user_args, the rest is setup's own" \
+  || bad "off outlived the setting: $(cat "$work/q4-unset.json")"
+python3 - "$work/q4.json" "$work/q4-cap.json" <<'PY'
+import json, sys
+c = json.load(open(sys.argv[1])); f = ["--conversation-spill-mib", "8192"]
+c["user_args"] = list(f); c["args"] = c["args"] + f
+json.dump(c, open(sys.argv[2], "w"))
+PY
+CMD=(apply "$work/q4-cap.json" "$work/q4-cap-out.json"); run >/dev/null
+same "$work/q4-cap.json" "$work/q4-cap-out.json" && ok "a disk cap the person set in the run config stays" || bad "their cap: $(cat "$work/q4-cap-out.json")"
+CMD=(apply "$work/q4-cap.json" "$work/q4-cap-off.json"); run SAVE_CHATS=off >/dev/null
+CMD=(effective "$work/q4-cap-off.json")
+[[ "$(run)" == *'"--conversation-spill-mib": "0"'* ]] && ok "off wins over it" || bad "off over a person's cap: $(run)"
+cp "$work/q4-folded.json" "$work/q4-launch.json"
+CMD=(effective "$work/q4-launch.json"); e_before="$(run)"
+CMD=(forget "$work/q4-launch.json"); run >/dev/null
+CMD=(effective "$work/q4-launch.json")
+[[ "$(spill_of "$work/q4-launch.json" user_args)" == - && "$(run)" == "$e_before" ]] \
+  && ok "forget moves a folded one out of the launch config's user_args, what it starts unchanged" || bad "forget: $(cat "$work/q4-launch.json")"
+# Hy4.1-Flash's run config is written anew at every start, so the entrypoint's own block carries the setting to Strata
+E="models/qwen3.8-flash-next/strata/launcher/strata-entrypoint.sh"
+frag="$(sed -n '/if \[ "${SAVE_CHATS:-}" = off \]; then/,/^ *fi$/p' "$E")"
+for v in off on ''; do
+  got="$(env -u STRATA_HY4_FLASH_SESSION_DIR SAVE_CHATS="$v" sh -euc "$frag"'; echo "${STRATA_HY4_FLASH_SESSION_DIR-unset}"')"
+  [[ "$got" == "$([[ $v == off ]] && echo off || echo unset)" ]] && ok "Hy4.1-Flash SAVE_CHATS='$v': session folder $got" || bad "Hy4.1-Flash SAVE_CHATS='$v': $got"
+done
+a="$(command grep -n '^if \[ "$FAMILY" = hy4-flash \]' "$E" | cut -d: -f1)"; b="$(command grep -n 'STRATA_HY4_FLASH_SESSION_DIR=off' "$E" | cut -d: -f1)"
+c="$(awk -v a="$a" 'NR > a && /^  start / {print NR; exit}' "$E")"
+[[ -n "$a" && -n "$b" && -n "$c" && $a -lt $b && $b -lt $c ]] && ok "it is set inside the Hy4.1-Flash block, before the server starts" || bad "order in $E: block $a, setting $b, start $c"
+for f in models/qwen4-35b-a3b/strata/compose/single/strata-balanced/mtp.yml models/hy4.1-flash/strata/compose/single/angelslim-iq2ch/dfly2.yml; do
+  command grep -qE '^      SAVE_CHATS:$' "$f" && ok "$f forwards it" || bad "$f doesn't forward SAVE_CHATS"
+done
 if [[ "$rc" -eq 0 ]]; then echo "test-strata-config-knobs: ok"; else echo "test-strata-config-knobs: FAILED" >&2; fi
 exit "$rc"
