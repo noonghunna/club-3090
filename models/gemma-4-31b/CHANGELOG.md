@@ -2,6 +2,10 @@
 
 Dated history for Gemma 4 31B profiles in this repository.
 
+## 2026-12-31 — Dual RTX 3090 DFlash2 and Google MTP benchmarks
+
+Added @yhavinga’s [external Gemma 4 31B benchmark rows](../../BENCHMARKS.md#gemma-4-31b-community-experimental). Both configurations passed all six report stages.
+
 ## 2026-12-28 — the `vllm-stable` slugs move to v0.36.0
 
 The image default moves from v0.34.0 to v0.36.0 (v0.35.0 skipped). No setting changed. Not booted on v0.36.0.
