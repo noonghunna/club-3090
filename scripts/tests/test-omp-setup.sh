@@ -184,8 +184,8 @@ PER_ID = {
     "nemochonk-nano-95b-a7b": (["low", "high", "max", "medium", "minimal", "xhigh"], "high", "nemochonk"),
     # Meta Muse-Glimmer 1.5 30B on Strata's strata-glimmer engine (strata/muse-glimmer-1.5-30b-iq3s-single, 🐣,
     # 2026-12-22): the template's levels low / medium / high / xhigh, default xhigh, with the fold sources Strata's
-    # Muse dialect takes that litellm names (minimal -> low, max -> xhigh; engines/strata.yml). No off.
-    "glimmer-gsq-rco-iq3_s": (["low", "medium", "high", "xhigh", "max", "minimal"], "xhigh", "glimmer"),
+    # Muse dialect takes that litellm names (max -> xhigh; minimal is thinking off from 0.2.49; engines/strata.yml).
+    "glimmer-gsq-rco-iq3_s": (["low", "medium", "high", "xhigh", "max"], "xhigh", "glimmer"),
     # The same model on QEngine's Glimmer engine (qengine/muse-glimmer-1.5-30b-{single,dual,multi3}, 🐣, 2026-12-24),
     # served under the model id: the template's levels, the fold sources QEngine's server takes that litellm names
     # (minimal -> low, max -> xhigh; the engine pair's `maps`), and the composes' REASONING_EFFORT xhigh. No off.

@@ -205,8 +205,9 @@ if [ "$FAMILY" = hy4-flash ]; then
   #     1,024 tokens) fails long prompts with "invalid device ordinal": off;
   #  4. the server refuses every picture for this engine, so the vision file isn't loaded (VISION=off, above);
   #  5. the engine's first pass can compute garbage: the warm-up below.
-  # From 0.2.47 the engine package holds two programs, and Strata gives a GGUF to the one that reads .strata packs, which
-  # stops on its options (Niko1221/Strata#12611). STRATA_BIN is Strata's own setting for the program to use.
+  # From 0.2.47 the engine package holds two programs, and 0.2.47 gave a GGUF to the one that reads .strata packs, which
+  # stops on its options (Niko1221/Strata#12611; fixed in 0.2.48, not tried without this yet). STRATA_BIN is Strata's own
+  # setting for the program to use.
   view=/data/club3090/hy4-flash-iq2_ch
   rm -rf "$view"
   mkdir -p "$view"

@@ -6,7 +6,7 @@
 #              MTP draft layer made from Qwen's new one of 2026-12-07 (0.38 GB), the picture reader (0.89 GB) and the
 #              tokenizer folder
 #   Engine:    Strata (the release engines/strata.yml pins) — upstream's own image ghcr.io/niko1221/strata:<release>-cuda13,
-#              pinned by digest, running its one-card strata-q4-lite engine (0.1.99 in 0.2.47's image); club-3090's
+#              pinned by digest, running its one-card strata-q4-lite engine (0.1.101 in 0.2.49's image); club-3090's
 #              launcher (models/qwen3.8-flash-next/strata/launcher/) applies the launch settings
 #   Topology:  Single 3090 (GPU0; ESTATE_GPUS picks another), Strata `--gpu 0`
 #   Drafter:   MTP — Qwen's draft layer of 2026-12-07 (the repo's Qwen4-35B-A3B-MTP-ptq-e45bb9529f2e.strata, mounted
@@ -58,6 +58,10 @@
 #              182.78, CV 1.3 / 2.4%), TTFT 28 ms, drafts accepted 70.3%, prefill 4,344 / 4,016 tok/s at 10K / 90K, decode
 #              at depth 141.3 / 134.3, 23,622 MiB on the card at its peak; verify-full 9 pass, 0 fail, 2 n/a, draft
 #              acceptance 0.97, vision 4/4. verify-stress was not run on 0.2.47.
+#              MEASURED 2027-01-02 on 0.2.49 (Qwen4 engine 0.1.101): the same card at 230 W, a fresh data volume: ready in
+#              218 s with the preparation; bench.sh 150.95 / 185.16 tok/s (decode; wall 150.29 / 183.94, CV 1.8 / 1.1%), TTFT
+#              29 ms, drafts accepted 69.4%, prefill 4,309 / 3,984, decode at depth 139.4 / 128.0, 23,622 MiB at its peak;
+#              verify-full 9 pass, 0 fail, 2 n/a, draft acceptance 0.98, vision 4/4. verify-stress was not run.
 # CPU-Offload-Host-RAM-GB: 34
 #   ⤷ Not the measured fall: the RAM below which Strata's setup picks the Q4 n-gram table, which these weights don't
 #     hold (31.6 GiB of MemTotal = 33.9 GB; qwen4_fit.recommend in 0.2.28's image), so preflight refuses that host
@@ -65,8 +69,9 @@
 #     0.1.75.1, one card, sampled every 5 s from before the start through bench, verify-full and verify-stress):
 #     MemAvailable fell 28.0 GB at its lowest; the engine locks the 20.3 GiB Q8_0 n-gram table and pins 3.3 GiB of
 #     experts, and its RSS was 26.4 GB after verify-stress. Registry `host_ram_gb` is 34 as well: the host this slug needs.
-#   ⤷ From 0.2.47 Strata also keeps this slug's chats on disk, at most 32 GiB in the data volume, and finds them again after
-#     a restart; SAVE_CHATS=off turns that off: docs/engines/STRATA.md.
+#   ⤷ While it runs, Strata also writes this slug's idle chats to the data volume, and removes them when it stops;
+#     SAVE_CHATS=off writes none. 0.2.47 kept them across restarts, and what it saved stays until you delete it:
+#     docs/engines/STRATA.md.
 #   Best for:  Qwen4-35B-A3B on ONE 3090 on Strata's own build
 # ---------------------------------------------------------------------------
 # Strata (github.com/Niko1221/Strata) runs Qwen4-35B-A3B's .strata builds on its standalone strata-q4-lite engine, one
@@ -86,7 +91,7 @@
 # it themselves.
 services:
   strata:
-    image: ${STRATA_IMAGE:-ghcr.io/niko1221/strata@sha256:3e046a99994c3cf5f7d198845f3abec5b8e49ff4e9f2b2a56cb74f3dcd533f69}
+    image: ${STRATA_IMAGE:-ghcr.io/niko1221/strata@sha256:11dd986c3dc2610b8512cb39f51a2ce1ae474abddc6c810924b2e89e6213b0a4}
     container_name: ${ESTATE_CONTAINER:-strata-qwen4-35b-a3b-balanced-single}
     restart: ${CLUB3090_RESTART:-unless-stopped}
     # root, with the launcher's group: what Strata writes to the data volume stays
