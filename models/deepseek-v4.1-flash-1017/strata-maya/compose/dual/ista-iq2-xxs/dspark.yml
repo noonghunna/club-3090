@@ -19,32 +19,12 @@
 #              verify-stress all ✓ with the ceiling ladder fillable to 240,972 tok (91%), prefill 780 tok/s at
 #              that depth
 #   Genesis:   N/A — Genesis is Qwen3-Next-specific
-#   Status:    🐣 Incubating
-#   Caveats:   Not gate-passing yet: quality unmeasured here (8-pack pending), one request at a time. The FIRST
-#              start SHA-256-checks the 8 files (~255 GB: 2 min on the reference rig) and builds Maya's pack on
-#              the data volume (under a second: an index, no weights copied): ready in 183 s. A later start
-#              skips both: ready in 56 s on the reference rig, from a cold page cache.
-#              Maya v1.1.27-v1.1.29's pack builder left the DSpark geometry at 0 for ISTA's GGUF, which carries none,
-#              so the drafter loaded and never drafted unless the launcher wrote the values in; v1.1.30's pack
-#              builder fills in DeepSeek-V4.1-Flash's own (docs/UPSTREAM.md). Maya copies every CPU-side expert into RAM when it
-#              fits (--mmap-experts auto): 100.4 GB here, so a host with less RAM reads them from the files while
-#              it answers (slower, not measured). The CPU lane's threads default to half the CPUs (nproc / 2,
-#              safe on any host); a rig that has measured its own sets THREADS. The reference rig runs 24 of 32:
-#              the best count in Strata's port of this engine, where 16 cost 4-5% of decode and the engine's own
-#              default (a thread a core, two left spare: ~30) ~40%; not re-measured on maya-ds4. Thinking: on by
-#              default (effort high, Maya's own for DeepSeek); a request's enable_thinking false or
-#              reasoning_effort none answers in DeepSeek's chat mode. Host needs NVIDIA driver >= 580 (CUDA 13)
-#              and an AVX2 CPU; x86-64 only.
-#              MEASURED 2026-10-25 on two 3090s capped at 230 W (v1.1.28 image, through switch.sh, bench.sh on
-#              its own boot, 24 CPU threads, the default then, effort high): 45.34 / 52.46 tok/s decode
-#              (narrative / code), 799 / 911 / 1,055 tok/s prefill @6K / @10K / @60K; DSpark kept 82.7% of
-#              drafts; verify-full all ✓ (vision n/a); VRAM 23,700 MiB a card. At STOCK power (370 / 420 W,
-#              2026-10-26, its own boot): prefill 1,045 / 1,186 / 1,390 (+30-32%), decode 45.79 / 50.97 (the
-#              same within noise). Prompt reading is GPU-bound; decode is set by the CPU lane.
-#              MEASURED 2026-12-27 on ISTA's re-released files (v1.2.44 image, 230 W caps, 262,144 context,
-#              24 CPU threads, its own boot through switch.sh): 56.29 / 68.01 tok/s decode, 995 / 1,162 /
-#              1,448 / 1,431 tok/s prefill @6K / @10K / @58K / @87K, 82.3% of drafts kept, 23,808 MiB a card;
-#              verify-full all ✓ (vision n/a); first start ready in 212 s, the next in 64 s.
+#   Status:    🗑️ Deprecated
+#   Caveats:   Superseded by the recipes for DeepSeek-V4.1-Flash-1214, the model's December update:
+#              strata-maya/deepseek41-flash-1214-dual-maya-s (IQ2_XXS experts too, ~126 GB of host RAM against ~106
+#              here), or strata-maya/deepseek41-flash-1214-dual-maya-xs on a host with less (~92 GB). The two
+#              models' quality was not compared here. It still starts with switch.sh --force. Measurements:
+#              BENCHMARKS.md and docs/engines/STRATA_MAYA.md.
 # CPU-Offload-Host-RAM-GB: 106
 #   ⤷ MEASURED 2026-10-25 on this compose (v1.1.28): MemAvailable fell 106 GB (decimal) at its peak on the
 #     first start, 105.6 GB on the bench boot; the CPU lane's 100.4 GB of experts copied into RAM

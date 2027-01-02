@@ -60,7 +60,6 @@ each compose's header says how far it has been tested. If you have the hardware,
 | **DeepSeek-V4-Flash-0731 (284B MoE)** | `llamacpp-club3090/deepseek-flash-multi4-q8-moecache` | 🧪 experimental | 204800 | [multi4/unsloth-q8-kxl/moecache.yml](../models/deepseek-v4-flash-0731/llamacpp-club3090/compose/multi4/unsloth-q8-kxl/moecache.yml) | [#951](https://github.com/noonghunna/club-3090/discussions/951) | host RAM ≥ 156 GB |
 |  | `llamacpp/deepseek-flash-multi4-q8` | 🧪 experimental | 204800 | [multi4/unsloth-q8-kxl/offload.yml](../models/deepseek-v4-flash-0731/llama-cpp/compose/multi4/unsloth-q8-kxl/offload.yml) | [#909](https://github.com/noonghunna/club-3090/discussions/909) | host RAM ≥ 120 GB |
 | **DeepSeek-V4-Flash-Vision-Exp (deepseek4 MoE)** | `llamacpp-club3090/deepseek-flash-vision-multi4-q8-moecache` | 🧪 experimental | 204800 | [multi4/unsloth-ud-q8kxl/moecache.yml](../models/deepseek-v4-flash-vision-exp/llamacpp-club3090/compose/multi4/unsloth-ud-q8kxl/moecache.yml) | — | host RAM ≥ 156 GB |
-| **DeepSeek-V4.1-Flash-1017 (MoE with Engram tables)** | `strata-maya/deepseek41-flash-multi4-ud-iq3-s` | 🐣 incubating | 65536 | [multi4/ud-iq3-s/base.yml](../models/deepseek-v4.1-flash-1017/strata-maya/compose/multi4/ud-iq3-s/base.yml) | [#1700](https://github.com/noonghunna/club-3090/discussions/1700) | host RAM ≥ 229 GB |
 | **DeepSeek-V4.1-Flash-1214 (MoE with Engram tables, vision)** | `qengine/deepseek41-flash-1214-multi4` | 🐣 incubating | 262144 | [multi4/qengine-ud-iq2xxs/dspark.yml](../models/deepseek-v4.1-flash-1214/qengine/compose/multi4/qengine-ud-iq2xxs/dspark.yml) | — | host RAM ≥ 172 GB |
 |  | `strata-maya/deepseek41-flash-1214-multi4-maya-m` | 🐣 incubating | 262144 | [multi4/maya-m/dspark.yml](../models/deepseek-v4.1-flash-1214/strata-maya/compose/multi4/maya-m/dspark.yml) | [#1700](https://github.com/noonghunna/club-3090/discussions/1700) | host RAM ≥ 110 GB |
 |  | `strata-maya/deepseek41-flash-1214-multi4-maya-s` | 🐣 incubating | 262144 | [multi4/maya-s/dspark.yml](../models/deepseek-v4.1-flash-1214/strata-maya/compose/multi4/maya-s/dspark.yml) | [#1700](https://github.com/noonghunna/club-3090/discussions/1700) | host RAM ≥ 86 GB |
@@ -117,7 +116,7 @@ each compose's header says how far it has been tested. If you have the hardware,
 |  | `vllm/thinkingcap38-27b-multi4-ultrafast` | 🧪 experimental | 262144 | [multi4/autoround-int4/dflash2.yml](../models/thinkingcap-qwen3.8-27b/vllm/compose/multi4/autoround-int4/dflash2.yml) | [#1418](https://github.com/noonghunna/club-3090/discussions/1418) |  |
 |  | `vllm/thinkingcap38-27b-multi4-ultramax` | 🧪 experimental | 262144 | [multi4/fp8/dflash2.yml](../models/thinkingcap-qwen3.8-27b/vllm/compose/multi4/fp8/dflash2.yml) | [#1418](https://github.com/noonghunna/club-3090/discussions/1418) |  |
 
-59 slugs. Generated from the registry by `tools/docs/slug_tables.py`; don't edit by hand.
+58 slugs. Generated from the registry by `tools/docs/slug_tables.py`; don't edit by hand.
 <!-- END GENERATED: slug-table multi4 -->
 
 ### 8 cards

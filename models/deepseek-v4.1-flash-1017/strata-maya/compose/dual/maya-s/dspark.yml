@@ -15,32 +15,11 @@
 #   Vision:    no (the image never fetches DeepSeek's vision tower: --vision off)
 #   Max ctx:   65536 (the slug default; 262144 booted and ran on the NVLink rig below with no measurable cost)
 #   Genesis:   N/A — Genesis is Qwen3-Next-specific
-#   Status:    🐣 Incubating
-#   Caveats:   🐣 NOT BOOTED HERE: Berberian007's slug (#2010, measurements in #2009), taken into the catalog
-#              2026-12-06 without a club-3090 boot, because its 339.5 GB of weights don't fit the reference rig's
-#              disk. Every number in this header comes from their rig (NVLink-bridged 2x 3090 Ti, 325 W caps, 236 GB
-#              RAM, Threadripper PRO 9975WX) on Maya v1.1.57, through a local harness compose, not switch.sh; this
-#              compose boots the engine profile's current pin. Owed before promotion: a switch.sh boot of the default
-#              (layer split, 65,536 context) with verify-full and verify-stress, host_ram_gb as MemAvailable's fall
-#              at its peak, the soak. The 8-pack ran once (below). One request at a time.
-#              HOST RAM: this is the big DeepSeek quant. 161.3 GB of the 339.5 GB are the Engram tables, read from the
-#              disk a few rows a token and never copied into RAM; of the 178.2 GB + 8.0 GB drafter that remain, the
-#              two cards' expert pools hold ~2.3k experts each and the CPU lane's ~140 GB of experts is pinned in RAM.
-#              On the measured rig the engine's process held ~165 GB of 236 GB, ~45 GB left. A host below ~190 GB
-#              will make the engine read part of the CPU experts in place from the files (--mmap-experts auto);
-#              DS4_RAM_MARGIN_GB decides the mode. The Engram tables want a fast NVMe (a SN8100 here).
-#              The FIRST start SHA-256-checks the 8 files (339.5 GB of model and tables plus 8.0 GB of drafter) and
-#              builds Maya's pack on the data volume (an index, no weights copied); later starts skip both.
-#              Quality: Maya's card gives Maya-S 92.6% the same top token as the original and +3.2% next-token loss
-#              (Maya-XS: 87.5% / +8.7%). The 8-pack, one run per leg, is the Quality: lines below (119 / 150 pass@1
-#              thinking off, 131 / 150 on; the thinking-on leg is stamped CONTAMINATED, see there).
-#              Thinking: on by default (effort high, Maya's own for DeepSeek); a request's enable_thinking false or
-#              reasoning_effort none answers in DeepSeek's chat mode.
-#              Host needs NVIDIA driver >= 580 (CUDA 13) and an AVX2 CPU; x86-64 only.
-# Measured (the NVLink rig, v1.1.57, bench.sh canonical protocol; see BENCHMARKS.md): layer split ~58-61 tok/s narrative
-#   and 72-80 tok/s code decode, 1,380-1,390 prefill at 10K, drafts ~82% accepted; MAYA_TP=2: 62-68 / 82-90 decode,
-#   ~2,070 prefill. On 16 DIFFERENT prompts (fresh text, which the canonical bench's repeated prompt flatters)
-#   decode is ~56-64 tok/s either way.
+#   Status:    🗑️ Deprecated
+#   Caveats:   Superseded by strata-maya/deepseek41-flash-1214-dual-maya-s, the same Maya-S recipe for
+#              DeepSeek-V4.1-Flash-1214, the model's December update (~126 GB of host RAM against ~190 here). The
+#              two models' quality was not compared here. It still starts with switch.sh --force. Measurements:
+#              BENCHMARKS.md and docs/engines/STRATA_MAYA.md.
 #   Quality:   toolcall-15 13/15 (87%) · instructfollow-15 13/15 (87%) · structoutput-15 11/15 (73%) · dataextract-15 11/15 (73%) · reasonmath-15 11/15 (73%) · bugfind-15 15/15 (100%) · hermesagent-20 15/20 (75%) · cli-40 30/40 (75%) (--full, thinking OFF, sampling=server, validity=valid, packs tc1.0.1·if2.0.0·so2.0.0·de1.2.0·rm1.0.0·bf1.0.1·hm1.0.0·cli1.0.2, 2026-11-12)
 #   Quality:   toolcall-15 13/15 (87%) · instructfollow-15 15/15 (100%) · structoutput-15 12/15 (80%) · dataextract-15 13/15 (87%) · reasonmath-15 14/15 (93%) · bugfind-15 15/15 (100%) · hermesagent-20 16/20 (80%) · cli-40 33/40 (82%) (--full, thinking ON, sampling=server, validity=CONTAMINATED, packs tc1.0.1·if2.0.0·so2.0.0·de1.2.0·rm1.0.0·bf1.0.1·hm1.0.0·cli1.0.2, 2026-11-12)
 #     ⤷ Run on the NVLink rig's TP=2 settings at context 262144 and effort high (not on the slug's layer-split default),

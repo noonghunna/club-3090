@@ -13,33 +13,11 @@
 #   Vision:    no (the image never fetches DeepSeek's vision tower: --vision off)
 #   Max ctx:   65536
 #   Genesis:   N/A — Genesis is Qwen3-Next-specific
-#   Status:    🐣 Incubating
-#   Caveats:   Not gate-passing yet: one request at a time, no verify-stress or soak run, and it needs a host
-#              with ~240 GB of RAM. ⚠️ Maya copies the CPU lane's 219 GB of experts into RAM only when they
-#              all fit with 8 GiB to spare beside 8 GiB for the system (--mmap-experts auto: MemAvailable at start
-#              >= ~236 GB; DS4_RAM_MARGIN_GB sets the system's 8 GiB from v1.1.51, so a lower value lowers that
-#              figure by as much); otherwise it reads them in place from the files, through the page cache, where the
-#              161 GB Engram shard's reads compete with them. On the reference rig at 241 GB of RAM it fell ~6 GB
-#              short and read a 4K prompt 7x slower than ISTA (8.3 vs 57.5 tok/s in Maya's logit-dump path). The
-#              Engram tables stay on the disk either way (read a row at a time, ~0.3 MB a token). The FIRST start
-#              SHA-256-checks the 8 files (~424 GB: ~4 min on the reference rig) and builds Maya's pack on the
-#              data volume (an index, no weights copied); later starts skip both.
-#              DSpark tested and left off (2026-11-02, 20-token prompt, 256 tokens, warm second pass, 230 W):
-#              no drafter 38.6 tok/s, Maya's pinned dspark.bin (MXFP4 experts) 39.5, peasantsmith's dspark-xs2
-#              (2-bit) 38.5: ~80% of drafts kept, no speedup, and 4-8 GB more RAM for the drafter's experts.
-#              Quality vs the ISTA IQ2_XXS slug (same 4,096-token sequence, logits from maya-ds4, 2026-11-02):
-#              ISTA's KL from this quant 0.151 (18x this quant's own run-to-run 0.008), ISTA's top token
-#              differs at 14.8% of positions (3.5% run to run), perplexity 4.56 here vs 4.97. Maya's own
-#              chart puts UD-IQ3_S at KL 0.061 from the full-precision model (Q8 0.047); that scorer isn't
-#              public, so ISTA isn't on it. Thinking: on by default (effort high, Maya's own for DeepSeek);
-#              a request's enable_thinking false or reasoning_effort none answers in DeepSeek's chat mode.
-#              Host needs NVIDIA driver >= 580 (CUDA 13) and an AVX2 CPU; x86-64 only.
-#              MEASURED 2026-11-02 on two 3090s capped at 230 W (v1.1.48 image, through switch.sh, bench.sh on
-#              its own boot, 24 CPU threads, effort high, a 257.6 GB host): 34.68 / 33.44 tok/s decode
-#              (narrative / code), 557 tok/s prefill @10K (@90K is past the 65,536 context), TTFT 45 ms;
-#              verify-full all checks (Genesis, drafter and vision n/a); VRAM 24,102 / 24,104 MiB. First start
-#              ready in 352 s (the SHA-256 check of 424 GB included), a later one in 112 s. Against the ISTA slug
-#              (2026-10-25, v1.1.28, its drafter on, the same cap): decode -24% / -36%, prefill @10K -39%.
+#   Status:    🗑️ Deprecated
+#   Caveats:   Superseded by strata-maya/deepseek41-flash-1214-dual-maya-m, the largest quant in the catalog for
+#              DeepSeek-V4.1-Flash-1214, the model's December update (Maya-M, IQ3_XXS and IQ2_XXS experts, ~149 GB
+#              of host RAM against ~229 here). The two models' quality was not compared here. It still starts with
+#              switch.sh --force. Measurements: BENCHMARKS.md and docs/engines/STRATA_MAYA.md.
 #   Quality:   toolcall-15 13/15 (87%) · instructfollow-15 12/15 (80%) · structoutput-15 14/15 (93%) · dataextract-15 11/15 (73%) · reasonmath-15 13/15 (87%) · bugfind-15 14/15 (93%) · hermesagent-20 13/20 (65%) · cli-40 33/40 (82%) (--full, thinking OFF, sampling=server, validity=valid, packs tc1.0.1·if2.0.0·so2.1.0·de1.2.0·rm1.1.0·bf1.0.1·hm1.0.0·cli1.0.2, 2026-11-02)
 #              toolcall-15 13/15 (87%) · instructfollow-15 15/15 (100%) · structoutput-15 14/15 (93%) · dataextract-15 13/15 (87%) · reasonmath-15 13/15 (87%) · bugfind-15 15/15 (100%) · hermesagent-20 16/20 (80%) · cli-40 31/40 (78%) (--full, thinking ON, sampling=server, validity=CONTAMINATED, packs tc1.0.1·if2.0.0·so2.1.0·de1.2.0·rm1.1.0·bf1.0.1·hm1.0.0·cli1.0.2, 2026-11-03)
 #              Totals: thinking off 123/150 pass@1, 136/150 pass@3; thinking on (effort high) 130/150, 137/150.

@@ -283,8 +283,8 @@ boot, and writes the `booted` field, or, with no slug it can pick, skips the boo
 
 1. **Take a release only when it touches us.** Read the release notes and, for Maya, the commits since our pin (it
    releases several times a day). Take the release when they touch Linux CUDA serving (Strata) or a model we serve on
-   Maya (five today: GLM-5.3-Flash, MiniMax-M3.1-Flash, DeepSeek-V4.1-Flash-1017, Hy4-Flash, Inkling-2-Mini), the
-   server or the launch path, or a bug that affects us. Otherwise skip it, and name the skipped releases in the next
+   Maya (eight today: GLM-5.3-Flash, MiniMax-M3.1-Flash, DeepSeek-V4.1-Flash-1214, Hy4-Flash, Hy4.1-Flash,
+   Inkling-2-Mini, Qwen4-35B-A3B, NemoChonk-Nano-95B-A7B), the server or the launch path, or a bug that affects us. Otherwise skip it, and name the skipped releases in the next
    bump's PR.
 2. **In the pin worktree,** pull the image and pin its digest everywhere: `scripts/engine-pin-bump.sh <engine>
    <repo>@sha256:<digest>` (the spec and the compose defaults), `lineage.source_ref`, the engine profile's two `pin-`
