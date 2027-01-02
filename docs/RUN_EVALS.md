@@ -239,12 +239,17 @@ Everything above runs against the compose that's currently up. The individual to
 
 ```bash
 bash scripts/bench.sh                                 # throughput: narrative + code, 3 warm-up + 5 measured
+bash scripts/rebench-runtime.sh                       # verify-full + bench + verify-stress + soak, no 8-pack
+MODE=depth TARGET_CTX=140000 bash scripts/deep-context-probe.sh  # grow one conversation to a target depth
 bash scripts/quality-test.sh --quick                  # 2 packs, ~5-10 min, no Docker
 bash scripts/quality-test.sh                          # --medium: 5 packs, ~15-25 min, no Docker
 bash scripts/quality-test.sh --full                   # the 8-pack (150 scenarios; needs the sandbox images)
 bash scripts/quality-test.sh --pack aider-polyglot-30 # one named pack
 bash scripts/quality-test.sh --reasoning              # HumanEval+/LCB/GPQA/GSM suite, separate from --full
 ```
+
+`deep-context-probe.sh` also has `MODE=breadth` (many sessions until the KV pool evicts) and
+`MODE=concurrent` (deep sessions interleaved, then one compaction) — see its header for the knobs.
 
 `rebench-full.sh` runs the whole pipeline for one model and writes everything under
 `results/rebench/<tag>/`. It replaces `report.sh --full` rather than adding to it:
@@ -261,6 +266,10 @@ bash scripts/rebench-full.sh --url http://HOST:PORT --model NAME --engine llama-
 Open **Numbers from your rig** (issue template) and attach: the `report.sh --full` file, the
 fresh-boot `bench.sh` output, and the 8-pack results JSON for each leg you ran (the wrapper prints
 its path). Say which slug, and anything you overrode.
+
+For a `rebench-full.sh` run, `bash scripts/submit-bench.sh --tag <tag>` generates the
+BENCHMARKS.md row from `results/rebench/<tag>/`; add `--auto-submit` to open or update the
+issue, or `--as-pr` for a PR (name a `--section` for models other than Qwen3.6-27B and Gemma 4 31B).
 
 ---
 

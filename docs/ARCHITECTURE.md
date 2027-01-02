@@ -66,7 +66,7 @@ models/<model-name>/          everything specific to a model
   llama-cpp/                    llama.cpp recipes for this model
     recipes/                      shell scripts
     README.md                     "llama.cpp recipes for this model"
-  sglang/                       SGLang status / TBD recipes
+  sglang/                       SGLang recipes for this model
 
 scripts/                      shared, model-aware
   setup.sh <model>              downloads + verifies model + clones patches
