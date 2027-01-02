@@ -504,7 +504,7 @@ Yes. The knob is `MODEL_DIR`, with **four ways** to set it (priority order):
 
 A saved path is used exactly as written, so give the full path (`/data/models`, never `~/models` or `$HOME/models`).
 
-Every script that touches model paths reads from the same `MODEL_DIR`. The compose YAMLs' volume mount is `${MODEL_DIR:-...}:/root/.cache/huggingface` — once set, every container reads + writes there.
+Every script that touches model paths reads from the same `MODEL_DIR` (and from a second folder, if you [set one](#can-i-keep-models-on-two-disks)). The compose YAMLs' volume mount is `${MODEL_DIR:-...}:/root/.cache/huggingface` — once set, every container reads + writes there.
 
 **HF env-var integration** — we don't directly respect `HF_HOME` / `HF_HUB_CACHE` because we mount a host directory INTO the container's `/root/.cache/huggingface`, not the host's HF cache. The internal layout inside `MODEL_DIR` matches HF's repo-cache convention (`<MODEL_DIR>/<repo-subdir>/`), so models downloaded by `setup.sh` are byte-compatible with anything that reads HF's local cache layout. Two clean workarounds if you already have an HF cache you want to reuse:
 - Set `MODEL_DIR=$HF_HOME/hub`
@@ -523,20 +523,22 @@ bash scripts/weights.sh folders                              # both folders, fre
 
 c3 has the same setting: **`[S]` Settings → Second models folder**. To stop using it, `bash scripts/settings.sh unset MODEL_DIR_2`.
 
-**How it works.** A model folder that exists only in `MODEL_DIR_2` gets a link in `MODEL_DIR`, so every script, compose and c3 screen finds it in the usual place. The links are made by `switch.sh`, `launch.sh`, `gpu-mode`, `setup.sh`, `weights.sh` and when c3 starts. At launch the second folder is also mounted in the container, at its own path, so the links work there too. One model's folders can be split over the two disks (the weights on one, the drafter on the other).
+**How it works.** Every script and c3 look for a model in `MODEL_DIR` first, then in `MODEL_DIR_2`. At launch the container gets each model from the disk it is on. Nothing records where a model is, so you can move one from one folder to the other and launch it as before. One model's folders can be split over the two disks (the weights on one, the drafter on the other).
 
 | You want to | Do this |
 |---|---|
 | download a new model | `bash scripts/setup.sh <model>` as always. It goes to `MODEL_DIR`, or to `MODEL_DIR_2` when only that disk has the room |
 | choose the disk yourself | `DOWNLOAD_TO=second bash scripts/setup.sh <model>` (or `first`) |
-| move a model to the second disk | stop it first, then `mv /your/model-dir/<folder> /mnt/disk2/models/`. The next launch makes the link |
-| move it back | remove the link, `rm /your/model-dir/<folder>` (no `-r`, no trailing slash), then `mv /mnt/disk2/models/<folder> /your/model-dir/` |
+| move a model to the second disk | stop it first, then `mv /your/model-dir/<folder> /mnt/disk2/models/` |
+| move it back | stop it first, then `mv /mnt/disk2/models/<folder> /your/model-dir/` |
+| delete a model, on either disk | `bash scripts/weights.sh remove <slug> --dry-run` shows what would go and what else uses it; without `--dry-run` it asks, then deletes |
 
 Good to know:
-- When a folder has files in both places, the one in `MODEL_DIR` is used. Nothing with files in it is ever replaced.
+- When both folders have a copy of a model, the one in `MODEL_DIR` is used, unless it is incomplete and the other one isn't.
+- Nothing is moved for you, and a launch writes nothing into either folder.
 - If the second disk isn't mounted, models on it refuse to launch and say so. Models on the first disk still work.
 - The two folders must be separate: neither may be inside the other.
-- A `docker compose up` you run by hand doesn't get the extra mount. Start models with `switch.sh` or c3.
+- A `docker compose up` you run by hand looks only in `MODEL_DIR`. Start models on the second disk with `switch.sh` or c3.
 - A one-off run with another `MODEL_DIR` in the shell doesn't use the saved `MODEL_DIR_2`.
 
 ### Where are my settings saved, and how do I change one?

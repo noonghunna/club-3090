@@ -4361,7 +4361,7 @@ class ConfirmActionScreen(ModalScreen):
         if meta is None or not getattr(meta, "subdir", ""):
             return ""
         try:
-            p = _Path(self.app._data.weights_model_dir()) / meta.subdir  # type: ignore[attr-defined]
+            p = _Path(self.app._data.weights_base(meta))  # type: ignore[attr-defined]
         except Exception:
             return ""
         sub = str(_PPath(getattr(meta, "verify_glob", "") or "").parent)
@@ -15078,9 +15078,9 @@ class CockpitApp(App):
                 dir_saved = True
                 if data.setting_source("MODEL_DIR_2") == "shell":
                     shell_wins.append("MODEL_DIR_2")
-        if dir_saved:
-            for problem in data.link_second_model_dir():
-                self.notify(escape(problem), title="Settings", severity="warning", timeout=12)
+        problem = data.second_model_dir_problem() if dir_saved else ""
+        if problem:
+            self.notify(escape(problem), title="Settings", severity="warning", timeout=12)
         if hf_token:
             if _store("HF token", {"HF_TOKEN": hf_token}, secret=True):
                 saved.append("HF token")

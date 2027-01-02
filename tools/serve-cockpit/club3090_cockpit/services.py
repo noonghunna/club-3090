@@ -836,8 +836,7 @@ class CockpitData:
         meta = index.get((entry.model, entry.weights_variant))
         if meta is None or not meta.subdir:
             return WEIGHTS_UNKNOWN, meta
-        root = Path(model_dir or self.weights_model_dir())
-        base = root / meta.subdir
+        base = self.weights_base(meta, model_dir=model_dir)
         try:
             # ABSENT must be probed at the directory the verify_glob ACTUALLY lives in,
             # not at `subdir`. 9 of 87 weights entries carry a nested glob whose first
@@ -866,7 +865,7 @@ class CockpitData:
                 cmeta = index.get((entry.model, cvar))
                 if cmeta is None or not cmeta.subdir:
                     continue
-                cbase = root / cmeta.subdir
+                cbase = self.weights_base(cmeta, model_dir=model_dir)
                 if not (cbase.is_dir() and any(cbase.glob(cmeta.verify_glob))):
                     return WEIGHTS_PARTIAL, meta
             return WEIGHTS_PRESENT, meta
@@ -1236,8 +1235,8 @@ class CockpitData:
             return configured
         return (self.setting("MODEL_DIR") or "").strip() or MODEL_DIR
 
-    # MODEL_DIR_2, a second models folder (scripts/lib/model_dirs.py): its models appear in
-    # MODEL_DIR through links, so everything below reads one folder, as the scripts do.
+    # MODEL_DIR_2, a second models folder on another disk: scripts/lib/model_dirs.py says
+    # where a model is, here as in the scripts.
     def _model_dirs(self, second: Optional[str] = None):
         from scripts.lib import model_dirs
         env = {**os.environ, "MODEL_DIR": self.weights_model_dir()}
@@ -1260,16 +1259,37 @@ class CockpitData:
         except Exception as e:
             return str(e)
 
-    def link_second_model_dir(self) -> list[str]:
-        """WRITE — link the second folder's models into MODEL_DIR, as every launch does;
-        returns what went wrong, for the user. Nothing to do when MODEL_DIR_2 isn't set."""
-        if not (self.setting("MODEL_DIR_2") or "").strip():
-            return []
+    def second_model_dir_problem(self) -> str:
+        """Why the saved MODEL_DIR_2 can't be used now ("" = it can, or none is set)."""
+        return self.check_second_model_dir((self.setting("MODEL_DIR_2") or "").strip())
+
+    def weights_path(self, rel: str) -> Path:
+        """Where ``rel`` is: in the weights root, or in the second models folder."""
         try:
-            model_dirs, dirs = self._model_dirs()
-            return list(model_dirs.link(dirs).problems)
-        except Exception as e:
-            return [str(e)]
+            second = (self.setting("MODEL_DIR_2") or "").strip()
+            if second:
+                model_dirs, dirs = self._model_dirs()
+                return model_dirs.locate(dirs, rel)
+        except Exception:
+            pass
+        return Path(self.weights_model_dir()) / rel
+
+    def weights_base(self, meta: WeightsMeta, *, model_dir: Optional[str] = None) -> Path:
+        """The folder of ``meta``'s subdir, on the disk that has its files: quants that share
+        one folder can be split over the two disks."""
+        if model_dir:
+            return Path(model_dir) / meta.subdir
+        inner = str(PurePosixPath(meta.verify_glob or "").parent)       # UD-IQ4_XS/*.gguf
+        at = self.weights_path(str(PurePosixPath(meta.subdir) / inner))
+        if inner != "." and at.is_dir():
+            return at.parents[len(PurePosixPath(inner).parts) - 1]
+        base = self.weights_path(meta.subdir)
+        other = self.second_model_dir()
+        if other and meta.verify_glob and base.is_dir() and not any(base.glob(meta.verify_glob)):
+            for root in (self.weights_model_dir(), other):
+                if any((Path(root) / meta.subdir).glob(meta.verify_glob)):
+                    return Path(root) / meta.subdir
+        return base
 
     # Backup / cruft a user leaves in the model dir when swapping weights (rename
     # the old GGUF to *.bak, etc.).  EXCLUDED from the byte count — otherwise a
@@ -1298,7 +1318,7 @@ class CockpitData:
         other quants — and an rglob of the bucket counted all of them, companions twice
         once the set was summed. Backup/cruft (``*.bak`` / ``*.old`` / ``foo~`` …) is
         skipped so a leftover old-quant copy can't inflate the count."""
-        base = Path(model_dir or self.weights_model_dir()) / meta.subdir
+        base = self.weights_base(meta, model_dir=model_dir)
         if not base.is_dir() or not meta.verify_glob:
             return set()
         out: set[Path] = set()
@@ -2419,6 +2439,7 @@ class CockpitData:
         # 2026-07-09 live-boot ExitCode 128).  ``realpath`` also follows the pull-dir
         # symlink into the curated store.
         model_dir = os.path.realpath(self.weights_model_dir())
+        second_dir = self.second_model_dir()
         extra_vols: list[str] = []
 
         def _container_path(host_file: str, tag: str) -> str:
@@ -2426,6 +2447,9 @@ class CockpitData:
             rel = os.path.relpath(rp, model_dir)
             if not rel.startswith(".."):
                 return "/models/" + rel            # covered by the MODEL_DIR mount
+            rel = os.path.relpath(rp, os.path.realpath(second_dir)) if second_dir else ".."
+            if not rel.startswith("..") and os.path.realpath(self.weights_path(rel)) == rp:
+                return "/models/" + rel            # the serve mounts it there from the second disk
             cp = f"/brought/{tag}-{_P(rp).name}"    # outside MODEL_DIR → its own mount
             extra_vols.append(f"{rp}:{cp}:ro")
             return cp
@@ -3444,8 +3468,7 @@ class CockpitData:
         scene-switch confirm (gpu-mode is the backstop on the switch itself)."""
         if not await self.comfyui_image_present():
             return False
-        director = Path(self.weights_model_dir()) / STUDIO_DIRECTOR_REL
-        return director.is_file()
+        return self.weights_path(STUDIO_DIRECTOR_REL).is_file()
 
     def comfyui_models_dir(self) -> str:
         """The ComfyUI models tree root (image/video/audio checkpoints).  Env
@@ -3453,8 +3476,9 @@ class CockpitData:
         return os.environ.get("COMFYUI_MODELS_DIR") or COMFYUI_MODELS_DIR
 
     def _studio_model_path(self, m: StudioModel) -> Path:
-        root = self.weights_model_dir() if m.root == "weights" else self.comfyui_models_dir()
-        return Path(root) / m.rel_path
+        if m.root == "weights":
+            return self.weights_path(m.rel_path)
+        return Path(self.comfyui_models_dir()) / m.rel_path
 
     def studio_missing_models(self) -> list[StudioModel]:
         """Which ai-studio manifest models are NOT on disk — the first-install gap.
@@ -4035,8 +4059,8 @@ class CockpitData:
         )
 
     def _second_model_dir_args(self, compose_path: str, plan_env: dict[str, str]) -> list[str]:
-        """``["-f", override]`` that mounts MODEL_DIR_2 for a compose that mounts all of
-        MODEL_DIR, as switch.sh and gpu-mode add it; [] when it isn't set or the compose needs none."""
+        """``["-f", override]`` for models on the second disk (MODEL_DIR_2), as switch.sh and
+        gpu-mode add it; [] when it isn't set or the compose needs none."""
         if not (self.setting("MODEL_DIR_2") or "").strip():
             return []
         try:

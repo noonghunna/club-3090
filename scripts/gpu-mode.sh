@@ -55,13 +55,14 @@ if [ -f "$GPU_MODE_SCRIPTS/lib/slug-label.sh" ]; then
 else
     club_slug_label_override() { :; }
 fi
-# A second models folder (MODEL_DIR_2), mounted as switch.sh does.
+# A second models folder (MODEL_DIR_2), used as switch.sh uses it.
 if [ -f "$GPU_MODE_SCRIPTS/lib/model-dirs.sh" ]; then
     # shellcheck source=lib/model-dirs.sh
     . "$GPU_MODE_SCRIPTS/lib/model-dirs.sh"
 else
     club_second_dir() { :; }
-    club_second_dir_link() { :; }
+    club_second_dir_use() { :; }
+    club_model_paths() { local root="$1"; shift; printf '%s\n' "${@/#/${root}/}"; }
     club_second_dir_override() { :; }
 fi
 # Studio paths YOU exported, captured BEFORE comfyui-paths.sh (below) exports its derived
@@ -211,10 +212,10 @@ compose_at_env() {
         _lo="$(club_slug_label_override "$COMPOSE_SLUG" "$dir/$file" "$CLUB3090_DIR")"
         [ -n "$_lo" ] && label_args=(-f "$_lo")
     fi
-    # The second models folder (MODEL_DIR_2): model composes, and the studio's that read MODEL_DIR.
+    # Models on the second disk (MODEL_DIR_2): model composes, and the studio's that read MODEL_DIR.
     if [[ "$action" == up* && -n "$(club_second_dir)" ]] && command grep -q 'MODEL_DIR' "$dir/$file"; then
         local _mo
-        if ! { club_second_dir_link "[gpu-mode]" && _mo="$(club_second_dir_override "$dir/$file")"; }; then
+        if ! { club_second_dir_use "[gpu-mode]" && _mo="$(club_second_dir_override "$dir/$file")"; }; then
             rm -f "$CLUB3090_COMPOSE_ENV_FILE"
             return 1
         fi
@@ -1168,6 +1169,7 @@ preflight_studio_models() {
         case "$modality" in ''|\#*) continue ;; esac        # skip blank / comment rows
         [ -n "$rel" ] || continue
         if [ "$root" = "weights" ]; then base="$model_dir"; else base="$comfy_models"; fi
+        [ "$root" = "weights" ] && [ -e "$(club_model_paths "$base" "$rel")" ] && continue   # on either disk
         [ -e "$base/$rel" ] && continue                      # model present
         if [ "$modality" = "director" ]; then
             director_missing=1

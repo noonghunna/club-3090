@@ -7,7 +7,7 @@ serves (docs/engines/QENGINE.md → Activation steering). The published ones in
 nothing here downloads or turns one on by itself, except a launch whose own saved
 setting already names the vector.
 
-THE FOLDER   ``$MODEL_DIR/qengine-vectors``, next to the weights (``QE_VECTORS_DIR`` moves it),
+THE FOLDER   ``qengine-vectors`` in the models folder, next to the weights (``QE_VECTORS_DIR`` moves it),
 mounted by every QEngine compose at /vectors. One vector is two files, ``<name>.gguf`` and the
 ``<name>.json`` description QEngine requires. A vector from the catalogue and one you
 put there yourself sit side by side; ours carry a ``club3090`` key in the .json, and
@@ -51,7 +51,7 @@ ROOT = Path(__file__).resolve().parents[2]
 if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
 
-from scripts.lib import club_config                              # noqa: E402
+from scripts.lib import club_config, model_dirs                  # noqa: E402
 
 CATALOGUE = ROOT / "scripts" / "lib" / "profiles" / "steering-vectors.json"
 KNOB = "STEERING"
@@ -156,7 +156,16 @@ def vectors_dir(env=None, root=ROOT) -> Path:
     env = _with_saved(env, root)
     if env.get("QE_VECTORS_DIR"):
         return Path(env["QE_VECTORS_DIR"])
-    return Path(os.path.abspath(env.get("MODEL_DIR") or Path(root) / "models-cache")) / "qengine-vectors"
+    return _in_models(env, root, "qengine-vectors")
+
+
+def _in_models(env, root, rel: str) -> Path:
+    """``rel`` in the models folder it is in: MODEL_DIR, or MODEL_DIR_2 on another disk."""
+    main = Path(os.path.abspath(env.get("MODEL_DIR") or Path(root) / "models-cache"))
+    try:
+        return model_dirs.locate(model_dirs.resolve(root, {**env, "MODEL_DIR": str(main)}), rel)
+    except model_dirs.ModelDirError:          # the launch says why it can't be used
+        return main / rel
 
 
 def left_behind(env=None, root=ROOT) -> str:
@@ -400,7 +409,7 @@ def checkpoint_of(s: Slug, env=None, root=ROOT) -> tuple[str | None, str] | None
             model_dir = ""
     if host is None or not model_dir:
         return None
-    folder = Path(model_dir) / (host[0] + inside[len(host[1]):])
+    folder = _in_models({**env, "MODEL_DIR": model_dir}, root, host[0] + inside[len(host[1]):])
     if not folder.is_dir():
         return None
     try:

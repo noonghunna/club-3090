@@ -54,8 +54,9 @@ With no listing at all every match counts, and one hf has no download record
 of carries a note in the dry run. A dir reached through a symlink below the folder is not
 walked, so a glob whose files sit only there reads incomplete.
 
-The model directories are MODEL_DIR plus the target of each symlink that sits
-directly in MODEL_DIR (one hop: "this folder lives on another disk"). A target
+The model directories are MODEL_DIR and MODEL_DIR_2 (model_dirs.py: which copy a
+launch uses), plus the target of each symlink that sits directly in one of them
+(one hop: "this folder lives on another disk"). A target
 that is "/" or contains MODEL_DIR is not a model directory.
 
 A pin bump boots one slug per engine, picked by the weights on disk and, for a
@@ -90,6 +91,7 @@ for _p in (_LIB / "profiles", _LIB):
         sys.path.insert(0, str(_p))
 
 import compose_registry  # noqa: E402
+import model_dirs  # noqa: E402
 import weights as weights_reader  # noqa: E402
 
 EXIT_OK, EXIT_ERROR, EXIT_SHARED, EXIT_REFUSED, EXIT_UNCONFIRMED = 0, 1, 3, 4, 5
@@ -170,6 +172,7 @@ class Index:
     model_dir: Path
     registry: dict
     mounts: list[Mount] = field(default_factory=list)
+    dirs: Optional[model_dirs.Dirs] = None        # MODEL_DIR and MODEL_DIR_2; None = model_dir alone
     warnings: list[str] = field(default_factory=list)
     # recipe_files() answers and what they came from — the folder walk, hf's download
     # records, hf's repo listing — one read per folder, so every reader sees the same
@@ -182,6 +185,20 @@ class Index:
 
     def of(self, slug: str) -> list[Mount]:
         return [m for m in self.mounts if m.slug == slug]
+
+    def root_of(self, m: Mount) -> Path:
+        """The models folder this mount's files are in: MODEL_DIR, or MODEL_DIR_2 on another
+        disk. The copy a launch uses (model_dirs.copies); of a folder that both hold, the one
+        with the recipe's files, as quants that share a folder can be split over the two."""
+        d = self.dirs
+        if d is None or not d.second:
+            return self.model_dir
+        rel = m.folder_rel if m.recipe else m.rel
+        roots = [Path(d.second) if model_dirs.in_second(d, c) else self.model_dir for c in model_dirs.copies(d, rel)]
+        if len(roots) > 1 and m.files:
+            roots = [r for r in roots
+                     if any(next((r / m.subdir).glob(f.rstrip("/")), None) for f in m.files if _rel_ok(f))] or roots
+        return roots[0] if roots else self.model_dir
 
 
 def _emit_mounts(root: Path, jobs: list[tuple[str, str, dict[str, str]]]) -> list[tuple[int, str, str]]:
@@ -233,7 +250,12 @@ def build_index(root: Path, model_dir: Path, *, global_knobs: Optional[dict[str,
         registry = compose_registry.get_registry()
     except Exception as exc:  # LocalRegistryError / RegistryDataError
         raise WeightsError(f"cannot load the registry: {exc}") from None
-    idx = Index(root=root, model_dir=model_dir, registry=registry)
+    try:
+        dirs = model_dirs.resolve(root, {**os.environ, "MODEL_DIR": str(model_dir)})
+    except model_dirs.ModelDirError as exc:
+        raise WeightsError(str(exc)) from None
+    idx = Index(root=root, model_dir=model_dir, registry=registry, dirs=dirs)
+    idx.warnings += model_dirs.remarks(dirs, "models folders:")
 
     saved: dict[str, dict[str, str]] = {}
     try:
@@ -300,7 +322,7 @@ def _under(child: str, parent: str) -> bool:
 
 
 def model_roots(model_dir: Path) -> list[str]:
-    """MODEL_DIR, plus each directory a symlink directly IN it points to (one hop)."""
+    """A models folder, plus each directory a symlink directly IN it points to (one hop)."""
     md_real = _real(model_dir)
     roots = [md_real]
     try:
@@ -485,14 +507,15 @@ def _revision(m: Mount) -> str:
 
 def _named(idx: Index, m: Mount) -> list[Named]:
     """recipe_files() for one mount's recipe."""
-    return recipe_files(idx, idx.model_dir / m.subdir, m.files, _revision(m))
+    return recipe_files(idx, idx.root_of(m) / m.subdir, m.files, _revision(m))
 
 
 def _claims(idx: Index, m: Mount) -> list[str]:
     """Resolved paths this mount needs; each covers itself and everything below it."""
-    out = [_real(idx.model_dir / m.rel)]
+    root = idx.root_of(m)
+    out = [_real(root / m.rel)]
     if m.recipe:
-        base = idx.model_dir / m.subdir
+        base = root / m.subdir
         if m.files:
             out += [_real(base / r) for n in _named(idx, m) for r in n.files]
         else:
@@ -664,7 +687,7 @@ def show(idx: Index, slug: str) -> dict:
         raise WeightsError(f"unknown slug: {slug}")
     folders: dict[str, dict] = {}
     for m in idx.of(slug):
-        path = idx.model_dir / m.folder_rel
+        path = idx.root_of(m) / m.folder_rel
         real = _real(path)
         f = folders.get(real)
         if f is None:
@@ -679,7 +702,7 @@ def show(idx: Index, slug: str) -> dict:
             f["recipes"].append(m.key)
         f["mounts"].append({"class": m.cls, "rel": m.rel, **({"override": m.override} if m.override else {})})
         if m.recipe and m.files:
-            base = idx.model_dir / m.subdir
+            base = idx.root_of(m) / m.subdir
             f["_needed"] += [_real(base / r) for n in _named(idx, m) for r in n.files]
         f.setdefault("_m", []).append(m)
     out = []
@@ -711,7 +734,7 @@ def _folder_state(idx: Index, ms: list[Mount], real: Path) -> tuple[str, str]:
         present: dict[str, bool] = {}
         globbed: dict[tuple[str, str], tuple[set[str], set[str]]] = {}   # (folder, revision) → (patterns, matches)
         for m in with_files:
-            base = idx.model_dir / m.subdir
+            base = idx.root_of(m) / m.subdir
             for n in _named(idx, m):
                 k = str(base / n.entry)
                 present[k] = present.get(k, False) or any((base / r).is_file() for r in n.files)
@@ -735,7 +758,7 @@ def _folder_state(idx: Index, ms: list[Mount], real: Path) -> tuple[str, str]:
     if any(m.recipe for m in ms):
         m = next(m for m in ms if m.recipe)
         glob = m.recipe.get("WEIGHT_VERIFY_GLOB") or "*.safetensors"
-        if not any((idx.model_dir / m.subdir).glob(glob)):
+        if not any((idx.root_of(m) / m.subdir).glob(glob)):
             return "incomplete", f"no {glob} under the folder"
         absent = _shard_scan_missing(idx.root, real) if real.is_dir() else []
         if absent:
@@ -751,7 +774,7 @@ def _folder_groups(idx: Index, slug: str) -> dict[str, list[Mount]]:
     """The slug's mounts by resolved folder: the folders `show` lists, the same way."""
     groups: dict[str, list[Mount]] = {}
     for m in idx.of(slug):
-        groups.setdefault(_real(idx.model_dir / m.folder_rel), []).append(m)
+        groups.setdefault(_real(idx.root_of(m) / m.folder_rel), []).append(m)
     return groups
 
 
@@ -957,8 +980,9 @@ def plan_remove(idx: Index, slug: str, *, docker: str = "docker") -> Plan:
     if slug not in idx.registry:
         raise WeightsError(f"unknown slug: {slug}")
     plan = Plan(slug=slug)
-    model_dir = idx.model_dir
-    roots = model_roots(model_dir)
+    roots = model_roots(idx.model_dir)
+    if idx.dirs is not None and idx.dirs.second:
+        roots += model_roots(Path(idx.dirs.second))
     entry = idx.registry[slug]
     others = [m for m in idx.mounts if m.slug != slug]
     other_claims = [(m, _claims(idx, m)) for m in others]
@@ -973,6 +997,7 @@ def plan_remove(idx: Index, slug: str, *, docker: str = "docker") -> Plan:
     subdirs: dict[str, tuple[str, str]] = {}   # resolved recipe subdir → (folder shown, recipe)
     planned: set[str] = set()             # each path once, however many entries match it
     for m in mine:
+        model_dir = idx.root_of(m)
         folder = model_dir / m.folder_rel
         if not m.recipe:
             plan.notes.append(f"{m.rel}: no weights recipe — left alone (only a recipe's files are removed)")
@@ -1206,10 +1231,16 @@ def _check_containers(idx: Index, plan: Plan, touched: dict[str, str], *, docker
     for c in info if isinstance(info, list) else []:
         name = str(c.get("Name") or c.get("Id") or "?").lstrip("/")
         cslug = _container_slug(idx, c)
-        for mnt in c.get("Mounts") or []:
-            if mnt.get("Type") != "bind":
-                continue
+        mounts = [m for m in c.get("Mounts") or [] if m.get("Type") == "bind"]
+        # A view (model_dirs.py) mounts every model, used or not: it says as little about
+        # which ones are used as one mount of all of MODEL_DIR does.
+        views = [str(m.get("Destination") or "") for m in mounts
+                 if f"/{model_dirs.VIEWS}/" in str(m.get("Source") or "")]
+        for mnt in mounts:
             src = str(mnt.get("Source") or "")
+            if any(_under(str(mnt.get("Destination") or ""), v) for v in views):
+                src = next((r for r in map(str, (idx.model_dir, (idx.dirs or model_dirs.Dirs(idx.model_dir)).second))
+                            if r and _under(src, r)), "")
             srcs = {os.path.normpath(src), _real(src)} if src else set()
             for folder in folders:
                 if any(_under(s, folder) for s in srcs):

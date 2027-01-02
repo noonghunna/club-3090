@@ -27,8 +27,7 @@
 #         --force, and its size. A MODEL_DIR that isn't a directory is an error.
 #
 # folders  the models folder and, when MODEL_DIR_2 is set, the second one on another
-#         disk: free space, what is where, and the links that show the second one's
-#         models in MODEL_DIR (made here when missing).
+#         disk: free space, and which models are in which.
 #
 # MODEL_DIR comes from your settings (`bash scripts/settings.sh show`), like
 # switch.sh; export it to look at another model dir.
@@ -41,7 +40,7 @@ source "${ROOT_DIR}/scripts/lib/club-config.sh"
 case "${1:-}" in
   show|remove|coverage|folders) ;;
   -h|--help|help|"")
-    sed -n '2,32p' "${BASH_SOURCE[0]}" | sed 's/^# \{0,1\}//'
+    sed -n '2,31p' "${BASH_SOURCE[0]}" | sed 's/^# \{0,1\}//'
     [[ -n "${1:-}" ]] && exit 0 || exit 1
     ;;
   *) echo "[weights] unknown command: $1 (show | remove | coverage | folders)" >&2; exit 1 ;;
@@ -64,8 +63,4 @@ unset _k _v
 if [[ "$1" == "folders" ]]; then
   exec python3 "${ROOT_DIR}/scripts/lib/model_dirs.py" folders --root "$ROOT_DIR" "${@:2}"
 fi
-# --model-dir looks at another folder; MODEL_DIR_2 belongs to MODEL_DIR only.
-# shellcheck source=lib/model-dirs.sh
-source "${ROOT_DIR}/scripts/lib/model-dirs.sh"
-[[ " $* " == *" --model-dir"* ]] || club_second_dir_link "[weights]" || exit 1
 exec python3 "${ROOT_DIR}/scripts/lib/weights_folders.py" --root "$ROOT_DIR" ${_md_src:+--model-dir-source "$_md_src"} "$@"

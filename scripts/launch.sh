@@ -75,10 +75,10 @@ club_config_load "${ROOT_DIR}"
 # llama-cpp-local's profile since 2026-10-13, so the pin arm below reports it.
 [[ -n "${IK_LLAMA_IMAGE:-}" ]] && echo "[launch] ik-llama image pinned: ${IK_LLAMA_IMAGE}"
 MODEL_DIR="${MODEL_DIR:-${ROOT_DIR}/models-cache}"
-# A second models folder (MODEL_DIR_2): its models appear in MODEL_DIR before anything looks.
+# A second models folder (MODEL_DIR_2), on another disk.
 # shellcheck source=lib/model-dirs.sh
 source "${ROOT_DIR}/scripts/lib/model-dirs.sh"
-club_second_dir_link "[launch]" || exit 1
+club_second_dir_use "[launch]" || exit 1
 # shellcheck source=preflight.sh
 source "${ROOT_DIR}/scripts/preflight.sh"
 # Runtime-agnostic GPU selection helpers (#610 Phase A) — gpu_select_export
@@ -375,11 +375,14 @@ add_installed_model_engine() {
 detect_installed_models() {
   MODEL_ORDER=()
   MODEL_ENGINES=()
-  [[ -d "${MODEL_DIR}/qwen3.6-27b-autoround-int4" ]] && add_installed_model_engine "qwen3.6-27b" "vllm"
-  [[ -d "${MODEL_DIR}/qwen3.6-27b-gguf" ]] && add_installed_model_engine "qwen3.6-27b" "llamacpp"
-  [[ -d "${MODEL_DIR}/gemma-4-31b-autoround-int4" ]] && add_installed_model_engine "gemma-4-31b" "vllm"
-  [[ -d "${MODEL_DIR}/gemma-4-31b-it-AWQ-4bit" ]] && add_installed_model_engine "gemma-4-31b" "vllm"
-  [[ -d "${MODEL_DIR}/gemma-4-31b-gguf" ]] && add_installed_model_engine "gemma-4-31b" "llamacpp"
+  local at=()
+  mapfile -t at < <(club_model_paths "$MODEL_DIR" qwen3.6-27b-autoround-int4 qwen3.6-27b-gguf \
+    gemma-4-31b-autoround-int4 gemma-4-31b-it-AWQ-4bit gemma-4-31b-gguf)
+  [[ -d "${at[0]}" ]] && add_installed_model_engine "qwen3.6-27b" "vllm"
+  [[ -d "${at[1]}" ]] && add_installed_model_engine "qwen3.6-27b" "llamacpp"
+  [[ -d "${at[2]}" ]] && add_installed_model_engine "gemma-4-31b" "vllm"
+  [[ -d "${at[3]}" ]] && add_installed_model_engine "gemma-4-31b" "vllm"
+  [[ -d "${at[4]}" ]] && add_installed_model_engine "gemma-4-31b" "llamacpp"
   return 0
 }
 
@@ -402,7 +405,7 @@ choose_model() {
   if [[ -n "$MODEL_NAME" ]]; then
     MODEL_NAME="$(normalize_model_name "$MODEL_NAME")"
     if [[ -z "${MODEL_ENGINES[$MODEL_NAME]:-}" ]]; then
-      echo "[launch] ERROR: ${MODEL_NAME} is not installed under ${MODEL_DIR}." >&2
+      echo "[launch] ERROR: ${MODEL_NAME} is not installed under ${MODEL_DIR}${MODEL_DIR_2:+ or ${MODEL_DIR_2}}." >&2
       echo "[launch]        Run: bash scripts/setup.sh ${MODEL_NAME}" >&2
       echo "[launch]        Already have weights elsewhere? Point MODEL_DIR at them, e.g.:" >&2
       echo "[launch]          bash scripts/settings.sh set MODEL_DIR=/path/to/your/models   # saved in ~/.config/club-3090/; every launcher reads it" >&2
@@ -411,7 +414,7 @@ choose_model() {
     return
   fi
   if [[ "${#MODEL_ORDER[@]}" -eq 0 ]]; then
-    echo "[launch] ERROR: no supported model weights found under ${MODEL_DIR}." >&2
+    echo "[launch] ERROR: no supported model weights found under ${MODEL_DIR}${MODEL_DIR_2:+ or ${MODEL_DIR_2}}." >&2
     echo "[launch]        Run: bash scripts/setup.sh" >&2
     echo "[launch]        Already have weights elsewhere? Point MODEL_DIR at them, e.g.:" >&2
     echo "[launch]          bash scripts/settings.sh set MODEL_DIR=/path/to/your/models   # saved in ~/.config/club-3090/; every launcher reads it" >&2

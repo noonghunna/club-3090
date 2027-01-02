@@ -1,43 +1,45 @@
 #!/usr/bin/env python3
-"""model_dirs — a second models folder (MODEL_DIR_2), for weights spread over two disks.
+"""model_dirs — the models folders: MODEL_DIR, and MODEL_DIR_2 on another disk.
 
-WHY
----
-Every script, compose and c3 screen reads ONE models folder, MODEL_DIR. MODEL_DIR_2 adds
-a second one without teaching each of them about it: a model folder that exists only in
-MODEL_DIR_2 gets a link in MODEL_DIR (``MODEL_DIR/<name> -> MODEL_DIR_2/<name>``), so
-everything on the host finds it where it always looks.
+THE RULE
+--------
+A model file comes from MODEL_DIR when it is there, else from MODEL_DIR_2. Nothing records
+which disk a model is on, so moving a folder from one to the other changes nothing else.
 
-A container is different. A compose that mounts all of MODEL_DIR sees the link but not
-what it points at, because a bind mount doesn't bring along what a link leads to. For
-those the launchers add a compose override that mounts MODEL_DIR_2 at its own path, with
-the access the compose gives MODEL_DIR. A compose that mounts one model's folder needs
-nothing: docker follows a link in the mount source itself.
+  * Both have a copy of a folder: MODEL_DIR's is used, unless it is incomplete (a file its
+    index names, or a numbered part, is missing) and the other one isn't.
+  * Hidden folders (.cache) aren't compared: MODEL_DIR's is used.
+  * A link in MODEL_DIR that leads to the same model in MODEL_DIR_2 is that one model.
+  * An empty folder is no copy. A model that is in neither place is looked for, and
+    reported as missing, in MODEL_DIR.
+  * Nothing is written into either folder here, and MODEL_DIR_2 is never created: with its
+    disk not mounted, that would put the next download on the system disk.
+  * A saved MODEL_DIR_2 belongs to the saved MODEL_DIR. A run with another MODEL_DIR in the
+    shell (a test, an empty folder) doesn't get it.
+  * With MODEL_DIR_2 unset, every path is MODEL_DIR/<name>, as it always was.
 
-RULES
------
-  * MODEL_DIR wins. A folder that holds files in both places is used from MODEL_DIR, and
-    nothing with files in it is ever replaced. An EMPTY folder in MODEL_DIR (docker makes
-    one for a missing mount source) gives way to the link.
-  * A link is removed only when it is the one made here (``MODEL_DIR_2/<same name>``),
-    its target is gone, and MODEL_DIR_2 still holds other models. An empty or missing
-    MODEL_DIR_2 reads as "disk not mounted", and the links stay.
-  * MODEL_DIR_2 itself is never created: with the disk not mounted that would put the
-    next download on the system disk.
-  * A saved MODEL_DIR_2 belongs to the saved MODEL_DIR. A run with another MODEL_DIR in
-    the shell (a test, an empty folder) doesn't get it.
-  * With MODEL_DIR_2 unset nothing here does anything.
+IN A CONTAINER
+--------------
+The launchers add a compose override (``write_override``) when a compose needs something
+that is on the second disk, and none otherwise:
 
-Commands (the launchers go through scripts/lib/model-dirs.sh; people through
+  * a mount of one model's folder or file gets its source on the right disk;
+  * a mount of ALL of MODEL_DIR is replaced by a "view": a folder in the club data dir that
+    holds an empty place for each model, with every model mounted into its place from the
+    disk it is on. Docker can't mount a folder into a read-only MODEL_DIR that has no place
+    for it, and in a writable one it would leave an empty folder behind.
+
+Host and container go through the same ``copies()``, so they can't disagree.
+
+Commands (the scripts go through scripts/lib/model-dirs.sh; people through
 ``bash scripts/weights.sh folders``):
 
-    model_dirs.py link     [--root R]                  make/refresh the links
-    model_dirs.py override --compose F [--root R]      print the override's path, or nothing
-    model_dirs.py sees     --file P [--root R]         exit 0 when a container that mounts
-                                                       MODEL_DIR can read P
-    model_dirs.py place    [--to auto|first|second] NAME=GB...
-                                                       pick the folder for a download
-    model_dirs.py folders  [--json]                    both folders, and what is where
+    model_dirs.py use      [--prefix P]           print MODEL_DIR_2 as it applies to this run
+    model_dirs.py at       REL...                 where each path is, one per line
+    model_dirs.py override --compose F            print the override's path, or nothing
+    model_dirs.py place    [--to auto|first|second] FOLDER=GB...
+                                                  pick the disk for a download
+    model_dirs.py folders  [--json]               both folders, and what is where
 
 Exit 2: MODEL_DIR_2 can't be used as it is set (the reason is on stderr).
 Standard library only: this is on the launcher path.
@@ -45,6 +47,7 @@ Standard library only: this is on the launcher path.
 from __future__ import annotations
 
 import argparse
+import hashlib
 import json
 import os
 import re
@@ -59,11 +62,14 @@ if str(REPO_ROOT) not in sys.path:
     sys.path.insert(0, str(REPO_ROOT))
 
 KEY = "MODEL_DIR_2"
-SUBDIR = "compose-labels"          # the launchers' other generated overrides live there too
-# Mounted in a container at its own path, one of these would hide the image's own files.
+OVERRIDES = "compose-labels"       # the launchers' other generated overrides live there too
+VIEWS = "model-views"
+FSTAB = "/etc/fstab"
+# Never a models folder, and downloads would go there.
 RESERVED = frozenset(("/", "/app", "/bin", "/boot", "/dev", "/etc", "/home", "/lib", "/lib64", "/opt",
                       "/proc", "/root", "/run", "/sbin", "/srv", "/sys", "/tmp", "/usr", "/var", "/workspace"))
 _SKIP = frozenset(("lost+found",))
+_PART = re.compile(r"^(?P<prefix>.+)-(?P<num>\d+)-of-(?P<total>\d+)\.gguf$")
 
 
 class ModelDirError(Exception):
@@ -72,15 +78,8 @@ class ModelDirError(Exception):
 
 class Dirs(NamedTuple):
     main: Path
-    second: str          # absolute, as configured ("" = not in use)
+    second: str = ""     # absolute, as configured ("" = not in use)
     note: str = ""       # why a configured MODEL_DIR_2 isn't used for this run
-
-
-class Linked(NamedTuple):
-    linked: list[str]
-    removed: list[str]
-    both: list[str]      # holds files in both folders: MODEL_DIR's copy is used
-    problems: list[str]
 
 
 def _under(child: str, parent: str) -> bool:
@@ -117,167 +116,172 @@ def resolve(root=None, environ=None) -> Dirs:
     return Dirs(main_path, second)
 
 
-def _has_entries(path: str) -> bool:
+def _names(folder: str) -> list[str]:
     try:
-        with os.scandir(path) as it:
-            return any(True for _ in it)
+        return sorted(n for n in os.listdir(folder) if n not in _SKIP)
     except OSError:
+        return []
+
+
+def _there(path: str) -> bool:
+    """A file, or a folder with something in it (docker makes an empty one for a missing
+    mount source)."""
+    return bool(_names(path)) if os.path.isdir(path) else os.path.exists(path)
+
+
+def _hidden(rel: str) -> bool:
+    return any(p.startswith(".") for p in rel.split("/"))
+
+
+def _whole(folder: str) -> bool:
+    """Nothing says the folder's own files are incomplete: every shard its safetensors index
+    names and every numbered GGUF part is there, and no download is in flight beside them."""
+    names = set(_names(folder))
+    if any(n.endswith(".incomplete") for n in names):
         return False
-
-
-def _model_folders(folder: str) -> list[str]:
-    """Names of the folders directly in ``folder`` that hold something."""
     try:
-        entries = sorted(os.scandir(folder), key=lambda e: e.name)
-    except OSError:
-        return []
-    return [e.name for e in entries
-            if not e.name.startswith(".") and e.name not in _SKIP and os.path.isdir(e.path) and _has_entries(e.path)]
+        with open(os.path.join(folder, "model.safetensors.index.json"), encoding="utf-8") as fh:
+            shards = set(json.load(fh)["weight_map"].values())
+    except FileNotFoundError:
+        shards = set()
+    except (OSError, ValueError, KeyError, TypeError, AttributeError):
+        return False
+    groups: dict[tuple[str, int], int] = {}
+    for m in filter(None, map(_PART.match, names)):
+        key = (m["prefix"], int(m["total"]))
+        groups[key] = groups.get(key, 0) + 1
+    return shards <= names and all(n == total for (_p, total), n in groups.items())
 
 
-def own_links(d: Dirs) -> list[str]:
-    """Names of the links in MODEL_DIR that lead to the same name in MODEL_DIR_2."""
+def copies(d: Dirs, rel: str) -> list[str]:
+    """Every copy of ``rel`` (a file or folder, relative to a models folder), the one to use
+    first. [] when it is in neither folder. This is THE RULE above."""
+    rel = os.path.normpath(rel).strip("/")
+    a = os.path.join(d.main, rel)
+    if not d.second:
+        return [a] if _there(a) else []
+    b = os.path.join(d.second, rel)
+    if not _there(b):
+        return [a] if _there(a) else []
+    if not _there(a) or os.path.realpath(a) == os.path.realpath(b):
+        return [b]
+    if _hidden(rel) or os.path.isdir(a) != os.path.isdir(b):
+        return [a]
+    folder = rel if os.path.isdir(a) else os.path.dirname(rel)
+    if folder and not _whole(os.path.join(d.main, folder)) and _whole(os.path.join(d.second, folder)):
+        return [b, a]
+    return [a, b]
+
+
+def locate(d: Dirs, rel: str) -> Path:
+    """Where ``rel`` is. In neither folder: where it would be in MODEL_DIR."""
+    return Path(next(iter(copies(d, rel)), os.path.join(d.main, rel)))
+
+
+def in_second(d: Dirs, path) -> bool:
+    return bool(d.second) and _under(str(path), d.second)
+
+
+def relative(d: Dirs, path) -> str:
+    """``path`` relative to the models folder it is in ("" = in neither)."""
+    path = str(path)
+    root = next((r for r in (str(d.main), d.second) if r and _under(path, r) and path != r), "")
+    return path[len(root.rstrip("/")) + 1:] if root else ""
+
+
+def pieces(d: Dirs, rel: str = "") -> list[tuple[str, str]]:
+    """What a mount of ``rel`` ("" = all of MODEL_DIR) should hold, as the fewest
+    [(path relative to a models folder, where it is)]."""
+    got = [str(d.main), d.second] if not rel and d.second else copies(d, rel) if rel else [str(d.main)]
+    if len(got) < 2 or not os.path.isdir(got[0]):
+        return [(rel, got[0])] if got else []
+    out = [p for n in sorted(set(_names(got[0])) | set(_names(got[1]))) for p in pieces(d, os.path.join(rel, n))]
+    for src in got:        # one of the two already holds all of it
+        if all(at == os.path.normpath(os.path.join(src, os.path.relpath(r, rel or "."))) for r, at in out):
+            return [(rel, src)]
+    return out
+
+
+def _unmounted(path: str) -> str:
+    """The mount point in /etc/fstab that ``path`` is on and that isn't mounted, or ""."""
     try:
-        entries = sorted(os.scandir(d.main), key=lambda e: e.name)
+        with open(FSTAB, encoding="utf-8", errors="replace") as fh:
+            points = [f[1].replace("\\040", " ") for f in (ln.split() for ln in fh)
+                      if len(f) > 1 and not f[0].startswith("#") and f[1].startswith("/")]
     except OSError:
-        return []
-    return [e.name for e in entries if e.is_symlink() and os.readlink(e.path) == os.path.join(d.second, e.name)]
+        return ""
+    on = max((p for p in points if p != "/" and _under(path, os.path.normpath(p))), key=len, default="")
+    return on if on and not os.path.ismount(on) else ""
 
 
 def unavailable(d: Dirs) -> str:
-    """Why MODEL_DIR_2 can't be read now ("" = it can). A folder that is there but holds no
-    models, while every link into it is dead, is a disk that isn't mounted."""
+    """Why MODEL_DIR_2 can't be read now ("" = it can)."""
     if not d.second:
         return ""
     if not os.path.isdir(d.second):
         return f"{KEY}={d.second} isn't there. Is its disk mounted? (For a new folder: mkdir -p {shlex.quote(d.second)})"
     if not os.access(d.second, os.R_OK | os.X_OK):
         return f"{KEY}={d.second} can't be read by this user"
-    links = own_links(d)
-    if links and not _model_folders(d.second) and not any(os.path.exists(d.main / n) for n in links):
-        return f"{KEY}={d.second} is empty, but MODEL_DIR links to models in it. Is its disk mounted?"
-    return ""
+    off = "" if _names(d.second) else _unmounted(d.second)
+    return f"{KEY}={d.second} is empty because its disk isn't mounted (mount {shlex.quote(off)})" if off else ""
 
 
-def link(d: Dirs) -> Linked:
-    """Make MODEL_DIR show every model folder of MODEL_DIR_2. See RULES."""
-    out = Linked([], [], [], [])
-    if not d.second:
-        return out
-    why = unavailable(d)
-    if why:
-        out.problems.append(why)
-        return out
-    if not d.main.is_dir():
-        return out                     # setup.sh creates MODEL_DIR; nothing to show models in yet
-    names = _model_folders(d.second)
-    for name in own_links(d):
-        at = d.main / name
-        if names and not os.path.exists(at):
-            try:
-                os.unlink(at)
-                out.removed.append(name)
-            except OSError as exc:
-                out.problems.append(f"could not remove the dead link {at}: {exc.strerror}")
-    for name in names:
-        at, target = d.main / name, os.path.join(d.second, name)
-        if os.path.lexists(at):
-            if at.is_symlink() or not at.is_dir():
-                continue
-            if _has_entries(str(at)):
-                out.both.append(name)
-                continue
-            try:
-                os.rmdir(at)           # empty: rmdir refuses anything else
-            except OSError as exc:
-                out.problems.append(f"{at} is empty but can't be replaced by a link: {exc.strerror}")
-                continue
-        try:
-            os.symlink(target, at)
-            out.linked.append(name)
-        except FileExistsError:
-            pass                       # another launcher made it first
-        except OSError as exc:
-            out.problems.append(f"could not link {at} -> {target}: {exc.strerror}")
-    return out
+# ── the container side ───────────────────────────────────────────────────────────
 
 
-def report_links(d: Dirs, r: Linked, prefix: str) -> list[str]:
-    lines = [f"{prefix} {d.note}"] if d.note else []
-    if r.linked:
-        lines.append(f"{prefix} linked from {KEY} ({d.second}) into {d.main}: {', '.join(r.linked)}")
-    if r.removed:
-        lines.append(f"{prefix} removed dead links from {d.main} (no longer in {d.second}): {', '.join(r.removed)}")
-    return lines + [f"{prefix} WARNING: {p}" for p in r.problems]
+class Bind(NamedTuple):
+    source: str
+    target: str
+    read_only: bool
 
 
-def _seconds(d: Dirs) -> list[str]:
-    """Where MODEL_DIR_2 is mounted in a container: its path as set, which our links use, and
-    its real path when that differs, for links a person made."""
-    real = os.path.realpath(d.second)
-    return [d.second] + ([real] if real != d.second else [])
+def _mentions(text: str, rel: str) -> bool:
+    """Does the service's command or environment name ``rel``, or a folder it is in?"""
+    parts = rel.split("/")
+    edge = r"(?<![A-Za-z0-9._-]){}(?![A-Za-z0-9_-]|\.[A-Za-z0-9]{})"
+    if re.search(edge.format(re.escape(rel), ""), text):
+        return True
+    return any(re.search(edge.format(re.escape("/".join(parts[:i])), "|/[A-Za-z0-9]"), text)
+               for i in range(1, len(parts)))
 
 
-def container_sees(d: Dirs, file: str) -> bool:
-    """Can a container that mounts MODEL_DIR (and, through the override, MODEL_DIR_2) read
-    ``file``, a path under MODEL_DIR? Follows each link the way the container would: one
-    that leaves both folders leads nowhere there, though it works on the host."""
+def binds(cfg: dict, d: Dirs, view_root: Path) -> dict[str, list[Bind]]:
+    """{service: mounts to change} for a rendered compose. Empty when all it needs is in
+    MODEL_DIR."""
+    out: dict[str, list[Bind]] = {}
     main = str(d.main)
-    file = os.path.abspath(file)
-    if not _under(file, main):
-        return False
-    seconds = _seconds(d) if d.second and not unavailable(d) else []
-    base, done, todo, hops = main, [], [p for p in file[len(main):].split("/") if p], 0
-    while todo:
-        part = todo.pop(0)
-        if part in ("", "."):
-            continue
-        if part == "..":
-            if not done:
-                return False
-            done.pop()
-            continue
-        here = os.path.join(base, *done, part)
-        if not os.path.islink(here):
-            done.append(part)
-            continue
-        hops += 1
-        target = os.readlink(here)
-        if hops > 40:
-            return False
-        if not target.startswith("/"):
-            todo = target.split("/") + todo
-            continue
-        target = os.path.normpath(target)
-        root = next((s for s in seconds if _under(target, s)), None)
-        if root is None:
-            return False
-        base, done, todo = root, [], [p for p in target[len(root):].split("/") if p] + todo
-    return os.path.exists(os.path.join(base, *done))
-
-
-def mounts(cfg: dict, d: Dirs) -> dict[str, list[tuple[str, bool]]]:
-    """{service: [(MODEL_DIR_2 path, read only?)]} for the services of a rendered compose
-    that mount all of MODEL_DIR."""
-    out: dict[str, list[tuple[str, bool]]] = {}
-    main = os.path.realpath(d.main)
     for name, svc in (cfg.get("services") or {}).items():
-        vols = [v for v in (svc.get("volumes") or []) if isinstance(v, dict)]
-        whole = [v for v in vols if v.get("type", "bind") == "bind" and v.get("source")
-                 and os.path.realpath(str(v["source"])) == main]
-        if not whole:
-            continue
-        taken = {os.path.normpath(str(v["target"])): str(v.get("source") or "") for v in vols if v.get("target")}
-        for i, path in enumerate(_seconds(d)):
-            clash = next((t for t in taken if _under(t, path) or _under(path, t)), None)
-            if clash is None:
-                out.setdefault(name, []).append((path, all(bool(v.get("read_only")) for v in whole)))
-            elif i == 0:
-                raise ModelDirError(
-                    f"{KEY}={path} can't be used with this model: inside its container {clash} is already "
-                    f"taken by {taken[clash] or 'another mount'}. Give the folder another path, for example "
-                    f"with a bind mount, and set {KEY} to that")
+        text = json.dumps({k: v for k, v in svc.items() if k != "volumes"}, ensure_ascii=False)
+        for v in svc.get("volumes") or []:
+            source = os.path.normpath(str(v.get("source") or "")) if isinstance(v, dict) else ""
+            if not source or v.get("type", "bind") != "bind" or not _under(source, main):
+                continue
+            rel = "" if source == main else os.path.relpath(source, main)
+            got = pieces(d, rel)
+            second = [r for r, at in got if in_second(d, at)]
+            if not second or (not rel and not any(_mentions(text, r) for r in second)):
+                continue
+            target, ro = str(v["target"]), bool(v.get("read_only"))
+            if len(got) == 1 and got[0][0] == rel:
+                out.setdefault(name, []).append(Bind(got[0][1], target, ro))
+                continue
+            inside = [(os.path.relpath(r, rel or "."), at) for r, at in got]
+            out.setdefault(name, []).append(Bind(str(_view(view_root, inside)), target, ro))
+            out[name] += [Bind(at, os.path.join(target, r), ro) for r, at in inside]
     return out
+
+
+def _view(root: Path, items: list[tuple[str, str]]) -> Path:
+    """The folder with an empty place for each item. Named after its contents and never
+    changed afterwards: a running container may have it mounted."""
+    shape = sorted((r, os.path.isdir(at)) for r, at in items)
+    path = root / hashlib.sha256(json.dumps(shape).encode("utf-8")).hexdigest()[:16]
+    for r, is_dir in shape:
+        at = path / r
+        (at if is_dir else at.parent).mkdir(parents=True, exist_ok=True)
+        if not is_dir:
+            at.touch()
+    return path
 
 
 def _quote(text: str) -> str:
@@ -286,7 +290,8 @@ def _quote(text: str) -> str:
 
 
 def write_override(compose: Path, d: Dirs, *, environ=None, compose_cmd=("docker", "compose")) -> Optional[Path]:
-    """The override that mounts MODEL_DIR_2 for ``compose``, or None when it needs none."""
+    """The override that gives ``compose`` its models from the disks they are on, or None
+    when it needs none."""
     from scripts.lib import club_config, engine_cache
 
     if not d.second or unavailable(d):
@@ -297,18 +302,18 @@ def write_override(compose: Path, d: Dirs, *, environ=None, compose_cmd=("docker
     try:
         cfg = engine_cache.render([compose], list(compose_cmd), env, cwd=str(compose.parent))
     except engine_cache.PrepareError as exc:
-        raise ModelDirError(f"could not read what {compose.name} mounts, to add {KEY}: {exc}") from None
-    wanted = mounts(cfg, d)
+        raise ModelDirError(f"could not read what {compose.name} mounts, to look in {KEY}: {exc}") from None
+    data = club_config.data_dir(env)
+    wanted = binds(cfg, d, data / VIEWS)
     if not wanted:
         return None
-    body = ["# Written by scripts/lib/model_dirs.py: the second models folder (MODEL_DIR_2), mounted at",
-            "# its own path so the links in MODEL_DIR that lead to it work inside the container.",
+    body = ["# Written by scripts/lib/model_dirs.py: models that are on the second disk (MODEL_DIR_2).",
             "services:"]
     for name, items in wanted.items():
-        body += [f"  {name}:", "    volumes:"]
-        for path, read_only in items:
-            body += ["      - type: bind", f"        source: {_quote(path)}", f"        target: {_quote(path)}",
-                     f"        read_only: {'true' if read_only else 'false'}",
+        body += [f"  {_quote(name)}:", "    volumes:"]
+        for b in items:
+            body += ["      - type: bind", f"        source: {_quote(b.source)}", f"        target: {_quote(b.target)}",
+                     f"        read_only: {'true' if b.read_only else 'false'}",
                      "        bind:", "          create_host_path: false"]
     text = "\n".join(body) + "\n"
     try:
@@ -316,7 +321,7 @@ def write_override(compose: Path, d: Dirs, *, environ=None, compose_cmd=("docker
     except ValueError:
         rel = str(compose)
     safe = re.sub(r"[^A-Za-z0-9._-]+", "-", rel).strip("-")[-180:]
-    path = club_config.data_dir(env) / SUBDIR / f"model-dir-2-{safe}"
+    path = data / OVERRIDES / f"model-dir-2-{safe}"
     try:
         if path.read_text(encoding="utf-8") == text:
             return path
@@ -330,13 +335,19 @@ def write_override(compose: Path, d: Dirs, *, environ=None, compose_cmd=("docker
 
 
 def override_for(compose: Path, *, root=None, environ=None, compose_cmd=("docker", "compose")) -> Optional[Path]:
-    """Link, then write the override: what a Python launcher needs, in one call."""
+    """What a Python launcher needs, in one call."""
     d = resolve(root, environ)
-    if not d.second:
-        return None
-    for line in report_links(d, link(d), "[models]"):
+    for line in remarks(d, "[models]"):
         print(line, file=sys.stderr)
     return write_override(compose, d, environ=environ, compose_cmd=compose_cmd)
+
+
+def remarks(d: Dirs, prefix: str) -> list[str]:
+    why = unavailable(d)
+    return [f"{prefix} {t}" for t in (d.note, f"WARNING: {why}" if why else "") if t]
+
+
+# ── downloads ────────────────────────────────────────────────────────────────────
 
 
 def free_gb(path) -> Optional[int]:
@@ -353,71 +364,58 @@ def free_gb(path) -> Optional[int]:
 class Placed(NamedTuple):
     first_gb: int
     second_gb: int
-    moved: list[str]     # folders this call gave a place in MODEL_DIR_2
+    second: list[str]    # the folders to download to MODEL_DIR_2
 
 
 HEADROOM_GB = 10         # what setup.sh adds for partial files
 
 
 def place(d: Dirs, items: list[tuple[str, int]], to: str = "auto", *, check_room: bool = True) -> Placed:
-    """Decide where a download goes. ``items``: (folder relative to MODEL_DIR, GB still to fetch).
+    """Decide where a download goes. ``items``: (folder, GB still to fetch). Writes nothing.
 
-    A folder with files in one of the two stays there. New ones go to MODEL_DIR, or to
-    MODEL_DIR_2 when asked (``second``) or when only it has the room (``auto``). Theirs is
-    created there with its link, so the download itself writes to MODEL_DIR/<folder> as
-    always."""
-    first = second = 0
-    new: dict[str, int] = {}
-    for rel, gb in items:
-        top = rel.strip("/").split("/")[0]
-        at = d.main / top
-        if not top:
-            first += gb
-        elif at.is_symlink() and not at.exists():
-            raise ModelDirError(f"{at} is a link to {os.readlink(at)}, which isn't there. If that disk isn't "
-                                f"mounted, mount it; if the model is gone for good, remove the link: rm {shlex.quote(str(at))}")
-        elif not _has_entries(str(at)):
-            new[top] = new.get(top, 0) + gb          # not there, or an empty folder left by an earlier try
-        elif at.is_symlink() and any(_under(os.path.realpath(at), os.path.realpath(s)) for s in _seconds(d)):
-            second += gb
-        else:
-            first += gb
-    want = sum(new.values())
+    A folder that is in one of the two stays there, so a started download resumes. New ones
+    go to MODEL_DIR, or to MODEL_DIR_2 when asked (``second``) or when only it has the room
+    (``auto``)."""
+    there: dict[str, str] = {rel: next(iter(copies(d, rel)), "") for rel, _gb in items}
+    second = sum(gb for rel, gb in items if in_second(d, there[rel]))
+    want = sum(gb for rel, gb in items if not there[rel])
+    first = sum(gb for _rel, gb in items) - second - want
+    stay = sorted({rel for rel in there if in_second(d, there[rel])})
+    new = sorted({rel for rel in there if not there[rel]})
+    if not new or to == "first" or not d.second:
+        return Placed(first + want, second, stay)
+    why = unavailable(d)
+    if why:
+        raise ModelDirError(f"{why}. Without it there is no telling whether {', '.join(new)} is already on it. "
+                            "To download to MODEL_DIR anyway: DOWNLOAD_TO=first")
     a, b = free_gb(d.main), free_gb(d.second)
     fits_first = a is None or a >= first + want + HEADROOM_GB
     fits_second = b is not None and b >= second + want + HEADROOM_GB
-    use_second = bool(new) and (to == "second" or (to == "auto" and not fits_first and fits_second))
-    if use_second:
-        why = unavailable(d)
-        if why:
-            raise ModelDirError(why)
-        if check_room and not fits_second:
-            raise ModelDirError(f"only {b} GB free at {KEY}={d.second}, need ~{second + want + HEADROOM_GB} GB")
-        d.main.mkdir(parents=True, exist_ok=True)
-    for top in new:
-        at, target = d.main / top, os.path.join(d.second, top)
-        ours = at.is_symlink() and os.readlink(at) == target
-        if use_second and not ours:
-            os.makedirs(target, exist_ok=True)
-            if at.is_symlink():
-                at.unlink()
-            elif at.is_dir():
-                at.rmdir()
-            os.symlink(target, at)
-        elif ours and not use_second:
-            at.unlink()
-            os.rmdir(target)
-    return Placed(first, second + want, sorted(new)) if use_second else Placed(first + want, second, [])
+    if to == "second" and check_room and not fits_second:
+        raise ModelDirError(f"only {b} GB free at {KEY}={d.second}, need ~{second + want + HEADROOM_GB} GB")
+    if to == "second" or (not fits_first and fits_second):
+        return Placed(first, second + want, sorted({*stay, *new}))
+    return Placed(first + want, second, stay)
 
 
-def folders(d: Dirs, r: Linked) -> dict:
-    links = own_links(d) if d.second else []
+# ── what is where ────────────────────────────────────────────────────────────────
+
+
+def _models(folder: str) -> list[str]:
+    return [n for n in _names(folder) if not n.startswith(".") and os.path.isdir(os.path.join(folder, n))
+            and _there(os.path.join(folder, n))]
+
+
+def folders(d: Dirs) -> dict:
+    mine, theirs = _models(str(d.main)), _models(d.second) if d.second else []
+    got = {n: copies(d, n) for n in theirs}
     return {
-        "model_dir": str(d.main), "model_dir_free_gb": free_gb(d.main), "model_dir_exists": d.main.is_dir(),
+        "model_dir": str(d.main), "model_dir_exists": d.main.is_dir(), "model_dir_free_gb": free_gb(d.main),
         "model_dir_2": d.second, "model_dir_2_free_gb": free_gb(d.second) if d.second else None,
-        "note": d.note, "linked": r.linked, "removed": r.removed, "both": r.both, "problems": r.problems,
-        "in_second": links,
-        "in_first": [n for n in _model_folders(str(d.main)) if not (d.main / n).is_symlink()],
+        "note": d.note, "problem": unavailable(d),
+        "in_first": [n for n in mine if n not in got or len(got[n]) > 1],
+        "in_second": theirs,
+        "both": {n: "MODEL_DIR" if not in_second(d, c[0]) else KEY for n, c in got.items() if len(c) > 1},
     }
 
 
@@ -425,64 +423,61 @@ def print_folders(f: dict) -> None:
     def free(gb):
         return f"{gb} GiB free" if gb is not None else "free space unknown"
 
+    def count(names):
+        return f"{len(names)} model folder{'' if len(names) == 1 else 's'}"
+
     print(f"MODEL_DIR    {f['model_dir']}  ({free(f['model_dir_free_gb']) if f['model_dir_exists'] else 'not there'}, "
-          f"{len(f['in_first'])} model folders)")
+          f"{count(f['in_first'])})")
     if not f["model_dir_2"]:
         print(f"MODEL_DIR_2  not in use{': ' + f['note'] if f['note'] else ''}")
         if not f["note"]:
             print("             To add a folder on another disk: bash scripts/settings.sh set MODEL_DIR_2=/full/path")
         return
-    print(f"MODEL_DIR_2  {f['model_dir_2']}  ({free(f['model_dir_2_free_gb'])}, {len(f['in_second'])} linked into MODEL_DIR)")
+    if f["problem"]:
+        print(f"MODEL_DIR_2  WARNING: {f['problem']}")
+        return
+    print(f"MODEL_DIR_2  {f['model_dir_2']}  ({free(f['model_dir_2_free_gb'])}, {count(f['in_second'])})")
     for name in f["in_second"]:
-        print(f"  {name}{'  (new link)' if name in f['linked'] else ''}")
-    for name in f["removed"]:
-        print(f"  removed the dead link {name}")
-    for name in f["both"]:
-        print(f"  {name}: in both folders; the copy in MODEL_DIR is used")
-    for p in f["problems"]:
-        print(f"  WARNING: {p}")
+        used = f["both"].get(name)
+        print(f"  {name}" + (f"  (in both; {used}'s copy is used{'' if used == 'MODEL_DIR' else ', the other is incomplete'})"
+                             if used else ""))
 
 
 def main(argv=None) -> int:
     ap = argparse.ArgumentParser(prog="model_dirs.py", description=__doc__.split("\n\n")[0])
     sub = ap.add_subparsers(dest="cmd", required=True)
-    cmds = {n: sub.add_parser(n) for n in ("link", "override", "sees", "place", "folders")}
+    cmds = {n: sub.add_parser(n) for n in ("use", "at", "override", "place", "folders")}
     for p in cmds.values():
         p.add_argument("--root", default=str(REPO_ROOT))
-    cmds["link"].add_argument("--prefix", default="[models]")
+    cmds["use"].add_argument("--prefix", default="[models]")
+    cmds["at"].add_argument("rel", nargs="*")
     cmds["override"].add_argument("--compose", required=True)
     cmds["override"].add_argument("--compose-bin", default="docker compose")
-    cmds["sees"].add_argument("--file", required=True)
     cmds["place"].add_argument("--to", choices=("auto", "first", "second"), default="auto")
     cmds["place"].add_argument("items", nargs="*", metavar="FOLDER=GB")
     cmds["folders"].add_argument("--json", action="store_true")
     a = ap.parse_args(argv)
     try:
         d = resolve(a.root)
-        if a.cmd == "link":
-            for line in report_links(d, link(d), a.prefix):
+        if a.cmd == "use":
+            for line in remarks(d, a.prefix):
                 print(line, file=sys.stderr)
+            print(d.second)
+        elif a.cmd == "at":
+            for rel in a.rel:
+                print(locate(d, rel))
         elif a.cmd == "override":
             path = write_override(Path(a.compose), d, compose_cmd=shlex.split(a.compose_bin))
             if path:
                 print(path)
-        elif a.cmd == "sees":
-            return 0 if container_sees(d, a.file) else 1
         elif a.cmd == "place":
             items = [(i.rpartition("=")[0], int(i.rpartition("=")[2])) for i in a.items]
-            room = not os.environ.get("PREFLIGHT_DISK_GB")      # the user's own figure wins
-            p = place(d, items, a.to, check_room=room) if d.second else Placed(sum(gb for _, gb in items), 0, [])
-            print(f"{p.first_gb} {p.second_gb} {','.join(p.moved)}")
+            p = place(d, items, a.to, check_room=not os.environ.get("PREFLIGHT_DISK_GB"))    # the user's own figure wins
+            print(f"{p.first_gb} {p.second_gb} {','.join(p.second)}")
         else:
-            f = folders(d, link(d))
-            if a.json:
-                print(json.dumps(f, indent=2, ensure_ascii=False))
-            else:
-                print_folders(f)
-    except ModelDirError as exc:
-        print(f"[models] ERROR: {exc}", file=sys.stderr)
-        return 2
-    except OSError as exc:
+            f = folders(d)
+            print(json.dumps(f, indent=2, ensure_ascii=False)) if a.json else print_folders(f)
+    except (ModelDirError, OSError) as exc:
         print(f"[models] ERROR: {exc}", file=sys.stderr)
         return 2
     return 0

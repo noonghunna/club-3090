@@ -244,10 +244,10 @@ class TestWritesGoToTheStore:
         assert os.environ.get("HF_TOKEN") is None
 
     @pytest.mark.asyncio
-    async def test_second_models_folder_is_saved_linked_checked_and_turned_off(self, tmp_path):
-        """MODEL_DIR_2 (scripts/lib/model_dirs.py): saving it links its models into
-        MODEL_DIR, a path that can't work is refused with the reason, None leaves it
-        alone and an emptied field turns it off."""
+    async def test_second_models_folder_is_saved_checked_and_turned_off(self, tmp_path):
+        """MODEL_DIR_2 (scripts/lib/model_dirs.py): once saved its models are found, a path
+        that can't work is refused with the reason, None leaves it alone and an emptied
+        field turns it off."""
         repo, first, second = _repo(tmp_path), tmp_path / "first", tmp_path / "second"
         first.mkdir()
         (second / "far").mkdir(parents=True)
@@ -266,14 +266,14 @@ class TestWritesGoToTheStore:
             app.screen.action_save()
             await pilot.pause()
             assert f"MODEL_DIR_2={second}\n" in _read("club3090.env")
-            assert os.readlink(first / "far") == str(second / "far")
+            assert app._data.weights_path("far") == second / "far" and list(first.iterdir()) == []
             assert app._data.second_model_dir() == str(second)
             app.apply_settings(model_dir="", hf_token="")                  # None: untouched
             assert app._data.second_model_dir() == str(second)
             app.apply_settings(model_dir="", hf_token="", model_dir_2="")  # emptied: off
             assert app._data.second_model_dir() == ""
 
-    def test_second_models_folder_is_linked_at_start(self, tmp_path):
+    def test_a_second_models_folder_that_is_away_is_said_at_start(self, tmp_path):
         repo, first, second = _repo(tmp_path), tmp_path / "first", tmp_path / "second"
         first.mkdir()
         (second / "far").mkdir(parents=True)
@@ -282,7 +282,7 @@ class TestWritesGoToTheStore:
         app, _, _ = make_app()
         app._data.repo_root = repo
         M.apply_persisted_settings(app, os.environ)
-        assert (first / "far").is_symlink()
+        assert not any("disk" in text for _sev, text in getattr(app, "_startup_notices", []))
         second.rename(tmp_path / "away")
         M.apply_persisted_settings(app, os.environ)
         assert any("Is its disk mounted?" in text for _sev, text in app._startup_notices)

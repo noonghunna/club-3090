@@ -194,7 +194,8 @@ redact() {
   if [[ $REDACT -eq 1 ]]; then
     # Mask the literal MODEL_DIR value first (if exported) so an arbitrary models
     # path — /data/..., /srv/... — is caught before the prefix rules below.
-    { if [[ -n "${MODEL_DIR:-}" ]]; then sed -e "s|${MODEL_DIR}|<MODEL_DIR>|g"; else cat; fi; } | strip_ansi | redact_ips | sed \
+    { if [[ -n "${MODEL_DIR_2:-}" ]]; then sed -e "s|${MODEL_DIR_2}|<MODEL_DIR_2>|g"; else cat; fi; } \
+      | { if [[ -n "${MODEL_DIR:-}" ]]; then sed -e "s|${MODEL_DIR}|<MODEL_DIR>|g"; else cat; fi; } | strip_ansi | redact_ips | sed \
       -e "s|/home/${USER_NAME}|~|g" \
       -e "s|/root|~|g" \
       -e "s|${HOST_SHORT}|<HOST>|g" \
@@ -597,6 +598,7 @@ section "Disk"
   }
 
   add_disk_row "${MODEL_DIR:-}"
+  add_disk_row "${MODEL_DIR_2:-}"
   add_disk_row "$REPO_ROOT/models-cache"
   add_disk_row "/mnt/models/huggingface"
 

@@ -693,10 +693,21 @@ fi
 
 # Step 4: silent fallback (preserves prior behavior for non-TTY contexts)
 MODEL_DIR="${MODEL_DIR:-${ROOT_DIR}/models-cache}"
-# A second models folder (MODEL_DIR_2): show its models in MODEL_DIR before looking for any.
+# A second models folder (MODEL_DIR_2), on another disk.
 # shellcheck source=lib/model-dirs.sh
 source "${ROOT_DIR}/scripts/lib/model-dirs.sh"
-club_second_dir_link "[setup]" || exit 1
+club_second_dir_use "[setup]" || exit 1
+_TO_SECOND=","     # the folders this run downloads to MODEL_DIR_2 (set below), ","-separated
+# weights_root <folder> — the models folder that holds it, or that it is downloaded to.
+weights_root() {
+  local at
+  if [[ -n "${MODEL_DIR_2:-}" && "$_TO_SECOND" == *",$1,"* ]]; then
+    printf '%s' "${MODEL_DIR_2%/}"
+  else
+    at="$(club_model_paths "$MODEL_DIR" "$1")"
+    printf '%s' "${at%/"$1"}"
+  fi
+}
 if [[ "${SETUP_BOTH_MODE:-0}" == "1" ]]; then
   export MODEL_DIR
   echo "[setup] downloading the recommended defaults into ${MODEL_DIR}: ${BOTH_MODELS[*]}"
@@ -759,9 +770,8 @@ _disk_need_items() {   # "<folder>=<GB to fetch>" for each key that isn't on dis
     # Already on disk -> costs nothing. Same presence test the verifier uses,
     # so "present" here means the same thing it means at verify time.
     present=0
-    if [[ -n "$dir" && -d "${MODEL_DIR}/${dir}" ]]; then
-      # shellcheck disable=SC2086  # glob must stay unquoted to expand
-      compgen -G "${MODEL_DIR}/${dir}/${glob}" >/dev/null 2>&1 && present=1
+    if [[ -n "$dir" ]]; then
+      compgen -G "$(weights_root "$dir")/${dir}/${glob}" >/dev/null 2>&1 && present=1
     fi
     [[ "$present" == "1" ]] && continue
     # Some profiles declare a non-numeric size (qwen3.6-27b gguf emits the
@@ -793,14 +803,15 @@ _DISK_KEYS=("${PRIMARY_WEIGHT_KEY:-}" "${ALWAYS_DRAFT_KEY:-}" "${EXTRA_WEIGHT_KE
 [[ "${WITH_DFLASH_DRAFT:-0}" == "1" ]] && _DISK_KEYS+=("${DFLASH_KEY:-${MODEL_NAME}:dflash}")
 # WITH_VISION=1 opts into the mmproj projector (disk-gate it AND queue the download).
 [[ "${WITH_VISION:-0}" == "1" && -n "${VISION_KEY:-}" ]] && { _DISK_KEYS+=("${VISION_KEY}"); EXTRA_WEIGHT_KEYS+=("${VISION_KEY}"); }
-# With a second models folder, place the new folders first: each disk is then asked for the
-# room of what goes there, and the download itself writes to MODEL_DIR/<folder> as always.
+# With a second models folder, decide first which disk each folder goes to: each is then asked
+# for the room of what goes there.
 _first_gb=1 _second_gb=0
 if [[ -n "${MODEL_DIR_2:-}" && "${SKIP_MODEL:-0}" != "1" ]]; then
   mapfile -t _items < <(_disk_need_items "${_DISK_KEYS[@]}")
   _placed="$(club_second_dir_place "${DOWNLOAD_TO:-auto}" ${_items[@]+"${_items[@]}"})" || exit 1
   read -r _first_gb _second_gb _moved <<<"$_placed"
-  [[ -n "${_moved:-}" ]] && echo "[setup] downloading to MODEL_DIR_2 (${MODEL_DIR_2}), linked from ${MODEL_DIR}: ${_moved//,/, }"
+  _TO_SECOND=",${_moved:-},"
+  [[ -n "${_moved:-}" ]] && echo "[setup] on the second disk (MODEL_DIR_2=${MODEL_DIR_2}): ${_moved//,/, }"
   _second_need="${PREFLIGHT_DISK_GB:-$(( _second_gb + 10 ))}"
 fi
 PREFLIGHT_DISK_GB="${PREFLIGHT_DISK_GB:-$(_disk_need_gb "${_DISK_KEYS[@]}")}"
@@ -984,7 +995,7 @@ _hf_download_repo() {
   # Optional commit-SHA / tag pin (#319). Empty -> track HEAD (today's behavior).
   local rev_args=()
   [[ -n "$revision" ]] && rev_args=(--revision "$revision")
-  local dest="${MODEL_DIR}/${subdir}"
+  local dest="${WEIGHTS_ROOT:-$MODEL_DIR}/${subdir}"
   mkdir -p "${dest}"
   # Guarantee a download CLI (consent-gated isolated install if missing).
   ensure_hf_cli || exit 1
@@ -1164,7 +1175,8 @@ _verify_downloaded_files() {
 
   echo "[verify]  Checking SHA256 of every ${verify_glob} against the hub's published"
   echo "          x-linked-etag (no-redirect resolve HEAD, rev: ${revision}) ..."
-  cd "${MODEL_DIR}/${subdir}"
+  local root="${WEIGHTS_ROOT:-$MODEL_DIR}"
+  cd "${root}/${subdir}"
   for f in ${verify_glob}; do
     [[ -f "$f" ]] || continue
     total=$((total + 1))
@@ -1229,7 +1241,7 @@ print(h.hexdigest())' "$f" 2>/dev/null || true)"
     # re-fetched every run (above), so an upstream change moves it; any local
     # mutation moves size or mtime. Either way we fall through and re-hash.
     # FORCE_VERIFY=1 bypasses the skip entirely.
-    _mk="${MODEL_DIR}/${subdir}/.setup-verified.tsv"
+    _mk="${root}/${subdir}/.setup-verified.tsv"
     _sz="$(stat -c '%s' "$f" 2>/dev/null || echo '?')"
     _mt="$(stat -c '%Y' "$f" 2>/dev/null || echo '?')"
     if [[ "${FORCE_VERIFY:-0}" != "1" && -f "$_mk" ]]; then
@@ -1256,11 +1268,11 @@ print(h.hexdigest())' "$f" 2>/dev/null || true)"
 
   if [[ "$fail" != "0" ]]; then
     echo "[verify]  ${fail} file(s) failed their integrity check." >&2
-    echo "          Delete ${MODEL_DIR}/${subdir} and re-run setup.sh." >&2
+    echo "          Delete ${root}/${subdir} and re-run setup.sh." >&2
     exit 1
   fi
   if [[ "$total" == "0" ]]; then
-    echo "[verify]  No ${verify_glob} found in ${MODEL_DIR}/${subdir} — download may have failed." >&2
+    echo "[verify]  No ${verify_glob} found in ${root}/${subdir} — download may have failed." >&2
     exit 1
   fi
   # The count in this line is HASH-VERIFIED FILES ONLY. Anything the hub does
@@ -1279,7 +1291,7 @@ print(h.hexdigest())' "$f" 2>/dev/null || true)"
     echo "            so nothing checked their contents (a size match is not a verification)."
     echo "            Re-fetch through the resilience ladder for a hash-gated pull:"
     echo "              python3 scripts/lib/profiles/hf_fetch.py ${repo} \\"
-    echo "                --local-dir ${MODEL_DIR}/${subdir} --verify-in-place"
+    echo "                --local-dir ${root}/${subdir} --verify-in-place"
   fi
 }
 
@@ -1289,7 +1301,7 @@ print(h.hexdigest())' "$f" 2>/dev/null || true)"
 # throw away the hundreds of GB before it.
 run_extra_fetch() {   # run_extra_fetch <script> <subdir>
   [[ -n "$1" ]] || return 0
-  local cmd=(python3 "${ROOT_DIR}/scripts/lib/profiles/$1" "${MODEL_DIR}/$2")
+  local cmd=(python3 "${ROOT_DIR}/scripts/lib/profiles/$1" "${WEIGHTS_ROOT:-$MODEL_DIR}/$2")
   "${cmd[@]}" && return 0
   echo "[model]   ⚠ An optional file is missing; the model itself is complete. To try again:"
   printf '           '; printf '%q ' "${cmd[@]}"; echo
@@ -1298,6 +1310,7 @@ run_extra_fetch() {   # run_extra_fetch <script> <subdir>
 download_weight_key() {
   local key="$1"
   load_weight_recipe "$key"
+  WEIGHTS_ROOT="$(weights_root "$WEIGHT_SUBDIR")"
   echo "[model]   Downloading ${WEIGHT_LABEL:-$key} ..."
   _hf_download_repo "$WEIGHT_REPO" "$WEIGHT_SUBDIR" "$WEIGHT_FILES" "${WEIGHT_REVISION:-}"
   _verify_downloaded_files "$WEIGHT_REPO" "$WEIGHT_SUBDIR" "$WEIGHT_VERIFY_GLOB" "${WEIGHT_REVISION:-main}"
@@ -1309,6 +1322,7 @@ download_weight_key() {
 # every GGUF primary fetch (WEIGHTS=gguf/iq4ks) fails verify despite a good
 # download.  An explicit VERIFY_GLOB_OVERRIDE still wins.
 VERIFY_GLOB="${VERIFY_GLOB_OVERRIDE:-${VERIFY_GLOB}}"
+WEIGHTS_ROOT="$(weights_root "$MODEL_SUBDIR")"
 _hf_download_repo "${MODEL_REPO}" "${MODEL_SUBDIR}" "${GGUF_FILES}" "${MODEL_REVISION:-}"
 _verify_downloaded_files "${MODEL_REPO}" "${MODEL_SUBDIR}" "${VERIFY_GLOB}" "${MODEL_REVISION:-main}"
 run_extra_fetch "${MODEL_EXTRA_FETCH:-}" "${MODEL_SUBDIR}"

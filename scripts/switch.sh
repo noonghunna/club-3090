@@ -1503,9 +1503,9 @@ check_variant() {
     # a failed download refuses the launch while the running model is still up.
     _with_loaded "${ROOT_DIR}/scripts/lib/steering.py" launch --slug "$v" || exit 1
   fi
-  # MODEL_DIR_2, a second models folder: show its models in MODEL_DIR, and make sure this
-  # compose can mount it, before the checks below look for the files.
-  club_second_dir_link "[switch]" || exit 1
+  # MODEL_DIR_2, a second models folder: make sure it can be used, with this compose too,
+  # while the running model is still up.
+  club_second_dir_use "[switch]" || exit 1
   club_second_dir_override "${full_dir}/${file}" >/dev/null || exit 1
   #  - repo_drift: warn if local HEAD is behind origin/master
   #  - compose_deps: HARD error if compose mounts a model dir that doesn't exist on host
@@ -1618,7 +1618,7 @@ up_variant() {
     [[ -n "$metrics_override" ]] \
       && echo "[switch] QEngine metrics and dashboard: http://127.0.0.1:${QE_METRICS_PORT}/ (QE_METRICS_PORT; loopback only)"
   fi
-  # The second models folder (MODEL_DIR_2), for a compose that mounts all of MODEL_DIR.
+  # Models on the second disk (MODEL_DIR_2), when this compose needs one.
   local models_override=""
   models_override="$(club_second_dir_override "${full_dir}/${file}")" || exit 1
   (cd "${full_dir}" && ${COMPOSE_BIN} -f "${file}" ${label_override:+-f "$label_override"} ${metrics_override:+-f "$metrics_override"} ${models_override:+-f "$models_override"} up -d --remove-orphans)

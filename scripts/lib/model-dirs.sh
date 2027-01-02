@@ -1,25 +1,23 @@
-# model-dirs.sh — sourced. The launchers' bash door to scripts/lib/model_dirs.py: a second
-# models folder, MODEL_DIR_2 (that file documents the rules).
+# model-dirs.sh — sourced. The scripts' bash door to scripts/lib/model_dirs.py: where a model
+# is, with a second models folder (MODEL_DIR_2) on another disk. That file has the rule.
 #
-#   club_second_dir                       MODEL_DIR_2 as it is in effect, or nothing
-#   club_second_dir_link [PREFIX]         make/refresh the links in MODEL_DIR; says what it
-#                                         changed on stderr. Exit 2: MODEL_DIR_2 can't be used.
-#   club_second_dir_override COMPOSE      print the compose override that mounts MODEL_DIR_2,
-#                                         or nothing. Exit 2: it can't work with this compose.
-#   club_second_dir_place TO NAME=GB...   pick the folder for a download: "<GB first> <GB second>
-#                                         <folders placed in MODEL_DIR_2>" (setup.sh)
-#   club_second_dir_sees FILE             can a container that mounts MODEL_DIR read FILE?
-#   club_second_dir_offline PATH          say why PATH, a file under MODEL_DIR, is missing when
-#                                         it is behind a link whose target isn't there; else exit 1
+#   club_second_dir                   MODEL_DIR_2 as it is set, or nothing
+#   club_second_dir_use [PREFIX]      check it, say on stderr what is wrong with it, and set
+#                                     MODEL_DIR_2 in this shell to what applies to this run
+#                                     (empty: none). Exit 2: it can't be used as it is set.
+#   club_model_paths ROOT REL...      where each REL is, one path per line; ROOT is MODEL_DIR
+#   club_second_dir_override COMPOSE  print the compose override for models on the second
+#                                     disk, or nothing. Exit 2: it can't be made.
+#   club_second_dir_place TO NAME=GB...   pick the disk for a download: "<GB first>
+#                                     <GB second> <folders for MODEL_DIR_2>" (setup.sh)
 #
 # The setting is read from the shell, else from the saved settings: gpu-mode hands those to
-# compose in an env file and never exports them. With MODEL_DIR_2 unset each returns at once.
+# compose in an env file and never exports them. With MODEL_DIR_2 unset nothing runs here.
 
 export PYTHONUTF8="${PYTHONUTF8:-1}"   # model_dirs.py (#779)
 _CLUB_MODEL_DIRS_LIB="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)"
 _CLUB_MODEL_DIRS_ROOT="${_CLUB_MODEL_DIRS_LIB%/scripts/lib}"
 
-# club_second_dir — MODEL_DIR_2 as it is in effect, or nothing.
 club_second_dir() {
   if [[ -n "${MODEL_DIR_2+x}" ]]; then
     printf '%s' "$MODEL_DIR_2"
@@ -39,9 +37,20 @@ _club_model_dirs() {
   fi
 }
 
-club_second_dir_link() {
+club_second_dir_use() {
   [[ -n "$(club_second_dir)" ]] || return 0
-  _club_model_dirs link --prefix "${1:-[models]}"
+  local _second
+  _second="$(_club_model_dirs use --prefix "${1:-[models]}")" || return 2
+  export MODEL_DIR_2="$_second"
+}
+
+club_model_paths() {
+  local root="$1"; shift
+  [[ $# -gt 0 ]] || return 0
+  if [[ -n "$(club_second_dir)" ]] && MODEL_DIR="$root" _club_model_dirs at -- "$@"; then
+    return 0
+  fi
+  printf '%s\n' "${@/#/${root}/}"
 }
 
 club_second_dir_override() {
@@ -51,17 +60,4 @@ club_second_dir_override() {
 
 club_second_dir_place() {
   _club_model_dirs place --to "$@"
-}
-
-club_second_dir_offline() {
-  local path="$1" up="${MODEL_DIR:-}"
-  [[ -n "$up" && "$path" == "$up"/* ]] || return 1
-  up="${up}/$(cut -d/ -f1 <<<"${path#"$up"/}")"
-  [[ -L "$up" && ! -e "$up" ]] || return 1
-  printf '%s -> %s\n' "$up" "$(readlink "$up")"
-}
-
-club_second_dir_sees() {
-  [[ -n "$(club_second_dir)" ]] || return 1
-  _club_model_dirs sees --file "$1" 2>/dev/null
 }

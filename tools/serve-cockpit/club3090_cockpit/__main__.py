@@ -105,10 +105,10 @@ def apply_persisted_settings(app, environ) -> None:
     # says why) — the pre-#1466 behaviour, shell still first.
     if fallbacks.get("MODEL_DIR") and not str(environ.get("MODEL_DIR") or "").strip():
         data._model_dir = fallbacks["MODEL_DIR"]
-    # MODEL_DIR_2: the second models folder's models appear in MODEL_DIR before the catalog loads.
-    for problem in data.link_second_model_dir():
-        if isinstance(queue, list):
-            queue.append(("warning", problem.replace("[", "\\[")))
+    # MODEL_DIR_2, a second models folder on another disk: say so when it can't be read.
+    problem = data.second_model_dir_problem()
+    if problem and isinstance(queue, list):
+        queue.append(("warning", problem.replace("[", "\\[")))
     # HF_TOKEN: a shell-provided token wins; otherwise apply the saved one.
     if not environ.get("HF_TOKEN"):
         hit = stored("HF_TOKEN", data.repo_root)

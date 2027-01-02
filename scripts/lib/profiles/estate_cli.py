@@ -545,7 +545,7 @@ def run_compose(inst: InstanceSpec, action: str, log_path: Path | None = None) -
     if action == "up":
         override = write_compose_override(inst)
         cmd += ["-f", str(override)]
-        # MODEL_DIR_2: a second models folder, mounted as switch.sh and gpu-mode do.
+        # Models on the second disk (MODEL_DIR_2), as switch.sh and gpu-mode mount them.
         from scripts.lib import model_dirs
         try:
             second = model_dirs.override_for(compose_path, environ=env, compose_cmd=compose_cmd())
