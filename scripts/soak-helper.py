@@ -472,14 +472,31 @@ def _normalize_tool_call_arguments(raw_args):
     throws HTTP 500 on malformed JSON. Wrapping unparseable arguments in a
     JSON object preserves the raw text while preventing poisoned history from
     cascading across remaining turns in a session (club-3090#1195).
+
+    Only a JSON OBJECT passes. Replayed to llama.cpp under GLM-5.3-Flash's
+    template, a bare string or a list is refused too (HTTP 400), and so is the
+    NaN / Infinity that Python's parser accepts and the server's doesn't (500).
     """
     if not isinstance(raw_args, str):
         return raw_args, False
     try:
-        json.loads(raw_args)
-        return raw_args, False
-    except (json.JSONDecodeError, ValueError):
-        return json.dumps({"_malformed_arguments": raw_args}), True
+        if isinstance(json.loads(raw_args, parse_constant=_refuse_constant), dict):
+            return raw_args, False
+    except ValueError:
+        pass
+    return json.dumps({"_malformed_arguments": raw_args}), True
+
+
+def _refuse_constant(name):
+    raise ValueError(f"{name} is not JSON")
+
+
+def broken_tool_calls(metrics):
+    """How many of this turn's tool calls carry arguments that aren't a JSON object."""
+    return sum(
+        _normalize_tool_call_arguments((tc.get("function") or {}).get("arguments"))[1]
+        for tc in metrics.get("tool_calls") or []
+    )
 
 
 def cmd_ingest(state_path, metrics_path, turn):
@@ -1068,6 +1085,9 @@ def cmd_append_log(log_path, session, turn, vram, metrics_path):
                 metrics.get("decode_source", ""),
                 # whole_reply (#1897): the reply arrived in one output chunk.
                 1 if metrics.get("whole_reply") else 0,
+                # Counted from the raw reply: cmd_ingest wraps these calls for the
+                # replay, so this column is where the fault stays visible (#1195).
+                broken_tool_calls(metrics),
             ]
         )
 
@@ -1144,6 +1164,8 @@ def cmd_summary(turn_log, summary_path, boot_vram, growth_limit, timed_out,
             row["decode_basis"] = (row.get("decode_basis") or "decode") if has_decode_basis else "decode"
             row["decode_source"] = (row.get("decode_source") or "") if has_decode_source else ""
             row["whole_reply"] = has_whole_reply and (row.get("whole_reply") or "0").strip() == "1"
+            # broken_tool_calls column added 2027-01-02 (#1195). Absent on older CSVs.
+            row["broken_tool_calls"] = int(row.get("broken_tool_calls") or 0)
             rows.append(row)
 
     sessions = sorted({r["session_id"] for r in rows})
@@ -1316,6 +1338,20 @@ def cmd_summary(turn_log, summary_path, boot_vram, growth_limit, timed_out,
         else:
             warnings.append(msg)
 
+    # A warning, not a failure: the soak wraps the call and the run goes on, so
+    # without this line a model that breaks its tool calls passes unnoticed.
+    broken_rows = [r for r in rows if r["broken_tool_calls"]]
+    broken_total = sum(r["broken_tool_calls"] for r in broken_rows)
+    if broken_rows:
+        where = ", ".join(f"s{r['session_id']} t{r['turn_id']}" for r in broken_rows[:10])
+        warnings.append(
+            f"{broken_total} tool call(s) in {len(broken_rows)} of {len(rows)} turn(s) had arguments "
+            f"that aren't a JSON object ({where}{', …' if len(broken_rows) > 10 else ''}). The soak "
+            f"wraps them so the session can go on; a client that replays them as they are can get "
+            f"HTTP 500 from llama.cpp (club-3090 #1195). Common causes: the turn's token limit "
+            f"cut the call off, or the model wrote invalid JSON."
+        )
+
     # A run with no warm baseline can never be a PASS: the VRAM-accretion class
     # this test exists to detect went unmeasured (#829).
     verdict = "INCONCLUSIVE" if timed_out else (
@@ -1486,6 +1522,8 @@ def cmd_summary(turn_log, summary_path, boot_vram, growth_limit, timed_out,
             print(f"[soak]   baseline_session     {baseline_session} (sessions 1-{baseline_session - 1} errored; excluded)")
     print(f"[soak]   errors               {len(errors)}")
     print(f"[soak]   silent_empty         {len(silent_empty)} / {len(rows)} ({silent_empty_pct:.1f}%)")
+    if broken_rows:
+        print(f"[soak]   broken_tool_calls    {broken_total} in {len(broken_rows)} / {len(rows)} turns")
     print(f"[soak]   p50_decode_tps       {percentile(tps, 0.50):.2f}")
     if basis_lines:
         print(f"[soak]   decode_basis         {' / '.join(basis_seg)} of {len(rows)}")

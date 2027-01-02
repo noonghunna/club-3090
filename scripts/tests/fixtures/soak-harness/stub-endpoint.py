@@ -35,6 +35,8 @@ Plan directive syntax (one per line, '#' comments and blanks ignored):
                    finish chunk with usage. The window to the finish chunk is
                    ~0, like a canvas, but the stream has three chunks. QEngine's
                    shape (#1897): must NOT be read as a canvas.
+  brokencall[:VRAM] like `whole`, but the call's arguments are cut off
+                   mid-string: HTTP 200 and invalid JSON, the #1195 shape.
   empty[:VRAM]     HTTP 200, stream closes with usage completion_tokens=0.
                    Genuine silent-empty; must stay decode_tps=0.0.
   http:CODE[:VRAM] respond with an HTTP error status.
@@ -247,14 +249,15 @@ class Handler(BaseHTTPRequestHandler):
                 self.wfile.flush()
                 return
 
-            if kind == "whole":
+            if kind in ("whole", "brokencall"):
                 # role, the finished tool call in ONE chunk, finish + usage.
                 self.wfile.write(delta_chunk({"role": "assistant", "content": ""}))
                 self.wfile.flush()
                 time.sleep(0.15)
                 self.wfile.write(delta_chunk({"tool_calls": [{
                     "index": 0, "id": "call_stub", "type": "function",
-                    "function": {"name": "read_file", "arguments": "{\"path\": \"README.md\"}"},
+                    "function": {"name": "read_file", "arguments":
+                                 "{\"path\": \"READ" if kind == "brokencall" else "{\"path\": \"README.md\"}"},
                 }]}))
                 self.wfile.write(chunk(usage=usage))
                 self.wfile.write(b"data: [DONE]\n\n")
