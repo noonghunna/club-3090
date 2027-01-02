@@ -4326,7 +4326,7 @@ class ConfirmActionScreen(ModalScreen):
                 "manual (no HF repo wired).\n  See the model profile's manual_note."
             )
         size = f"~{w.size_gb:.0f} GB" if w.size_gb else "size unknown"
-        fits, free_gb, need_gb = self.app._data.weights_fits_disk(w)  # type: ignore[attr-defined]
+        fits, free_gb, need_gb = self.app._data.download_fits_disk(w)  # type: ignore[attr-defined]
         disk = (
             f"  [green]● fits[/green] — {free_gb:.0f} GB free / ~{need_gb:.0f} GB needed"
             if fits else
@@ -4361,7 +4361,7 @@ class ConfirmActionScreen(ModalScreen):
         if meta is None or not getattr(meta, "subdir", ""):
             return ""
         try:
-            p = _Path(self.app._data.weights_model_dir()) / meta.subdir  # type: ignore[attr-defined]
+            p = _Path(self.app._data.weights_base(meta))  # type: ignore[attr-defined]
         except Exception:
             return ""
         sub = str(_PPath(getattr(meta, "verify_glob", "") or "").parent)
@@ -7231,10 +7231,12 @@ class SettingsScreen(ModalScreen):
         log_env_override: bool = False,
         model_dir_source: str = "",
         hf_token_source: str = "",
+        model_dir_2: str = "",
         **kwargs,
     ):
         super().__init__(**kwargs)
         self._model_dir = model_dir or ""
+        self._model_dir_2 = model_dir_2 or ""
         self._hf_token_set = hf_token_set
         # Where each effective value comes from (shell / club3090.env /
         # secrets.env / repo .env) — "" when unset or unknown.
@@ -7257,6 +7259,10 @@ class SettingsScreen(ModalScreen):
                             id="set-model-dir")
                 if self._model_dir_source:
                     yield Label(self._source_note(self._model_dir_source, "club3090.env"))
+                yield Label("Second models folder  [dim](optional, on another disk · empty = none)[/dim]",
+                            classes="settings-field")
+                yield Input(value=self._model_dir_2, placeholder="/mnt/disk2/models",
+                            id="set-model-dir-2")
                 tok_ph = ("hf_…  (leave blank to keep the current token)"
                           if self._hf_token_set else "hf_…  (for gated / private repos)")
                 yield Label("HuggingFace token", classes="settings-field")
@@ -7309,6 +7315,7 @@ class SettingsScreen(ModalScreen):
 
     def action_save(self) -> None:
         mdir = self.query_one("#set-model-dir", Input).value.strip()
+        second = self.query_one("#set-model-dir-2", Input).value.strip()
         tok = self.query_one("#set-hf-token", Input).value.strip()
         dev = str(self.query_one("#set-director-device", Select).value)
         log_enabled = self.query_one("#set-c3-log", Switch).value
@@ -7318,6 +7325,7 @@ class SettingsScreen(ModalScreen):
             hf_token=tok,
             director_device=dev,
             log_enabled=log_enabled,
+            model_dir_2=second,
         )
 
     def action_cancel(self) -> None:
@@ -12898,7 +12906,7 @@ class CockpitApp(App):
                 title="Download", severity="warning", timeout=4,
             )
             return
-        fits, free_gb, need_gb = self._data.weights_fits_disk(meta)
+        fits, free_gb, need_gb = self._data.download_fits_disk(meta)
         if not fits:
             self.notify(
                 f"Not enough disk for {slug}: need ~{need_gb:.0f} GB, {free_gb:.0f} GB free "
@@ -15005,6 +15013,7 @@ class CockpitApp(App):
                     "" if getattr(self._data, "_model_dir", None)
                     else self._data.setting_source("MODEL_DIR") or ""),
                 hf_token_source=hf_src,
+                model_dir_2=(self._data.setting("MODEL_DIR_2") or ""),
             )
         )
 
@@ -15015,6 +15024,7 @@ class CockpitApp(App):
         hf_token: str,
         director_device: str = "gpu0",
         log_enabled: Optional[bool] = None,
+        model_dir_2: Optional[str] = None,
     ) -> None:
         """Persist + apply Settings (club-3090#1466).  MODEL_DIR and the director
         placement (STUDIO_DIRECTOR_DEVICE — applied on the next ai-studio start)
@@ -15023,7 +15033,8 @@ class CockpitApp(App):
         and the scripts can't disagree about where the weights are.  The master
         logging switch is c3's own and stays in c3-settings.json.
 
-        Empty text fields are no-ops.  A value the writer refuses (one bash,
+        Empty text fields are no-ops, except the second models folder (MODEL_DIR_2;
+        ``None`` = leave it alone), which an empty field turns off.  A value the writer refuses (one bash,
         docker compose and systemd would read differently) is reported — by key
         and reason, never the value — and not saved.  A value the shell also
         sets is saved, and c3 says the shell wins (as it does for every script).
@@ -15058,6 +15069,18 @@ class CockpitApp(App):
                 data._model_dir = None
                 if data.setting_source("MODEL_DIR") == "shell":
                     shell_wins.append("MODEL_DIR")
+        if model_dir_2 is not None and model_dir_2 != (data.setting("MODEL_DIR_2") or ""):
+            why = data.check_second_model_dir(model_dir_2) if model_dir_2 else ""
+            if why:
+                errors.append(f"second models folder: {escape(why)}")
+            elif _store("second models folder", {"MODEL_DIR_2": model_dir_2}):
+                saved.append("second models folder" if model_dir_2 else "second models folder → none")
+                dir_saved = True
+                if data.setting_source("MODEL_DIR_2") == "shell":
+                    shell_wins.append("MODEL_DIR_2")
+        problem = data.second_model_dir_problem() if dir_saved else ""
+        if problem:
+            self.notify(escape(problem), title="Settings", severity="warning", timeout=12)
         if hf_token:
             if _store("HF token", {"HF_TOKEN": hf_token}, secret=True):
                 saved.append("HF token")

@@ -45,16 +45,16 @@ PY
 pass "every extra_fetch: names a script that exists, and weights.py prints it"
 
 # --- 2. setup.sh ------------------------------------------------------------------------------
-for f in run_extra_fetch download_weight_key; do
+for f in run_extra_fetch weights_root download_weight_key; do
   awk -v f="$f" 'index($0, f "() {") == 1 {on=1} on{print} on&&/^}$/{exit}' scripts/setup.sh
 done > "$T/fn.sh"
-[[ "$(command grep -c '^}$' "$T/fn.sh")" -eq 2 ]] || fail "could not extract the two functions from setup.sh"
+[[ "$(command grep -c '^}$' "$T/fn.sh")" -eq 3 ]] || fail "could not extract the three functions from setup.sh"
 mkdir -p "$T/root/scripts/lib/profiles"
 cat > "$T/root/scripts/lib/profiles/fake.py" <<'PY'
 import os, sys
 print("fetched into " + sys.argv[1]); sys.exit(int(os.environ.get("FAKE_RC", "0")))
 PY
-run() { ROOT_DIR="$T/root" MODEL_DIR="$T/my models" bash -c 'set -euo pipefail; source "$1"; shift; "$@"; echo carried-on' _ "$T/fn.sh" "$@" 2>&1; }
+run() { ROOT_DIR="$T/root" MODEL_DIR="$T/my models" bash -c 'set -euo pipefail; source scripts/lib/model-dirs.sh; source "$1"; shift; "$@"; echo carried-on' _ "$T/fn.sh" "$@" 2>&1; }
 out="$(run run_extra_fetch fake.py set)" && [[ "$out" == "fetched into $T/my models/set"$'\n'"carried-on" ]] || fail "a working script: $out"
 out="$(FAKE_RC=1 run run_extra_fetch fake.py set)" || fail "a failing script stopped the setup: $out"
 [[ "$out" == *carried-on && "$out" == *"python3 "*"/fake.py "*'my\ models/set'* ]] || fail "a failing script must print the command to run again: $out"

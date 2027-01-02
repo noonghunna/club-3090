@@ -15,7 +15,10 @@ md="${MODEL_DIR:-}"
 md="${md:-/mnt/models/huggingface}"
 command -v hf >/dev/null 2>&1 || { echo "ERROR: 'hf' (huggingface_hub CLI) not found. pip install -U huggingface_hub" >&2; exit 1; }
 
-dest="$md/qwen3.5-4b-gguf/hauhaucs-uncensored-q4km"
+# Already on the second disk (MODEL_DIR_2)? Then it stays there.
+# shellcheck source=../../scripts/lib/model-dirs.sh
+. "$REPO_DIR/scripts/lib/model-dirs.sh"
+dest="$(club_model_paths "$md" qwen3.5-4b-gguf/hauhaucs-uncensored-q4km)"
 echo "[$(date +%H:%M:%S)] === Studio director GGUF (Qwen3.5-4B-Uncensored, ~2.7 GB) → $dest ==="
 hf download HauhauCS/Qwen3.5-4B-Uncensored-HauhauCS-Aggressive \
     Qwen3.5-4B-Uncensored-HauhauCS-Aggressive-Q4_K_M.gguf \

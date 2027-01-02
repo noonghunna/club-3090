@@ -115,6 +115,8 @@ club_config_load "${ROOT_DIR}"
 source "${ROOT_DIR}/scripts/lib/engine-cache.sh"
 # shellcheck source=lib/slug-label.sh
 source "${ROOT_DIR}/scripts/lib/slug-label.sh"
+# shellcheck source=lib/model-dirs.sh
+source "${ROOT_DIR}/scripts/lib/model-dirs.sh"
 # #632 — surface a user ik-llama image pin (that image is NOT profile-injected, so
 # a .env/shell pin is the only override path; echo it so a wrong-image boot is
 # never silent). Fires only when actually set. LLAMACPP_IMAGE is injected from
@@ -814,6 +816,15 @@ for c in entry.get("weights_companions") or []:
 out["weights_path"] = _weights_dir(out["model"], out["weights_variant"])
 out["weights_companion_paths"] = companions
 out["model_dir"] = model_dir or None
+_paths = [p for p in (out.get("weights_path"), *(out.get("weights_companion_paths") or {}).values()) if p]
+if model_dir:
+    from scripts.lib import model_dirs  # noqa: E402
+    try:
+        _dirs = model_dirs.resolve(root)
+    except model_dirs.ModelDirError as exc:
+        print(f"[switch] {exc}", file=sys.stderr)
+        _dirs = model_dirs.Dirs(Path(model_dir))
+    out["weights_at"] = {p: str(model_dirs.locate(_dirs, p)) for p in _paths}
 print(json.dumps(out))
 PY_EXPLAIN_REG
 }
@@ -937,12 +948,12 @@ print()
 print("  Config (registry):")
 show("engine", reg.get("engine"))
 show("weights", reg.get("weights_variant"))
-_mdir = reg.get("model_dir") or "$MODEL_DIR"
+_at = reg.get("weights_at") or {}            # on either disk (MODEL_DIR, MODEL_DIR_2)
 if reg.get("weights_path"):
-    show("weights dir", f"{_mdir}/{reg['weights_path']}")
+    show("weights dir", _at.get(reg["weights_path"]) or f"$MODEL_DIR/{reg['weights_path']}")
 for _c, _p in (reg.get("weights_companion_paths") or {}).items():
     if _p:
-        show("  + " + _c.split(":")[-1], f"{_mdir}/{_p}")
+        show("  + " + _c.split(":")[-1], _at.get(_p) or f"$MODEL_DIR/{_p}")
 show("workload", reg.get("workload"))
 show("drafter", reg.get("drafter"))
 show("KV", reg.get("kv_format"))
@@ -1501,6 +1512,10 @@ check_variant() {
     # a failed download refuses the launch while the running model is still up.
     _with_loaded "${ROOT_DIR}/scripts/lib/steering.py" launch --slug "$v" || exit 1
   fi
+  # MODEL_DIR_2, a second models folder: make sure it can be used, with this compose too,
+  # while the running model is still up.
+  club_second_dir_use "[switch]" || exit 1
+  club_second_dir_override "${full_dir}/${file}" >/dev/null || exit 1
   #  - repo_drift: warn if local HEAD is behind origin/master
   #  - compose_deps: HARD error if compose mounts a model dir that doesn't exist on host
   #    (catches the "you didn't WITH_DFLASH_DRAFT=1 then tried dual-dflash-noviz" case;
@@ -1612,7 +1627,10 @@ up_variant() {
     [[ -n "$metrics_override" ]] \
       && echo "[switch] QEngine metrics and dashboard: http://127.0.0.1:${QE_METRICS_PORT}/ (QE_METRICS_PORT; loopback only)"
   fi
-  (cd "${full_dir}" && ${COMPOSE_BIN} -f "${file}" ${label_override:+-f "$label_override"} ${metrics_override:+-f "$metrics_override"} up -d --remove-orphans)
+  # Models on the second disk (MODEL_DIR_2), when this compose needs one.
+  local models_override=""
+  models_override="$(club_second_dir_override "${full_dir}/${file}")" || exit 1
+  (cd "${full_dir}" && ${COMPOSE_BIN} -f "${file}" ${label_override:+-f "$label_override"} ${metrics_override:+-f "$metrics_override"} ${models_override:+-f "$models_override"} up -d --remove-orphans)
 }
 
 resolve_ready_url() {

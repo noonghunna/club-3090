@@ -41,6 +41,9 @@ source "$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)/lib/engine-kind.sh"
 # #1584: ports_serve_url — does a container's published port serve URL= on this host?
 # shellcheck source=lib/listen-scope.sh
 source "$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)/lib/listen-scope.sh"
+# Where a model is, with a second models folder (MODEL_DIR_2) on another disk.
+# shellcheck source=lib/model-dirs.sh
+source "$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)/lib/model-dirs.sh"
 _PREFLIGHT_LOADED=1
 _PREFLIGHT_DIR="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)"
 
@@ -917,6 +920,15 @@ _preflight_escapes_mount() {
   rfile="$(realpath -m "$file" 2>/dev/null)"  || return 1
   [[ -n "$rroot" && -n "$rfile" ]] || return 1
   [[ "$rfile" == "$rroot"/* ]] && return 1            # stays inside the mount: fine
+  # On the second disk the launchers mount the model's own folder, and docker follows a link there.
+  local second
+  second="$(club_second_dir)"
+  second="${second%/}"
+  if [[ -n "$second" && "$file" == "$second"/* ]]; then
+    local top="${file#"$second"/}"
+    top="$(realpath -m "$second/${top%%/*}")"
+    [[ "$rfile" == "$top" || "$rfile" == "$top"/* ]] && return 1
+  fi
   return 0                                            # escapes: container will not see it
 }
 
@@ -1100,8 +1112,10 @@ _preflight_missing_rel() {
   local model_dir="$1"
   local item="$2"
   local item_path="${item%% (*}"
-  local rel="${item_path#${model_dir}/}"
-  printf '%s' "$rel"
+  local second
+  second="$(club_second_dir)"
+  [[ -n "$second" ]] && item_path="${item_path#"${second%/}"/}"
+  printf '%s' "${item_path#"${model_dir}"/}"
 }
 
 _preflight_list_has() {
@@ -1563,47 +1577,46 @@ preflight_compose_deps() {
 
   # WHAT the compose mounts comes from preflight_compose_weight_paths (one reader,
   # shared with scripts/weights.sh); this loop only decides what each path needs.
-  local cls path
+  # WHERE each one is, MODEL_DIR or the second models folder, comes from model_dirs.py: the
+  # launchers mount what it says.
+  local cls path at i _cls=() _rel=() _at=()
   while IFS=$'\t' read -r cls path; do
-    [[ -n "$path" ]] || continue
+    [[ -n "$path" ]] && { _cls+=("$cls"); _rel+=("$path"); }
+  done < <(preflight_compose_weight_paths "$compose_file")
+  mapfile -t _at < <(club_model_paths "$model_dir" ${_rel[@]+"${_rel[@]}"})
+  for i in "${!_cls[@]}"; do
+    cls="${_cls[i]}" at="${_at[i]}"
     case "$cls" in
       gguf|draft|mmproj)
         local what="llama.cpp GGUF weights"
         [[ "$cls" == "draft" ]] && what="speculative drafter GGUF"
         [[ "$cls" == "mmproj" ]] && what="vision projector"
-        if [[ ! -f "${model_dir}/${path}" ]]; then
-          missing+=("${model_dir}/${path} (${what})")
+        if [[ ! -f "$at" ]]; then
+          missing+=("${at} (${what})")
         else
-          _preflight_escapes_mount "$model_dir" "${model_dir}/${path}" && escaped+=("${model_dir}/${path}")
-          shard_dirs+=("$(dirname -- "${model_dir}/${path}")")
+          _preflight_escapes_mount "$model_dir" "$at" && escaped+=("$at")
+          shard_dirs+=("$(dirname -- "$at")")
         fi
         ;;
-      hf)
-        if [[ ! -f "${model_dir}/${path}/config.json" ]]; then
-          missing+=("${model_dir}/${path}/config.json (HF model)")
+      hf|command)
+        if [[ ! -f "${at}/config.json" ]]; then
+          missing+=("${at}/config.json (HF model)")
+        elif _preflight_escapes_mount "$model_dir" "$at"; then
+          escaped+=("$at")
         else
           # Present enough to scan — the #1042 shard check runs on it below.
-          shard_dirs+=("${model_dir}/${path}")
+          shard_dirs+=("$at")
         fi
         ;;
       volume)
-        if [[ ! -e "${model_dir}/${path}" ]]; then
-          missing+=("${model_dir}/${path} (MODEL_DIR volume path)")
-        elif [[ -d "${model_dir}/${path}" ]]; then
-          shard_dirs+=("${model_dir}/${path}")
-        fi
-        ;;
-      command)
-        if [[ ! -f "${model_dir}/${path}/config.json" ]]; then
-          missing+=("${model_dir}/${path}/config.json (HF model)")
-        elif _preflight_escapes_mount "$model_dir" "${model_dir}/${path}"; then
-          escaped+=("${model_dir}/${path}")
-        else
-          shard_dirs+=("${model_dir}/${path}")
+        if [[ ! -e "$at" ]]; then
+          missing+=("${at} (MODEL_DIR volume path)")
+        elif [[ -d "$at" ]]; then
+          shard_dirs+=("$at")
         fi
         ;;
     esac
-  done < <(preflight_compose_weight_paths "$compose_file")
+  done
 
   # Present on the host, unreachable from the container. Reported SEPARATELY from
   # `missing`, because the fix is completely different: the bytes are already
@@ -1622,7 +1635,9 @@ preflight_compose_deps() {
     echo "[preflight] \"failed to open GGUF file (No such file or directory)\". The weights" >&2
     echo "[preflight] are fine — do NOT re-download them." >&2
     echo "[preflight]" >&2
-    echo "[preflight] Fix (either one):" >&2
+    echo "[preflight] Fix (any one):" >&2
+    echo "[preflight]   remove the link and name the folder it points into as your second models folder:" >&2
+    echo "[preflight]     bash scripts/settings.sh set MODEL_DIR_2=<that folder>   (docs/FAQ.md, models on two disks)" >&2
     echo "[preflight]   MODEL_DIR=<the directory the symlink points into> bash scripts/switch.sh ..." >&2
     echo "[preflight]   or replace the symlink with a real directory / bind mount under \$MODEL_DIR" >&2
     echo "[preflight] Skip this check:  PREFLIGHT_NO_COMPOSE_DEPS=1 bash scripts/switch.sh ..." >&2
@@ -1656,6 +1671,18 @@ preflight_compose_deps() {
 
   if [[ ${#missing[@]} -eq 0 ]]; then
     return 0
+  fi
+
+  # With the second models folder's disk not mounted, a model that isn't in MODEL_DIR may well
+  # be on it: fetching it again would fill the other disk.
+  local _off=""
+  _off="$(MODEL_DIR="$model_dir" club_second_dir_use "[preflight]" 2>&1 >/dev/null | command grep 'WARNING:' || true)"
+  if [[ -n "$_off" ]]; then
+    echo "[preflight] ERROR: this model isn't in ${model_dir}, and the second models folder can't be read:" >&2
+    echo "[preflight]   ${_off#*WARNING: }" >&2
+    echo "[preflight] Fix: mount that disk and launch again. If the model isn't on it either, download it:" >&2
+    echo "[preflight]   DOWNLOAD_TO=first bash scripts/setup.sh <slug>" >&2
+    return 1
   fi
 
   echo "[preflight] ERROR: compose '$compose_file' expects model files that aren't on host." >&2
@@ -2728,7 +2755,8 @@ _strata_gguf_dir() {
     else
       base="$(cd -- "$(dirname -- "$compose_file")" && pwd)/${def}"
     fi
-    src="${base}${rest}"
+    src="$base"
+    [[ "$rest" == /* ]] && src="$(club_model_paths "$base" "${rest#/}")"
   fi
   [[ -n "$src" && "$src" != *'$'* ]] || return 1
   printf '%s\n' "$src"

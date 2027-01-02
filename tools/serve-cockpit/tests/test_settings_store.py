@@ -243,6 +243,50 @@ class TestWritesGoToTheStore:
         assert "hf_bad" not in text
         assert os.environ.get("HF_TOKEN") is None
 
+    @pytest.mark.asyncio
+    async def test_second_models_folder_is_saved_checked_and_turned_off(self, tmp_path):
+        """MODEL_DIR_2 (scripts/lib/model_dirs.py): once saved its models are found, a path
+        that can't work is refused with the reason, None leaves it alone and an emptied
+        field turns it off."""
+        repo, first, second = _repo(tmp_path), tmp_path / "first", tmp_path / "second"
+        first.mkdir()
+        (second / "far").mkdir(parents=True)
+        (second / "far" / "config.json").write_text("{}", encoding="utf-8")
+        _write("club3090.env", f"MODEL_DIR={first}\n")
+        app, _, _ = make_app()
+        app._data.repo_root = repo
+        seen = _record_notifications(app)
+        async with app.run_test(size=(120, 40)) as pilot:
+            app.apply_settings(model_dir="", hf_token="", model_dir_2="far/away")
+            assert "MODEL_DIR_2" not in _read("club3090.env")
+            assert any(n["severity"] == "error" and "must be a full path" in n["message"] for n in seen)
+            app.action_settings()
+            await pilot.pause()
+            app.screen.query_one("#set-model-dir-2").value = str(second)
+            app.screen.action_save()
+            await pilot.pause()
+            assert f"MODEL_DIR_2={second}\n" in _read("club3090.env")
+            assert app._data.weights_path("far") == second / "far" and list(first.iterdir()) == []
+            assert app._data.second_model_dir() == str(second)
+            app.apply_settings(model_dir="", hf_token="")                  # None: untouched
+            assert app._data.second_model_dir() == str(second)
+            app.apply_settings(model_dir="", hf_token="", model_dir_2="")  # emptied: off
+            assert app._data.second_model_dir() == ""
+
+    def test_a_second_models_folder_that_is_away_is_said_at_start(self, tmp_path):
+        repo, first, second = _repo(tmp_path), tmp_path / "first", tmp_path / "second"
+        first.mkdir()
+        (second / "far").mkdir(parents=True)
+        (second / "far" / "config.json").write_text("{}", encoding="utf-8")
+        _write("club3090.env", f"MODEL_DIR={first}\nMODEL_DIR_2={second}\n")
+        app, _, _ = make_app()
+        app._data.repo_root = repo
+        M.apply_persisted_settings(app, os.environ)
+        assert not any("disk" in text for _sev, text in getattr(app, "_startup_notices", []))
+        second.rename(tmp_path / "away")
+        M.apply_persisted_settings(app, os.environ)
+        assert any("Is its disk mounted?" in text for _sev, text in app._startup_notices)
+
     def test_a_shell_token_stays_in_effect_and_c3_says_so(self, tmp_path, monkeypatch):
         repo = _repo(tmp_path)
         monkeypatch.setenv("HF_TOKEN", "hf_shell_tok_1")

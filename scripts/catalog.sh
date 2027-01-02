@@ -510,9 +510,13 @@ if _wdir and _wdir.is_dir():
 _md = os.environ.get("MODEL_DIR") or "/mnt/models/huggingface"
 _rel_path = ""
 if _wdir:
-    try:
-        _rel_path = str(_wdir.resolve().relative_to(Path(_md).resolve()))
-    except ValueError:
+    for _root in filter(None, (_md, os.environ.get("MODEL_DIR_2"))):       # either models folder
+        try:
+            _rel_path = str(_wdir.resolve().relative_to(Path(_root).resolve()))
+            break
+        except ValueError:
+            continue
+    else:
         _rel_path = _wdir.name
         print(f"[catalog] note: {_wdir} is not under MODEL_DIR ({_md}); recording "
               f"{_rel_path!r} as the subdir. Launch with MODEL_DIR pointing at its "
