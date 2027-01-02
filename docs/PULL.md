@@ -247,11 +247,13 @@ depth behind a passing run:
 
 ## Where weights land
 
-`MODEL_DIR` is the single storage root — set it once (`bash scripts/settings.sh
+`MODEL_DIR` is the storage root — set it once (`bash scripts/settings.sh
 set MODEL_DIR=/path/to/models`, or let `setup.sh` / c3's `[S]` Settings save it;
 see [where settings live](FAQ.md#where-are-my-settings-saved-and-how-do-i-change-one))
 and every path below derives from it, so a model downloaded by one tool is found
-by the others and you never re-download the same weights.
+by the others and you never re-download the same weights. Catalog models can also be in a
+[second folder on another disk](FAQ.md#can-i-keep-models-on-two-disks) (`MODEL_DIR_2`);
+pulls and the HF cache don't use it.
 
 | Tier | Path | Notes |
 |---|---|---|
