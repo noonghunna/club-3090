@@ -237,6 +237,12 @@ v="$(verdict_of "$d")"; assert_contains "$v" "not between the two cards this con
 v="$(verdict_of "$(decide_pair 0,3)")"; assert_contains "$v" "✓ interconnect: NVLink engaged"
 mk_smi "$L4" "$TOPO_NV4_HIS" ' \tGPU0\tGPU1\tGPU2\tGPU3\nGPU0\tX\tOK\tOK\tOK\nGPU1\tOK\tX\tOK\tOK\nGPU2\tOK\tOK\tX\tOK\nGPU3\tOK\tOK\tOK\tX\n'
 v="$(verdict_of "$(decide_pair 0,1)")"; assert_contains "$v" "✓ interconnect: PCIe P2P engaged"
+# launch.sh asks about the two selected cards, not the rig's first two
+mk_smi "$L4" "$TOPO_NV4_HIS" "$P2P_GNS4"
+launcher_says() { (ROOT_DIR="$PWD"; CARD_INDICES=($1); NVLINK_MODE=auto; export PATH="$TMP:$PATH"
+                   eval "$(sed -n '/^launch_nvlink_active() {/,/^}/p' scripts/launch.sh)"; launch_nvlink_active); }
+[[ "$(launcher_says "0 3")/$(launcher_says "1 2")/$(launcher_says "0 1")" == "1/1/0" ]] \
+  || fail "launch_nvlink_active: bridged 0,3 and 1,2 -> 1, unbridged 0,1 -> 0 (got $(launcher_says "0 3")/$(launcher_says "1 2")/$(launcher_says "0 1"))"
 # a bridge the container's own detection missed stays a warning
 v="$(verdict_of '[nvlink] STATE v=1 transport=off kernel=off cause=transport_off verified=n-a gate=none mode=auto world=2 bridge=none')"
 assert_contains "$v" "the bridge is idle"
