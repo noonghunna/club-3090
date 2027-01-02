@@ -10185,7 +10185,7 @@ entries:
     act8_capable: false
     offload: null
     moe_cache: false
-    vision: false
+    vision: true
     host_ram_gb: null
     kv_offload: null
     chat_template: native
@@ -10200,7 +10200,7 @@ entries:
     default_port: 8285
     kvcalc_key: SKIP
     status: incubating
-    status_note: "🐣 Incubating: Muse-Glimmer 1.5 30B at Unsloth's Q8_0 with Meta's DFlash-2 drafter (up to 7 tokens a step) on two 24 GB cards, mainline llama.cpp v1.2.0, layer split, q8_0 KV @262144. Text only: this release can't read the model's picture file. -ub 64 on purpose: llama.cpp's CUDA flash attention loses details in long prompts (ggml-org/llama.cpp#35562); at 250K tokens 52 of 60 list lines were found at 64, 7 at 512, 59 at 32 (UBATCH_SIZE=32, prompts 32% slower). Always reasons; thinking off runs at effort low. 2026-12-26 on two RTX 3090s at 230 W: 51.25 / 88.24 tok/s narrative / code, prefill 1,213 @10K and 1,108 @90K, 16,384 / 17,030 MiB; verify-full 7 pass / 0 fail / 4 n/a. Owed before a promotion: verify-stress, soak-continuous, quality-test.sh."
+    status_note: "🐣 Incubating: Muse-Glimmer 1.5 30B at Unsloth's Q8_0 with Meta's DFlash-2 drafter (up to 7 tokens a step) on two 24 GB cards, mainline llama.cpp b13880 (v1.3.0 plus 15 commits), layer split, q8_0 KV @262144. Reads pictures. -ub 64 on purpose: llama.cpp's CUDA flash attention loses details in long prompts (ggml-org/llama.cpp#35562); at 250K tokens 53 of 60 list lines were found at 64; on v1.2.0 52, with 7 at 512 and 59 at 32 (UBATCH_SIZE=32, prompts 32% slower). Always reasons; thinking off runs at effort low. 2027-01-02 on two RTX 3090s at 230 W: 52.93 / 90.23 tok/s narrative / code, prefill 1,241 @10K and 1,137 @90K, 18,642 / 17,020 MiB; verify-full 9 pass / 0 fail / 2 n/a, vision 4/4. Owed before a promotion: verify-stress, soak-continuous, quality-test.sh."
     weights_companions: []
     gateway: false
     serve_aliases: []

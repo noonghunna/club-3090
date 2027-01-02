@@ -545,3 +545,14 @@ The `qengine` pin moves from 2.7.2 to 2.7.3 (`2.7.3-vision`, `sha256:63267e63…
 - **Speed the same:** upstream measured 127.8 tok/s on both versions for one conversation without drafts on three cards, and 562 against 535 for four at once on two.
 
 The composes change only their image pin and that note. Not booted on this bump; their start commands are the same on both images.
+
+## 2027-01-02 — llama.cpp pin v1.2.0 → b13880 (release v1.3.0 plus 15 commits)
+
+`llama-cpp-local` moves to the daily build b13880 (`ghcr.io/ggml-org/llama.cpp@sha256:1626a2b4…`, commit `2836c22f3`):
+release v1.3.0 has no published image yet. This model's three llama.cpp composes (`dual-q8kxl`, `single-iq4xs`,
+`swift15-iq3s-mtp`) change only their image pin. None was booted on it.
+
+The reasoning-effort claims were re-measured without a boot, through `/apply-template` on the CPU with both vendored
+templates: every request renders byte for byte as on v1.2.0. It also showed why a top-level `reasoning_effort: "none"`
+still thinks at `xhigh` on these slugs: they start the server with `--reasoning on`, which wins over it. Turn thinking off
+with `chat_template_kwargs {"enable_thinking": false}`, as before.

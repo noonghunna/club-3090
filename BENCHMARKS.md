@@ -686,7 +686,7 @@ No four-card slug ships for this model. These rows are @eliasthomaidis's own `do
 ## Muse-Glimmer 1.5 30B (Meta, dense, vision)
 
 Meta's Muse-Glimmer 1.5 30B on Strata's `strata-glimmer` engine (GGUFs, DFlash-2 drafter, vision projector), and on
-mainline llama.cpp (Unsloth's Q8_0 GGUF, DFlash-2 drafter, text only).
+mainline llama.cpp (Unsloth's Q8_0 GGUF, DFlash-2 drafter; with the vision projector from build b13880 on).
 
 ### Single-card (1× RTX 3090) — Strata
 
@@ -704,6 +704,7 @@ mainline llama.cpp (Unsloth's Q8_0 GGUF, DFlash-2 drafter, text only).
 | Compose | Rig | KV | Max ctx | Narr / Code TPS | PP tok/s | Peak VRAM | Date | Notes |
 | --- | --- | --- | ---: | ---: | ---: | ---: | --- | --- |
 | `llama-cpp/compose/dual/unsloth-q8/dflash2.yml` (`llamacpp/muse-glimmer-1.5-30b-dual-q8`) — llama.cpp **v1.2.0**, Unsloth Q8_0 GGUF + DFlash-2 Q8_0 drafter (up to 7 tokens a step), layer split 1:1, `-ub 64` | reference rig (GPU0 + GPU1, RTX 3090, 230 W power limit) | q8_0 | 262144 | **51.25 / 88.24** decode (CV 5.0% / 1.2%; wall 50.77 / 85.81) | 1,213 @10K · 1,108 @90K | 16,384 / 17,030 MiB | 2026-12-26 | 🐣 Incubating. Ready in 8 s (files in page cache); TTFT 182 / 176 ms; decode at depth 121.5 @10K (CV 5.5%), 83.7 @90K (prompted, one run). `verify-full`: 7 pass / 0 fail / 4 skipped (8 / 0 / 3 with `ENABLE_THINKING=false`); bench sends thinking off, served as effort low; text only on this release. Trial servers with the same flags: no drafter 27.6 / 27.7; depth 15 instead of 7, two card pairs: 45.1 and 42.4 narrative against 49.0 and 51.8, code equal, decode at 10K depth 162 and 158 against 122 and 125. ⚠️ Long-prompt recall depends on `-ub` (ggml-org/llama.cpp#35562): lines of a list found out of 60 at 131K / 250K tokens: 49 / 7 at 512, 57 / 38 at 128, 57 / 52 at 64, 58 / 59 at 32; prompt speed at 131K 1,243, 1,341, 1,066 and 723 tok/s. Quality, verify-stress and soak not run. |
+| `llama-cpp/compose/dual/unsloth-q8/dflash2.yml` (`llamacpp/muse-glimmer-1.5-30b-dual-q8`) — llama.cpp **b13880** (v1.3.0 plus 15 commits), Unsloth Q8_0 GGUF + DFlash-2 Q8_0 drafter (up to 7 tokens a step) + Q8_0 vision projector, layer split 1:1, `-ub 64` | reference rig (GPU0 + GPU1, RTX 3090, 230 W power limit) | q8_0 | 262144 | **52.93 / 90.23** decode (CV 4.8% / 6.1%; wall 52.46 / 88.10) | 1,241 @10K · 1,137 @90K | 18,642 / 17,020 MiB | 2027-01-02 | 🐣 Incubating. Pin-bump boot, the first with pictures; same cards and limit as v1.2.0's 51.25 / 88.24: the same speed within the runs' spread. TTFT 171 / 166 ms; decode at depth 128.7 @10K (CV 26.7%), 94.1 @90K (prompted, one run). `verify-full`: 9 pass / 0 fail / 2 skipped, vision 4/4; a picture after a 101K-token prompt also 4/4. Ten of ten tool calls arrived whole at 112K tokens, streaming and not, with the drafter on. List lookup at 250K tokens, `-ub 64`: 53 of 60 (v1.2.0: 52). ⚠️ Quality, verify-stress and soak not run. |
 
 ---
 

@@ -134,6 +134,18 @@ The v1.1.0 table above holds row for row, both endpoints: a top-level `none` sti
 `{"enable_thinking": false}` closes the think block with no `reasoning_content`. `GET /props` lists the same
 `reasoning_effort_levels`.
 
+## Re-measured on b13880 (v1.3.0 plus 15 commits), 2027-01-02
+
+`POST /apply-template` only, no slug booted: this template and the swift15 one, each served by v1.2.0 and by
+`ghcr.io/ggml-org/llama.cpp@sha256:1626a2b4…` on the CPU (another Qwen-based GGUF, `--chat-template-file`, the composes'
+`LLAMA_ARG_CHAT_TEMPLATE_KWARGS` and `--reasoning on`). All 14 requests render byte for byte the same on the two builds
+and for the two templates, and every row of the v1.1.0 table's first column holds.
+
+It also shows why a top-level `none` runs at `xhigh` here. llama-server does read it: it clears `reasoning_effort` and
+turns thinking off. But the composes start the server with `--reasoning on`, which puts `enable_thinking: true` in the
+template's arguments, and that wins, so the template renders its own default effort with thinking open. Without
+`--reasoning on` the same request closes the think block, on both builds.
+
 ## Why not reuse the vLLM template
 
 It is built from Qwen's safetensors `chat_template.jinja`, which differs from the GGUF's:
