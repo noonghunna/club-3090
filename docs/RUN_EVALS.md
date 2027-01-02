@@ -268,8 +268,9 @@ fresh-boot `bench.sh` output, and the 8-pack results JSON for each leg you ran (
 its path). Say which slug, and anything you overrode.
 
 For a `rebench-full.sh` run, `bash scripts/submit-bench.sh --tag <tag>` generates the
-BENCHMARKS.md row from `results/rebench/<tag>/`; add `--auto-submit` to open or update the
-issue, or `--as-pr` for a PR (name a `--section` for models other than Qwen3.6-27B and Gemma 4 31B).
+BENCHMARKS.md row from `results/rebench/<tag>/`; add `--auto-submit` to open an
+issue with it, or `--auto-submit --as-pr` to open a PR (which needs a `--section` for models other than
+Qwen3.6-27B and Gemma 4 31B).
 
 ---
 

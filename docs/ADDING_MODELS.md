@@ -383,8 +383,9 @@ python3 -c "from scripts.lib.profiles.compose_registry import curated_default_ta
 ## CONTRACT — moe-cache / CPU-offload models (extra gates)
 
 Applies to any model served with `-ot …ffn_(gate|up|down)_exps\.weight=CPU` on the
-`llamacpp-club3090` engines. These are gates only — the **mechanism** for every one lives in
-[`engines/LLAMACPP_CLUB3090.md`](engines/LLAMACPP_CLUB3090.md); do not restate it here.
+`llamacpp-club3090` engines. These are gates only: the right-hand column says why each one
+exists. The tuning levers and the cache's traps (behind M6 and M8) are in
+[`engines/LLAMACPP_CLUB3090.md`](engines/LLAMACPP_CLUB3090.md); do not restate them here.
 
 | # | Gate | Why it exists |
 |---|---|---|
