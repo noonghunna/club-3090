@@ -163,6 +163,18 @@ old_field() {  # old_field <engine> <n>: field n of the pin-current line in the 
   sed -n 's/^  # pin-current: //p' "$PRISTINE/scripts/lib/profiles/engines/$1.yml" | awk -F ' · ' -v n="$2" '{print $n}'
 }
 
+bumped_composes() {  # bumped_composes <root> <engine dir> <image variable>: the composes a bump repoints.
+  # A compose only deprecated slugs run keeps its image (engine-pin-bump.sh skips it).
+  (cd "$1" && LC_ALL=C comm -23 <(command grep -l "$3:-" models/*/"$2"/compose/*/*/*.yml | LC_ALL=C sort) \
+    <(PYTHONPATH=scripts/lib/profiles PYTHONDONTWRITEBYTECODE=1 python3 - <<'PY' | LC_ALL=C sort
+import compose_registry
+entries = compose_registry.get_registry().values()
+live = {e["compose_path"] for e in entries if e["status"] != "deprecated"}
+print("\n".join({e["compose_path"] for e in entries} - live))
+PY
+    ))
+}
+
 # ── 1. Strata, full bump without the boot ─────────────────────────────────────────────────────────
 OLD_VER="$(old_field strata 1)"; OLD_ENG="$(old_field strata 3 | cut -d' ' -f2)"; OLD_DATE="$(old_field strata 4 | cut -d' ' -f2)"
 OLD_SHORT="$(sed -n 's/^  spec: .*@sha256:\(........\).*/\1/p' "$PRISTINE/scripts/lib/profiles/engines/strata.yml")"
@@ -176,7 +188,7 @@ command grep -qx "  source_ref: \"$COMMIT\"" "$y" || fail "strata: source_ref no
 command grep -qx "  # pin-current: 9.9.9 · upstream 12345678 · engine 9.9.8 · pinned $TODAY · booted pending" "$y" \
   || fail "strata: pin-current line wrong: $(command grep pin-current "$y")"
 command grep -q "^  # pin-earlier: $OLD_VER \`$OLD_SHORT…\` (upstream " "$y" || fail "strata: outgoing pin not first in pin-earlier"
-s_composes="$(cd "$d" && command grep -l 'STRATA_IMAGE:-' models/*/strata/compose/*/*/*.yml)"
+s_composes="$(bumped_composes "$d" strata STRATA_IMAGE)"
 [[ "$(wc -l <<<"$s_composes")" -ge 10 ]] || fail "strata: expected the Flash-Next, Inkling and Qwen4 composes, found: $s_composes"
 for c in $s_composes; do
   command grep -q "STRATA_IMAGE:-ghcr.io/niko1221/strata@$DIGEST}" "$d/$c" || fail "strata: $c not repointed"
@@ -202,8 +214,8 @@ command grep -qx "  # pin-current: v9.9.9 · upstream 12345678 · recipe fedcba9
   || fail "maya: pin-current line wrong: $(command grep pin-current "$y")"
 command grep -q "^  # pin-earlier: $M_OLD \`" "$y" || fail "maya: outgoing pin not first in pin-earlier"
 cmp -s "$PRISTINE/docs/UPSTREAM.md" "$d/docs/UPSTREAM.md" || fail "maya: the bump edited docs/UPSTREAM.md (the pin lives in the profile)"
-# every compose whose image default is the engine's (GLM's 9 and DeepSeek's), each repointed
-m_composes="$(cd "$d" && command grep -l 'STRATA_MAYA_IMAGE:-' models/*/strata-maya/compose/*/*/*.yml)"
+# every live compose whose image default is the engine's (GLM's, DeepSeek-1214's, ...), each repointed
+m_composes="$(bumped_composes "$d" strata-maya STRATA_MAYA_IMAGE)"
 [[ "$(wc -l <<<"$m_composes")" -ge 10 ]] || fail "maya: expected the GLM and DeepSeek composes, found: $m_composes"
 for c in $m_composes; do
   command grep -q "STRATA_MAYA_IMAGE:-ghcr.io/noonghunna/strata-maya-club3090@$DIGEST}" "$d/$c" || fail "maya: $c not repointed"
