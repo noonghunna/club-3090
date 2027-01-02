@@ -230,6 +230,16 @@ d="$(decide_pair 0,3)" || fail "two bridged cards of four: the script stopped th
 assert_contains "$d" "STATE v=1 transport=nvlink"
 d="$(decide_pair 0,1)" || fail "two unbridged cards of four: the script stopped the boot"
 assert_contains "$d" "STATE v=1 transport=off"
+# ...and the report must not call that bridge idle: NVLINK_MODE=force_on is no remedy for cards it doesn't join.
+verdict_of() { p2p_verdict 4 "$(p2p_run_capability nvlink <<<"$1")" "$(p2p_classify_engagement <<<"$1")"; }
+v="$(verdict_of "$d")"; assert_contains "$v" "not between the two cards this container uses"
+[[ "$v" != *"the bridge is idle"* ]] || fail "unbridged pair on a bridged rig: reported as an idle bridge"
+v="$(verdict_of "$(decide_pair 0,3)")"; assert_contains "$v" "✓ interconnect: NVLink engaged"
+mk_smi "$L4" "$TOPO_NV4_HIS" ' \tGPU0\tGPU1\tGPU2\tGPU3\nGPU0\tX\tOK\tOK\tOK\nGPU1\tOK\tX\tOK\tOK\nGPU2\tOK\tOK\tX\tOK\nGPU3\tOK\tOK\tOK\tX\n'
+v="$(verdict_of "$(decide_pair 0,1)")"; assert_contains "$v" "✓ interconnect: PCIe P2P engaged"
+# a bridge the container's own detection missed stays a warning
+v="$(verdict_of '[nvlink] STATE v=1 transport=off kernel=off cause=transport_off verified=n-a gate=none mode=auto world=2 bridge=none')"
+assert_contains "$v" "the bridge is idle"
 mk_smi_slow "$L2" "$TOPO_PHB" "$P2P_CNS"
 PATH="$TMP:$PATH" bash -o pipefail -c 'source scripts/lib/p2p-state.sh; p2p_reports_cns' \
   || fail "pipefail: CNS in topo -p2p -> p2p_reports_cns true"

@@ -675,7 +675,9 @@ launch_nvlink_active() {
   fi
   (
     # shellcheck source=detect_nvlink.sh
-    source "${ROOT_DIR}/scripts/detect_nvlink.sh" >/dev/null 2>&1 || true
+    # Two cards are selected (checked above): ask about those two, not the rig's first two.
+    CUDA_VISIBLE_DEVICES="$(IFS=','; echo "${CARD_INDICES[*]}")"
+    source "${ROOT_DIR}/scripts/detect_nvlink.sh" --tensor-parallel-size 2 >/dev/null 2>&1 || true
     # ⚠️ The TRANSPORT, not _NVLINK_ENABLED — that name now carries the custom
     # all-reduce decision (#1332), so reading it here would report "no fast
     # interconnect" on a perfectly good peer path whenever the operator has

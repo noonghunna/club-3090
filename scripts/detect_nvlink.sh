@@ -267,7 +267,7 @@ case "$NVLINK_MODE" in
           if [[ "$_PAIR_LINK" =~ ^NV[0-9]+$ ]]; then
             echo "[nvlink] $GPU_COUNT GPUs detected, two used — NVLink ($_PAIR_LINK) between those two — enabling NVLink mode"
           elif [ -n "$_PAIR_LINK" ]; then
-            _NVLINK_FOUND=0   # the bridge joins cards this run doesn't use
+            _NVLINK_FOUND=0; _BRIDGE_ELSEWHERE=1   # the bridge joins cards this run doesn't use
             if _pcie_p2p_available; then
               _P2P_LEVEL="${NCCL_P2P_LEVEL:-PHB}"
               echo "[nvlink] $GPU_COUNT GPUs detected, two used — no NVLink between those two ($_PAIR_LINK), but nvidia-smi reports P2P=OK — auto-enabling PCIe P2P (NCCL_P2P_LEVEL=$_P2P_LEVEL, $(_ar_claim))"
@@ -468,6 +468,8 @@ fi
 #   verified  = yes | no | n-a               did the driver confirm peer access
 #   mode      = the resolved NVLINK_MODE
 #   world     = TP width from the entrypoint argv
+#   bridge    = used | elsewhere | none      NVLink between this run's cards, or only between
+#                                            others the container sees (then force_on is no remedy)
 _state_kernel=off; _state_cause=transport_off
 [ "${_CUSTOM_AR_ENABLED:-0}" = "1" ] && { _state_kernel=on; _state_cause=none; }
 # Only when the transport is actually up: on a transport-off boot the kernel is
@@ -508,8 +510,10 @@ if [ "${_WORLD:-1}" -gt 2 ] \
    && { [ "${_state_transport}" = "pcie_p2p" ] || [ "${_NVLINK_PARTIAL:-0}" = "1" ]; }; then
   _state_gate=expected_veto
 fi
-echo "[nvlink] STATE v=1 transport=${_state_transport} kernel=${_state_kernel} cause=${_state_cause} verified=${_state_verified} gate=${_state_gate} mode=${NVLINK_MODE} world=${_WORLD}"
-unset _state_kernel _state_cause _state_transport _state_verified _state_gate
+_state_bridge=none
+if [ "${_BRIDGE_ELSEWHERE:-0}" = "1" ]; then _state_bridge=elsewhere; elif [ "${_NVLINK_FOUND:-0}" = "1" ]; then _state_bridge=used; fi
+echo "[nvlink] STATE v=1 transport=${_state_transport} kernel=${_state_kernel} cause=${_state_cause} verified=${_state_verified} gate=${_state_gate} mode=${NVLINK_MODE} world=${_WORLD} bridge=${_state_bridge}"
+unset _state_bridge _BRIDGE_ELSEWHERE _state_kernel _state_cause _state_transport _state_verified _state_gate
 
 
 unset -f _pcie_p2p_available _ar_claim _nvlink_full_mesh _run_pair_link _bar1_undersized _world_size 2>/dev/null || true   # don't leak the probes into the sourcing shell
