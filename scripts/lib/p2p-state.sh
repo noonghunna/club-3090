@@ -374,6 +374,19 @@ p2p_classify_engagement() {
   echo unknown
 }
 
+# The capability that applies to the run in the log: p2p_run_capability <host capability>, log on stdin.
+# A host whose bridge joins other cards than this run's is not "an idle bridge": the run has PCIe P2P
+# between its cards or nothing. detect_nvlink.sh says so in its STATE line (bridge=elsewhere).
+p2p_run_capability() {
+  local state
+  state="$(awk 'index($0, "[nvlink] STATE v=1 ") { s = $0 } END { print s }')"
+  case "$1:$state" in
+    nvlink:*" transport=off "*" bridge=elsewhere"*) echo nvlink_elsewhere ;;
+    nvlink:*" bridge=elsewhere"*)                   echo pcie_p2p ;;
+    *)                                              echo "$1" ;;
+  esac
+}
+
 # Pure verdict matrix: p2p_verdict <gpu_count> <capability> <engagement> [engine_kind].
 # Prints zero or one line; silent cases print nothing (exit 0 always). engine_kind is the
 # resolver's answer (scripts/lib/engine-kind.sh) when the caller has it; empty keeps the old matrix.
@@ -431,6 +444,8 @@ p2p_verdict() {
       echo "✓ interconnect: PCIe P2P engaged via NCCL peer transfers. The engine auto-disabled its custom all-reduce kernel — expected at >2 PCIe-only GPUs (the vLLM/SGLang gate checks NVLink, not peer access; #786), NOT a misconfiguration. P2P is still active on the NCCL path." ;;
     nvlink:nccl_only_gated)
       echo "✓ interconnect: P2P engaged via NCCL peer transfers, but the engine disabled its custom all-reduce — the NVLink mesh is not fully connected across all GPUs (vLLM/SGLang require full 1-hop connectivity at world>2). Peer transfers remain active." ;;
+    nvlink_elsewhere:*)
+      echo "ℹ interconnect: this rig has an NVLink bridge, but not between the two cards this container uses, and the driver grants no PCIe P2P between them: they talk through host memory. Pick the bridged pair for a two-card slug (nvidia-smi topo -m shows it as NV#; launch.sh --gpus 0,3 for example). NVLINK_MODE=force_on doesn't help here." ;;
     nvlink:*)
       echo "⚠ interconnect WARN: an NVLink bridge is present on this host but the serving container ${state} — the bridge is idle. On modern vLLM the NVLink win is workload-shaped: small on decode (~3-5%) but large on prefill / long-context (+35-49%) (BENCHMARKS #698; the ~15% #77 figure was the older v7.72.2 image). Boot via launch.sh/switch.sh (auto-detects) or set NVLINK_MODE=force_on; if auto-detect misses on your rig, please file it. Full guide: docs/PCIE_P2P.md" ;;
     pcie_p2p:*)

@@ -2745,7 +2745,7 @@ bench_interconnect_block() {
   echo "  layer 3  engine custom-AR : ${l3}"
 
   # ---- the cross-referenced verdict (same matrix report.sh renders) ---------
-  verdict="$(p2p_verdict "$ngpu" "$cap" \
+  verdict="$(p2p_verdict "$ngpu" "$(printf '%s\n' "$eng_text" | p2p_run_capability "$cap" 2>/dev/null || echo "$cap")" \
     "$(printf '%s\n%s' "$eng_text" "$nccl_line" | p2p_classify_engagement 2>/dev/null || echo unknown)" "${ENGINE_KIND:-}" 2>/dev/null || true)"
   [[ -n "$verdict" ]] && echo "  verdict  : ${verdict}"
   return 0

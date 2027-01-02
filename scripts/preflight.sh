@@ -123,7 +123,7 @@ preflight_gpu() {
         if [[ "${NVLINK_MODE:-auto}" == "force_off" ]]; then
           echo "[preflight] p2p:     NVLink bridge detected but NVLINK_MODE=force_off — the bridge will sit idle this boot (~15% decode, BENCHMARKS #77)"
         else
-          echo "[preflight] p2p:     NVLink bridge detected — launcher auto-engages it (NVLINK_MODE=${NVLINK_MODE:-auto})"
+          echo "[preflight] p2p:     NVLink bridge detected — launcher auto-engages it between the cards it joins (NVLINK_MODE=${NVLINK_MODE:-auto})"
         fi ;;
       pcie_p2p)
         echo "[preflight] p2p:     driver reports PCIe P2P available — launcher auto-engages it (patched-driver path, NVLINK_MODE=${NVLINK_MODE:-auto}; docs/PCIE_P2P.md)" ;;

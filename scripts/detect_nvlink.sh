@@ -19,6 +19,10 @@
 #                aikitoria) on a P2P-capable layout (shared root complex / switch). Neither
 #                => P2P off. NOTE: stock GeForce drivers software-disable P2P (report CNS),
 #                so it stays off there. The PHB level doesn't reach between sockets (topo SYS).
+#                Three or more cards where NVLink joins only some (3090 bridges join two): the
+#                other pairs use PCIe P2P too when the driver grants it on every pair (level PHB,
+#                or your own NCCL_P2P_LEVEL); without the grant, P2P runs over the bridges only.
+#                A two-card run there is decided by the two cards it uses, like a two-card rig.
 #   force_on   — assert NVLink present (NCCL_P2P_LEVEL=NVL).
 #   force_off  — no P2P at all (NCCL_P2P_DISABLE=1).
 #   pcie_p2p   — FORCE the PCIe P2P config on (NCCL_P2P_LEVEL=PHB or your own,
@@ -114,10 +118,10 @@ _ar_claim() {
     # kernel is off. (The classifier also sees vLLM's own disable_custom_all_reduce=True
     # and that check runs first, but the boot trail must not say the opposite either.)
     printf 'custom all-reduce OFF by operator request (DISABLE_CUSTOM_ALL_REDUCE=1; peer transport stays up — #922/#1332)'
-  elif [ "${_WORLD:-1}" -gt 2 ] && [ "${_P2P_LEVEL:-NVL}" != "NVL" ]; then
-    printf 'custom all-reduce engine-gated (vLLM disables its custom kernel at >2 PCIe-only GPUs — P2P runs via NCCL; #786)'
   elif [ "${_WORLD:-1}" -gt 2 ] && [ "${_NVLINK_PARTIAL:-0}" -eq 1 ]; then
     printf 'custom all-reduce engine-gated (NVLink mesh not fully connected — pairwise bridges; vLLM requires full 1-hop connectivity at world>2, so its kernel is off and NVLink/P2P runs via NCCL; #786)'
+  elif [ "${_WORLD:-1}" -gt 2 ] && [ "${_P2P_LEVEL:-NVL}" != "NVL" ]; then
+    printf 'custom all-reduce engine-gated (vLLM disables its custom kernel at >2 PCIe-only GPUs — P2P runs via NCCL; #786)'
   else
     printf 'custom all-reduce ON'
   fi
@@ -136,6 +140,30 @@ _nvlink_full_mesh() {
     }
     END { exit (rows > 0 && !partial) ? 0 : 1 }
   '
+}
+
+# The link between the two cards a two-card run uses, as `topo -m` prints it (NV4, PHB, ...);
+# empty when it can't be told. Those are the first two in CUDA_VISIBLE_DEVICES (indices, or the
+# UUIDs launch.sh --gpus writes), else cards 0 and 1. nvidia-smi ignores that variable, and our
+# composes show a container every card, so its first two rows can be cards this run never touches.
+# Output is captured, then matched, for the reason given at _TOPO_M below (#1574).
+_run_pair_link() {   # $1 = the `topo -m` matrix
+  local entry idx gpus pair=() IFS=','
+  gpus="$(nvidia-smi -L 2>/dev/null)" || true
+  for entry in ${CUDA_VISIBLE_DEVICES:-0,1}; do
+    entry="${entry//[[:space:]]/}"
+    case "$entry" in
+      "")        continue ;;
+      *[!0-9]*)  idx="$(awk -v u="UUID: $entry" 'index($0, u) && !n++ { sub(":", "", $2); print $2 }' <<<"$gpus")" ;;
+      *)         idx="$entry" ;;
+    esac
+    [ -n "$idx" ] || return 0
+    pair+=("$idx")
+    [ "${#pair[@]}" -lt 2 ] || break
+  done
+  [ "${#pair[@]}" -eq 2 ] || return 0
+  # the row with the self-X: the header row has none
+  awk -v a="${pair[0]}" -v b="${pair[1]}" '$1 == "GPU" a && $(a + 2) == "X" { print $(b + 2) }' <<<"$1"
 }
 
 # True (0) when nvidia-smi reports working P2P between ALL GPU pairs — e.g. a patched
@@ -233,7 +261,30 @@ case "$NVLINK_MODE" in
           echo "[nvlink] $GPU_COUNT GPUs detected — NVLink full mesh, enabling NVLink mode"
         else
           _NVLINK_PARTIAL=1
-          echo "[nvlink] $GPU_COUNT GPUs detected — NVLink found on GPU pairs but the mesh is NOT fully connected (pairwise bridges, e.g. 2 bridges on 4 cards) — enabling NVLink mode; NCCL uses NVLink per bridged pair"
+          # A two-card run is decided by ITS two cards, like a two-card rig.
+          _PAIR_LINK=""
+          if [ "${_WORLD:-1}" -eq 2 ]; then _PAIR_LINK="$(_run_pair_link "$_TOPO_M")"; fi
+          if [[ "$_PAIR_LINK" =~ ^NV[0-9]+$ ]]; then
+            echo "[nvlink] $GPU_COUNT GPUs detected, two used — NVLink ($_PAIR_LINK) between those two — enabling NVLink mode"
+          elif [ -n "$_PAIR_LINK" ]; then
+            _NVLINK_FOUND=0; _BRIDGE_ELSEWHERE=1   # the bridge joins cards this run doesn't use
+            if _pcie_p2p_available; then
+              _P2P_LEVEL="${NCCL_P2P_LEVEL:-PHB}"
+              echo "[nvlink] $GPU_COUNT GPUs detected, two used — no NVLink between those two ($_PAIR_LINK), but nvidia-smi reports P2P=OK — auto-enabling PCIe P2P (NCCL_P2P_LEVEL=$_P2P_LEVEL, $(_ar_claim))"
+            else
+              _NVLINK_ENABLED=0
+              echo "[nvlink] $GPU_COUNT GPUs detected, two used — no NVLink between those two ($_PAIR_LINK), no P2P — using PCIe mode"
+            fi
+          elif _pcie_p2p_available; then
+            # NCCL_P2P_LEVEL=NVL means "P2P over NVLink only": on its own it sends every
+            # unbridged pair through host memory, even on a driver that grants PCIe P2P there.
+            # PHB allows both; NCCL still takes NVLink wherever a pair has it.
+            _P2P_LEVEL="${NCCL_P2P_LEVEL:-PHB}"
+            echo "[nvlink] $GPU_COUNT GPUs detected — NVLink found on GPU pairs but the mesh is NOT fully connected (pairwise bridges, e.g. 2 bridges on 4 cards); nvidia-smi reports P2P=OK on every pair — NCCL uses NVLink per bridged pair and PCIe P2P between the others (NCCL_P2P_LEVEL=$_P2P_LEVEL)"
+          else
+            echo "[nvlink] $GPU_COUNT GPUs detected — NVLink found on GPU pairs but the mesh is NOT fully connected (pairwise bridges, e.g. 2 bridges on 4 cards) — enabling NVLink mode; NCCL uses NVLink per bridged pair"
+          fi
+          unset _PAIR_LINK
         fi
       elif _pcie_p2p_available; then
         _NVLINK_ENABLED=1; _P2P_LEVEL="${NCCL_P2P_LEVEL:-PHB}"
@@ -417,6 +468,8 @@ fi
 #   verified  = yes | no | n-a               did the driver confirm peer access
 #   mode      = the resolved NVLINK_MODE
 #   world     = TP width from the entrypoint argv
+#   bridge    = used | elsewhere | none      NVLink between this run's cards, or only between
+#                                            others the container sees (then force_on is no remedy)
 _state_kernel=off; _state_cause=transport_off
 [ "${_CUSTOM_AR_ENABLED:-0}" = "1" ] && { _state_kernel=on; _state_cause=none; }
 # Only when the transport is actually up: on a transport-off boot the kernel is
@@ -457,8 +510,10 @@ if [ "${_WORLD:-1}" -gt 2 ] \
    && { [ "${_state_transport}" = "pcie_p2p" ] || [ "${_NVLINK_PARTIAL:-0}" = "1" ]; }; then
   _state_gate=expected_veto
 fi
-echo "[nvlink] STATE v=1 transport=${_state_transport} kernel=${_state_kernel} cause=${_state_cause} verified=${_state_verified} gate=${_state_gate} mode=${NVLINK_MODE} world=${_WORLD}"
-unset _state_kernel _state_cause _state_transport _state_verified _state_gate
+_state_bridge=none
+if [ "${_BRIDGE_ELSEWHERE:-0}" = "1" ]; then _state_bridge=elsewhere; elif [ "${_NVLINK_FOUND:-0}" = "1" ]; then _state_bridge=used; fi
+echo "[nvlink] STATE v=1 transport=${_state_transport} kernel=${_state_kernel} cause=${_state_cause} verified=${_state_verified} gate=${_state_gate} mode=${NVLINK_MODE} world=${_WORLD} bridge=${_state_bridge}"
+unset _state_bridge _BRIDGE_ELSEWHERE _state_kernel _state_cause _state_transport _state_verified _state_gate
 
 
-unset -f _pcie_p2p_available _ar_claim _nvlink_full_mesh _bar1_undersized _world_size 2>/dev/null || true   # don't leak the probes into the sourcing shell
+unset -f _pcie_p2p_available _ar_claim _nvlink_full_mesh _run_pair_link _bar1_undersized _world_size 2>/dev/null || true   # don't leak the probes into the sourcing shell

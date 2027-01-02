@@ -222,8 +222,30 @@ mk_smi_slow "$L4" "$TOPO_NV4_HIS" "$P2P_GNS4"
 r="$(PATH="$TMP:$PATH" bash -o pipefail -c 'source scripts/lib/p2p-state.sh; p2p_host_capability')"
 [[ "$r" == "nvlink" ]] || fail "pipefail: bridged 4-GPU rig -> nvlink (got $r)"
 # detect_nvlink.sh is sourced host-side by launch.sh, which runs under pipefail.
-d="$(PATH="$TMP:$PATH" NVLINK_MODE=auto bash -o pipefail scripts/detect_nvlink.sh -- --tensor-parallel-size 2 2>/dev/null || true)"
+d="$(PATH="$TMP:$PATH" NVLINK_MODE=auto bash -o pipefail scripts/detect_nvlink.sh -- --tensor-parallel-size 4 2>/dev/null || true)"
 assert_contains "$d" "NVLink found on GPU pairs"
+# A two-card run there goes by its own two cards, under `set -e` too: 0 and 3 are bridged, 0 and 1 are not.
+decide_pair() { PATH="$TMP:$PATH" NVLINK_MODE=auto CUDA_VISIBLE_DEVICES="$1" bash -euo pipefail scripts/detect_nvlink.sh -- --tensor-parallel-size 2 2>/dev/null; }
+d="$(decide_pair 0,3)" || fail "two bridged cards of four: the script stopped the boot"
+assert_contains "$d" "STATE v=1 transport=nvlink"
+d="$(decide_pair 0,1)" || fail "two unbridged cards of four: the script stopped the boot"
+assert_contains "$d" "STATE v=1 transport=off"
+# ...and the report must not call that bridge idle: NVLINK_MODE=force_on is no remedy for cards it doesn't join.
+verdict_of() { p2p_verdict 4 "$(p2p_run_capability nvlink <<<"$1")" "$(p2p_classify_engagement <<<"$1")"; }
+v="$(verdict_of "$d")"; assert_contains "$v" "not between the two cards this container uses"
+[[ "$v" != *"the bridge is idle"* ]] || fail "unbridged pair on a bridged rig: reported as an idle bridge"
+v="$(verdict_of "$(decide_pair 0,3)")"; assert_contains "$v" "✓ interconnect: NVLink engaged"
+mk_smi "$L4" "$TOPO_NV4_HIS" ' \tGPU0\tGPU1\tGPU2\tGPU3\nGPU0\tX\tOK\tOK\tOK\nGPU1\tOK\tX\tOK\tOK\nGPU2\tOK\tOK\tX\tOK\nGPU3\tOK\tOK\tOK\tX\n'
+v="$(verdict_of "$(decide_pair 0,1)")"; assert_contains "$v" "✓ interconnect: PCIe P2P engaged"
+# launch.sh asks about the two selected cards, not the rig's first two
+mk_smi "$L4" "$TOPO_NV4_HIS" "$P2P_GNS4"
+launcher_says() { (ROOT_DIR="$PWD"; CARD_INDICES=($1); NVLINK_MODE=auto; export PATH="$TMP:$PATH"
+                   eval "$(sed -n '/^launch_nvlink_active() {/,/^}/p' scripts/launch.sh)"; launch_nvlink_active); }
+[[ "$(launcher_says "0 3")/$(launcher_says "1 2")/$(launcher_says "0 1")" == "1/1/0" ]] \
+  || fail "launch_nvlink_active: bridged 0,3 and 1,2 -> 1, unbridged 0,1 -> 0 (got $(launcher_says "0 3")/$(launcher_says "1 2")/$(launcher_says "0 1"))"
+# a bridge the container's own detection missed stays a warning
+v="$(verdict_of '[nvlink] STATE v=1 transport=off kernel=off cause=transport_off verified=n-a gate=none mode=auto world=2 bridge=none')"
+assert_contains "$v" "the bridge is idle"
 mk_smi_slow "$L2" "$TOPO_PHB" "$P2P_CNS"
 PATH="$TMP:$PATH" bash -o pipefail -c 'source scripts/lib/p2p-state.sh; p2p_reports_cns' \
   || fail "pipefail: CNS in topo -p2p -> p2p_reports_cns true"

@@ -1377,7 +1377,8 @@ else
       echo
       echo "**Interconnect verdict:** ℹ driver P2P capability is reported above; QEngine runs its own collectives (no NCCL/custom all-reduce), so the shared engagement verdict is not applicable. Its own transport is the line above."
     else
-      _p2p_verdict_line="$(p2p_verdict "$(p2p_gpu_count)" "$(p2p_host_capability)" \
+      _p2p_verdict_line="$(p2p_verdict "$(p2p_gpu_count)" \
+        "$(printf '%s\n' "$_p2p_class_stream" | p2p_run_capability "$(p2p_host_capability)")" \
         "$(printf '%s\n%s' "$_p2p_class_stream" "$p2p_env" | p2p_classify_engagement)" "${ENGINE_KIND:-}")"
       [[ -n "$_p2p_verdict_line" ]] && { echo; echo "**Interconnect verdict:** ${_p2p_verdict_line}"; }
     fi
