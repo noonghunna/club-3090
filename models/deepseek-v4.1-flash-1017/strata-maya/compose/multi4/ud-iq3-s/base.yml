@@ -13,28 +13,11 @@
 #   Vision:    no (the image never fetches DeepSeek's vision tower: --vision off)
 #   Max ctx:   65536
 #   Genesis:   N/A — Genesis is Qwen3-Next-specific
-#   Status:    🐣 Incubating
-#   Caveats:   Not gate-passing yet: one request at a time, and NOT BOOTED on the reference
-#              rig yet (four cards since 2026-12-19: open work); its numbers come from
-#              community reports
-#              (numbers-from-your-rig). The dual slug's measurements and 8-pack are in its header (same weights,
-#              same engine). ⚠️ Host RAM: Maya copies the CPU lane's experts into RAM only when they all fit with
-#              8 GiB to spare beside 8 GiB for the system (--mmap-experts auto; DS4_RAM_MARGIN_GB and MMAP_EXPERTS as
-#              on the dual slug), and otherwise reads them in place from the files through the page cache, much
-#              slower. Four cards hold more experts in VRAM than two, so the lane to copy is smaller than the
-#              dual's 219 GB; by how much is not measured. The Engram tables stay on the disk either way (read a
-#              row at a time). The FIRST start SHA-256-checks the 8 files (~424 GB) and builds Maya's pack on the
-#              data volume (an index, no weights copied), in the same ud-iq3-s folder as the dual slug; later starts
-#              skip both. Tensor parallel: MAYA_TP=4 alone does NOT form a group with this quant. Its experts'
-#              256-value blocks don't split DeepSeek's FFN width (2304) into four whole parts, so the engine logs
-#              "tensor parallel 4 -> 1" and runs this same layer split. MAYA_TP=4 MAYA_DS4_TP_GGUF_UNEVEN=1 forms a
-#              four-wide group (whole blocks, 2-3 a member), the shape measured for Maya-XS and ISTA on four RTX 5080s
-#              (#2047, #2054), not with this quant. Maya's own notes (tools/calibrate_ds4_tp.py, #502) put the
-#              layer split on 2x RTX 3090 at ~22% more experts in VRAM and 1.55x the prompt reading of tensor
-#              parallel, its decode 5-8% lower; Maya's ./maya.sh --calibrate tries both on your PC. Thinking: on by
-#              default (effort high, Maya's own for DeepSeek); a request's enable_thinking false or reasoning_effort
-#              none answers in DeepSeek's chat mode. Host needs NVIDIA driver >= 580 (CUDA 13) and an AVX2 CPU;
-#              x86-64 only.
+#   Status:    🗑️ Deprecated
+#   Caveats:   Superseded by strata-maya/deepseek41-flash-1214-multi4-maya-m, the largest quant in the catalog for
+#              DeepSeek-V4.1-Flash-1214, the model's December update (Maya-M, IQ3_XXS and IQ2_XXS experts, ~110 GB
+#              of host RAM). The two models' quality was not compared here. It still starts with switch.sh --force.
+#              Measurements: BENCHMARKS.md and docs/engines/STRATA_MAYA.md.
 # CPU-Offload-Host-RAM-GB: 229
 #   ⤷ NOT MEASURED (never booted here): the dual slug's 229 GB is the upper bound, as four cards keep more
 #     experts in VRAM and leave a smaller CPU lane to copy into RAM. Maya sizes that copy from FREE memory at

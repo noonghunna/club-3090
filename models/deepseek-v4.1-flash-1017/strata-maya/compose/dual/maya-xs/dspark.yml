@@ -26,42 +26,11 @@
 #              on the reference rig (no weights). It was 65536 for a day (2026-11-16, #2075), on a reading that
 #              compared runs at different margins
 #   Genesis:   N/A — Genesis is Qwen3-Next-specific
-#   Status:    🐣 Incubating
-#   Caveats:   Not promoted yet: measured on one community rig (#1989), and its v1.1.56 run lost the engine
-#              twice (below). One request at a time. That rig has run bench, verify-full, verify-stress,
-#              soak-continuous (PASS) and the 8-pack on both legs (BENCHMARKS.md).
-#              This is the DeepSeek-V4.1-Flash quant for a ~92 GB host: Maya's manifest
-#              (tools/ds4/download_gguf.json, maya/quants/Maya-XS) says 121 GB of VRAM + RAM hold it, its drafter
-#              included, so on two 24 GB cards the CPU lane's share is ~75-80 GB — under this rig's 91.9 GiB, but
-#              not by much. Maya pins the CPU experts in RAM only when they fit with DS4_RAM_MARGIN_GB (Maya's 8)
-#              to spare (--mmap-experts auto); a host that falls short reads them in place from the files through
-#              the page cache instead. ⚠️ This rig's 92 GB boot landed in that second mode: the engine read 85.0 GB
-#              free against the 74.1 GB it prices that choice with — its own line is "the most-routed 74.1 GB read
-#              ahead", a read-ahead set, not the whole lane: the 10,427 experts on it together are the 74.5 GB the
-#              measured note below and the registry quote. It left every one of them in place in the files,
-#              nothing pinned. DS4_RAM_MARGIN_GB is the knob that decides which mode a host gets;
-#              MMAP_EXPERTS=on / off picks it directly (#2042).
-#              What the mode costs on this rig (#1989, one boot each, v1.1.56 / v1.1.57): in place, 45.6 /
-#              40.8 tok/s narrative decode, 54.7 code, 1,034 / 1,105 prefill at 10K; DS4_RAM_MARGIN_GB=0 pinned the
-#              whole CPU lane (10,416 experts, 74.7 GB, ~34 s at boot) and gave 52.0 / 60.4 decode but 907 prefill,
-#              with 8.1 GiB left to the host. So 0 is the faster interactive setting on a ~92 GB host that runs
-#              nothing else, at a prefill cost; the default stays Maya's 8 until the pinned arm has a second boot
-#              and a continuous soak. (The UD-IQ3_S slug's 7x slower prompt reads on a near-miss host came from
-#              another quant's logit-dump path; on this quant the in-place mode read prompts faster at 10K.)
-#              ⚠️ In place on a 92 GiB host, once (v1.1.56, a host 38.5 h up): the kernel's global OOM killer took
-#              maya-ds4 (77.1 GiB of it file-backed) and, 20 minutes later, 14 more processes, the restarted
-#              engine and the gateway among them. Not seen since on a fresh host boot, in place or pinned. The
-#              same run's other death was a segfault (-11) reading a 247-token prompt, with no OOM record near it.
-#              Stop whatever else holds RAM before booting. The 161.3 GB Engram tables stay on the disk either way
-#              (read a few rows a token, ~0.3 MB a token) — a fast NVMe is part of the design.
-#              The FIRST start SHA-256-checks the 7 files (278 GB of model and tables plus 4.25 GB of drafter) and
-#              builds Maya's pack on the data volume (an index, no weights copied); later starts skip both.
-#              Quality vs the sibling quants: Maya's card gives Maya-XS 87.5% the same top token as the original and
-#              +8.7% next-token loss, against Maya-S's 92.6% / +3.2%; UD-IQ3_S measured 4.56 perplexity and ISTA's
-#              IQ2_XXS 4.97 on one 4,096-token sequence (2026-11-02), Maya-XS not run through that comparison.
-#              Thinking: on by default (effort high, Maya's own for DeepSeek); a request's enable_thinking false or
-#              reasoning_effort none answers in DeepSeek's chat mode.
-#              Host needs NVIDIA driver >= 580 (CUDA 13) and an AVX2 CPU; x86-64 only.
+#   Status:    🗑️ Deprecated
+#   Caveats:   Superseded by strata-maya/deepseek41-flash-1214-dual-maya-xs, the same Maya-XS recipe for
+#              DeepSeek-V4.1-Flash-1214, the model's December update (~92 GB of host RAM against ~80 here). The two
+#              models' quality was not compared here. It still starts with switch.sh --force. Measurements:
+#              BENCHMARKS.md and docs/engines/STRATA_MAYA.md.
 #   Quality:   toolcall-15 13/15 (87%) · instructfollow-15 15/15 (100%) · structoutput-15 14/15 (93%) · dataextract-15 11/15 (73%) · reasonmath-15 15/15 (100%) · bugfind-15 15/15 (100%) · hermesagent-20 15/20 (75%) · cli-40 32/40 (80%) (--full, thinking ON, sampling=server, validity=valid, packs tc1.0.1·if2.0.0·so2.1.0·de1.2.0·rm1.1.0·bf1.0.1·hm1.0.0·cli1.0.2, 2026-11-09)
 #              Total 130/150 pass@1, 137/150 pass@3, 7 flaky, 1 runaway (cli-40 CLI-33, token_limit). v1.1.56
 #              image on its own boot through switch.sh, REASONING_EFFORT=low (the slug's default is high), the

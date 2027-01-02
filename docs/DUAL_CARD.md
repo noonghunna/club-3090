@@ -37,10 +37,6 @@ detected at boot, so you don't choose a compose for it.
 |  | `llamacpp/deepseek-flash-dual-iq2` | 🧪 experimental | 204800 | [dual/unsloth-iq2-xxs/offload.yml](../models/deepseek-v4-flash-0731/llama-cpp/compose/dual/unsloth-iq2-xxs/offload.yml) | [#909](https://github.com/noonghunna/club-3090/discussions/909) | host RAM ≥ 86 GB |
 |  | `llamacpp/deepseek-flash-dual-q8` | 🧪 experimental | 204800 | [dual/unsloth-q8-kxl/offload.yml](../models/deepseek-v4-flash-0731/llama-cpp/compose/dual/unsloth-q8-kxl/offload.yml) | [#909](https://github.com/noonghunna/club-3090/discussions/909) | host RAM ≥ 146 GB |
 | **DeepSeek-V4-Flash-Vision-Exp (deepseek4 MoE)** | `llamacpp-club3090/deepseek-flash-vision-dual-q8-moecache` | 🧪 experimental | 204800 | [dual/unsloth-ud-q8kxl/moecache.yml](../models/deepseek-v4-flash-vision-exp/llamacpp-club3090/compose/dual/unsloth-ud-q8kxl/moecache.yml) | — | host RAM ≥ 156 GB |
-| **DeepSeek-V4.1-Flash-1017 (MoE with Engram tables)** | `strata-maya/deepseek41-flash-dual-ista-iq2-xxs` | 🐣 incubating | 262144 | [dual/ista-iq2-xxs/dspark.yml](../models/deepseek-v4.1-flash-1017/strata-maya/compose/dual/ista-iq2-xxs/dspark.yml) | [#1700](https://github.com/noonghunna/club-3090/discussions/1700) | host RAM ≥ 106 GB |
-|  | `strata-maya/deepseek41-flash-dual-maya-s` | 🐣 incubating | 65536 | [dual/maya-s/dspark.yml](../models/deepseek-v4.1-flash-1017/strata-maya/compose/dual/maya-s/dspark.yml) | [#1700](https://github.com/noonghunna/club-3090/discussions/1700) | host RAM ≥ 190 GB |
-|  | `strata-maya/deepseek41-flash-dual-maya-xs` | 🐣 incubating | 262144 | [dual/maya-xs/dspark.yml](../models/deepseek-v4.1-flash-1017/strata-maya/compose/dual/maya-xs/dspark.yml) | [#1700](https://github.com/noonghunna/club-3090/discussions/1700) | host RAM ≥ 80 GB |
-|  | `strata-maya/deepseek41-flash-dual-ud-iq3-s` | 🐣 incubating | 65536 | [dual/ud-iq3-s/base.yml](../models/deepseek-v4.1-flash-1017/strata-maya/compose/dual/ud-iq3-s/base.yml) | [#1700](https://github.com/noonghunna/club-3090/discussions/1700) | host RAM ≥ 229 GB |
 | **DeepSeek-V4.1-Flash-1214 (MoE with Engram tables, vision)** | `strata-maya/deepseek41-flash-1214-dual-maya-m` | 🐣 incubating | 262144 | [dual/maya-m/dspark.yml](../models/deepseek-v4.1-flash-1214/strata-maya/compose/dual/maya-m/dspark.yml) | [#1700](https://github.com/noonghunna/club-3090/discussions/1700) | host RAM ≥ 149 GB |
 |  | `strata-maya/deepseek41-flash-1214-dual-maya-s` | 🐣 incubating | 262144 | [dual/maya-s/dspark.yml](../models/deepseek-v4.1-flash-1214/strata-maya/compose/dual/maya-s/dspark.yml) | [#1700](https://github.com/noonghunna/club-3090/discussions/1700) | host RAM ≥ 126 GB |
 |  | `strata-maya/deepseek41-flash-1214-dual-maya-xs` | 🐣 incubating | 262144 | [dual/maya-xs/dspark.yml](../models/deepseek-v4.1-flash-1214/strata-maya/compose/dual/maya-xs/dspark.yml) | [#1700](https://github.com/noonghunna/club-3090/discussions/1700) | host RAM ≥ 92 GB |
@@ -128,7 +124,7 @@ detected at boot, so you don't choose a compose for it.
 |  | `vllm/thinkingcap38-27b-dual-ultramax` | 🧪 experimental | 262144 | [dual/fp8/dflash2.yml](../models/thinkingcap-qwen3.8-27b/vllm/compose/dual/fp8/dflash2.yml) | [#1418](https://github.com/noonghunna/club-3090/discussions/1418) |  |
 | **thinkingcap-qwen4-35b-a3b** | `qengine/thinkingcap-qwen4-35b-a3b-dual` | 🐣 incubating | 262144 | [dual/autoround-int4-i8proj-fp8ple/mtp.yml](../models/thinkingcap-qwen4-35b-a3b/qengine/compose/dual/autoround-int4-i8proj-fp8ple/mtp.yml) | — | host RAM ≥ 30 GB |
 
-95 slugs. ⭐ = the config we recommend for this model on this many cards. Generated from the registry by `tools/docs/slug_tables.py`; don't edit by hand.
+91 slugs. ⭐ = the config we recommend for this model on this many cards. Generated from the registry by `tools/docs/slug_tables.py`; don't edit by hand.
 <!-- END GENERATED: slug-table dual -->
 
 ## Launch

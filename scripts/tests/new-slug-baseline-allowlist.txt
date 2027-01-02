@@ -81,10 +81,6 @@ sgl/thinkingcap38-27b-multi8-fast
 sgl/thinkingcap38-27b-multi8-max
 sgl/thinkingcap38-27b-multi8-superfast
 sgl/thinkingcap38-27b-multi8-supermax
-strata-maya/deepseek41-flash-dual-ista-iq2-xxs
-strata-maya/deepseek41-flash-dual-maya-xs
-strata-maya/deepseek41-flash-dual-ud-iq3-s
-strata-maya/deepseek41-flash-multi4-ud-iq3-s
 strata-maya/glm53-flash-dual-maya-l
 strata-maya/glm53-flash-dual-maya-m
 strata-maya/glm53-flash-dual-maya-s

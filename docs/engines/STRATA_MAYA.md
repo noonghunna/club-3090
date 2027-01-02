@@ -1,4 +1,4 @@
-# Project Maya — a Strata fork for GLM-5.3-Flash on one, two or four cards, DeepSeek-V4.1-Flash on two or four (its 1214 update on one, two or four), MiniMax-M3.1-Flash on one, two or four, Hy4-Flash on one to four (Hy4.1-Flash on one, two or four), Inkling-2-Mini and Qwen4-35B-A3B on one, and NemoChonk-Nano-95B-A7B on one, two or four
+# Project Maya — a Strata fork for GLM-5.3-Flash on one, two or four cards, DeepSeek-V4.1-Flash-1214 on one, two or four, MiniMax-M3.1-Flash on one, two or four, Hy4-Flash on one to four (Hy4.1-Flash on one, two or four), Inkling-2-Mini and Qwen4-35B-A3B on one, and NemoChonk-Nano-95B-A7B on one, two or four
 
 **Qwen4 engine:** Qwen4 engine by Peasant Smith / Project Maya - https://github.com/mw00/project-maya (`maya-qwen4moe`, in club-3090's image from Maya v1.2.5; the [licence](#licence) asks for this line)
 
@@ -104,13 +104,23 @@ Measurements, with dates and settings, are in each compose's header and in [BENC
 
 ## DeepSeek-V4.1-Flash (maya-ds4)
 
+> 🗑️ **The five 1017 slugs in this section are deprecated (2027-01-02).** DeepSeek's December update, 1214, replaces them: use the [1214 slugs](#deepseek-v41-flash-1214-maya-ds4-mayas-own-quants) below. The two models' quality was not compared here. The old slugs still start with `switch.sh --force`. This section stays for its measurements and for how `maya-ds4` works, which the 1214 slugs share.
+>
+> | Deprecated 1017 slug | Use instead |
+> |---|---|
+> | `strata-maya/deepseek41-flash-dual-ista-iq2-xxs` | `strata-maya/deepseek41-flash-1214-dual-maya-s`, or `strata-maya/deepseek41-flash-1214-dual-maya-xs` with less than ~126 GB of host RAM |
+> | `strata-maya/deepseek41-flash-dual-maya-xs` | `strata-maya/deepseek41-flash-1214-dual-maya-xs` |
+> | `strata-maya/deepseek41-flash-dual-maya-s` | `strata-maya/deepseek41-flash-1214-dual-maya-s` |
+> | `strata-maya/deepseek41-flash-dual-ud-iq3-s` | `strata-maya/deepseek41-flash-1214-dual-maya-m` |
+> | `strata-maya/deepseek41-flash-multi4-ud-iq3-s` | `strata-maya/deepseek41-flash-1214-multi4-maya-m` |
+
 Maya also runs DeepSeek-V4.1-Flash-1017 on a second engine of its own, `maya-ds4` (`src/ds4`): tensor parallel or a layer split, every CPU-side expert copied into RAM at load when it fits (`--mmap-experts auto`, no demand store), a DSpark drafter and the model's two Engram hash-table layers. From v1.1.27 it reads [ISTA-DASLab's GSQ-RCO GGUF](https://huggingface.co/ISTA-DASLab/DeepSeek-V4.1-Flash-1017-GSQ-RCO-GGUF), which no other engine in the catalog serves, and unsloth's GGUF quants, of which Maya's own setup lists [UD-IQ3_S](https://huggingface.co/unsloth/DeepSeek-V4.1-Flash-1017-GGUF) (`--ds4-quant gguf-iq3_s`). From v1.1.22 it lists its **own** two quants of it too — `--ds4-quant maya-s` and `maya-xs` ([peasantsmith/DeepSeek-V4.1-Flash-1017-Maya-GGUF](https://huggingface.co/peasantsmith/DeepSeek-V4.1-Flash-1017-Maya-GGUF)) — and Maya-XS is the one a ~92 GB host can hold.
 
 | Quant | Dual (2 cards) | Multi4 (4 cards) |
 |---|---|---|
 | **ISTA GSQ-RCO IQ2_XXS** (`ista-iq2-xxs`: experts IQ1_M / IQ2_XXS / IQ2_XS, dense Q5_K, 138.2 GB + the 110.6 GB IQ4_NL Engram file) | `strata-maya/deepseek41-flash-dual-ista-iq2-xxs` · 8047 | — |
 | **unsloth UD-IQ3_S** (`ud-iq3-s`: experts IQ2_S / IQ3_XXS / IQ3_S / Q3_K / MXFP4 by layer, dense Q8_0 / BF16, 8 shards, 423.6 GB with the 161.3 GB Q6_K Engram shard; needs ~229 GB of host RAM) | `strata-maya/deepseek41-flash-dual-ud-iq3-s` · 8089 | `strata-maya/deepseek41-flash-multi4-ud-iq3-s` · 8208 |
-| **Maya Maya-XS v2** (`maya-xs`: every routed expert IQ1_S with error-feedback rounding, dense Q8_0, 3 shards, 116.8 GB + the 161.3 GB Q6_K Engram pair it shares with Maya-S; Maya's manifest says 121 GB of VRAM + RAM hold it, its 4.3 GB drafter included — the DeepSeek quant for a host with ~92 GB of RAM) | `strata-maya/deepseek41-flash-dual-maya-xs` · 8146 | — |
+| **Maya Maya-XS v2** (`maya-xs`: every routed expert IQ1_S with error-feedback rounding, dense Q8_0, 3 shards, 116.8 GB + the 161.3 GB Q6_K Engram pair it shares with Maya-S; Maya's manifest says 121 GB of VRAM + RAM hold it, its 4.3 GB drafter included — the 1017 quant for a host with ~92 GB of RAM; Maya's card: 87.5% the same top token as the original, +8.7% next-token loss) | `strata-maya/deepseek41-flash-dual-maya-xs` · 8146 | — |
 | **Maya Maya-S** (`maya-s`: routed experts IQ2_XXS gate/up + IQ3_XXS down, dense Q8_0, 4 backbone shards 178.2 GB + the 161.3 GB Q6_K Engram pair, shards 5-6 of the same split, 339.5 GB; its own 8.0 GB DSpark drafter; Maya's card: 92.6% the same top token as the original, +3.2% next-token loss; ~190 GB of host RAM on the one rig measured) | `strata-maya/deepseek41-flash-dual-maya-s` · 8234 | — |
 
 - **Layer split, not tensor parallel.** The slug runs `--tp 1` on two GPUs: each card holds its own layers with whole experts. With `--tp 2` both cards hold the same experts, each split between them, so the card that also carries the drafter and the head fills first and the other keeps ~4 GB it can't use. Measured on two 3090s (2026-10-25, hand-run local test images, the same pack, drafter and expert profile; tok/s narrative / code / 6K prompt): `--tp 2` 44.71 / 51.03 / 488, layer split 41.08 / 48.54 / 755. Prompts read 55% faster for 5–8% less decode, which favours agents that re-read long prompts. `MAYA_TP=2` runs tensor parallel instead.
