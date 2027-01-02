@@ -211,7 +211,8 @@ PR-bundle/cockpit paths):
   the template/knob source. A sibling model's ladder is a hypothesis, not
   evidence — GLM-5.3's is `[low, high, max]` while every Qwen3.8 is
   `[low, medium, xhigh]`, and llama.cpp's `none` silently becomes the top
-  rung on some templates and 500s on others.
+  rung on some templates and 500s on others. (On llama.cpp start a thinking
+  model with `--reasoning auto`, not `on`: `on` overrules a request's `none`.)
 - **The vocabulary is litellm's.** Every rung must be a member of the pinned
   gateway image's `REASONING_EFFORT` Literal (`none minimal low medium high
   xhigh max` as of v1.100.3) — `declared_reasoning_efforts()` silently DROPS

@@ -134,7 +134,9 @@
 #                    ~1.5 s (bursts to ~4 s) instead of 0.6 s (#1380)
 #   NP               parallel slots      (default: 1)
 #   SERVED_NAME      --alias value       (default: qwen3.8-27b)
-#   REASONING        thinking gate       (default: ON — 2026-09-01 flip; INSTRUCT=1 opts out)
+#   REASONING        thinking gate       (auto | on | off; default: auto = thinking on, and a request's
+#                                        reasoning_effort "none" turns it off. on ignores that "none";
+#                                        INSTRUCT=1 opts out)
 #   INSTRUCT         one-knob opt-out    (unset by default; INSTRUCT=1 restores the card's
 #                                        INSTRUCT row AND --reasoning off, together)
 #   TEMP/TOP_P/TOP_K/MIN_P               (defaults: card THINKING row — 1.0 / 0.95 / 20 / 0.0)
@@ -244,6 +246,7 @@ services:
     # resolves the row ONCE and emits each flag exactly once.
     # MEASURED on this rig (2 boots, llamacpp/qwen38-27b-single-iq4xs):
     #   default     -> THINKING row 1.0/0.95/0.0 reasoning=on,  0 warnings, reasoning_content present
+    #                  (reasoning=auto since 2027-01-02, so a request's effort "none" turns thinking off)
     #   INSTRUCT=1  -> INSTRUCT row 0.7/0.80/1.5 reasoning=off, 0 warnings, reasoning_content absent
     # (both were 4 warnings before.)
     # ⚠️ The row vars are declared in `environment:` FOR THIS REASON: the entrypoint
@@ -290,7 +293,10 @@ services:
           _p="$${TOP_P:-0.80}";    _pp="$${PRESENCE_PENALTY:-1.5}"
           echo "[sampler] INSTRUCT row: reasoning=$$_r temp=$$_t top_p=$$_p presence=$$_pp" >&2
         else
-          _r="$${REASONING:-on}";  _t="$${TEMP:-$${TEMPERATURE:-1.0}}"
+          # `auto`, not `on`: both think by default, but `on` puts enable_thinking=true in the
+          # template's arguments, which beats a request's reasoning_effort "none" (it then ran at
+          # xhigh). Measured 2027-01-02: PROVENANCE.md of the mounted qwen38 / swift15 template.
+          _r="$${REASONING:-auto}"; _t="$${TEMP:-$${TEMPERATURE:-1.0}}"
           _p="$${TOP_P:-0.95}";    _pp="$${PRESENCE_PENALTY:-0.0}"
           echo "[sampler] THINKING row (default): reasoning=$$_r temp=$$_t top_p=$$_p presence=$$_pp" >&2
         fi

@@ -80,11 +80,26 @@ required_overlays: []
 vendored_overlays: []
 required_genesis: false
 # #1951 — what this engine changes about effort (see the model profiles for
-# what the MODEL accepts; the compose keeps the DEFAULT). ⚠️ `none` LOOKS like
+# what the MODEL accepts; the compose keeps the DEFAULT). ⚠️ On a server started
+# with --reasoning on, `none` LOOKS like
 # it works (HTTP 200) and does nothing — the off switch is the kwargs form.
 effort:
   off_switch: enable-thinking-kwarg
   by_model:
+    qwen3.8-27b:
+      # Only because the three composes start with --reasoning auto; a boot with REASONING=on runs `none` at xhigh.
+      supports_none: true
+      evidence: >-
+        Measured 2027-01-02 on b13880 through /apply-template with both vendored
+        templates (qwen38 and swift15) and --reasoning auto: a top-level `none`
+        renders byte for byte as enable_thinking false, the think block closed;
+        with --reasoning on it renders as xhigh
+        (models/qwen3.8-27b/llama-cpp/patches/qwen38-gguf-reasoning-effort-template/PROVENANCE.md,
+        "`none` turns thinking off on the 27B slugs"). The same on the booted
+        llamacpp/qwen38-27b-single-iq4xs, directly and through the gateway:
+        replies to `none` carry no reasoning_content, replies to no effort and to
+        low do. The dual and Swift-1.5 slugs were not booted with it.
+        scripts/tests/test-qwen38-gguf-template.sh keeps the composes on auto.
     muse-glimmer-1.5-30b:
       default_when_unset: xhigh
       # `none` is thinking off, which this model doesn't have: the slug's template renders it as low, so it still reasons.
@@ -149,7 +164,9 @@ effort:
     above (PROVENANCE.md, "Re-measured on b13880"). It also shows why `none`
     keeps thinking: the composes' --reasoning on sets enable_thinking, which wins
     over the request's `none`; without that flag a top-level `none` closes the
-    think block, on v1.2.0 and b13880 alike. The Qwen4 pair's own `by_model`
+    think block, on v1.2.0 and b13880 alike. The same day the three Qwen3.8-27B
+    composes moved to --reasoning auto, so for them `none` is thinking off (their
+    `by_model` entry). The Qwen4 pair's own `by_model`
     evidence was measured on b12977 and NOT re-probed since (its weights were not
     on the rig).
     supports_none stays undeclared: since #32763 whether `none`

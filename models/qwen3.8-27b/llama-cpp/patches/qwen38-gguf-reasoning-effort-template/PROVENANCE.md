@@ -29,7 +29,7 @@ Measured on `llamacpp/qwen38-27b-single-iq4xs`, 2026-10-20, stock template:
 | `high`, `medium`, `xhigh`, `low` | 200 | 200 |
 | `max` | **500** | **500** |
 | `minimal` | **500** | **500** |
-| `none` | 200, but runs at **xhigh** (see below) | **500** |
+| `none` | 200, but ran at **xhigh** (until 2027-01-02, see below) | **500** |
 
 The pinned mainline image has no effort allow-list. PrismML's
 `--reasoning-effort-allow` is a fork flag, so the fix has to be the template.
@@ -57,6 +57,11 @@ rejected. `none` inside `chat_template_kwargs` still raises, as it does on the v
 template.
 
 ## `none` does not turn thinking off on this engine
+
+**True only for a server started with `--reasoning on`.** The three Qwen3.8-27B slugs start with
+`--reasoning auto` since 2027-01-02, and there a top-level `none` does turn thinking off ("`none` turns
+thinking off" below). It still holds for them with `REASONING=on`. The Flash-Next moe-cache slugs were not changed: with
+`THINKING=1` they also start with `--reasoning on` (on another engine, where this was not measured). The rest of this section is the measurement of 2026-10-20.
 
 Measured on the patched single slug, 2026-10-20, through `POST /apply-template`: a
 request with top-level `reasoning_effort: "none"` renders byte for byte the same prompt as
@@ -145,6 +150,38 @@ It also shows why a top-level `none` runs at `xhigh` here. llama-server does rea
 turns thinking off. But the composes start the server with `--reasoning on`, which puts `enable_thinking: true` in the
 template's arguments, and that wins, so the template renders its own default effort with thinking open. Without
 `--reasoning on` the same request closes the think block, on both builds.
+
+## `none` turns thinking off on the 27B slugs, 2027-01-02
+
+The three Qwen3.8-27B composes now start llama-server with `--reasoning auto` instead of `on`
+(`REASONING`'s default; `INSTRUCT=1` still means `off`). Both think by default on this template. The
+difference is that `on` also puts `enable_thinking: true` in the template's arguments, and `auto` leaves it out,
+so a request's own `none` is no longer overruled.
+
+Measured with `POST /apply-template` on the b13880 pin, on the CPU, for this template and the swift15 one, 18 requests
+each with `on` and with `auto` and the composes' `medium` default. Three requests change, the same three on both templates:
+
+| request | `--reasoning on` | `--reasoning auto` |
+|---|---|---|
+| top-level `reasoning_effort: "none"` | `xhigh`, think block open | think block closed |
+| top-level `"off"` | `xhigh`, think block open | think block closed |
+| `"none"` top-level and in `chat_template_kwargs` | `xhigh`, think block open | think block closed |
+
+"Closed" is byte for byte the prompt of `{"enable_thinking": false}`. The other 15 render the same: no effort is still the
+compose's `medium`, the six level names are unchanged, `none` only inside `chat_template_kwargs` and an unknown name still get
+the template's 500, and `{"enable_thinking": true}` together with a top-level `none` still thinks, at `xhigh`.
+
+Booted once with the change: `llamacpp/qwen38-27b-single-iq4xs`, `switch.sh --force`, the b13880 pin, the boot log's sampler line
+says `reasoning=auto`. Three short chats for each setting: a top-level `none`, `none` in both places and `{"enable_thinking": false}`
+all came back without `reasoning_content` and without a stray think tag in the answer; no effort, `low`, `xhigh` and
+`{"enable_thinking": true}` all came back with it. A two-turn tool call works with `none`. The same through the gateway for
+no effort, `low`, `none` and `{"enable_thinking": false}`. `verify-full` passes, its thinking and picture steps included. The other
+two slugs were not booted with it; for them the evidence is the table above and their start scripts, which
+`scripts/tests/test-qwen38-gguf-template.sh` runs.
+
+Turning thinking off for one request does not change the sampler: it keeps the thinking row (temperature 1.0, top_p 0.95,
+presence_penalty 0.0). The model card's non-thinking values are 0.7 / 0.80 / 1.5; send them with the request, or start with
+`INSTRUCT=1`.
 
 ## Why not reuse the vLLM template
 

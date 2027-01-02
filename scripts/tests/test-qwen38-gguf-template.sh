@@ -11,14 +11,17 @@
 # OpenAI-compatible clients send. models/qwen3.8-27b/llama-cpp/patches/
 # qwen38-gguf-reasoning-effort-template/chat_template.jinja clamps them, and is otherwise
 # the GGUF's own template. Qwen3.8-Flash-Next's GGUF embeds the same template, so its
-# moe-cache composes mount the file too. Four ways that silently breaks, one check each:
+# moe-cache composes mount the file too. Five ways that silently breaks, one check each:
 #   1. a re-vendor drops the clamp block, or edits something else in the file
 #      -> with the block removed, the file must hash to the recorded GGUF template;
 #   2. the clamps stop rendering as low / xhigh -> render them (needs jinja2);
 #   3. a compose mounts the file but does not select it -> every compose that mounts it
 #      must pass --chat-template-file with the mounted path (folded or list-form command);
 #   4. unsloth re-pushes the GGUF with a different template -> when MODEL_DIR is exported
-#      and the GGUFs are there, their embedded template must hash to the recorded one.
+#      and the GGUFs are there, their embedded template must hash to the recorded one;
+#   5. a Qwen3.8-27B compose starts the server with `--reasoning on` by default, which overrules
+#      a request's reasoning_effort "none" (it then thinks at xhigh, HTTP 200)
+#      -> run each compose's own start script and read the --reasoning it passes.
 set -uo pipefail
 export CLUB3090_CONFIG_DIR=/nonexistent/club-3090-test-config   # tests never read your real settings (#1466)
 export PYTHONUTF8="${PYTHONUTF8:-1}"
@@ -140,12 +143,36 @@ else:
         else:
             notes.append(f"{gguf.name}: embedded template unchanged")
 
+# 5. the start script's --reasoning, per setting. The script itself runs, with the server
+#    replaced by printf, so a rename or a second copy of the flag shows up too.
+import subprocess
+CASES = [({}, "auto"), ({"THINKING": "1"}, "auto"), ({"ENABLE_THINKING": "true"}, "auto"),
+         ({"REASONING": "on"}, "on"), ({"INSTRUCT": "1"}, "off"), ({"ENABLE_THINKING": "false"}, "off")]
+starts = [f for f in sorted(root.glob("models/qwen3.8-27b/llama-cpp/compose/**/*.yml")) if "_archive" not in f.parts]
+if len(starts) < 3:
+    fails.append(f"only {len(starts)} Qwen3.8-27B llama.cpp composes found (expected 3): the glob is stale")
+for f in starts:
+    rel_f = f.relative_to(root)
+    m = re.search(r"\n      - \|\n(.*?)\n    command:", f.read_text(encoding="utf-8"), re.S)
+    if not m or "/app/llama-server" not in m.group(1):
+        fails.append(f"{rel_f}: no start script that runs /app/llama-server found")
+        continue
+    script = m.group(1).replace("$$", "$").replace("/app/llama-server", "printf '%s\\n'")
+    for extra, want in CASES:
+        r = subprocess.run(["bash", "-c", script, "bash", "--spec-type", "draft-mtp"], capture_output=True, text=True,
+                           encoding="utf-8", env={"PATH": os.environ["PATH"], **extra})
+        out = r.stdout.splitlines()
+        got = [out[i + 1] for i, a in enumerate(out[:-1]) if a == "--reasoning"]
+        if r.returncode != 0 or got != [want]:
+            fails.append(f"{rel_f}: with {extra or 'no setting'} the server starts with --reasoning {got} "
+                         f"(rc {r.returncode}), expected {want}")
+
 for n in notes:
     print(f"  note: {n}")
 for f in fails:
     print(f"✗ {f}", file=sys.stderr)
 if not fails:
     print(f"test-qwen38-gguf-template: ok (GGUF template + one clamp block, minimal→low, max→xhigh, "
-          f"{len(composes)} composes select it)")
+          f"{len(composes)} composes select it; {len(starts)} 27B composes start with --reasoning auto)")
 sys.exit(1 if fails else 0)
 PY
