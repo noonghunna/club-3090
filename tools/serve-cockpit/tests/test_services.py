@@ -4765,6 +4765,48 @@ class TestServeOverrides:
         # no overrides → only the pinned MODEL_DIR rides
         assert cd.serve_generated("/tmp/x.yml").env == {"MODEL_DIR": cd.weights_model_dir()}
 
+    def test_serve_generated_mounts_the_second_models_folder(self, tmp_path, monkeypatch):
+        """MODEL_DIR_2: the raw `docker compose up` gets the override switch.sh adds, and
+        without the setting the command is the plain one."""
+        from scripts.lib import engine_cache
+
+        first, second = tmp_path / "first", tmp_path / "second"
+        first.mkdir()
+        (second / "far").mkdir(parents=True)
+        (second / "far" / "config.json").write_text("{}", encoding="utf-8")
+        compose = tmp_path / "x.yml"
+        compose.write_text("services: {s: {image: x}}\n", encoding="utf-8")
+        monkeypatch.setenv("MODEL_DIR", str(first))
+        monkeypatch.setenv("CLUB3090_DATA_DIR", str(tmp_path / "data"))
+        monkeypatch.setattr(engine_cache, "render", lambda *a, **k: {"services": {"s": {"volumes": [
+            {"type": "bind", "source": str(first), "target": "/models", "read_only": True}]}}})
+        cd = CockpitData(ROOT, runner=full_runner())
+        plain = ["docker", "compose", "-f", str(compose), "up", "-d"]
+        assert cd.serve_generated(str(compose)).cmd == plain
+        monkeypatch.setenv("MODEL_DIR_2", str(second))
+        cmd = cd.serve_generated(str(compose)).cmd
+        assert cmd[:4] == plain[:4] and cmd[4] == "-f" and cmd[6:] == ["up", "-d"]
+        assert f'target: "{second}"' in Path(cmd[5]).read_text(encoding="utf-8")
+        # the services c3 starts itself (ComfyUI reads MODEL_DIR): the same, as gpu-mode does
+        assert any("model-dir-2-" in part for part in cd.service_start("comfyui").cmd)
+        monkeypatch.delenv("MODEL_DIR_2")
+        assert not any("model-dir-2-" in part for part in cd.service_start("comfyui").cmd)
+
+    def test_a_download_may_go_to_either_models_folder(self, tmp_path, monkeypatch):
+        first, second = tmp_path / "first", tmp_path / "second"
+        first.mkdir()
+        second.mkdir()
+        monkeypatch.setenv("MODEL_DIR", str(first))
+        cd = CockpitData(ROOT, runner=full_runner())
+        free = {str(first): 10.0, str(second): 900.0}
+        monkeypatch.setattr(cd, "weights_fits_disk", lambda meta, model_dir=None: (
+            free[model_dir or str(first)] >= 110, free[model_dir or str(first)], 110.0))
+        assert cd.download_fits_disk(None) == (False, 10.0, 110.0)
+        monkeypatch.setenv("MODEL_DIR_2", str(second))
+        assert cd.download_fits_disk(None) == (True, 900.0, 110.0)
+        free[str(second)] = 20.0
+        assert cd.download_fits_disk(None) == (False, 10.0, 110.0)      # names the folder people know
+
     def test_serve_generated_gives_a_shared_cache_compose_its_dirs(self, tmp_path, monkeypatch):
         """#1466 4a/4b — a brought compose (a clone of a vLLM sibling) mounts the shared
         compile cache and the KV disk tier. c3's raw `docker compose up` must get the

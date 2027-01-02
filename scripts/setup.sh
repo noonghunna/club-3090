@@ -29,6 +29,11 @@
 #                       ik_llama). gguf fetches the Q4_K_M MTP GGUF + mmproj for
 #                       the llamacpp/* + ik-llama/* composes (qwen3.6-27b only).
 #                       Use this if you're serving via llama.cpp/ik_llama rather than vLLM.
+#   MODEL_DIR_2         A second models folder on another disk (docs/FAQ.md). A model that
+#                       is already in one of the two stays there; a new one goes to MODEL_DIR,
+#                       or to MODEL_DIR_2 when only that one has the room.
+#   DOWNLOAD_TO         With MODEL_DIR_2 set: 'second' puts a new model there, 'first' keeps
+#                       it in MODEL_DIR. Default: auto (by free space).
 #   SKIP_MODEL          Set to 1 to skip the model download step
 #   HF_TOKEN            HF token (public models, usually unnecessary)
 #   WITH_ASSISTANT_DRAFT  Set to 1 to ALSO download the model's MTP "assistant"
@@ -688,6 +693,10 @@ fi
 
 # Step 4: silent fallback (preserves prior behavior for non-TTY contexts)
 MODEL_DIR="${MODEL_DIR:-${ROOT_DIR}/models-cache}"
+# A second models folder (MODEL_DIR_2): show its models in MODEL_DIR before looking for any.
+# shellcheck source=lib/model-dirs.sh
+source "${ROOT_DIR}/scripts/lib/model-dirs.sh"
+club_second_dir_link "[setup]" || exit 1
 if [[ "${SETUP_BOTH_MODE:-0}" == "1" ]]; then
   export MODEL_DIR
   echo "[setup] downloading the recommended defaults into ${MODEL_DIR}: ${BOTH_MODELS[*]}"
@@ -735,8 +744,8 @@ source "${ROOT_DIR}/scripts/preflight.sh"
 # So: sum `size_gb` over the keys this run would download, counting only the
 # ones NOT already present, and add headroom for download temp files. An
 # explicit PREFLIGHT_DISK_GB still wins — it is the documented escape hatch.
-_disk_need_gb() {
-  local total=0 key subdir size present
+_disk_need_items() {   # "<folder>=<GB to fetch>" for each key that isn't on disk
+  local key subdir size present
   for key in "$@"; do
     [[ -n "$key" ]] || continue
     # Subshell: don't let one entry's WEIGHT_* leak into the next iteration.
@@ -763,10 +772,14 @@ _disk_need_gb() {
     # of this function is command-substituted into PREFLIGHT_DISK_GB.)
     if [[ ! "$size" =~ ^[0-9]+([.][0-9]+)?$ ]]; then
       echo "[preflight] WARN:  $key: non-numeric size '$size' -- excluded from the disk estimate; set PREFLIGHT_DISK_GB=<N> to override." >&2
-      continue
+      size=0
     fi
-    total=$(( total + ${size%%.*} ))
+    printf '%s=%s\n' "$dir" "${size%%.*}"
   done
+}
+_disk_need_gb() {
+  local total=0 item
+  while IFS= read -r item; do total=$(( total + ${item##*=} )); done < <(_disk_need_items "$@")
   # Headroom for partial-download temp files, plus a floor so a fully-present
   # re-run still refuses to proceed on a volume with nothing left at all.
   if [[ "$total" -gt 0 ]]; then
@@ -780,6 +793,16 @@ _DISK_KEYS=("${PRIMARY_WEIGHT_KEY:-}" "${ALWAYS_DRAFT_KEY:-}" "${EXTRA_WEIGHT_KE
 [[ "${WITH_DFLASH_DRAFT:-0}" == "1" ]] && _DISK_KEYS+=("${DFLASH_KEY:-${MODEL_NAME}:dflash}")
 # WITH_VISION=1 opts into the mmproj projector (disk-gate it AND queue the download).
 [[ "${WITH_VISION:-0}" == "1" && -n "${VISION_KEY:-}" ]] && { _DISK_KEYS+=("${VISION_KEY}"); EXTRA_WEIGHT_KEYS+=("${VISION_KEY}"); }
+# With a second models folder, place the new folders first: each disk is then asked for the
+# room of what goes there, and the download itself writes to MODEL_DIR/<folder> as always.
+_first_gb=1 _second_gb=0
+if [[ -n "${MODEL_DIR_2:-}" && "${SKIP_MODEL:-0}" != "1" ]]; then
+  mapfile -t _items < <(_disk_need_items "${_DISK_KEYS[@]}")
+  _placed="$(club_second_dir_place "${DOWNLOAD_TO:-auto}" ${_items[@]+"${_items[@]}"})" || exit 1
+  read -r _first_gb _second_gb _moved <<<"$_placed"
+  [[ -n "${_moved:-}" ]] && echo "[setup] downloading to MODEL_DIR_2 (${MODEL_DIR_2}), linked from ${MODEL_DIR}: ${_moved//,/, }"
+  _second_need="${PREFLIGHT_DISK_GB:-$(( _second_gb + 10 ))}"
+fi
 PREFLIGHT_DISK_GB="${PREFLIGHT_DISK_GB:-$(_disk_need_gb "${_DISK_KEYS[@]}")}"
 
 echo "[preflight] checking environment..."
@@ -790,7 +813,12 @@ echo "[preflight] checking environment..."
 # because it actually invokes docker.
 preflight_docker || echo "[preflight] WARN:  docker unavailable — setup will continue (model fetch doesn't need docker), but you'll need a working container runtime before 'docker compose up'."
 preflight_gpu 1  || exit 1
-preflight_disk "${MODEL_DIR}" "${PREFLIGHT_DISK_GB}" || exit 1
+if [[ "$_second_gb" == "0" ]]; then
+  preflight_disk "${MODEL_DIR}" "${PREFLIGHT_DISK_GB}" || exit 1
+else                   # MODEL_DIR is asked only for what goes there
+  [[ "$_first_gb" == "0" ]] || preflight_disk "${MODEL_DIR}" "$(( _first_gb + 10 ))" || exit 1
+  preflight_disk "${MODEL_DIR_2}" "${_second_need}" || exit 1
+fi
 preflight_hf_token  # soft-warn only; downloads will surface the hard failure
 echo "[preflight] ok."
 echo ""

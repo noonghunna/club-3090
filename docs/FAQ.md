@@ -512,13 +512,40 @@ Every script that touches model paths reads from the same `MODEL_DIR`. The compo
 
 **On Windows / WSL2** — same mechanism. Docker Desktop handles path translation. Use Windows paths (`D:\models`) from PowerShell or WSL paths (`/mnt/d/models`) from WSL. If you flip between Linux and Windows on the same rig, point `MODEL_DIR` at a drive both OSes can see — the model files themselves are OS-agnostic.
 
+### Can I keep models on two disks?
+
+Yes. Keep `MODEL_DIR` as it is and name the second folder in `MODEL_DIR_2`:
+
+```bash
+bash scripts/settings.sh set MODEL_DIR_2=/mnt/disk2/models   # the full path of a folder that exists
+bash scripts/weights.sh folders                              # both folders, free space, and what is where
+```
+
+c3 has the same setting: **`[S]` Settings → Second models folder**. To stop using it, `bash scripts/settings.sh unset MODEL_DIR_2`.
+
+**How it works.** A model folder that exists only in `MODEL_DIR_2` gets a link in `MODEL_DIR`, so every script, compose and c3 screen finds it in the usual place. The links are made by `switch.sh`, `launch.sh`, `gpu-mode`, `setup.sh`, `weights.sh` and when c3 starts. At launch the second folder is also mounted in the container, at its own path, so the links work there too. One model's folders can be split over the two disks (the weights on one, the drafter on the other).
+
+| You want to | Do this |
+|---|---|
+| download a new model | `bash scripts/setup.sh <model>` as always. It goes to `MODEL_DIR`, or to `MODEL_DIR_2` when only that disk has the room |
+| choose the disk yourself | `DOWNLOAD_TO=second bash scripts/setup.sh <model>` (or `first`) |
+| move a model to the second disk | stop it first, then `mv /your/model-dir/<folder> /mnt/disk2/models/`. The next launch makes the link |
+| move it back | remove the link, `rm /your/model-dir/<folder>` (no `-r`, no trailing slash), then `mv /mnt/disk2/models/<folder> /your/model-dir/` |
+
+Good to know:
+- When a folder has files in both places, the one in `MODEL_DIR` is used. Nothing with files in it is ever replaced.
+- If the second disk isn't mounted, models on it refuse to launch and say so. Models on the first disk still work.
+- The two folders must be separate: neither may be inside the other.
+- A `docker compose up` you run by hand doesn't get the extra mount. Start models with `switch.sh` or c3.
+- A one-off run with another `MODEL_DIR` in the shell doesn't use the saved `MODEL_DIR_2`.
+
 ### Where are my settings saved, and how do I change one?
 
 In **`~/.config/club-3090/`** (`$XDG_CONFIG_HOME/club-3090/` if you set `XDG_CONFIG_HOME`, or any directory you name in `CLUB3090_CONFIG_DIR`). `setup.sh`, `launch.sh`, `switch.sh`, `report.sh`, `gpu-mode` and c3 all read the same files, from every checkout of the repo:
 
 | File | Holds | Saved there by |
 |---|---|---|
-| `club3090.env` | settings: `MODEL_DIR`, your per-model thinking choice (`CLUB3090_THINKING_<MODEL>`: `on`, `off` or `inherit`, saved by `[T]` in c3's serve dialog), knobs such as `NVLINK_MODE` or `DISABLE_CUSTOM_ALL_REDUCE`, the AI Studio's `LANIP` / `COMFYUI_ROOT` / `COMFYUI_OUTPUT_DIR` / `STUDIO_DIRECTOR_DEVICE` | `settings.sh set`; `setup.sh` (the model-dir prompt, and the [WSL2 fix](#does-this-work-on-windows--wsl2)); `switch.sh --set-default`; c3's `[S]` Settings and `[T]`; the AI Studio setup |
+| `club3090.env` | settings: `MODEL_DIR`, `MODEL_DIR_2`, your per-model thinking choice (`CLUB3090_THINKING_<MODEL>`: `on`, `off` or `inherit`, saved by `[T]` in c3's serve dialog), knobs such as `NVLINK_MODE` or `DISABLE_CUSTOM_ALL_REDUCE`, the AI Studio's `LANIP` / `COMFYUI_ROOT` / `COMFYUI_OUTPUT_DIR` / `STUDIO_DIRECTOR_DEVICE` | `settings.sh set`; `setup.sh` (the model-dir prompt, and the [WSL2 fix](#does-this-work-on-windows--wsl2)); `switch.sh --set-default`; c3's `[S]` Settings and `[T]`; the AI Studio setup |
 | `secrets.env` (mode 0600) | tokens and keys: `HF_TOKEN`, the gateway key `LITELLM_MASTER_KEY`, the keys your own gateway routes use | `settings.sh set` (a token- or key-like name goes here on its own); c3's `[S]` Settings (the HF token); `gateway-key.sh rotate` ([the gateway key](CODING_AGENTS.md#the-gateway-key)) |
 | `slugs.json` | settings for one slug (row 2 of the table below) | `switch.sh --set <slug>`; c3's Launch settings form (`E`) |
 | `litellm/config.local.yaml` | your own gateway routes: a cloud endpoint, a private service ([routes of your own](CODING_AGENTS.md#routes-of-your-own)) | you, starting from `services/litellm/config.local.yaml.example` |

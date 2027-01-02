@@ -545,6 +545,14 @@ def run_compose(inst: InstanceSpec, action: str, log_path: Path | None = None) -
     if action == "up":
         override = write_compose_override(inst)
         cmd += ["-f", str(override)]
+        # MODEL_DIR_2: a second models folder, mounted as switch.sh and gpu-mode do.
+        from scripts.lib import model_dirs
+        try:
+            second = model_dirs.override_for(compose_path, environ=env, compose_cmd=compose_cmd())
+        except model_dirs.ModelDirError as exc:
+            raise EstateCliError(str(exc)) from None
+        if second:
+            cmd += ["-f", str(second)]
         # #1466 4a/4b — the shared compile-cache and KV-disk-tier dirs, created as you and
         # keyed by the image this instance runs; same helper as switch.sh and gpu-mode.
         from scripts.lib.engine_cache import prepare as engine_cache_prepare

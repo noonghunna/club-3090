@@ -115,6 +115,8 @@ club_config_load "${ROOT_DIR}"
 source "${ROOT_DIR}/scripts/lib/engine-cache.sh"
 # shellcheck source=lib/slug-label.sh
 source "${ROOT_DIR}/scripts/lib/slug-label.sh"
+# shellcheck source=lib/model-dirs.sh
+source "${ROOT_DIR}/scripts/lib/model-dirs.sh"
 # #632 — surface a user ik-llama image pin (that image is NOT profile-injected, so
 # a .env/shell pin is the only override path; echo it so a wrong-image boot is
 # never silent). Fires only when actually set. LLAMACPP_IMAGE is injected from
@@ -1501,6 +1503,10 @@ check_variant() {
     # a failed download refuses the launch while the running model is still up.
     _with_loaded "${ROOT_DIR}/scripts/lib/steering.py" launch --slug "$v" || exit 1
   fi
+  # MODEL_DIR_2, a second models folder: show its models in MODEL_DIR, and make sure this
+  # compose can mount it, before the checks below look for the files.
+  club_second_dir_link "[switch]" || exit 1
+  club_second_dir_override "${full_dir}/${file}" >/dev/null || exit 1
   #  - repo_drift: warn if local HEAD is behind origin/master
   #  - compose_deps: HARD error if compose mounts a model dir that doesn't exist on host
   #    (catches the "you didn't WITH_DFLASH_DRAFT=1 then tried dual-dflash-noviz" case;
@@ -1612,7 +1618,10 @@ up_variant() {
     [[ -n "$metrics_override" ]] \
       && echo "[switch] QEngine metrics and dashboard: http://127.0.0.1:${QE_METRICS_PORT}/ (QE_METRICS_PORT; loopback only)"
   fi
-  (cd "${full_dir}" && ${COMPOSE_BIN} -f "${file}" ${label_override:+-f "$label_override"} ${metrics_override:+-f "$metrics_override"} up -d --remove-orphans)
+  # The second models folder (MODEL_DIR_2), for a compose that mounts all of MODEL_DIR.
+  local models_override=""
+  models_override="$(club_second_dir_override "${full_dir}/${file}")" || exit 1
+  (cd "${full_dir}" && ${COMPOSE_BIN} -f "${file}" ${label_override:+-f "$label_override"} ${metrics_override:+-f "$metrics_override"} ${models_override:+-f "$models_override"} up -d --remove-orphans)
 }
 
 resolve_ready_url() {

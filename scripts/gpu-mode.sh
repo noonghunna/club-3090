@@ -55,6 +55,15 @@ if [ -f "$GPU_MODE_SCRIPTS/lib/slug-label.sh" ]; then
 else
     club_slug_label_override() { :; }
 fi
+# A second models folder (MODEL_DIR_2), mounted as switch.sh does.
+if [ -f "$GPU_MODE_SCRIPTS/lib/model-dirs.sh" ]; then
+    # shellcheck source=lib/model-dirs.sh
+    . "$GPU_MODE_SCRIPTS/lib/model-dirs.sh"
+else
+    club_second_dir() { :; }
+    club_second_dir_link() { :; }
+    club_second_dir_override() { :; }
+fi
 # Studio paths YOU exported, captured BEFORE comfyui-paths.sh (below) exports its derived
 # ones: passed through sudo on every compose call, so a one-run override reaches the
 # containers without being saved. Derived values are not passed — the saved value, else
@@ -201,6 +210,15 @@ compose_at_env() {
         local _lo
         _lo="$(club_slug_label_override "$COMPOSE_SLUG" "$dir/$file" "$CLUB3090_DIR")"
         [ -n "$_lo" ] && label_args=(-f "$_lo")
+    fi
+    # The second models folder (MODEL_DIR_2): model composes, and the studio's that read MODEL_DIR.
+    if [[ "$action" == up* && -n "$(club_second_dir)" ]] && command grep -q 'MODEL_DIR' "$dir/$file"; then
+        local _mo
+        if ! { club_second_dir_link "[gpu-mode]" && _mo="$(club_second_dir_override "$dir/$file")"; }; then
+            rm -f "$CLUB3090_COMPOSE_ENV_FILE"
+            return 1
+        fi
+        [ -n "$_mo" ] && label_args+=(-f "$_mo")
     fi
     (cd "$dir" && sudo "${envs[@]}" docker compose "${env_args[@]}" -f "$file" "${label_args[@]}" $action) || rc=$?
     rm -f "$CLUB3090_COMPOSE_ENV_FILE"

@@ -1236,6 +1236,41 @@ class CockpitData:
             return configured
         return (self.setting("MODEL_DIR") or "").strip() or MODEL_DIR
 
+    # MODEL_DIR_2, a second models folder (scripts/lib/model_dirs.py): its models appear in
+    # MODEL_DIR through links, so everything below reads one folder, as the scripts do.
+    def _model_dirs(self, second: Optional[str] = None):
+        from scripts.lib import model_dirs
+        env = {**os.environ, "MODEL_DIR": self.weights_model_dir()}
+        if second is not None:
+            env[model_dirs.KEY] = second
+        return model_dirs, model_dirs.resolve(self.repo_root, env)
+
+    def second_model_dir(self) -> str:
+        """MODEL_DIR_2 as it applies here, or "" (not set, or not usable as set)."""
+        try:
+            return self._model_dirs()[1].second
+        except Exception:
+            return ""
+
+    def check_second_model_dir(self, path: str) -> str:
+        """Why ``path`` can't be MODEL_DIR_2 ("" = it can)."""
+        try:
+            model_dirs, dirs = self._model_dirs(path)
+            return model_dirs.unavailable(dirs)
+        except Exception as e:
+            return str(e)
+
+    def link_second_model_dir(self) -> list[str]:
+        """WRITE — link the second folder's models into MODEL_DIR, as every launch does;
+        returns what went wrong, for the user. Nothing to do when MODEL_DIR_2 isn't set."""
+        if not (self.setting("MODEL_DIR_2") or "").strip():
+            return []
+        try:
+            model_dirs, dirs = self._model_dirs()
+            return list(model_dirs.link(dirs).problems)
+        except Exception as e:
+            return [str(e)]
+
     # Backup / cruft a user leaves in the model dir when swapping weights (rename
     # the old GGUF to *.bak, etc.).  EXCLUDED from the byte count — otherwise a
     # leftover ~= full-size .bak pins download progress at a false ~99%.  NOTE:
@@ -1390,6 +1425,17 @@ class CockpitData:
         if need <= 0:
             return True, free_gb, need
         return (free_gb >= need), free_gb, need
+
+    def download_fits_disk(self, meta: WeightsMeta) -> tuple[bool, float, float]:
+        """:meth:`weights_fits_disk` for a catalog download: setup.sh puts a new model in
+        MODEL_DIR_2 when only that disk has the room, so either one will do."""
+        first = self.weights_fits_disk(meta)
+        second = "" if first[0] else self.second_model_dir()
+        if second:
+            other = self.weights_fits_disk(meta, model_dir=second)
+            if other[0] and other[1] > 0:
+                return other
+        return first
 
     # enrich_measurements still fans out one switch --explain per slug; a
     # cap-bounded asyncio.gather keeps that to a few seconds without flooding
@@ -3980,12 +4026,27 @@ class CockpitData:
         env.update(self._engine_cache_env(compose_path, env))   # #1466 4a/4b
         return ActionPlan(
             kind="serve",
-            cmd=["docker", "compose", "-f", compose_path, "up", "-d"],
+            cmd=["docker", "compose", "-f", compose_path,
+                 *self._second_model_dir_args(compose_path, env), "up", "-d"],
             description=f"serve generated compose {Path(compose_path).name} (untested)",
             requires_reconcile=True,
             requires_confirm=True,
             env=env,
         )
+
+    def _second_model_dir_args(self, compose_path: str, plan_env: dict[str, str]) -> list[str]:
+        """``["-f", override]`` that mounts MODEL_DIR_2 for a compose that mounts all of
+        MODEL_DIR, as switch.sh and gpu-mode add it; [] when it isn't set or the compose needs none."""
+        if not (self.setting("MODEL_DIR_2") or "").strip():
+            return []
+        try:
+            p = Path(compose_path)
+            model_dirs, dirs = self._model_dirs()
+            path = model_dirs.write_override(p if p.is_absolute() else self.repo_root / p, dirs,
+                                             environ={**os.environ, **plan_env})
+            return ["-f", str(path)] if path else []
+        except Exception:
+            return []      # the serve itself reports a model it can't read
 
     def _engine_cache_env(self, compose_path: str, plan_env: dict[str, str]) -> dict[str, str]:
         """#1466 4a/4b — a generated or brought compose that mounts the shared compile
@@ -4202,7 +4263,7 @@ class CockpitData:
             name,
         )
         cmd = ["docker", "compose", "--env-file", SETTINGS_ENV_FILE,
-               "-f", rel, "-p", project, "up", "-d"]
+               "-f", rel, *self._second_model_dir_args(rel, {}), "-p", project, "up", "-d"]
         # The director is placement-aware: prefix the compose with the same env gpu-mode
         # derives from STUDIO_DIRECTOR_DEVICE (NGL / CUDA / GPU / THINK_ARGS) so a Containers
         # start honors the c3 Setting (and CPU no-think) instead of the GPU0 compose default.

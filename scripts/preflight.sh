@@ -41,6 +41,9 @@ source "$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)/lib/engine-kind.sh"
 # #1584: ports_serve_url — does a container's published port serve URL= on this host?
 # shellcheck source=lib/listen-scope.sh
 source "$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)/lib/listen-scope.sh"
+# MODEL_DIR_2, a second models folder: which links in MODEL_DIR a container can follow.
+# shellcheck source=lib/model-dirs.sh
+source "$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)/lib/model-dirs.sh"
 _PREFLIGHT_LOADED=1
 _PREFLIGHT_DIR="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)"
 
@@ -917,6 +920,8 @@ _preflight_escapes_mount() {
   rfile="$(realpath -m "$file" 2>/dev/null)"  || return 1
   [[ -n "$rroot" && -n "$rfile" ]] || return 1
   [[ "$rfile" == "$rroot"/* ]] && return 1            # stays inside the mount: fine
+  # The launchers also mount MODEL_DIR_2, so a link that leads there works.
+  MODEL_DIR="$root" club_second_dir_sees "$file" && return 1
   return 0                                            # escapes: container will not see it
 }
 
@@ -1581,6 +1586,8 @@ preflight_compose_deps() {
       hf)
         if [[ ! -f "${model_dir}/${path}/config.json" ]]; then
           missing+=("${model_dir}/${path}/config.json (HF model)")
+        elif _preflight_escapes_mount "$model_dir" "${model_dir}/${path}"; then
+          escaped+=("${model_dir}/${path}")
         else
           # Present enough to scan — the #1042 shard check runs on it below.
           shard_dirs+=("${model_dir}/${path}")
@@ -1622,7 +1629,9 @@ preflight_compose_deps() {
     echo "[preflight] \"failed to open GGUF file (No such file or directory)\". The weights" >&2
     echo "[preflight] are fine — do NOT re-download them." >&2
     echo "[preflight]" >&2
-    echo "[preflight] Fix (either one):" >&2
+    echo "[preflight] Fix (any one):" >&2
+    echo "[preflight]   bash scripts/settings.sh set MODEL_DIR_2=<the folder that holds the models the links point to>" >&2
+    echo "[preflight]     (a second models folder: the launchers mount it too; docs/FAQ.md)" >&2
     echo "[preflight]   MODEL_DIR=<the directory the symlink points into> bash scripts/switch.sh ..." >&2
     echo "[preflight]   or replace the symlink with a real directory / bind mount under \$MODEL_DIR" >&2
     echo "[preflight] Skip this check:  PREFLIGHT_NO_COMPOSE_DEPS=1 bash scripts/switch.sh ..." >&2
@@ -1656,6 +1665,20 @@ preflight_compose_deps() {
 
   if [[ ${#missing[@]} -eq 0 ]]; then
     return 0
+  fi
+
+  # A missing file behind a link whose target is gone (a second disk that isn't mounted) is
+  # not a download problem: fetching it again would fill the other disk, or fail on the link.
+  local _off="" _m
+  for _m in "${missing[@]}"; do
+    _off="$(MODEL_DIR="$model_dir" club_second_dir_offline "${_m%% (*}")" && break
+  done
+  if [[ -n "$_off" ]]; then
+    echo "[preflight] ERROR: this model's files are on another disk that isn't there now:" >&2
+    echo "[preflight]   ${_off}" >&2
+    echo "[preflight] Fix: mount that disk and launch again. If the model is gone for good, remove the" >&2
+    echo "[preflight]      link (rm '${_off%% -> *}') and download it again with scripts/setup.sh." >&2
+    return 1
   fi
 
   echo "[preflight] ERROR: compose '$compose_file' expects model files that aren't on host." >&2

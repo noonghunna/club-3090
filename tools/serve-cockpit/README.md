@@ -51,7 +51,8 @@ own location; override with **`C3_REPO_ROOT=/path/to/club-3090`** if you install
 **`Ctrl+S`** to save (`HF_HOME` is auto-derived under the model dir). Then hit **`r`** to browse the catalog.
 Both are saved in your club-3090 settings, which `switch.sh`, `setup.sh` and the other launchers read too: the
 model dir as `MODEL_DIR` in `~/.config/club-3090/club3090.env`, the token as `HF_TOKEN` in the 0600
-`secrets.env` beside it ([where settings live](../../docs/FAQ.md#where-are-my-settings-saved-and-how-do-i-change-one)).
+`secrets.env` beside it. **Second models folder** is optional: another folder, on another disk
+([models on two disks](../../docs/FAQ.md#can-i-keep-models-on-two-disks)) ([where settings live](../../docs/FAQ.md#where-are-my-settings-saved-and-how-do-i-change-one)).
 A model dir or token that an older c3 kept in its own `c3-settings.json` is moved there once, on first start (a value already saved there wins).
 
 **Keeping current:** the cockpit moves fast — after a `git pull`, **re-run the install**

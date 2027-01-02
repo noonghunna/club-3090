@@ -75,6 +75,10 @@ club_config_load "${ROOT_DIR}"
 # llama-cpp-local's profile since 2026-10-13, so the pin arm below reports it.
 [[ -n "${IK_LLAMA_IMAGE:-}" ]] && echo "[launch] ik-llama image pinned: ${IK_LLAMA_IMAGE}"
 MODEL_DIR="${MODEL_DIR:-${ROOT_DIR}/models-cache}"
+# A second models folder (MODEL_DIR_2): its models appear in MODEL_DIR before anything looks.
+# shellcheck source=lib/model-dirs.sh
+source "${ROOT_DIR}/scripts/lib/model-dirs.sh"
+club_second_dir_link "[launch]" || exit 1
 # shellcheck source=preflight.sh
 source "${ROOT_DIR}/scripts/preflight.sh"
 # Runtime-agnostic GPU selection helpers (#610 Phase A) — gpu_select_export

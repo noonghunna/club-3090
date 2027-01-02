@@ -64,6 +64,7 @@ Most agent sessions on a rig are "make it serve / find out why it doesn't", not 
 | Is the prompt cache hitting? | `bash scripts/cache-share.sh` |
 | Where are the compile caches and the KV disk tier, and how big? | `bash scripts/settings.sh caches` |
 | Which weights folders does a slug use, where are they really, and who else uses them? Can I free them? | `bash scripts/weights.sh show <slug>`, then `bash scripts/weights.sh remove <slug> --dry-run` (deletes only the recipe's `files:` — of a glob's matches, only files in hf's repo listing when the folder has one; refuses shared files, a running container's folder, paths outside the model dir) |
+| Where are the models folders (`MODEL_DIR`, and `MODEL_DIR_2` on a second disk), what is in which, and how much room is left? | `bash scripts/weights.sh folders` |
 | A redacted bundle to paste into an issue | `bash scripts/report.sh` (`--full` adds verify / stress / soak / bench) |
 
 ## Upstream issues — single source of truth
