@@ -11,7 +11,7 @@
 | Your setup | Answer |
 |---|---|
 | One graphics card | No. |
-| Your cards are joined by an NVLink bridge | No, NVLink already does this job, and faster. (If only some of your cards are bridged, QEngine also uses P2P between the others. vLLM and SGLang use only the bridge.) |
+| Your cards are joined by an NVLink bridge | No, NVLink already does this job, and faster. (If only some of your cards are bridged, P2P still helps between the others: QEngine and vLLM use both. SGLang uses only the bridge.) |
 | You only run llama.cpp | No. It made no measurable difference there. |
 | Two or more cards with vLLM, SGLang or QEngine | Worth considering. They start using P2P by themselves once the driver allows it. (So do some two-card Strata and Maya recipes.) |
 

@@ -222,8 +222,14 @@ mk_smi_slow "$L4" "$TOPO_NV4_HIS" "$P2P_GNS4"
 r="$(PATH="$TMP:$PATH" bash -o pipefail -c 'source scripts/lib/p2p-state.sh; p2p_host_capability')"
 [[ "$r" == "nvlink" ]] || fail "pipefail: bridged 4-GPU rig -> nvlink (got $r)"
 # detect_nvlink.sh is sourced host-side by launch.sh, which runs under pipefail.
-d="$(PATH="$TMP:$PATH" NVLINK_MODE=auto bash -o pipefail scripts/detect_nvlink.sh -- --tensor-parallel-size 2 2>/dev/null || true)"
+d="$(PATH="$TMP:$PATH" NVLINK_MODE=auto bash -o pipefail scripts/detect_nvlink.sh -- --tensor-parallel-size 4 2>/dev/null || true)"
 assert_contains "$d" "NVLink found on GPU pairs"
+# A two-card run there goes by its own two cards, under `set -e` too: 0 and 3 are bridged, 0 and 1 are not.
+decide_pair() { PATH="$TMP:$PATH" NVLINK_MODE=auto CUDA_VISIBLE_DEVICES="$1" bash -euo pipefail scripts/detect_nvlink.sh -- --tensor-parallel-size 2 2>/dev/null; }
+d="$(decide_pair 0,3)" || fail "two bridged cards of four: the script stopped the boot"
+assert_contains "$d" "STATE v=1 transport=nvlink"
+d="$(decide_pair 0,1)" || fail "two unbridged cards of four: the script stopped the boot"
+assert_contains "$d" "STATE v=1 transport=off"
 mk_smi_slow "$L2" "$TOPO_PHB" "$P2P_CNS"
 PATH="$TMP:$PATH" bash -o pipefail -c 'source scripts/lib/p2p-state.sh; p2p_reports_cns' \
   || fail "pipefail: CNS in topo -p2p -> p2p_reports_cns true"

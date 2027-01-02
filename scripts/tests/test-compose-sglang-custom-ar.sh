@@ -112,7 +112,7 @@ echo \"AR=[\$_AR]\"" 2>/dev/null
 }
 expect() {   # $1 = label, $2 = want (on|off), $3 = tp width, rest = VAR=value for this case
   local label="$1" want="$2" tp="$3" out; shift 3
-  out="$(unset FAKE_GPUS FAKE_LINK FAKE_PAIRWISE FAKE_P2P NCCL_P2P_LEVEL NCCL_P2P_DISABLE \
+  out="$(unset FAKE_GPUS FAKE_LINK FAKE_PAIRWISE FAKE_P2P NCCL_P2P_LEVEL NCCL_P2P_DISABLE CUDA_VISIBLE_DEVICES \
                 DISABLE_CUSTOM_ALL_REDUCE NVLINK_MODE
          export NVLINK_MODE=auto DISABLE_CUSTOM_ALL_REDUCE=0 "$@"
          resolve "$tp")"
@@ -126,6 +126,8 @@ expect "NVLink pair"                     on  2 FAKE_GPUS=2 FAKE_LINK=NV4 FAKE_P2
 expect "PCIe P2P granted"                off 2 FAKE_GPUS=2 FAKE_LINK=PHB FAKE_P2P=OK
 expect "NVLink + operator veto"          off 2 FAKE_GPUS=2 FAKE_LINK=NV4 FAKE_P2P=OK DISABLE_CUSTOM_ALL_REDUCE=1
 expect "4 cards, pairwise bridges"       off 4 FAKE_GPUS=4 FAKE_PAIRWISE=1 FAKE_P2P=OK
+expect "two bridged cards of four"       on  2 FAKE_GPUS=4 FAKE_PAIRWISE=1 FAKE_P2P=OK CUDA_VISIBLE_DEVICES=2,3
+expect "two unbridged cards of four"     off 2 FAKE_GPUS=4 FAKE_PAIRWISE=1 FAKE_P2P=OK CUDA_VISIBLE_DEVICES=1,2
 expect "4 cards, full NVLink mesh"       on  4 FAKE_GPUS=4 FAKE_LINK=NV12 FAKE_P2P=OK
 expect "PCIe rig, NCCL_P2P_LEVEL=NVL"    off 2 FAKE_GPUS=2 FAKE_LINK=PHB FAKE_P2P=OK NCCL_P2P_LEVEL=NVL
 expect "no P2P at all"                   off 2 FAKE_GPUS=2 FAKE_LINK=PHB FAKE_P2P=CNS
