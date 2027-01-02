@@ -2,6 +2,22 @@
 
 Dated history for Qwen3.8-27B configs in this repo. Append-only — add a new entry, don't rewrite past ones.
 
+## 2027-01-02 — llama.cpp slugs: a request's `none` turns thinking off
+
+On `llamacpp/qwen38-27b-single-iq4xs`, `-dual-q8kxl` and `-swift15-iq3s-mtp`, a request with `reasoning_effort: "none"` (Hermes Agent's
+`/reasoning none`, for example) used to think at `xhigh`, the most thinking there is. It now gets no thinking. The composes
+started llama-server with `--reasoning on`, which overrules the request; they now start it with `--reasoning auto`. Everything else is as before:
+thinking is on by default, at `medium`, and `INSTRUCT=1` turns it off for every request. The gateway now advertises that these slugs take `none`.
+If you saved `REASONING=on`, clear it to get this.
+
+Turning thinking off for one request keeps the thinking sampler (temperature 1.0, top_p 0.95, presence_penalty 0.0). The model card's
+values without thinking are 0.7 / 0.80 / 1.5; send them with the request.
+
+Prompts were compared for both templates with the old and the new setting: only `none` and `off` change. `-single-iq4xs` booted with
+the change on one RTX 3090 (230 W, llama.cpp b13880, MTP n=2, q4_0 KV, 262,144 tokens): `bench.sh` 48.5 / 57.4 tok/s narrative / code,
+prefill 1,095 / 756 tok/s at 10K / 90K, 21,968 MiB at the bench's peak, `verify-full` all pass with vision 4/4. The other two
+slugs were not booted with it. Details: `llama-cpp/patches/qwen38-gguf-reasoning-effort-template/PROVENANCE.md`.
+
 ## 2026-12-28 — `vllm/qwen38-27b-dual-max` booted on vLLM v0.36.0
 
 The FP8-weights slug (MTP n=3, FP8 KV, 262,144 tokens) on two RTX 3090s with NVLink, 230 W a card, custom all-reduce off, its own

@@ -174,7 +174,8 @@
 #                    PCIe-only 3090s; row-split leans on cross-GPU traffic this
 #                    rig has no fast path for)
 #   SERVED_NAME      --alias value       (default: qwen3.8-27b)
-#   REASONING        thinking gate       (default: ON — 2026-09-01 flip; INSTRUCT=1 opts out)
+#   REASONING        thinking gate       (auto | on | off; default: auto = thinking on, and a request's
+#                    reasoning_effort "none" turns it off. on ignores that "none"; INSTRUCT=1 opts out)
 #   REASONING_FORMAT reasoning routing   (default: deepseek — hygiene)
 #   TEMP/TOP_P/TOP_K/MIN_P               (defaults: 1.0 / 0.95 / 20 / 0.0 — the card's
 #                    THINKING row. The 0.6/0.95 stated here before 2026-09-01 was stale;
@@ -264,11 +265,10 @@ services:
       # now serves the GGUF's template from patches/qwen38-gguf-reasoning-effort-template,
       # which clamps minimal -> low and max -> xhigh, as the vLLM and SGLang slugs'
       # template does. That template maps `high` -> xhigh too, so the divergence
-      # described above is gone. `none` is NOT thinking off on this engine: inside
-      # chat_template_kwargs it still raises, and as the request's top-level
-      # reasoning_effort llama-server drops it, so the template's own default applies
-      # and the request runs at xhigh (measured 2026-10-20). Turn thinking off per
-      # request with chat_template_kwargs {"enable_thinking": false}, or INSTRUCT=1.
+      # described above is gone. Thinking off per request: a top-level reasoning_effort
+      # "none" (since 2027-01-02, when REASONING's default became auto; with REASONING=on
+      # that request runs at xhigh) or chat_template_kwargs {"enable_thinking": false}.
+      # For every request: INSTRUCT=1. `none` INSIDE chat_template_kwargs still raises.
       # ⚠️⚠️ `medium`, NOT `low`. Upstream's card: low "is not supported and when
       # selected the model will behave close to xhigh" — so a `low` default buys
       # FULL xhigh reasoning cost while the config claims the cheapest tier.
@@ -306,6 +306,7 @@ services:
     # that semantics (append vs replace) cannot silently blend the two rows.
     # MEASURED on the single-card sibling (2 boots, llamacpp/qwen38-27b-single-iq4xs):
     #   default     -> THINKING row 1.0/0.95/0.0 reasoning=on,  0 warnings, reasoning present
+    #                  (reasoning=auto since 2027-01-02)
     #   INSTRUCT=1  -> INSTRUCT row 0.7/0.80/1.5 reasoning=off, 0 warnings, reasoning absent
     # (both emitted 4 warnings before.) THIS dual compose is structurally identical but
     # was NOT booted - 2x q8_0 weights; the single-card arm is the evidence.
@@ -319,7 +320,7 @@ services:
     #                                             presence_penalty 0.0, repetition_penalty 1.0
     #     Instruct / non-thinking (INSTRUCT=1)   : temp 0.7, top_p 0.80, top_k 20, min_p 0.0,
     #                                             presence_penalty 1.5, repetition_penalty 1.0
-    #   `--reasoning on` and the thinking sampler are set TOGETHER below, and INSTRUCT=1 flips
+    #   `--reasoning auto` and the thinking sampler are set TOGETHER below, and INSTRUCT=1 flips
     #   BOTH back together. The sampler does NOT follow the reasoning flag on its own, so a bare
     #   REASONING=off leaves the THINKING sampler in place — mismatching them is silent.
     #   ⭐ WHY THINKING IS THE DEFAULT — a community request, backed by our own 8-pack (issue
@@ -345,12 +346,10 @@ services:
     #                                      byte-identical text while the server default was 0.6).
     #   * Client sends
     #       "chat_template_kwargs": {"enable_thinking": false}
-    #                                   -> thinking is disabled FOR THAT REQUEST even though the
-    #                                      server runs --reasoning on. ⚠️ The direction verified
-    #                                      live on b10236 (2026-08-14) was the MIRROR of this one
-    #                                      (enable_thinking:true against a --reasoning off server);
-    #                                      same chat-template kwarg, but this direction is
-    #                                      UNVERIFIED on this build. With thinking on, the trace
+    #     or  "reasoning_effort": "none"
+    #                                   -> thinking is disabled FOR THAT REQUEST (measured on the
+    #                                      b13880 pin, 2027-01-02: the patch dir's PROVENANCE.md).
+    #                                      With thinking on, the trace
     #                                      lands in message.reasoning_content and the answer in
     #                                      message.content (--reasoning-format deepseek).
     #
@@ -435,7 +434,10 @@ services:
           _p="$${TOP_P:-0.80}";    _pp="$${PRESENCE_PENALTY:-1.5}"
           echo "[sampler] INSTRUCT row: reasoning=$$_r temp=$$_t top_p=$$_p presence=$$_pp" >&2
         else
-          _r="$${REASONING:-on}";  _t="$${TEMP:-$${TEMPERATURE:-1.0}}"
+          # `auto`, not `on`: both think by default, but `on` puts enable_thinking=true in the
+          # template's arguments, which beats a request's reasoning_effort "none" (it then ran at
+          # xhigh). Measured 2027-01-02: PROVENANCE.md of the mounted qwen38 / swift15 template.
+          _r="$${REASONING:-auto}"; _t="$${TEMP:-$${TEMPERATURE:-1.0}}"
           _p="$${TOP_P:-0.95}";    _pp="$${PRESENCE_PENALTY:-0.0}"
           echo "[sampler] THINKING row (default): reasoning=$$_r temp=$$_t top_p=$$_p presence=$$_pp" >&2
         fi
