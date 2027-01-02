@@ -21,6 +21,9 @@ reasons. On llama.cpp that gives three wrong answers. Measured on release v1.2.0
 | `max` | HTTP 400 | byte for byte `xhigh` |
 | an unknown name | HTTP 500 | HTTP 500 |
 
+Re-probed on b13880 (v1.3.0 plus 15 commits), 2027-01-02: the right-hand column on the booted slug, both endpoints, and
+the middle one through `/apply-template` on the CPU. Every row is the same, so the block is still needed.
+
 Strata and QEngine already serve this model with the same folds (`engines/strata.yml`, `engines/qengine.yml`), and our
 agent setups offer `minimal` and `max` for its model id, so without the block an agent moved from one of them to
 llama.cpp gets errors.

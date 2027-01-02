@@ -34,3 +34,32 @@ The notes of each `llama-cpp-local` pin, oldest first. The engine page, [LLAMA_C
 **Not booted:** the other eight slugs. On the dual ones the card balance is unverified after ggml-org/llama.cpp#34202.
 
 **Not in this release:** picture input for Muse-Glimmer 1.5 (ggml-org/llama.cpp#35153, merged two days later). This build refuses its projector (`unknown projector type: muse-glimmer-1.5`).
+
+## b13880 (release v1.3.0 plus 15 commits; pinned 2027-01-02; rollback v1.2.0 / b13368)
+
+`ghcr.io/ggml-org/llama.cpp@sha256:1626a2b4…` = `server-cuda-b13880`, commit `2836c22f3` (CUDA 12.8.1, amd64 + arm64). It is a **daily build, not a release**, on purpose: v1.3.0 (b13865, 2026-12-31) had no image by 2027-01-02. Upstream starts its release images by hand, and `server-cuda-v1.3.0` was still 404; b13880 is the first daily image after the release. `engine-pin-bump.sh` moved the engine profile and the 11 live compose defaults. The next move is v1.4.0: v1.3.0's own image, if it comes, would be a step back.
+
+**What reaches our slugs** (from the full v1.3.0 notes and the 15 commits after it):
+- Muse-Glimmer 1.5: picture input (ggml-org/llama.cpp#35153, ggml-org/llama.cpp#35195), so `llamacpp/muse-glimmer-1.5-30b-dual-q8` loads the projector now, and a token-aware parser for its replies and tool calls (ggml-org/llama.cpp#35283).
+- Requests with tools: with `tool_choice: "none"`, or a list of allowed tools, the server adds a sentence saying so to the last user message (`--prompt-hints`, **on by default**, ggml-org/llama.cpp#33394). Ordinary tool requests (`auto`) are unchanged. It is also why Muse-Glimmer no longer answers `tool_choice: "none"` with HTTP 500 here (8 of 8 requests), although the parser fix, ggml-org/llama.cpp#35191, is still open.
+- Every model: the pre-tokenizer runs on a new engine instead of `std::regex` (ggml-org/llama.cpp#35021), and the chat parsers were reorganised (ggml-org/llama.cpp#35332).
+- Drafting: DFlash reserves less memory for its draft graphs (ggml-org/llama.cpp#33537); Qwen4's DFlash2 is fixed (ggml-org/llama.cpp#33695; no slug of ours uses it).
+- After the release: compute graphs are kept per batch shape (ggml-org/llama.cpp#31156), which upstream keeps off when the cards run as a pipeline. `LLAMA_GRAPH_ARENAS_DISABLE=1` turns it off.
+- CUDA: several new kernels for small batches and MoE prompts, and the prompt kernel turns Q2_K, Q3_K, IQ2_XS and IQ2_S blocks into 8-bit values as it reads them (faster on a 3090 from a micro-batch of 64 up; GPU memory use doesn't change, and Q2_K and IQ2 round very slightly).
+
+**New and not used by our composes:** a disk prompt cache (`--cache-disk`), pausing requests when a unified K/V pool is full, a RAM tier and automatic sizing for the MoE cache, Mistral NemoChonk, GLM-5.4, and DFly2 drafting for Hy4 Flash.
+
+**Flags:** nothing a live compose passes was removed, renamed or re-defaulted.
+
+**Boots**, on the reference rig at 230 W, each slug on its own boot (`bench.sh`, then `verify-full`):
+- `llamacpp/mimo9b-single-vision`: 61.5 / 60.9 tok/s narrative / code (CV 0.3 % / 0.1 %), prefill 3,528 tok/s at 10K and 2,672 at 90K, 17,554 MiB; 8 pass / 0 fail / 3 n/a, vision 4/4. v1.2.0 gave 61.1 / 60.9.
+- `llamacpp/muse-glimmer-1.5-30b-dual-q8`: 52.9 / 90.2 tok/s (CV 4.8 % / 6.1 %), prefill 1,241 / 1,137, 18,642 / 17,020 MiB; 9 pass / 0 fail / 2 n/a, vision 4/4. v1.2.0 gave 51.3 / 88.2 and 1,213 / 1,108, text only.
+- More on the Glimmer boot: a picture after a 101K-token prompt is read 4/4; the effort names behave as on v1.2.0; 53 of 60 list lines found at 250K tokens with `-ub 64` (v1.2.0: 52).
+- ggml-org/llama.cpp#36491 (Muse-Glimmer tool arguments losing their first character past ~100K tokens, reported on this build with Intel cards): not seen here. Ten of ten calls at 112K tokens arrived whole, streaming and not, with the drafter on.
+- The Qwen3.8 reasoning-effort claims, through `/apply-template` on the CPU: byte for byte what v1.2.0 renders.
+
+**Not booted:** the other nine slugs. The reworked graph reuse (ggml-org/llama.cpp#31156) ran on MiMo, which has no drafter; a two-card layer split stays on the old path. So a one-card slug that drafts (`llamacpp/qwen38-27b-single-iq4xs`, for one) hasn't run on it.
+
+**An existing Muse-Glimmer install** runs `bash scripts/setup.sh llamacpp/muse-glimmer-1.5-30b-dual-q8` once more: it fetches only the projector (2.06 GB). Until then `switch.sh` stops and names the missing file.
+
+**Not in it:** a fix for the long-prompt recall fault on RTX 3090s (ggml-org/llama.cpp#35562, still open). ggml-org/llama.cpp#36325 stops an overflow in the same code, but its author says it reduces the lost contributions only in the tile kernel, not in the one these cards use here. The Glimmer slug keeps `-ub 64`.

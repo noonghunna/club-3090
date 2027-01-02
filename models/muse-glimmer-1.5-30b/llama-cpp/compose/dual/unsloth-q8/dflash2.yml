@@ -1,26 +1,25 @@
 # ===========================================================================
 # Profile (at-a-glance):
 #   Model:     Muse-Glimmer 1.5 30B (Meta), Unsloth's Q8_0 GGUF (unsloth/Muse-Glimmer-1.5-30B-GGUF @3fd47b68,
-#              29.61 GB) with Meta's DFlash-2 drafter, also Q8_0 (2.96 GB)
+#              29.61 GB) with Meta's DFlash-2 drafter (2.96 GB) and the picture projector (2.06 GB), both Q8_0
 #   Engine:    llama.cpp mainline — the shared `llama-cpp-local` pin (build = engines/llama-cpp-local.yml install.spec)
 #   Topology:  Two 24 GB cards, layer split (-sm layer -ts 1,1), everything in VRAM; no NVLink or P2P needed
 #   Drafter:   DFlash-2 (Meta's 5-layer draft model, --spec-type draft-dflash2), up to 7 tokens a step.
 #              SPEC_N=<1-15> sets the depth; SPEC_N=0 or SPEC=off turns it off and frees its memory
 #   KV:        q8_0 K + q8_0 V; only the 13 global layers grow with the conversation (1.85 GB at 262,144 tokens)
-#   Vision:    no. The pinned llama.cpp release refuses this model's picture file (`unknown projector type:
-#              muse-glimmer-1.5`); ggml-org/llama.cpp#35153 adds it after v1.2.0 (docs/UPSTREAM.md)
+#   Vision:    yes, through the projector (--mmproj). Needs llama.cpp v1.3.0 or later (ggml-org/llama.cpp#35153)
 #   Template:  the GGUF's own (Meta's), vendored with one block that folds the effort names
 #              (patches/glimmer15-gguf-reasoning-effort-template)
 #   Thinking:  the model always reasons. ENABLE_THINKING=false, and a request's thinking off, run at effort low
 #   Max ctx:   262144 (the model's limit is 1,048,576)
 #   Genesis:   N/A — llama.cpp engine
 #   Status:    🐣 Incubating
-#   Caveats:   Text only. Long prompts lose some detail: at 250K tokens 52 of 60 lines of a list were found, at 131K 57
-#              (see "Why -ub 64"; UBATCH_SIZE=32 finds 59 and reads prompts 32% slower). A request with tools and
-#              `tool_choice: "none"` gets HTTP 500 (ggml-org/llama.cpp#35191): leave the tools out. One boot's numbers;
+#   Caveats:   Long prompts lose some detail: at 250K tokens 52 and 53 of 60 lines of a list were found (two boots), at
+#              131K 57 (see "Why -ub 64"; UBATCH_SIZE=32 finds 59 and reads prompts 32% slower). At the default effort
+#              (xhigh) a request about a picture needs room to think: with 400 tokens it can end before the answer.
 #              verify-stress, soak and quality-test.sh are owed before a promotion
 #   Engine-profile: llama-cpp-local
-#   Best for:  Muse-Glimmer 1.5 30B at 8 bits on two cards. For speed, or for pictures, use
+#   Best for:  Muse-Glimmer 1.5 30B at 8 bits on two cards. For speed, use
 #              qengine/muse-glimmer-1.5-30b-dual (Meta's INT4)
 # ---------------------------------------------------------------------------
 # Requires-min-vram-gb: 24
@@ -31,10 +30,11 @@
 # at q8_0. The 39 sliding-window layers keep a fixed window.
 #
 # Layer split: each card computes its own layers in turn, so one conversation is not faster than on one card; the
-# second card is there because 32.6 GB of model and drafter don't fit one. An even split puts
-# 16,362 / 16,972 MiB on the cards at start (the drafter is split over both), so over 7,000 MiB stay free on each.
+# second card is there because 34.6 GB of model, drafter and projector don't fit one. An even split puts
+# 18,624 / 17,002 MiB on the cards at start (the drafter is split over both, the projector sits on the first) and
+# 18,734 / 17,044 after pictures and a 250K-token prompt, so over 5,800 MiB stay free on each.
 #
-#   bash scripts/setup.sh llamacpp/muse-glimmer-1.5-30b-dual-q8          # 32.6 GB: the model and its drafter
+#   bash scripts/setup.sh llamacpp/muse-glimmer-1.5-30b-dual-q8          # 34.6 GB: model, drafter and projector
 #   bash scripts/switch.sh --force llamacpp/muse-glimmer-1.5-30b-dual-q8
 #
 # Why -ub 64: llama.cpp's CUDA flash attention adds up its result in half precision, so in a long prompt many small
@@ -47,7 +47,7 @@
 #   64      57            52            1,066      <- the default
 #   32      58            59            723
 # UBATCH_SIZE=32 is the setting for prompts well past 131K whose details matter. All the misses at 64 are in the last
-# half of the list. The upstream report found every fact at -ub 512 when they
+# half of the list. Build b13880, 2027-01-02, at the default 64: 53 of 60 at 250K tokens. The upstream report found every fact at -ub 512 when they
 # sat in ordinary text, so a single-needle test (verify-full, verify-stress) can pass and not show this.
 #
 # Knobs (all optional):
@@ -64,7 +64,7 @@
 #   SPLIT_MODE / TENSOR_SPLIT  -sm / -ts (layer / 1,1). Not `tensor`: with DFlash-2 it stops the server
 #                     (ggml-org/llama.cpp#28777)
 #   TEMP / TOP_P / TOP_K / MIN_P   sampler defaults, Meta's: 1.0 / 0.95 / 64 / 0.0
-#   GGUF_FILE / DRAFT_FILE   paths under /models
+#   GGUF_FILE / DRAFT_FILE / MMPROJ_FILE   paths under /models: the model, the drafter, the picture projector
 #   SERVED_NAME       --alias (muse-glimmer-1.5-30b)
 #   PORT              host port (8285)
 #   CUDA_VISIBLE_DEVICES   which two cards (0,1)
@@ -72,7 +72,7 @@
 services:
   llama-cpp-muse-glimmer-15:
     # The launchers inject the engine profile's install.spec; this default mirrors it for a direct `docker compose` run.
-    image: ${LLAMACPP_IMAGE:-ghcr.io/ggml-org/llama.cpp@sha256:e9f4537d3414ae273e082ca8c75fef8f317d741d4e81a86dc43316c1b2110e33}
+    image: ${LLAMACPP_IMAGE:-ghcr.io/ggml-org/llama.cpp@sha256:1626a2b4224eb377afd993594a26a9b33aac5c4bc90fad3c642735eec585af30}
     container_name: "${ESTATE_CONTAINER:-llama-cpp-muse-glimmer-1.5-30b-dual}"
     restart: ${CLUB3090_RESTART:-unless-stopped}
     init: true
@@ -146,6 +146,7 @@ services:
       -c ${CTX_SIZE:-262144}
       --jinja
       --chat-template-file /etc/glimmer15-gguf-chat-template.jinja
+      --mmproj /models/${MMPROJ_FILE:-muse-glimmer-1.5-30b-gguf/unsloth-q8/mmproj-Muse-Glimmer-1.5-30B-Q8_0.gguf}
       --spec-type draft-dflash2
       --spec-draft-model /models/${DRAFT_FILE:-muse-glimmer-1.5-30b-gguf/unsloth-q8/dflash/dflash-Muse-Glimmer-1.5-30B-Q8_0.gguf}
       --spec-draft-ngl 99

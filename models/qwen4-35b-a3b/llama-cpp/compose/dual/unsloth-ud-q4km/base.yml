@@ -172,7 +172,7 @@ services:
     # ⚠️ If the pin ever falls back below b12969 the boot fails at load with
     # `unknown model architecture: 'qwen4exp'` — a pin regression, not a compose
     # bug; the compose is registered so a bump is a one-line change.
-    image: ${LLAMACPP_IMAGE:-ghcr.io/ggml-org/llama.cpp@sha256:e9f4537d3414ae273e082ca8c75fef8f317d741d4e81a86dc43316c1b2110e33}
+    image: ${LLAMACPP_IMAGE:-ghcr.io/ggml-org/llama.cpp@sha256:1626a2b4224eb377afd993594a26a9b33aac5c4bc90fad3c642735eec585af30}
     container_name: "${ESTATE_CONTAINER:-llama-cpp-qwen4-35b-a3b}"
     restart: ${CLUB3090_RESTART:-unless-stopped}
     # Reap orphaned llama-server children: a wedged server is a zombie PID 1 that
