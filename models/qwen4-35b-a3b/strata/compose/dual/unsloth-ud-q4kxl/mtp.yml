@@ -25,14 +25,16 @@
 #              the pinned image ships, and has setup write the trunk view as before 0.2.45
 #              (STRATA_QWEN4_DIRECT_GGUF=0, docs/UPSTREAM.md). Host needs NVIDIA driver >= 580 (CUDA 13) and an AVX2
 #              CPU; x86-64 only.
-#              MEASURED 2026-12-30 on two 3090s (GPU0 + GPU1) at 230 W, 0.2.47's image (the Strata engine of strata-q4-lite
-#              0.1.99), a data volume with no Qwen4 state: ready in 6 min 33 s through switch.sh. The engine splits the
+#              MEASURED 2027-01-02 on two 3090s (GPU0 + GPU1) at 230 W, 0.2.49's image (the Strata engine of strata-q4-lite
+#              0.1.101), a data volume with no Qwen4 state: ready in 4 min 43 s through switch.sh. The engine splits the
 #              layers 0-19 / 20-39 (--layer-split auto, K=20), the caches hold all 10,240 profiled experts, the n-gram table
 #              (10.7 GiB) is locked in RAM and the draft layer drafts 3 tokens a step (--spec 3). bench.sh on the first
-#              boot: decode 238.69 / 289.58 tok/s narrative / code (CV 1.6 / 0.8%), prefill 5,520 / 7,032 tok/s at 10K /
-#              90K, decode 214.6 / 185.7 at those depths, TTFT 21 ms, 69% of drafts kept, 19,018 / 22,290 MiB. verify-full
-#              on the same boot: all pass (2 n/a), vision 4/4, draft acceptance 0.97; the same speed after the picture. On
-#              0.2.45 (2026-12-29, same cards): 238.29 / 289.37, prefill 4,540 / 6,912, 21,210 / 22,298 MiB, 132 s at a
+#              boot: decode 238.49 / 292.61 tok/s narrative / code (CV 1.4 / 0.6%), prefill 5,401 / 6,989 tok/s at 10K /
+#              90K, decode 220.2 / 199.6 at those depths, TTFT 22 ms, 69% of drafts kept, 19,022 / 22,294 MiB. verify-full
+#              on the same boot: all pass (2 n/a), vision 4/4, draft acceptance 0.97; the same speed after the picture.
+#              Strata's own two-card mode of 0.2.48 (TP=2) stays off: it takes one request at a time only, and this slug
+#              runs --batch 3. On 0.2.47 (2026-12-30, same cards): 238.69 / 289.58, prefill 5,520 / 7,032. On
+#              0.2.45 (2026-12-29): 238.29 / 289.37, prefill 4,540 / 6,912, 21,210 / 22,298 MiB, 132 s at a
 #              later start. On 0.2.28 (2026-12-06, 390 W): 221.71 / 254.48, prefill 6,406 / 7,852, and verify-stress all
 #              pass, recalled to 240,282 tokens; not repeated since.
 #              For comparison, QEngine's two-card Qwen4 slug that day, also at 390 W (1.7.3): decode 402.36 / 595.22,
@@ -44,8 +46,8 @@
 #     K/V of its three request slots (2.58 GiB each); the rest is Strata's conversation cache, which it sizes from the
 #     free RAM (--conversation-cache-mib 61184 on this 240 GB host; the engine's own cap of 8 GiB on a host of 32 GiB or
 #     less), so it is smaller on a smaller host. Registry `host_ram_gb` (50) is the figure at ready.
-#     On 0.2.45 (2026-12-29) it fell 39.6 GB at ready and 42.8 GB at its lowest through bench and verify-full; on 0.2.47 (2026-12-30)
-#     32.1 GB at ready and 35.6 GB after verify-full.
+#     On 0.2.45 (2026-12-29) it fell 39.6 GB at ready and 42.8 GB at its lowest through bench and verify-full; on 0.2.49 (2027-01-02)
+#     38.5 GB at ready and 43.0 GB after verify-full.
 #   Best for:  Qwen4-35B-A3B on TWO 3090s on Strata
 # ---------------------------------------------------------------------------
 # Strata (github.com/Niko1221/Strata) runs Unsloth's Qwen4-35B-A3B GGUFs on its Strata engine, which splits the layers
@@ -59,7 +61,7 @@
 # (club-3090-strata-local-key) unless STRATA_API_KEY is set; our scripts send it themselves.
 services:
   strata:
-    image: ${STRATA_IMAGE:-ghcr.io/niko1221/strata@sha256:3e046a99994c3cf5f7d198845f3abec5b8e49ff4e9f2b2a56cb74f3dcd533f69}
+    image: ${STRATA_IMAGE:-ghcr.io/niko1221/strata@sha256:11dd986c3dc2610b8512cb39f51a2ce1ae474abddc6c810924b2e89e6213b0a4}
     container_name: ${ESTATE_CONTAINER:-strata-qwen4-35b-a3b-ud-q4kxl-dual}
     restart: ${CLUB3090_RESTART:-unless-stopped}
     # root, with the launcher's group: what Strata writes to the data volume stays

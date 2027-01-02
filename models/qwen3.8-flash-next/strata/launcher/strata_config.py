@@ -47,9 +47,10 @@ with `strata_config.py validate nemochonk` refuses those settings instead of wri
 engine does not read. It also gets `kv_resident: 0`, with or without a setting (nemochonk_kv_on_cards).
 
 Meta Muse-Glimmer 1.5 30B uses it with the `glimmer` family argument (Strata's strata-glimmer engine, 0.2.38+). Its
-template has no thinking off: the effort is low, medium, high or xhigh (the template's default), and Strata's
-server runs none / off / false as low, so `REASONING_EFFORT=none` and `ENABLE_THINKING=false` write low (with a
-note). Its KV formats are strata-glimmer's (GLIMMER_KV_FORMATS), its sampling block starts as setup's model-card
+template has no thinking off: the effort is low, medium, high or xhigh (the template's default), and
+`REASONING_EFFORT=none` and `ENABLE_THINKING=false` write low (with a note), as Strata's server ran them up to 0.2.47.
+From 0.2.49 that server turns thinking off for a request that says none; what it does with none as its default isn't
+tested. Its KV formats are strata-glimmer's (GLIMMER_KV_FORMATS), its sampling block starts as setup's model-card
 values, which a removed TEMP / TOP_P / TOP_K returns to, and penalties are read. `SPEC_N`, `ROPE_*` and
 `PREFILL_CHUNK` stop the boot: the DFlash-2 drafter has no depth option and the model is trained to 1048576 tokens.
 Unset, KV puts the run config's --kv back to auto (glimmer_kv_reset), as for Inkling: Strata's launch never runs
@@ -60,9 +61,9 @@ Strata writes that model's run config anew at every start (strata_cli/launch/run
 into it would be lost. CONTEXT, KV (HY4_FLASH_KV_FORMATS) and SAVE_CHATS are its settings here; every other one stops the boot, since
 effort, thinking and sampling are per request (Strata's defaults: thinking on at high, temperature 0.9, top_p 1.0).
 
-SAVE_CHATS (on | off) is for the three models whose chats Strata keeps on the data volume and finds again after a restart:
-Qwen4-35B-A3B on one card (from 0.2.47), Hy4.1-Flash (from 0.2.45) and Inkling-2-Mini (from 0.2.25). Unset or on is
-Strata's own behaviour. For Qwen4 off
+SAVE_CHATS (on | off) is for the three models whose chats Strata writes to the data volume: Hy4.1-Flash (from 0.2.45) and
+Inkling-2-Mini (from 0.2.25), which it finds again after a restart, and Qwen4-35B-A3B on one card, which 0.2.47 also found
+again and 0.2.49 keeps only while it runs. Unset or on is Strata's own behaviour. For Qwen4 off
 is the engine option --conversation-spill-mib 0: Strata's server then gives the engine no chat folder (serve/qwen4_kind.py
 conversation_spill_args) and the engine writes none. The run config's `conversation_spill_persist: false` would only end the
 keeping: the engine would still write chats to a folder of its own while it runs. For Inkling off is the engine option
@@ -277,7 +278,8 @@ def settings(inkling=False, qwen4=False, nemochonk=False, glimmer=False, hy4flas
                           f"which Strata runs as high)")
         keys["reasoning_effort"] = efforts[effort]
         if glimmer and effort == "none":
-            notes.append("REASONING_EFFORT=none: Muse-Glimmer 1.5 has no thinking off; it runs at low, the least thinking")
+            notes.append("REASONING_EFFORT=none: Muse-Glimmer 1.5's template has no thinking off; requests that name no effort "
+                         "run at low, the least thinking (one that says none gets no thinking)")
     thinking = env("ENABLE_THINKING")
     if thinking is not None:
         if thinking not in ("true", "false"):
@@ -285,8 +287,8 @@ def settings(inkling=False, qwen4=False, nemochonk=False, glimmer=False, hy4flas
         if thinking == "false" and glimmer:
             if keys.get("reasoning_effort") not in (None, "low"):
                 notes.append(f"ENABLE_THINKING=false wins over REASONING_EFFORT={effort}: low")
-            notes.append("ENABLE_THINKING=false: Muse-Glimmer 1.5 has no thinking off; requests that name no effort "
-                         "run at low, the least thinking")
+            notes.append("ENABLE_THINKING=false: Muse-Glimmer 1.5's template has no thinking off; requests that name no effort "
+                         "run at low, the least thinking (one that says none gets no thinking)")
             keys["reasoning_effort"] = "low"
         elif thinking == "false":
             if keys.get("reasoning_effort") not in (None, "none"):

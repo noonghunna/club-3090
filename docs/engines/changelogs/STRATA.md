@@ -4,6 +4,86 @@ What each Strata pin changes for the catalog's slugs. The engine page, [STRATA.m
 state: the pin and its rollback, the settings, the caveats. Pins before 0.2.24 are listed in the engine profile's
 `# pin-earlier:` line (`scripts/lib/profiles/engines/strata.yml`); their notes are in their pin PRs.
 
+## 0.2.49 (pinned 2027-01-02; rollback 0.2.47)
+
+`ghcr.io/niko1221/strata:0.2.49-cuda13` at `sha256:11dd986c…` (upstream `3a78c82f`), over 0.2.48. Compared by SHA-256 of
+each component's binaries against 0.2.47's image:
+- **Changed:** `strata-glimmer`, `strata-inkling`, `strata-nemochonk` and `strata-q4-lite` (0.1.99 to 0.1.101), `strata-hy4`
+  (both of its programs, 0.1.99 to 0.1.100).
+- **Byte-identical:** the main `strata` engine (0.1.97) and its picture reader, `strata-dsv41`, `strata-ling32`, and the image's
+  entrypoint. The Flash-Next slugs run the engine they ran, under a newer server; none was booted.
+
+**What reaches our slugs** (NVIDIA Linux; from the release notes and the source, measured here only where "Boot" says so).
+Every workaround of 0.2.47 is kept, each until its slug is tested without it (`docs/UPSTREAM.md`, Strata):
+- **One-card Qwen4 no longer keeps chats across restarts**
+  ([#12619](https://github.com/Niko1221/Strata/issues/12619)). It still writes idle ones to the data volume while it runs and
+  removes them at the stop. ⚠️ What 0.2.47 saved stays there, up to 32 GiB, until you delete it:
+  [STRATA.md](../STRATA.md) has the folder. Hy4.1-Flash and Inkling keep theirs as before.
+- **A request can turn Muse-Glimmer's thinking off:** `reasoning_effort: none` now starts the answer directly, where it ran as
+  low. The launcher still writes a server-wide `none` as low.
+- **Two-card NemoChonk places its experts another way** (an expert pool over both cards) and reads prompts faster (Boot).
+- **Strata's new two-card mode for Qwen4 and NemoChonk (TP=2) stays off on our slugs.** Qwen4's takes one request at a time
+  and the two-card slug runs `--batch 3`; NemoChonk's needs a start without the picture reader. Other users report slow
+  prompts and broken text with it on some cards.
+- **Fixed upstream, our workaround kept:** the wrong program for a Hy4.1-Flash GGUF
+  ([#12611](https://github.com/Niko1221/Strata/issues/12611)).
+- **Fixed upstream, not tested here:** Qwen4's slow prompts while it answers another chat
+  ([#12598](https://github.com/Niko1221/Strata/issues/12598)).
+
+**Open faults upstream, checked against our slugs:**
+- Doesn't reach the slug as shipped: Muse-Glimmer hangs when a request drops a long answer and the engine's RAM cache for chats is on (`--slot-cache-mib`,
+  [#13217](https://github.com/Niko1221/Strata/issues/13217), open). The slug leaves it off, so don't set `slot_cache_mib` in
+  Strata's run config.
+- Not seen here: Hy4.1-Flash on engine 0.1.100 stops near token 161,911 of a long prompt on another user's Windows machine, at a 512K
+  context and with another build ([#13011](https://github.com/Niko1221/Strata/issues/13011), open). The
+  report's failure came in a drafted step at that position. Here a 166,943-token prompt was read past it and answered: the
+  fact hidden in it was found and 60 of its lines came back with none wrong. No answer was written across that position.
+
+**Checked:**
+- `strata launch --kv` still offers fp16, int8, q4_0, k8v4, fp8 and k8v8; `strata-inkling --kv` and Muse-Glimmer's KV formats
+  are unchanged; `--spec` still says setup writes 4.
+- The entrypoint still reads the nine settings the launcher sets, and the image reads all 12 settings keys
+  (`engine_config_reads verify strata --record`).
+
+**Boot** on the reference rig (RTX 3090s at 230 W, a data volume made for this pin), one slug per changed engine and both
+layouts of NemoChonk and Qwen4, each on its own boot, `bench.sh` then `verify-full`; one boot each, so a few percent either
+way is noise:
+
+| | NemoChonk IQ3_S, two cards, 0.2.45 (2026-12-29) | 0.2.49 | NemoChonk IQ3_S, one card, 0.2.47 | 0.2.49 | Hy4.1-Flash, one card, 0.2.47 | 0.2.49 |
+|---|---|---|---|---|---|---|
+| Decode narrative / code (tok/s) | 147.19 / 187.45 | 154.00 / 194.34 | 113.61 / 139.15 | 115.00 / 135.41 | 42.28 / 50.08 | 42.65 / 50.00 |
+| Decode at 10K / 90K depth (tok/s) | 148.2 / 123.7 | 142.8 / 136.9 | 110.7 / 111.2 | 110.2 / 100.4 | 37.3 / 35.7 | 41.8 / 34.9 |
+| Prefill at 10K / 90K (tok/s) | 3,778 / 3,409 | 4,372 / 3,889 | 2,673 / 2,565 | 2,692 / 2,671 | 1,057 / 1,040 | 1,060 / 1,049 |
+| Drafts kept | 58% | 59% | 70% | 69% | 72% | 71% |
+| On the cards (MiB) | 18,548 / 23,646 | 18,574 / 23,650 | 23,994 | 23,746 | 23,584 | 23,552 |
+
+| | Qwen4 UD-Q4_K_XL, two cards, 0.2.47 | 0.2.49 | Qwen4 Balanced, one card, 0.2.47 (2026-12-31) | 0.2.49 | Inkling-2-Mini, one card, 0.2.47 | 0.2.49 |
+|---|---|---|---|---|---|---|
+| Decode narrative / code (tok/s) | 238.69 / 289.58 | 238.49 / 292.61 | 152.73 / 183.95 | 150.95 / 185.16 | 74.15 / 92.19 | 84.04 / 130.03 |
+| Decode at 10K / 90K depth (tok/s) | 214.6 / 185.7 | 220.2 / 199.6 | 141.3 / 134.3 | 139.4 / 128.0 | 65.3 / 43.2 | 71.7 / 43.0 |
+| Prefill at 10K / 90K (tok/s) | 5,520 / 7,032 | 5,401 / 6,989 | 4,344 / 4,016 | 4,309 / 3,984 | 1,605 / 1,122 | 1,730 / 1,200 |
+| Drafts kept | 69% | 69% | 70% | 69% | 47% | 59% |
+| On the cards (MiB) | 19,018 / 22,290 | 19,022 / 22,294 | 23,622 | 23,622 | 22,722 | 22,740 |
+
+| Muse-Glimmer IQ3_S, one card | 0.2.47, `none` (ran as low) | 0.2.49, `none` (thinking off) | 0.2.49, low (a second start) |
+|---|---|---|---|
+| Decode narrative / code (tok/s) | 51.80 / 87.66 | 47.60 / 98.70 | 48.75 / 118.35 |
+| Decode at 10K / 90K depth (tok/s) | 49.2 / 52.6 | 56.6 / 39.5 | 53.2 / 55.4 |
+| Prefill at 10K / 90K (tok/s) | 1,072 / 991 | 1,081 / 984 | 1,065 / 993 |
+| Drafts kept | 12% | 12% | 13% |
+| On the card, before / after a picture (MiB) | 20,548 / 22,968 | 20,548 / 20,562 | 20,548 / 20,556 |
+
+`bench.sh` asks for effort `none`, so its text on Muse-Glimmer changed with this release; the last column is the like-for-like
+one. At low, code is faster than on 0.2.47 and prose 6% slower.
+
+- **`verify-full`:** no failure on any of the seven. Draft acceptance 0.88 to 1.00, vision 4/4 on Inkling and on both slugs of
+  NemoChonk and Qwen4. On Muse-Glimmer the picture step was inconclusive: at the default effort the model spent the step's 400
+  tokens thinking. With room to finish it named all four things in the picture, and at `low` and `none` too.
+- **Repeating 90 lines of code with a rename** (the test for
+  [#12302](https://github.com/Niko1221/Strata/issues/12302)) after a prompt of 46,733 to 69,942 tokens by the model's own count: 0 lines
+  wrong on both NemoChonk slugs, both Qwen4 slugs, Hy4.1-Flash and Inkling.
+- **Chats on disk, one-card Qwen4:** 525 MB in that start's own folder after the bench, nothing after the stop.
+
 ## 0.2.47 (pinned 2026-12-30; rollback 0.2.45)
 
 `ghcr.io/niko1221/strata:0.2.47-cuda13` at `sha256:3e046a99…` (upstream `03bfd7fa`), over 0.2.46, which fixed AMD and Mac

@@ -9,7 +9,7 @@ lineage:
   base: null
   base_version: null
   source: "https://github.com/Niko1221/Strata"
-  source_ref: "03bfd7fa6b43cb5cde8f060b01ffb526eda0d7b3"
+  source_ref: "3a78c82f1db91b6caccec3d5a8b0a4a284372aa0"
   chain: []
   delta: "Independent C++/CUDA engine for Qwen3.8-Flash-Next (and, on engines bundled in the same image, Inkling-2-Mini on strata-inkling, Qwen4-35B-A3B on the strata-q4-lite component, NemoChonk-Nano-95B-A7B on its strata-nemochonk shape engine and Muse-Glimmer 1.5 30B on its strata-glimmer engine) with its own Python server and Terminal; uses ggml's CPU backend and llama.cpp's mtmd/gguf-py as libraries. Pinned to the image upstream publishes (ghcr.io/niko1221/strata:<release>-cuda13, from 0.2.1 on), built from its signed engine packages"
 image_env: STRATA_IMAGE
@@ -18,9 +18,9 @@ install:
   # Upstream's own image `<release>-cuda13` (RTX 20-50, driver >= 580), built by their docker-images
   # workflow from the signed engine packages; the engine version is its com.strata.engine label.
   # scripts/strata-pin-bump.sh writes the two pin- lines (the first earlier pin is the rollback).
-  # pin-current: 0.2.47 · upstream 03bfd7fa · engine 0.1.97 · pinned 2026-12-30 · booted strata/hy41-flash-iq2ch-single and five more, one per engine (bench.sh, then verify-full)
-  # pin-earlier: 0.2.45 `e0828cfb…` (upstream 233fe3b3, engine 0.1.97, 2026-12-29); 0.2.44 `c6a2b2c6…` (upstream 464a7bde, engine 0.1.94, 2026-12-26); 0.2.42 `ad485eaf…` (upstream 64056e7d, engine 0.1.94, 2026-12-24); 0.2.41 `c68fb8af…` (upstream b931c306, engine 0.1.93, 2026-12-23); 0.2.40 `64495e6e…` (upstream 715c2c3b, engine 0.1.91, 2026-12-23); 0.2.38 `8c1b3e72…` (upstream 91eb3c22, engine 0.1.84, 2026-12-22); 0.2.37 `ad71fd6c…` (upstream 7c98495a, engine 0.1.84, 2026-12-21); 0.2.36 `2f36b6f4…` (upstream 498e8344, engine 0.1.84, 2026-12-20); 0.2.29 `a6a07436…` (upstream 3f72fa28, engine 0.1.73, 2026-12-09); 0.2.28 `f39099f5…` (upstream e654c315, engine 0.1.73, 2026-12-06); 0.2.27 `b6dd088e…` (upstream 117c554a, engine 0.1.73, 2026-12-05); 0.2.24 `153358bd…` (upstream 70ac2f24, engine 0.1.72, 2026-12-04); 0.2.23 `547f0781…` (upstream 4560d037, engine 0.1.69, 2026-11-28); 0.2.22 `bd66d4d3…` (upstream b28ca95e, engine 0.1.69, 2026-11-27); 0.2.21 `992c38a2…` (upstream d46f5f26, engine 0.1.67, 2026-11-24); 0.2.19 `5cf423c2…` (upstream c6f6427d, engine 0.1.65, 2026-11-23); 0.2.17 `51d39e3f…` (upstream 12d491da, engine 0.1.63, 2026-11-20); 0.2.13 `b6e18765…` (upstream d2f09647, engine 0.1.59, 2026-11-09); 0.2.12 `c3a85342…` (upstream 146df3c4, engine 0.1.58, 2026-11-07); 0.2.11 `871e1e79…` (upstream c3b3f503, engine 0.1.57, 2026-11-05); 0.2.9 `83e37db8…` (upstream c62d5e3a, engine 0.1.55, 2026-10-31); 0.2.8 `27f04a74…` (upstream 870aedd9, engine 0.1.54, 2026-10-30); 0.2.7 `db96cd9b…` (upstream 5e8a4cca, engine 0.1.52, 2026-10-27); 0.2.3 `d39ca9fc…` (upstream 5c8dd322, engine 0.1.48, 2026-10-23); 0.2.2 `17e96f76…` (upstream 011c9e60, engine 0.1.47, 2026-10-22); 0.2.1 `a0398afb…` (upstream 90767252, engine 0.1.46, #1764, 2026-10-20); club-3090's own builds of upstream's Dockerfile (strata-club3090): v0.1.45 `75deea40…` (2026-10-17), v0.1.44.1 `fb97d83b…` (2026-10-14), v0.1.43.1 `7f8643c8…` (2026-10-13, the one that also carried sm_90)
-  spec: ghcr.io/niko1221/strata@sha256:3e046a99994c3cf5f7d198845f3abec5b8e49ff4e9f2b2a56cb74f3dcd533f69
+  # pin-current: 0.2.49 · upstream 3a78c82f · engine 0.1.97 · pinned 2027-01-02 · booted strata/hy41-flash-iq2ch-single and six more, at least one per changed engine (bench.sh, then verify-full)
+  # pin-earlier: 0.2.47 `3e046a99…` (upstream 03bfd7fa, engine 0.1.97, 2026-12-30); 0.2.45 `e0828cfb…` (upstream 233fe3b3, engine 0.1.97, 2026-12-29); 0.2.44 `c6a2b2c6…` (upstream 464a7bde, engine 0.1.94, 2026-12-26); 0.2.42 `ad485eaf…` (upstream 64056e7d, engine 0.1.94, 2026-12-24); 0.2.41 `c68fb8af…` (upstream b931c306, engine 0.1.93, 2026-12-23); 0.2.40 `64495e6e…` (upstream 715c2c3b, engine 0.1.91, 2026-12-23); 0.2.38 `8c1b3e72…` (upstream 91eb3c22, engine 0.1.84, 2026-12-22); 0.2.37 `ad71fd6c…` (upstream 7c98495a, engine 0.1.84, 2026-12-21); 0.2.36 `2f36b6f4…` (upstream 498e8344, engine 0.1.84, 2026-12-20); 0.2.29 `a6a07436…` (upstream 3f72fa28, engine 0.1.73, 2026-12-09); 0.2.28 `f39099f5…` (upstream e654c315, engine 0.1.73, 2026-12-06); 0.2.27 `b6dd088e…` (upstream 117c554a, engine 0.1.73, 2026-12-05); 0.2.24 `153358bd…` (upstream 70ac2f24, engine 0.1.72, 2026-12-04); 0.2.23 `547f0781…` (upstream 4560d037, engine 0.1.69, 2026-11-28); 0.2.22 `bd66d4d3…` (upstream b28ca95e, engine 0.1.69, 2026-11-27); 0.2.21 `992c38a2…` (upstream d46f5f26, engine 0.1.67, 2026-11-24); 0.2.19 `5cf423c2…` (upstream c6f6427d, engine 0.1.65, 2026-11-23); 0.2.17 `51d39e3f…` (upstream 12d491da, engine 0.1.63, 2026-11-20); 0.2.13 `b6e18765…` (upstream d2f09647, engine 0.1.59, 2026-11-09); 0.2.12 `c3a85342…` (upstream 146df3c4, engine 0.1.58, 2026-11-07); 0.2.11 `871e1e79…` (upstream c3b3f503, engine 0.1.57, 2026-11-05); 0.2.9 `83e37db8…` (upstream c62d5e3a, engine 0.1.55, 2026-10-31); 0.2.8 `27f04a74…` (upstream 870aedd9, engine 0.1.54, 2026-10-30); 0.2.7 `db96cd9b…` (upstream 5e8a4cca, engine 0.1.52, 2026-10-27); 0.2.3 `d39ca9fc…` (upstream 5c8dd322, engine 0.1.48, 2026-10-23); 0.2.2 `17e96f76…` (upstream 011c9e60, engine 0.1.47, 2026-10-22); 0.2.1 `a0398afb…` (upstream 90767252, engine 0.1.46, #1764, 2026-10-20); club-3090's own builds of upstream's Dockerfile (strata-club3090): v0.1.45 `75deea40…` (2026-10-17), v0.1.44.1 `fb97d83b…` (2026-10-14), v0.1.43.1 `7f8643c8…` (2026-10-13, the one that also carried sm_90)
+  spec: ghcr.io/niko1221/strata@sha256:11dd986c3dc2610b8512cb39f51a2ce1ae474abddc6c810924b2e89e6213b0a4
 supported_model_families:
   - qwen4exp              # Qwen3.8-Flash-Next family (the Strata engine itself)
   - inkling2-loop-moe     # Inkling-2-Mini, on Strata's strata-inkling engine (shipped in the image since 0.2.19)
@@ -145,23 +145,27 @@ effort:
         are the pinned server's and model card's tables.
     muse-glimmer-1.5-30b:
       default_when_unset: xhigh
-      supports_none: false
-      maps: {minimal: low, max: xhigh}
+      supports_none: true
+      maps: {max: xhigh}
       evidence: >-
-        Strata 0.2.38's Muse dialect (serve/muse_dialect.py EFFORT, which
-        serve/glimmer_dialect.py re-exports, read in the pinned 0.2.38 image)
+        Strata 0.2.49's Muse dialect (serve/muse_dialect.py EFFORT, which
+        serve/glimmer_dialect.py re-exports, read at the pinned release)
         hands the request's effort to the template on its own words: low,
-        medium, high, xhigh; none / off / minimal / disabled / false -> low
-        ("It has no off switch: the closest request is low"), max / maximum
-        -> xhigh; any other name raises ("unknown reasoning effort ... use
-        none, low, medium, high or xhigh"). The template (embedded in the
-        GGUF) defaults to xhigh and raises on any other value; it has no
-        enable_thinking, and a request's enable_thinking false runs as low
-        (frontend.py _OFF_KWARGS for the muse family). A request that names
+        medium, high, xhigh; none / off / minimal / disabled / false render
+        the template at low and open the answer directly (OFF_KWARGS, Strata
+        #11760), max / maximum -> xhigh; any other name raises ("unknown
+        reasoning effort ... use none, low, medium, high or xhigh"). Up to
+        0.2.47 those names ran as low. Wire-probed 2027-01-02 on
+        strata/muse-glimmer-1.5-30b-iq3s-single (0.2.49, strata-glimmer
+        0.1.101), one question at temperature 0, reasoning chars: low 278,
+        none 0, enable_thinking false 0; minimal, off by the same table and
+        so not a fold here, not probed. The template
+        (embedded in the GGUF) defaults to xhigh and raises on any other
+        value; it has no enable_thinking of its own. A request that names
         none gets the run config's reasoning_effort, which setup writes only
         when given --effort (our launcher writes REASONING_EFFORT when set),
-        else the template's xhigh. Not yet wire-probed: these are the pinned
-        server's and the template's tables.
+        else the template's xhigh. The other levels are the server's and the
+        template's tables, not probed.
     hy4.1-flash:
       default_when_unset: high
       supports_none: true

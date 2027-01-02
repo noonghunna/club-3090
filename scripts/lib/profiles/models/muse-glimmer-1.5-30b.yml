@@ -19,7 +19,7 @@ display_name: Muse-Glimmer 1.5 30B (Meta, dense, vision)
 description: >-
   Meta Muse-Glimmer 1.5 30B — a dense 30B vision-language reasoning model (52 layers: 13 full-attention
   and 39 sliding-window layers of 2,048 tokens, GQA 32/2; 1M trained context; reasoning effort low /
-  medium / high / xhigh, default xhigh, no thinking off; tool calls; image input), served from
+  medium / high / xhigh, default xhigh, no thinking off in its template; tool calls; image input), served from
   ISTA-DASLab's GSQ-RCO IQ3_S GGUF with Meta's DFlash-2 drafter by Strata's strata-glimmer engine on one 3090,
   from Meta's own INT4 checkpoint with its assistant drafter by QEngine on one, two or three cards,
   and from Unsloth's Q8_0 GGUF with the DFlash-2 drafter by llama.cpp on two cards (text only).
@@ -64,7 +64,9 @@ effort:
     template has no enable_thinking. Strata 0.2.38's serve/muse_dialect.py EFFORT runs
     none / off / minimal / disabled / false as low and max / maximum as xhigh (no off:
     "the closest request is low"), and strata_control/glimmer_family.py
-    DEFAULT_REASONING = "xhigh". Read in the pinned 0.2.38 image; not yet a measured ladder.
+    DEFAULT_REASONING = "xhigh". Read in the 0.2.38 image; not yet a measured ladder. From
+    0.2.49 those off names open the answer directly: probed 2027-01-02, 0 reasoning
+    characters at none against 278 at low (engines/strata.yml).
     QEngine 2.7.0 renders the checkpoint's own chat_template.jinja (server/model_profile.py
     "glimmer": own_template=True) and server/formats/glimmer.py folds the names first:
     EFFORTS none / minimal -> low, max -> xhigh, EffortRules(levels low / medium / high /

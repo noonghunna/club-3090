@@ -56,6 +56,11 @@
 #              GPU1): 71.53 / 90.41, prefill 1,761 / 1,225. On 0.2.47 (Inkling engine 0.1.99, 2026-12-30, GPU0 at 230 W, a
 #              fresh data volume, the defaults): 74.15 / 92.19, prefill 1,605 / 1,122, 65.3 / 43.2 at depth, 47.0% of
 #              drafts kept, 22,722 MiB at its peak, verify-full all pass, vision 4/4.
+#              MEASURED 2027-01-02 on 0.2.49 (Inkling engine 0.1.101), the same card and limit, a fresh data volume, the
+#              defaults: ready in 92 s, Strata's own drafting probe included (1.55x; code 1.95x, chat 1.24x); bench.sh
+#              decode 84.04 / 130.03 tok/s narrative / code (wall 83.87 / 129.01, CV 2.7 / 1.4%), TTFT 22 ms, prefill
+#              1,730 / 1,200 at 10K / 90K, 71.7 (CV 13%) / 43.0 at depth, 58.7% of drafts kept, 22,740 MiB at its peak;
+#              verify-full 9 pass, 0 fail, 2 n/a, vision 4/4. verify-stress was not run on it.
 # CPU-Offload-Host-RAM-GB: 12
 #   ⤷ MEASURED 2026-11-24 (0.2.21's image, Inkling engine 0.1.67, one card, page cache dropped first, sampled every
 #     5 s): MemAvailable fell 7.9 GB at ready and 9.8 GB at its lowest, during verify-stress. At 262144 the engine
@@ -79,7 +84,7 @@
 # (club-3090-strata-local-key) unless STRATA_API_KEY is set; our scripts send it themselves.
 services:
   strata:
-    image: ${STRATA_IMAGE:-ghcr.io/niko1221/strata@sha256:3e046a99994c3cf5f7d198845f3abec5b8e49ff4e9f2b2a56cb74f3dcd533f69}
+    image: ${STRATA_IMAGE:-ghcr.io/niko1221/strata@sha256:11dd986c3dc2610b8512cb39f51a2ce1ae474abddc6c810924b2e89e6213b0a4}
     container_name: ${ESTATE_CONTAINER:-strata-inkling-2-mini-sq20-single}
     restart: ${CLUB3090_RESTART:-unless-stopped}
     # root, with the launcher's group: what Strata writes to the data volume stays

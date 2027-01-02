@@ -6,7 +6,7 @@
 #              experts, and the n-gram table 63.4 GB), with Strata's DFly2.1 drafter file (0.9 GB) from
 #              strata-engine/Hy4.1-Flash-Strata (revision 6b6d5cd2) beside it
 #   Engine:    Strata (the release engines/strata.yml pins) — upstream's own image ghcr.io/niko1221/strata:<release>-cuda13,
-#              pinned by digest, running its strata-hy4 engine (0.1.99 in 0.2.47's image); club-3090's launcher
+#              pinned by digest, running its strata-hy4 engine (0.1.100 in 0.2.49's image); club-3090's launcher
 #              (models/qwen3.8-flash-next/strata/launcher/) starts it
 #   Topology:  Single 3090 (GPU0; ESTATE_GPUS picks another). What is not a routed expert sits on the card with the KV
 #              cache; the card fills the rest with experts, and the others are computed on the CPU from RAM. This
@@ -14,7 +14,7 @@
 #   Drafter:   DFly2.1 (Tencent's, in Strata's Q8_0 GGUF; up to 7 drafts a step from 0.2.45) — ON; DRAFTING=off turns it off
 #   KV:        int8 (KV=int8; KV=fp16 keeps FP16 rows), on the card, so a longer context leaves fewer experts there
 #   Vision:    no — the model has a vision tower, but Strata's server refuses every picture for this engine (seen
-#              0.2.44 to 0.2.47), and the slug starts it without the tower (docs/UPSTREAM.md). The Project Maya slugs of this model read pictures
+#              0.2.44 to 0.2.49), and the slug starts it without the tower (docs/UPSTREAM.md). The Project Maya slugs of this model read pictures
 #   Max ctx:   262144
 #   Genesis:   N/A
 #   Status:    🐣 Incubating
@@ -22,18 +22,20 @@
 #              Maya slugs of this model on the same card (Maya-XS: 64.1 / 87.2). Text only, one request at a time.
 #              0.2.44 had five faults on this path (docs/UPSTREAM.md): the launcher works around four, and pictures stay
 #              off. 0.2.45's source fixes the four; the workarounds stay until the slug is tested without them.
-#              0.2.47 would start a GGUF with the wrong one of its two programs for this model; the launcher names the right one
-#              MEASURED 2026-12-30 on one 3090 (GPU0) at 230 W, 0.2.47's image (strata-hy4 0.1.99), a boot of its own on a
-#              fresh data volume: bench.sh decode 42.28 / 50.08 tok/s narrative / code (wall 42.04 / 49.94, CV 2.1 / 2.1%),
-#              TTFT 136 / 44 ms, prefill 1,057 / 1,040 tok/s at 10K / 90K, 72% of checked drafts kept; 23,584 MiB at its
-#              peak; ready in 83 s, the warm-up included. verify-full on the same boot: 8 pass, 0 fail, 3 n/a (Genesis, the
-#              thinking-budget counters, vision). On 0.2.45 (2026-12-29, same card) 39.70 / 46.00, prefill 1,053 / 1,036;
+#              0.2.47 started a GGUF with the wrong one of its two programs for this model; the launcher names the right one
+#              MEASURED 2027-01-02 on one 3090 (GPU0) at 230 W, 0.2.49's image (strata-hy4 0.1.100), a boot of its own on a
+#              fresh data volume: bench.sh decode 42.65 / 50.00 tok/s narrative / code (wall 42.43 / 49.87, CV 1.5 / 0.8%),
+#              TTFT 121 / 43 ms, prefill 1,060 / 1,049 tok/s at 10K / 90K, 71% of checked drafts kept; 23,552 MiB at its
+#              peak; ready in 81 s, the warm-up included. verify-full on the same boot: 8 pass, 0 fail, 3 n/a (Genesis, the
+#              thinking-budget counters, vision). On a second start that
+#              day a 166,943-token prompt: the fact hidden in it found, 60 of its lines copied back with none wrong.
+#              On 0.2.47 (2026-12-30, same card) 42.28 / 50.08, prefill 1,057 / 1,040; on 0.2.45 39.70 / 46.00;
 #              on 0.2.44 (2026-12-26) 25.38 / 30.40, prefill 566 / 518, and DRAFTING=off 26.9 / 25.8, CONTEXT=131072
 #              27.6 / 32.5
 #   Best for:  Hy4.1-Flash on ONE 3090 on Strata: following upstream's engine for this model
 # CPU-Offload-Host-RAM-GB: 64
-#   ⤷ On 0.2.47 (2026-12-30) MemAvailable fell 46.3 GiB (49.8 GB) through bench and verify-full; on 0.2.45 33.2 GiB, because
-#     that engine stopped locking the experts in RAM after 30 s, at 31,232 MiB, where 0.2.47 locks 41,400.
+#   ⤷ On 0.2.49 (2027-01-02) MemAvailable fell 46.4 GiB (49.9 GB) through bench and verify-full, as on 0.2.47; on 0.2.45
+#     33.2 GiB, because that engine stopped locking the experts in RAM after 30 s, at 31,232 MiB, where 0.2.47 locked 41,400.
 #   ⤷ From 0.2.45 Strata also keeps conversations on disk, at most 32 GiB in the data volume; SAVE_CHATS=off turns
 #     that off: docs/engines/STRATA.md.
 # ---------------------------------------------------------------------------
@@ -48,7 +50,7 @@
 # (club-3090-strata-local-key) unless STRATA_API_KEY is set; our scripts send it themselves.
 services:
   strata:
-    image: ${STRATA_IMAGE:-ghcr.io/niko1221/strata@sha256:3e046a99994c3cf5f7d198845f3abec5b8e49ff4e9f2b2a56cb74f3dcd533f69}
+    image: ${STRATA_IMAGE:-ghcr.io/niko1221/strata@sha256:11dd986c3dc2610b8512cb39f51a2ce1ae474abddc6c810924b2e89e6213b0a4}
     container_name: ${ESTATE_CONTAINER:-strata-hy41-flash-iq2ch-single}
     restart: ${CLUB3090_RESTART:-unless-stopped}
     # root, with the launcher's group: what Strata writes to the data volume stays

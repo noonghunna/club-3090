@@ -2664,7 +2664,7 @@
      "default": "",
      "source": {
       "file": "models/qwen3.8-flash-next/strata/launcher/strata_config.py",
-      "what": "false -> \"reasoning_effort\": \"low\" in Strata's run config, with a note: Muse-Glimmer 1.5 has no thinking off (Strata's Muse dialect runs off as low, the least thinking); true leaves the template's default (xhigh); anything else exits 2 before setup"
+      "what": "false -> \"reasoning_effort\": \"low\" in Strata's run config, with a note: Muse-Glimmer 1.5's template has no thinking off, so requests that name no effort run at low, the least thinking (from Strata 0.2.49 one that says none gets no thinking); true leaves the template's default (xhigh); anything else exits 2 before setup"
      },
      "checks": [
       {
@@ -4221,7 +4221,7 @@
      "default": "",
      "source": {
       "file": "models/qwen3.8-flash-next/strata/launcher/strata_config.py",
-      "what": "written into the strata-glimmer run config as \"reasoning_effort\": the template takes low | medium | high | xhigh (xhigh is its default) and has no off, so none and minimal run as low (none with a note) and max as xhigh, as Strata's Muse dialect does; anything else exits 2 before setup"
+      "what": "written into the strata-glimmer run config as \"reasoning_effort\": the template takes low | medium | high | xhigh (xhigh is its default) and has no off, so none and minimal are written as low (none with a note) and max as xhigh; anything else exits 2 before setup"
      },
      "checks": [
       {
