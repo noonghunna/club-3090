@@ -535,6 +535,7 @@ c3 has the same setting: **`[S]` Settings → Second models folder**. To stop us
 
 Good to know:
 - When both folders have a copy of a model, the one in `MODEL_DIR` is used, unless it is incomplete and the other one isn't.
+- Move whole folders. A launch also finds single files of one model on different disks, but `weights.sh` and c3 then show that model as incomplete.
 - Nothing is moved for you, and a launch writes nothing into either folder.
 - If the second disk isn't mounted, models on it refuse to launch and say so. Models on the first disk still work.
 - The two folders must be separate: neither may be inside the other.

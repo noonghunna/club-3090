@@ -78,7 +78,8 @@ at("gguf/q4/m.gguf", a); at("gguf/q8/m.gguf", b); at("gguf/mmproj.gguf", a); at(
 # an incomplete copy gives way to a whole one, as one folder; two incomplete ones: MODEL_DIR's
 index(a / "st", "1", "2"); put(a / "st/1"); index(b / "st", "1", "2"); put(b / "st/1"); put(b / "st/2")
 at("st", b); at("st/1", b); at("st/model.safetensors.index.json", b)
-put(a / "st/2"); at("st", a); os.unlink(a / "st/2"); os.unlink(b / "st/2"); at("st", a)
+put(a / "st/mtp/h"); put(b / "st/mtp/h"); at("st/mtp/h", b); at("st/mtp", b)      # its drafter goes with it
+put(a / "st/2"); at("st", a); at("st/mtp/h", a); os.unlink(a / "st/2"); os.unlink(b / "st/2"); at("st", a)
 put(a / "parts/m-00001-of-00002.gguf"); put(b / "parts/m-00001-of-00002.gguf"); put(b / "parts/m-00002-of-00002.gguf")
 at("parts/m-00001-of-00002.gguf", b)
 put(a / "dl/m"); put(a / "dl/n.incomplete"); put(b / "dl/m"); at("dl/m", b)
@@ -203,6 +204,7 @@ fresh sw
 while IFS=$'\t' read -r _ rel; do mkdir -p "$B/$(dirname "$rel")"; echo x > "$B/$rel"; done \
   < <(bash -c 'source scripts/preflight.sh; preflight_compose_weight_paths "$1"' _ "$COMPOSE")
 [[ -n "$(ls -A "$B")" ]] || bad "fixture: $SLUG names no weights"
+has "switch.sh --explain names the folder the model is in" "$(MODEL_DIR="$A" MODEL_DIR_2="$B" CLUB3090_CONFIG_DIR="$T/none" bash scripts/switch.sh --explain "$SLUG" 2>&1)" "$B/"
 export FAKE_TEXT="--model /models/$(ls "$B" | head -1)/x"
 S="$T/tree"; mkdir -p "$S"; for d in scripts models tools docs; do ln -s "$ROOT/$d" "$S/$d"; done; : > "$S/.env"
 export MOCK_LOG="$T/docker.log" CLUB3090_SHM_CLEANUP=0 C3_LITELLM_FAKE_LIVE='' C3_LITELLM_RUNTIME="$T/runtime.yaml" PREFLIGHT_NO_FETCH=1
@@ -352,8 +354,10 @@ need = {"scripts/switch.sh": ["club_second_dir_use", "club_second_dir_override"]
         "scripts/lib/profiles/estate_cli.py": ["model_dirs.override_for("],
         "tools/serve-cockpit/club3090_cockpit/services.py": ["_second_model_dir_args(compose_path, env)", "_second_model_dir_args(rel, {})"]}
 miss = [f"{f}: {w}" for f, ws in need.items() for w in ws if w not in code(f)]
-join = re.compile(r"""\$\{?(MODEL_DIR|model_dir)\}?/|MODEL_DIR["']\]?\)?\s*/|[Mm]odel_dir\(\)\)?\s*/|idx\.model_dir\s*/""")
-fine = (".cache", "comfyui", "WEIGHTS_ROOT:-", "item_path#", "return Path(self.weights_model_dir()) / rel")   # the lookup itself, and what isn't a model
+join = re.compile(r"""\$\{?(MODEL_DIR|model_dir)\}?/|MODEL_DIR["']\]?\)?\s*/|[Mm]odel_dir\(\)\)?\s*/|\bmodel_dir\)?\s*/\s|path\.join\([^)]*(MODEL_DIR|model_dir)\b""")
+# the lookup itself, a folder it chose, text shown when MODEL_DIR isn't set, and what isn't a model
+fine = (".cache", "comfyui", "WEIGHTS_ROOT:-", "item_path#", "return Path(self.weights_model_dir()) / rel",
+        "return Path(model_dir) / meta.subdir", "model_dir / m.", "model_dir / hf_token", "_at.get(", 'model_dir / "config.json"')
 for f in subprocess.run(["git", "ls-files", "scripts/*.sh", "scripts/*.py", "services/*.sh", "tools/serve-cockpit/club3090_cockpit/*.py"],
                         capture_output=True, encoding="utf-8", check=True).stdout.split():
     if "/tests/" not in f and f != "scripts/lib/model_dirs.py":

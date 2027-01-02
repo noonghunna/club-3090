@@ -7,7 +7,8 @@ A model file comes from MODEL_DIR when it is there, else from MODEL_DIR_2. Nothi
 which disk a model is on, so moving a folder from one to the other changes nothing else.
 
   * Both have a copy of a folder: MODEL_DIR's is used, unless it is incomplete (a file its
-    index names, or a numbered part, is missing) and the other one isn't.
+    index names, or a numbered part, is missing) and the other one isn't. What is inside
+    the folder (a drafter) then comes from there too.
   * Hidden folders (.cache) aren't compared: MODEL_DIR's is used.
   * A link in MODEL_DIR that leads to the same model in MODEL_DIR_2 is that one model.
   * An empty folder is no copy. A model that is in neither place is looked for, and
@@ -167,9 +168,11 @@ def copies(d: Dirs, rel: str) -> list[str]:
         return [b]
     if _hidden(rel) or os.path.isdir(a) != os.path.isdir(b):
         return [a]
-    folder = rel if os.path.isdir(a) else os.path.dirname(rel)
-    if folder and not _whole(os.path.join(d.main, folder)) and _whole(os.path.join(d.second, folder)):
-        return [b, a]
+    parts = (rel if os.path.isdir(a) else os.path.dirname(rel)).split("/")
+    for i in range(1, len(parts) + 1):      # the model's own folder first: a drafter in it goes with it
+        folder = "/".join(parts[:i])
+        if folder and not _whole(os.path.join(d.main, folder)) and _whole(os.path.join(d.second, folder)):
+            return [b, a]
     return [a, b]
 
 
